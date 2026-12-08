@@ -1,29 +1,24 @@
 // npm run og —— 產生連結預覽圖（Open Graph，1200×630）
 // 直接截取網頁最上方的畫面：
 // public/og/site.png：首頁（404 也用這張）
-// public/og/<slug>.png：每個有 _meta.json 的頁面
-// 流程：astro build → 在本機開預覽伺服器 → 用 Chromium 截圖。
+// public/og/<slug>.png：每個 projects/<slug>/
+// 流程：npm run build（入口網站和全部專案）→ 在本機開預覽伺服器 → 用 Chromium 截圖。
 // 需要 Playwright 的 Chromium：第一次先跑 npx playwright install chromium
-import { readdir, mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { build, preview } from "astro";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { preview } from "astro";
 import { chromium } from "playwright";
+import { root, listProjects } from "./projects.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "og");
 const port = 4329;
 
-const shots = [{ name: "site", path: "/" }];
-const pagesDir = join(root, "src", "pages");
-for (const d of await readdir(pagesDir, { withFileTypes: true })) {
-    if (d.isDirectory() && !d.name.startsWith("_") && existsSync(join(pagesDir, d.name, "_meta.json"))) {
-        shots.push({ name: d.name, path: `/${d.name}/` });
-    }
-}
+const shots = [{ name: "site", path: "/" }, ...listProjects().map((p) => ({ name: p.slug, path: `/${p.slug}/` }))];
 
-await build({ root, logLevel: "warn" });
+const built = spawnSync("node", [join(root, "scripts", "build.mjs")], { cwd: root, stdio: "inherit" });
+if (built.status !== 0) process.exit(built.status ?? 1);
+// The preview server serves dist/, which holds the hub and every project
 const server = await preview({ root, server: { port }, logLevel: "warn" });
 await mkdir(outDir, { recursive: true });
 

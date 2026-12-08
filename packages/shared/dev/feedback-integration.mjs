@@ -1,15 +1,16 @@
 // Astro integration: the local click-to-comment tool (dev server only).
 // - Serves dev/feedback.js at /__feedback.js
 // - GET /__feedback returns all notes, POST /__feedback appends one
-// Notes are stored in .feedback/notes.jsonl. Nothing here is part of the build.
+// Notes are stored in $TOOLBOX_FEEDBACK_DIR/notes.jsonl (set by the hub's npm run dev),
+// or in <folder where the dev server runs>/.feedback/ when a project runs alone.
+// Nothing here is part of the build.
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const fbDir = join(root, ".feedback");
+const fbDir = process.env.TOOLBOX_FEEDBACK_DIR || join(process.cwd(), ".feedback");
 const fbFile = join(fbDir, "notes.jsonl");
-const fbScript = join(root, "dev", "feedback.js");
+const fbScript = join(dirname(fileURLToPath(import.meta.url)), "feedback.js");
 
 const readNotes = async () => {
     const text = await readFile(fbFile, "utf8").catch(() => "");

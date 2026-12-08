@@ -1,7 +1,8 @@
 ---
 // Tags for <head>: icons and link previews (Open Graph, X/Twitter).
 // Previews need full URLs, so set `site` in astro.config.mjs to the real domain.
-import site from "../../site.json";
+// Icons and preview images are served by the hub at the site root (/favicon.ico, /og/...).
+import site from "./site.json";
 
 interface Props {
     title: string;

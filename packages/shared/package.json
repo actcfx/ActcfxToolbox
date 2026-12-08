@@ -1,0 +1,11 @@
+{
+    "name": "@toolbox/shared",
+    "private": true,
+    "type": "module",
+    "description": "Shared parts for the hub and every project: <head> tags, site name, dev tools (feedback, links between dev servers)",
+    "exports": {
+        "./PageMeta.astro": "./PageMeta.astro",
+        "./site.json": "./site.json",
+        "./dev": "./dev/index.mjs"
+    }
+}

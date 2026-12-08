@@ -2,9 +2,14 @@
     "name": "actcfx-toolbox",
     "private": true,
     "type": "module",
+    "workspaces": [
+        "packages/*",
+        "projects/*"
+    ],
     "scripts": {
-        "dev": "astro dev",
-        "build": "astro build",
+        "dev": "node scripts/dev.mjs",
+        "dev:hub": "astro dev",
+        "build": "node scripts/build.mjs",
         "preview": "astro preview --port 3000",
         "new": "node scripts/new.mjs",
         "astro": "astro",
@@ -14,6 +19,7 @@
     "dependencies": {
         "@astrojs/svelte": "^9.1.6",
         "@fontsource-variable/m-plus-2": "^5.3.1",
+        "@toolbox/shared": "*",
         "astro": "^7.4.13",
         "svelte": "^5.59.1"
     },

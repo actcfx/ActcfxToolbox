@@ -1,10 +1,11 @@
 ---
 // 日語動詞整理: the table is built from src/data/jp-verbs.json at build time.
+// Served at /jp-verbs/ (base in astro.config.mjs); "/" and /og/ belong to the hub.
 import Icon from "./_components/Icon.astro";
-import PageMeta from "../../components/PageMeta.astro";
+import PageMeta from "@toolbox/shared/PageMeta.astro";
 import Lesson from "./_components/Lesson.astro";
-import meta from "./_meta.json";
-import raw from "../../data/jp-verbs.json";
+import meta from "../../project.json";
+import raw from "../data/jp-verbs.json";
 import type { VerbData } from "./_types";
 import headTheme from "./_scripts/_head-theme.js?raw";
 import headLayout from "./_scripts/_head-layout.js?raw";
