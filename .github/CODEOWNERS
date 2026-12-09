@@ -1,0 +1,3 @@
+# 所有檔案的 Code Owner 都是 @actcfx。
+# 搭配 main 分支的 ruleset（Require review from Code Owners）使用：別人的 PR 要 @actcfx 核准才能合併。
+* @actcfx
