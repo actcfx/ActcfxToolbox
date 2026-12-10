@@ -1,0 +1,165 @@
+// 每份行程是一個 Durable Object（名稱是 tripId），資料存在它自己的 SQLite：
+// - doc：目前的 Yjs 狀態
+// - snapshots：定時快照（變更歷史，可以預覽和還原）
+// - meta：可編輯 key 和唯讀 key 的 SHA-256
+// WebSocket 同步用 y-partyserver；用唯讀 key 連進來的連線，送來的修改會被丟掉（isReadOnly）。
+import { YServer } from "y-partyserver";
+import type { Connection, ConnectionContext } from "partyserver";
+import * as Y from "yjs";
+import { readDoc } from "../src/lib/ops";
+import { toIcs } from "../src/lib/ics";
+
+export type Role = "edit" | "view";
+
+const SNAPSHOT_EVERY = 10 * 60 * 1000;
+const MAX_SNAPSHOTS = 300;
+
+export async function sha256(s: string): Promise<string> {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+interface ConnState {
+    role: Role | "denied";
+}
+
+export class TripRoom extends YServer<Env> {
+    static options = { hibernate: true };
+    static callbackOptions = { debounceWait: 2000, debounceMaxWait: 10000, timeout: 5000 };
+
+    #ready = false;
+
+    #migrate() {
+        if (this.#ready) return;
+        const sql = this.ctx.storage.sql;
+        sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
+        sql.exec("CREATE TABLE IF NOT EXISTS doc (id INTEGER PRIMARY KEY, data BLOB, updated INTEGER)");
+        sql.exec("CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, size INTEGER, data BLOB, summary TEXT)");
+        this.#ready = true;
+    }
+
+    #meta(k: string): string | undefined {
+        this.#migrate();
+        const row = this.ctx.storage.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = ?", k).toArray()[0];
+        return row?.v;
+    }
+
+    async role(secret: string | null): Promise<Role | undefined> {
+        if (!secret) return undefined;
+        const h = await sha256(secret);
+        if (h === this.#meta("edit")) return "edit";
+        if (h === this.#meta("view")) return "view";
+        return undefined;
+    }
+
+    // ── Yjs 持久化 ──
+
+    async onLoad() {
+        this.#migrate();
+        const row = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>("SELECT data FROM doc WHERE id = 1").toArray()[0];
+        if (row?.data) Y.applyUpdate(this.document, new Uint8Array(row.data));
+    }
+
+    async onSave() {
+        this.#migrate();
+        const sql = this.ctx.storage.sql;
+        const state = Y.encodeStateAsUpdate(this.document);
+        const now = Date.now();
+        sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", state, now);
+        const last = sql.exec<{ at: number }>("SELECT at FROM snapshots ORDER BY id DESC LIMIT 1").toArray()[0];
+        if (!last || now - last.at >= SNAPSHOT_EVERY) this.#snapshot(state, now);
+    }
+
+    #snapshot(state: Uint8Array, at: number) {
+        const sql = this.ctx.storage.sql;
+        const log = this.document.getArray<{ who: string; summary: string }>("log");
+        const recent = log.toArray().slice(-3).map((l) => `${l.who}：${l.summary}`).join("；");
+        sql.exec("INSERT INTO snapshots (at, size, data, summary) VALUES (?, ?, ?, ?)", at, state.byteLength, state, recent);
+        sql.exec("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)", MAX_SNAPSHOTS);
+    }
+
+    // ── 連線與權限 ──
+
+    async onConnect(conn: Connection<ConnState>, ctx: ConnectionContext) {
+        const url = new URL(ctx.request.url);
+        const role = await this.role(url.searchParams.get("k"));
+        conn.setState({ role: role ?? "denied" });
+        if (!role) {
+            conn.close(4401, "invalid key");
+            return;
+        }
+        return super.onConnect(conn, ctx);
+    }
+
+    isReadOnly(conn: Connection): boolean {
+        return (conn.state as ConnState | null)?.role !== "edit";
+    }
+
+    onMessage(conn: Connection, message: string | ArrayBuffer | ArrayBufferView) {
+        if ((conn.state as ConnState | null)?.role === "denied") return;
+        return super.onMessage(conn, message as never);
+    }
+
+    onCustomMessage(conn: Connection, message: string) {
+        // 用戶端要求立刻存一次快照（例如還原前）
+        if (message === "snapshot" && !this.isReadOnly(conn)) {
+            this.#migrate();
+            this.#snapshot(Y.encodeStateAsUpdate(this.document), Date.now());
+            this.sendCustomMessage(conn, "snapshot-saved");
+        }
+    }
+
+    // ── HTTP（由 worker/index.ts 轉過來，路徑已經去掉 /trip/api/room/<id>）──
+
+    async onRequest(request: Request): Promise<Response> {
+        this.#migrate();
+        const url = new URL(request.url);
+        const path = url.pathname;
+
+        // 建立行程時設定 key 的 hash（只能設定一次）
+        if (path === "/init" && request.method === "POST") {
+            if (this.#meta("edit")) return Response.json({ error: "already exists" }, { status: 409 });
+            const { edit, view } = (await request.json()) as { edit: string; view: string };
+            const sql = this.ctx.storage.sql;
+            sql.exec("INSERT INTO meta (k, v) VALUES ('edit', ?), ('view', ?), ('created', ?)", edit, view, String(Date.now()));
+            return Response.json({ ok: true });
+        }
+
+        const role = await this.role(url.searchParams.get("k") ?? request.headers.get("x-trip-key"));
+        if (!role) return Response.json({ error: "invalid key" }, { status: 403 });
+
+        if (path === "/auth") return Response.json({ role });
+
+        if (path === "/snapshots") {
+            const rows = this.ctx.storage.sql
+                .exec<{ id: number; at: number; size: number; summary: string }>("SELECT id, at, size, summary FROM snapshots ORDER BY id DESC")
+                .toArray();
+            return Response.json(rows);
+        }
+
+        const m = /^\/snapshots\/(\d+)$/.exec(path);
+        if (m) {
+            const row = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>("SELECT data FROM snapshots WHERE id = ?", Number(m[1])).toArray()[0];
+            if (!row) return new Response("not found", { status: 404 });
+            return new Response(row.data, { headers: { "content-type": "application/octet-stream" } });
+        }
+
+        if (path === "/ics") {
+            const doc = readDoc(this.document);
+            return new Response(toIcs(doc, { tripId: this.name }), {
+                headers: {
+                    "content-type": "text/calendar; charset=utf-8",
+                    "content-disposition": `inline; filename="trip.ics"`,
+                    "cache-control": "max-age=300",
+                },
+            });
+        }
+
+        if (path === "/yaml") {
+            const { toYaml } = await import("../src/lib/yaml");
+            return new Response(toYaml(readDoc(this.document)), { headers: { "content-type": "text/yaml; charset=utf-8" } });
+        }
+
+        return new Response("not found", { status: 404 });
+    }
+}

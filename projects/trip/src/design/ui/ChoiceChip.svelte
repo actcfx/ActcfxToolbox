@@ -1,0 +1,81 @@
+<script lang="ts">
+    // 選項（日期、篩選、總覽）：選中是白底黑字、粗體、淡陰影（和分段控制一樣）；沒選是灰底灰字
+    let { label, on = false, size = "md", onclick }: { label: string; on?: boolean; size?: "sm" | "md"; onclick?: () => void } = $props();
+</script>
+
+<button class="chip" class:on class:sm={size === "sm"} aria-pressed={on} {onclick}><span class="w" data-text={label}><span class="t">{label}</span></span></button>
+
+<style>
+    /* 字變粗時寬度不變：先用看不見的粗體字撐出寬度（::after，高 0），切換時按鈕不會變寬、後面的選項不會移動，
+       滑塊往左、往右的動畫才會一樣 */
+    .w {
+        display: inline-grid;
+        justify-items: center;
+    }
+    .w::after {
+        content: attr(data-text);
+        font-weight: var(--bold);
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+    }
+    .t {
+        text-box: trim-both cap alphabetic;
+    }
+    /* 字置中：按鈕用 flex 置中，字的框切到字的大小（不然行高會讓字看起來往下偏） */
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        height: 34px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: var(--regular);
+        white-space: nowrap;
+        cursor: pointer;
+        background: var(--sub);
+        color: var(--ink2);
+    }
+    .sm {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12px;
+    }
+    .on {
+        background: var(--chip-on);
+        color: var(--ink);
+        font-weight: var(--bold);
+        box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.14);
+    }
+    /* 滑過、按下：沒選的灰底深一階、字變深；選中的白底變淺灰 */
+    .chip {
+        transition:
+            background-color 0.15s var(--ease),
+            color 0.15s var(--ease);
+    }
+    @media (hover: hover) {
+        .chip:hover {
+            background: var(--sub-hover);
+            color: var(--ink);
+        }
+    }
+    .chip:active {
+        background: var(--sub-press);
+        color: var(--ink);
+    }
+    @media (hover: hover) {
+        .on:hover {
+            background: var(--chip-on-hover);
+        }
+    }
+    .on:active {
+        background: var(--chip-on-press);
+    }
+    .chip:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+</style>

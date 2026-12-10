@@ -1,0 +1,24 @@
+---
+// 元件頁：/trip/components/。列出所有元件和它們的變種（和畫布的「元件總覽」看板一樣），每個元件都可以實際操作。
+import PageMeta from "@toolbox/shared/PageMeta.astro";
+import "@fontsource-variable/m-plus-2";
+import "../design/tokens.css";
+import Catalog from "../design/Catalog.svelte";
+---
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="robots" content="noindex" />
+        <title>旅攜歸 元件總覽</title>
+        <PageMeta title="旅攜歸 元件總覽" description="旅攜歸的所有元件和變種" image="/og/trip.png" />
+        <!-- 第一次繪製前套用主題，避免畫面閃一下淺色 -->
+        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+    </head>
+    <body>
+        <Catalog client:only="svelte" />
+        <noscript><p style="padding:16px">這個頁面需要 JavaScript。</p></noscript>
+        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
+    </body>
+</html>

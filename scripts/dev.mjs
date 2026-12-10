@@ -3,7 +3,9 @@
 // 在入口網站點專案卡片，會自動轉到那個專案的伺服器；專案頁的「回到首頁」會轉回入口網站。
 // npm run dev -- jp-verbs：只開入口網站和指定的專案（專案多了以後比較省記憶體）
 // npm run dev -- --host：讓同一個網路的其他裝置也能連（參數會傳給每個伺服器）
+// 有 worker/index.js 時，另外開 wrangler dev 提供 /<slug>/api/*；各專案的開發伺服器再把 /<slug>/api 轉過去。
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { root, listProjects } from "./projects.mjs";
@@ -33,16 +35,22 @@ const freePort = async () => {
 const hubPort = await freePort();
 const projectPorts = {};
 for (const p of projects) projectPorts[p.slug] = await freePort();
+const hasWorker = existsSync(join(root, "worker", "index.js"));
+let apiPort;
+if (hasWorker) {
+    next = Math.max(next, 8787);
+    apiPort = await freePort();
+}
 
 const env = {
     ...process.env,
-    TOOLBOX_DEV: JSON.stringify({ hub: hubPort, projects: projectPorts }),
+    TOOLBOX_DEV: JSON.stringify({ hub: hubPort, projects: projectPorts, api: apiPort }),
     TOOLBOX_FEEDBACK_DIR: join(root, ".feedback"),
 };
 const children = [];
 
-const start = (name, cwd, port, script = "dev") => {
-    const child = spawn("npm", ["run", script, "--", "--port", String(port), ...extra], {
+const start = (name, cwd, port, script = "dev", command) => {
+    const child = spawn("npm", command ?? ["run", script, "--", "--port", String(port), ...extra], {
         cwd,
         env,
         stdio: ["ignore", "pipe", "pipe"],
@@ -66,8 +74,17 @@ const start = (name, cwd, port, script = "dev") => {
 
 start("hub", root, hubPort, "dev:hub"); // the hub's own "dev" is this script
 for (const p of projects) start(p.slug, p.dir, projectPorts[p.slug]);
+if (hasWorker) {
+    // wrangler dev 需要 [assets] 的資料夾存在；開發時靜態檔案由各專案的 Astro 伺服器提供
+    mkdirSync(join(root, "dist"), { recursive: true });
+    start("api", root, apiPort, null, [
+        "exec", "--", "wrangler", "dev", "--port", String(apiPort), "--ip", "127.0.0.1",
+        "--show-interactive-dev-session=false",
+    ]);
+}
 console.log(`入口網站：http://localhost:${hubPort}/`);
 for (const p of projects) console.log(`  ${p.slug}：http://localhost:${projectPorts[p.slug]}/${p.slug}/`);
+if (hasWorker) console.log(`  API（wrangler dev）：http://localhost:${apiPort}/`);
 
 const stop = () => {
     for (const c of children) c.kill("SIGTERM");

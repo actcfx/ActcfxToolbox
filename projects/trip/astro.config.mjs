@@ -1,0 +1,34 @@
+import { defineConfig } from "astro/config";
+import svelte from "@astrojs/svelte";
+import toolboxDev from "@toolbox/shared/dev";
+
+// This project is served at /trip/ inside the hub site.
+// Build output goes to ./dist; the hub's build script copies it to dist/trip/.
+// In dev, /trip/api (HTTP and WebSocket) goes to `wrangler dev`, started by the hub's npm run dev.
+const apiPort = (() => {
+    try {
+        return JSON.parse(process.env.TOOLBOX_DEV || "{}").api || 8787;
+    } catch {
+        return 8787;
+    }
+})();
+
+export default defineConfig({
+    site: "https://tool.actcfx.net",
+    base: "/trip/",
+    build: { format: "directory" },
+    trailingSlash: "ignore",
+    // Astro 的開發工具列會蓋住手機版下方的分頁
+    devToolbar: { enabled: false },
+    integrations: [svelte(), ...toolboxDev({ slug: "trip" })],
+    vite: {
+        server: {
+            // Astro 會先把網址開頭的 /trip 拿掉，所以一般請求比對 /api，再把 /trip 加回去；
+            // WebSocket 升級不經過 Astro，網址還是 /trip/api/...
+            proxy: {
+                "/api": { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true, rewrite: (p) => `/trip${p}` },
+                "/trip/api": { target: `http://127.0.0.1:${apiPort}`, ws: true, changeOrigin: true },
+            },
+        },
+    },
+});

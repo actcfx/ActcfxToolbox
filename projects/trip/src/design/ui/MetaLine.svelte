@@ -1,0 +1,86 @@
+<script lang="ts" module>
+    export interface MetaItem {
+        icon?: string;
+        text: string;
+        label?: string;
+        old?: string;
+    }
+</script>
+
+<script lang="ts">
+    import Icon from "./Icon.svelte";
+    import Tag from "./Tag.svelte";
+
+    // 一行補充資訊（共用元件）：標籤、圖示加文字、純文字。景點卡片、行程列的小字、每天的摘要都用這個。
+    // 每段文字的框都切到 cap 和基線之間（框 ≈ 字），全部用 align-items: center 置中，不手動位移；
+    // 標籤（20px 高）比旁邊 14px 的字略高。延後時舊的值劃掉、新的值紅色粗體。
+    // fit：只排一行，放不下的那幾段（會換到下一行的）整段不顯示，不會只切掉半個字（例如總覽的窄欄，行程列最多兩行）
+    let {
+        tags = [],
+        items = [],
+        size = 14,
+        gap = 10,
+        fit = false,
+    }: { tags?: { label: string; bg: string }[]; items?: MetaItem[]; size?: number; gap?: number; fit?: boolean } = $props();
+
+    let line: HTMLSpanElement | undefined = $state();
+    $effect(() => {
+        if (!fit || !line) return;
+        const el = line;
+        void tags;
+        void items;
+        let lastW = -1;
+        const check = () => {
+            const kids = [...el.children] as HTMLElement[];
+            kids.forEach((k) => (k.style.display = ""));
+            const top = kids[0]?.offsetTop ?? 0;
+            // 從第二段開始，位置比第一段低（換行了）就藏起來
+            for (const k of kids) if (k.offsetTop > top + 2) k.style.display = "none";
+        };
+        const ro = new ResizeObserver(() => {
+            // 只在寬度改變時重算（藏起來後高度會變，不能因為這樣又重算）
+            if (el.clientWidth === lastW) return;
+            lastW = el.clientWidth;
+            check();
+        });
+        ro.observe(el);
+        check();
+        return () => ro.disconnect();
+    });
+</script>
+
+<span class="line" bind:this={line} style:column-gap="{gap}px" style:font-size="{size}px">
+    {#each tags as tg (tg.label)}<Tag label={tg.label} bg={tg.bg} size="md" />{/each}
+    {#each items as it, i (i)}
+        <span class="item" style:gap={size >= 14 ? "4px" : "3px"} title={it.label || undefined}>
+            {#if it.icon}<Icon d={it.icon} size={size - 1} />{/if}
+            {#if it.old}<span class="t old">{it.old}</span><span class="t late">{it.text}</span>{:else}<span class="t">{it.text}</span>{/if}
+        </span>
+    {/each}
+</span>
+
+<style>
+    .line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        row-gap: 6px;
+        min-width: 0;
+        line-height: 1.5;
+        color: var(--ink2);
+    }
+    .item {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+    }
+    .old {
+        margin-right: 1px;
+        font-size: 0.9em;
+        text-decoration: line-through;
+    }
+    .late {
+        color: var(--warn);
+        font-weight: var(--bold);
+    }
+</style>

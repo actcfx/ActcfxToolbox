@@ -7,3 +7,6 @@ node_modules/
 CLAUDE.md
 .feedback/
 .astro/
+.dev.vars
+.env
+projects/*/.env

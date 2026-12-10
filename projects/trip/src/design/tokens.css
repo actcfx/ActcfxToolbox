@@ -1,0 +1,259 @@
+/* 旅攜歸新版面的顏色和字型（和畫布「色票」一致）。
+   層次：頁面底色 → 區塊 → 卡片，越上層越淺。手機版沒有區塊這一層（.phone 覆寫）。
+   主題：跟著系統；html 加上 data-theme="light" 或 "dark" 可以手動指定。 */
+
+:root {
+    --font: "M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+    /* 字重只用兩級：一般 Regular、粗 Bold */
+    --regular: 400;
+    --bold: 700;
+
+    /* 動畫的速度曲線：所有動畫都用同一條（Apple 的 spring，bounce 0，只用 duration 和 bounce 兩個參數）
+       duration 0.35（比 SwiftUI 預設的 0.5 快一點）；bounce 0 的 spring 形狀固定，duration 只影響時間，所以 linear() 的點不變
+       用 linear() 把 spring 的位置曲線取 41 個點；--ease-time 是 spring 停下來（誤差 < 0.2%）的時間（0.35 × 1.348）
+       移動（滑塊、往左滑、底部面板、換頁、深淺切換）用 --ease-time；顏色、透明度、陰影的變化用比較短的時間（滑過 0.15s、淡入淡出 0.25s），曲線一樣 */
+    --ease: linear(0, 0.019, 0.068, 0.134, 0.208, 0.286, 0.363, 0.436, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.795, 0.826, 0.852, 0.874, 0.894, 0.91, 0.924, 0.936, 0.946, 0.955, 0.962, 0.968, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.997, 0.997, 0.998, 1);
+    --ease-time: 0.47s;
+
+    /* 中性色（淺色） */
+    --bg: #e5e5ea;
+    --panel: #f2f2f7;
+    --panel-clear: rgba(242, 242, 247, 0);
+    --card: #ffffff;
+    --fill: #ffffff;
+    --sub: #e9e9eb;
+    --ink: #1d1d1f;
+    --ink2: #6e6e73;
+    --sep: #d2d2d7;
+    --map-bg: #eeebe5;
+    /* 可以拖動的元件（行程卡、景點卡）的陰影 */
+    --card-shadow: 0 1px 2px rgba(37, 52, 86, 0.08), 0 2px 8px rgba(37, 52, 86, 0.08);
+    /* 可以拖動的卡片：滑鼠移上去時陰影變大，像被拿起來 */
+    --card-lift: 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14);
+    /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；白底的選項變淺灰；卡片和行程列疊一層淡色 */
+    --accent-hover: #eac002;
+    --accent-press: #d0aa00;
+    --sub-hover: #e0e0e4;
+    --sub-press: #d6d6db;
+    --chip-on-hover: #f8f8fb;
+    --chip-on-press: #efeff4;
+    --veil-hover: rgba(37, 52, 86, 0.05);
+    --veil-press: rgba(37, 52, 86, 0.1);
+    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「編輯」灰底；底部面板後面的暗色 */
+    --glass: rgba(255, 255, 255, 0.72);
+    --glass-edge: rgba(0, 0, 0, 0.06);
+    --tab-on: rgba(37, 52, 86, 0.08);
+    --swipe-edit: #8e8e93;
+    --scrim: rgba(0, 0, 0, 0.25);
+    /* 選中的選項（日期、篩選）：白底 */
+    --chip-on: #ffffff;
+    --pin-off: #c7c7cc;
+    --pop-shadow: 0 8px 28px rgba(37, 52, 86, 0.18), 0 1px 3px rgba(37, 52, 86, 0.12);
+
+    /* 色票（依〈Color for Designers〉：主色黃只給可以點的東西；藍色 #8BA4DA 的色階只給不能點的強調） */
+    --accent: #f7cb0d;
+    --accent-ink: #1d1d1f;
+    --accent-text: #4c6293;
+    --sec: #8ba4da;
+    --sec-text: #354a79;
+    --sec-soft: #bbdafa;
+    --warn: #d42734;
+    --ok: #aed056;
+    /* 陰影帶一點藍（藍色色階最深的一階 #253456） */
+    --shadow-rgb: 37, 52, 86;
+
+    /* 標籤：粉彩底＋黑字 */
+    --tag-ink: #1d1d1f;
+    --tag-sight: #c9eaf2;
+    --tag-food: #ffdcbc;
+    --tag-shop: #e3defe;
+    --tag-other: #e3e1eb;
+    --tag-pitfall: #fbb2bb;
+    --tag-info: #d9ecb5;
+    --tag-must: #fadadb;
+    --tag-want: #d5e7e7;
+    --tag-booked: #d4def7;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #000000;
+        --panel: #1c1c1e;
+        --panel-clear: rgba(28, 28, 30, 0);
+        --card: #1c1c1e;
+        --fill: #2c2c2e;
+        --sub: #2c2c2e;
+        --ink: #f5f5f7;
+        --ink2: #a1a1a6;
+        --sep: #38383a;
+        --map-bg: #242426;
+    --chip-on: #3a3a3c;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+    --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
+        --chip-on: #3a3a3c;
+        --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+        --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
+        --pin-off: #48484a;
+        --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
+        --accent: #e4bf3d;
+        --accent-text: #8ba4da;
+        --sec-text: #aac4fc;
+        --sec-soft: #253456;
+        --warn: #fe5c5c;
+        --shadow-rgb: 0, 0, 0;
+        /* 標籤：低彩度的暗底＋淺灰字 */
+        --tag-ink: #e5e5ea;
+        --tag-sight: #395860;
+        --tag-food: #6d4a26;
+        --tag-shop: #544b74;
+        --tag-other: #53515a;
+        --tag-pitfall: #6e323c;
+        --tag-info: #4b592b;
+        --tag-must: #664a4c;
+        --tag-want: #465656;
+        --tag-booked: #323d5e;
+        --accent-hover: #f7cb0d;
+        --accent-press: #d0aa00;
+        --sub-hover: #38383a;
+        --sub-press: #444446;
+        --chip-on-hover: #444446;
+        --chip-on-press: #4a4a4c;
+        --veil-hover: rgba(255, 255, 255, 0.06);
+        --veil-press: rgba(255, 255, 255, 0.11);
+        --glass: rgba(44, 44, 46, 0.72);
+        --glass-edge: rgba(255, 255, 255, 0.08);
+        --tab-on: rgba(255, 255, 255, 0.14);
+        --scrim: rgba(0, 0, 0, 0.5);
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: #000000;
+    --panel: #1c1c1e;
+    --panel-clear: rgba(28, 28, 30, 0);
+    --card: #1c1c1e;
+    --fill: #2c2c2e;
+    --sub: #2c2c2e;
+    --ink: #f5f5f7;
+    --ink2: #a1a1a6;
+    --sep: #38383a;
+    --map-bg: #242426;
+    --pin-off: #48484a;
+    --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
+    --accent: #e4bf3d;
+    --accent-text: #8ba4da;
+    --sec-text: #aac4fc;
+    --sec-soft: #253456;
+    --warn: #fe5c5c;
+    --shadow-rgb: 0, 0, 0;
+    /* 標籤：低彩度的暗底＋淺灰字 */
+    --tag-ink: #e5e5ea;
+    --tag-sight: #395860;
+    --tag-food: #6d4a26;
+    --tag-shop: #544b74;
+    --tag-other: #53515a;
+    --tag-pitfall: #6e323c;
+    --tag-info: #4b592b;
+    --tag-must: #664a4c;
+    --tag-want: #465656;
+    --tag-booked: #323d5e;
+    --accent-hover: #f7cb0d;
+    --accent-press: #d0aa00;
+    --sub-hover: #38383a;
+    --sub-press: #444446;
+    --chip-on-hover: #444446;
+    --chip-on-press: #4a4a4c;
+    --veil-hover: rgba(255, 255, 255, 0.06);
+    --veil-press: rgba(255, 255, 255, 0.11);
+    --glass: rgba(44, 44, 46, 0.72);
+    --glass-edge: rgba(255, 255, 255, 0.08);
+    --tab-on: rgba(255, 255, 255, 0.14);
+    --scrim: rgba(0, 0, 0, 0.5);
+}
+
+/* 手機：頁面底色上直接放卡片，沒有區塊這一層 */
+.phone {
+    --bg: #f2f2f7;
+    --panel: #ffffff;
+    --card: #ffffff;
+    --fill: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .phone {
+        --bg: #000000;
+        --panel: #1c1c1e;
+        --card: #1c1c1e;
+        --fill: #1c1c1e;
+    }
+}
+
+:root[data-theme="dark"] .phone {
+    --bg: #000000;
+    --panel: #1c1c1e;
+    --card: #1c1c1e;
+    --fill: #1c1c1e;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input {
+    font-family: inherit;
+}
+
+/* 色塊和圖示旁的文字：切掉字形上下多餘的空間（cap 到 alphabetic），再由外層的 align-items 置中，不手動位移。
+   Safari 18.2+、Chrome 133+ 支援；Firefox 不支援時會偏下約 1px */
+.t {
+    text-box: trim-both cap alphabetic;
+}
+
+/* 深淺切換的動畫（theme.ts）：新舊兩張畫面不要淡入淡出，只用往外擴散的圓 */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+/* 按鈕的字不能選取（點按鈕時不會不小心選到字）；卡片是 div，字還是可以選取 */
+button {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* 換日期（和總覽）時，新的內容從旁邊滑進來：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定）；曲線和其他動畫一樣 */
+@keyframes page-in {
+    from {
+        transform: translateX(var(--page-from, 0px));
+        opacity: 0;
+    }
+}
+.page-in {
+    animation: page-in var(--ease-time) var(--ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+    .page-in {
+        animation: none;
+    }
+}
+
+/* 手機（手指操作）：按鈕的觸碰範圍比看起來大一點，往外多 6px，小按鈕也按得到 */
+@media (pointer: coarse) {
+    button {
+        position: relative;
+    }
+    button::before {
+        content: "";
+        position: absolute;
+        inset: -6px;
+    }
+}

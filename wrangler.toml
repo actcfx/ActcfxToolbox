@@ -1,18 +1,54 @@
-# Cloudflare Workers（靜態網站）設定
+# Cloudflare Workers 設定（靜態網站 + 後端 API）
 # 部署：Cloudflare 的 Build command 跑 `npm run build`，Deploy command 跑 `npx wrangler deploy`
+# 本機測試整個網站（含 API）：`npm run build && npx wrangler dev`
 name = "actcfxtoolbox"
+main = "worker/index.js"
 compatibility_date = "2026-11-01"
 
+# 靜態檔案；/<slug>/api/* 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 not_found_handling = "404-page"
+run_worker_first = ["/*/api/*"]
 
-# ── 需要後端 API 時才打開（見 docs/USAGE.md）──
-# main = "worker/index.js"
-# [assets]  ← 上面那段 [assets] 再加這兩行：
-# binding = "ASSETS"
-# run_worker_first = ["/*/api/*"]
-#
+# 旅遊行程規劃（projects/trip/）：每份行程是一個 Durable Object，資料存在它自己的 SQLite
+[[durable_objects.bindings]]
+name = "TripRoom"
+class_name = "TripRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TripRoom"]
+
+# ── alpha 版：另一個 Worker（actcfxtoolbox-alpha），由 alpha branch 部署 ──
+# Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 alpha，
+# Build command：npm run build；Deploy command：npx wrangler deploy --env alpha
+# 有 Durable Object 的 Worker 沒有 preview 網址，所以 alpha 用獨立的 Worker；
+# 環境裡的 Durable Object 和 migrations 不會繼承，要再寫一次（alpha 的行程資料和正式版分開）
+[env.alpha]
+name = "actcfxtoolbox-alpha"
+
+[env.alpha.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = ["/*/api/*"]
+
+[[env.alpha.durable_objects.bindings]]
+name = "TripRoom"
+class_name = "TripRoom"
+
+[[env.alpha.migrations]]
+tag = "v1"
+new_sqlite_classes = ["TripRoom"]
+
+# 祕密值（不要寫在這裡）：
+# npx wrangler secret put GOOGLE_MAPS_SERVER_KEY   ← Google Routes API 用的伺服器端 key
+# npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha   ← alpha 版要另外設定一次
+# 本機開發放在根目錄的 .dev.vars（不進 git），格式：GOOGLE_MAPS_SERVER_KEY=...
+
+# ── 其他專案需要儲存資料時再打開（見 docs/USAGE.md）──
 # [[kv_namespaces]]
 # binding = "KV"
 # id = "<your-kv-id>"
