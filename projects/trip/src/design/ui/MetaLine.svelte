@@ -11,7 +11,7 @@
     import Icon from "./Icon.svelte";
     import Tag from "./Tag.svelte";
 
-    // 一行補充資訊（共用元件）：標籤、圖示加文字、純文字。景點卡片、行程列的小字、每天的摘要都用這個。
+    // 一行補充資訊（共用元件）：標籤、圖示加文字、純文字。景點池、行程列的小字、每天的摘要都用這個。
     // 每段文字的框都切到 cap 和基線之間（框 ≈ 字），全部用 align-items: center 置中，不手動位移；
     // 標籤（20px 高）比旁邊 14px 的字略高。延後時舊的值劃掉、新的值紅色粗體。
     // fit：只排一行，放不下的那幾段（會換到下一行的）整段不顯示，不會只切掉半個字（例如總覽的窄欄，行程列最多兩行）
@@ -33,9 +33,10 @@
         const check = () => {
             const kids = [...el.children] as HTMLElement[];
             kids.forEach((k) => (k.style.display = ""));
-            const top = kids[0]?.offsetTop ?? 0;
-            // 從第二段開始，位置比第一段低（換行了）就藏起來
-            for (const k of kids) if (k.offsetTop > top + 2) k.style.display = "none";
+            // 第一行的下緣：比較高的標籤和比較矮的文字垂直置中，文字的上緣會比標籤低一點，所以不能只比上緣
+            const bottom = Math.max(...kids.filter((k) => k.offsetTop <= (kids[0]?.offsetTop ?? 0) + 2).map((k) => k.offsetTop + k.offsetHeight), 0);
+            // 從第二段開始，整段在第一行的下面（換行了）就藏起來
+            for (const k of kids) if (k.offsetTop >= bottom - 2) k.style.display = "none";
         };
         const ro = new ResizeObserver(() => {
             // 只在寬度改變時重算（藏起來後高度會變，不能因為這樣又重算）
@@ -45,7 +46,13 @@
         });
         ro.observe(el);
         check();
-        return () => ro.disconnect();
+        // 字型載入後文字變寬（框的寬度沒變，ResizeObserver 不會通知）：再算一次
+        let live = true;
+        document.fonts?.ready.then(() => live && check());
+        return () => {
+            live = false;
+            ro.disconnect();
+        };
     });
 </script>
 

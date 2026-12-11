@@ -1,13 +1,14 @@
 <script lang="ts">
     // 元件頁（/trip/components/）：列出所有元件和它們的變種，和畫布的「元件總覽」看板一樣。
     // 每個元件都是程式裡真正的元件，可以實際滑過、點、滑動。之後的頁面都用這些元件組合，謹慎新增元件。
-    import { Button, ChoiceChip, IconButton, RowActions, ItemDetail, MapView, MetaLine, PlaceCard, Segmented, Tag, TimelineBlock, TimelineRow } from "./ui";
+    import { Button, ChoiceChip, IconButton, RowActions, ItemDetail, MapView, MetaLine, Segmented, Tag, TimelineBlock, TimelineRow, TripCard } from "./ui";
     import * as D from "./ui/desktop";
     import * as M from "./ui/phone";
     import { ic, type IconName } from "./icons";
     import { bookedTag, catTag, days, members, pool, priorityTag, remindTag, tipTag, trip } from "./sample";
     import { toggleTheme } from "./theme";
-    import { buildDay, detailOf, pinsOf, poolCards, statsOf, type Row } from "./timeline";
+    import { buildDay, detailOf, detailRows, pinsOf, poolRows, statsOf, type Row } from "./timeline";
+    import { reflow } from "./ui/motion";
 
 
     // 選項、分段控制：可以實際點
@@ -48,9 +49,12 @@
     });
     const delayedRow = $derived(buildDay(days[1], noop, { late: { "D2:ueno": true }, toggleLate: () => {} }).rows.find((r) => r.id === "ueno"));
 
-    const cards = poolCards(pool);
+    const cards = poolRows(pool);
+    // 動畫 reflow 的示範：打亂順序時每一張卡片滑到新的位置
+    let demo = $state(poolRows(pool).slice(0, 4));
     const sel = $derived(detailOf(days[0], built(0).extra, "sensoji")!);
-    const pins = pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26);
+    const route = { left: 90, top: 40, w: 220, h: 90 };
+    const pins = pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26, route);
 
     // 所有標籤（「美食」同時是類別和注意事項的種類，只列一次）
     const tagList: [string, string][] = [
@@ -111,10 +115,11 @@
         </section>
 
         <section class="card">
-            <h3>編輯和刪除 RowActions</h3>
-            <p>卡片和每一列右邊的編輯、刪除，和標題旁的新增（電腦，只亮圖示）</p>
+            <h3>複製、編輯和刪除 RowActions</h3>
+            <p>卡片和每一列右邊的複製、編輯、刪除，和標題旁的新增（電腦，只亮圖示）</p>
             <div class="vars">
-                <div class="var"><RowActions what="行程" /><span>md：行程、景點卡、子行程、備案、資訊、注意事項</span></div>
+                <div class="var"><RowActions what="行程" oncopy={noop} /><span>md 含複製：行程卡、景點池</span></div>
+                <div class="var"><RowActions what="行程" /><span>md 編輯和刪除：子行程、備案、資訊、注意事項</span></div>
                 <div class="var"><RowActions what="飯店" editOnly /><span>md 只有編輯：飯店、機場</span></div>
                 <div class="var"><RowActions what="交通" editOnly size="sm" /><span>sm 只有編輯：交通</span></div>
                 <div class="var"><RowActions what="資訊" add /><span>md 新增：資訊、注意事項的標題旁</span></div>
@@ -153,7 +158,7 @@
 
         <section class="card">
             <h3>一行補充資訊 MetaLine</h3>
-            <p>行程的小字、景點卡、每天的摘要</p>
+            <p>行程的小字、景點池、每天的摘要</p>
             <div class="stack">
                 <MetaLine tags={[{ label: "景點", bg: catTag["景點"] }, { label: "必去", bg: priorityTag["必去"] }]} items={[{ text: "停留 1 小時 30 分" }]} gap={8} />
                 <MetaLine items={statsOf(days[0], {})} gap={12} />
@@ -163,8 +168,9 @@
 
         <section class="card">
             <h3>地圖 MapView</h3>
-            <p>整張地圖、小地圖</p>
-            <div class="map"><MapView height="170px" {pins} route={{ left: 90, top: 40, w: 220, h: 90 }} /></div>
+            <p>整張地圖、小地圖；選中的點變大，其他變灰；拖移中的行程用主題色</p>
+            <div class="map"><MapView height="170px" {pins} {route} /></div>
+            <div class="map"><MapView height="170px" pins={pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26, route, true)} {route} /></div>
         </section>
 
         <section class="card wide">
@@ -193,22 +199,82 @@
             <p>切換總覽和每一天</p>
             <div class="panel"><D.DateStrip {days} {overviewOn} {dayOn} onOverview={() => (overviewOn = true)} onDay={(i) => ((overviewOn = false), (dayOn = i))} /></div>
         </section>
-        <div class="grid two">
-            <section class="card">
-                <h3>行程卡片 TimelineBlock（電腦）</h3>
-                <p>行程表的一張卡片（滑過出現編輯和刪除）</p>
-                <div class="panel pad">
-                    {#each built(0).blocks.slice(2, 5) as b, i (i)}<TimelineBlock block={b} travelOpen={travelAll} onTravel={() => (travelAll = !travelAll)} />{/each}
+        <!-- 行程卡只有一個共用元件（TripCard），行程表、景點池、子行程、備案、放的位置都是它的變種 -->
+        <section class="card">
+            <h3>行程卡 TripCard（電腦）</h3>
+            <p>行程表、景點池、行程資訊的子行程和備案都用這一張卡片，只換資料（TimelineRow）；滑過出現編輯和刪除，可以拖的再往上浮</p>
+            <div class="grid two">
+                <div>
+                    <h4>行程表（有時間）：放在 TimelineBlock 裡（上面是交通）</h4>
+                    <div class="panel pad">
+                        {#each built(0).blocks.slice(2, 5) as b, i (i)}<TimelineBlock block={b} travelOpen={travelAll} onTravel={() => (travelAll = !travelAll)} />{/each}
+                    </div>
                 </div>
-            </section>
-            <section class="card">
-                <h3>景點卡 PlaceCard（電腦）</h3>
-                <p>景點池的地點（滑過出現編輯和刪除）</p>
-                <div class="panel pad stack">
-                    {#each cards.slice(0, 3) as p (p.name)}<PlaceCard place={p} />{/each}
+                <div>
+                    <h4>景點池（沒有時間）</h4>
+                    <div class="panel pad stack">
+                        {#each cards.slice(0, 3) as p (p.name)}<TripCard key={"c" + p.name} what="景點" shell row={p} />{/each}
+                    </div>
                 </div>
-            </section>
-        </div>
+                <div>
+                    <h4>子行程（沒有時間的也留著時間欄；預定的時間是藍色；下面多的幾行）</h4>
+                    <div class="panel pad stack">
+                        {#each detailRows(sel).subs.slice(0, 3) as r (r.id)}<TripCard key={"s" + r.id} what="子行程" shell row={r} />{/each}
+                    </div>
+                </div>
+                <div>
+                    <h4>備案（沒有時間）</h4>
+                    <div class="panel pad stack">
+                        {#each detailRows(sel).backups as r (r.id)}<TripCard key={"b" + r.id} what="備案" shell row={r} />{/each}
+                    </div>
+                </div>
+                <div>
+                    <h4>放的位置（placeholder）：加入（拖進別的列表）、排序（同一個列表裡）</h4>
+                    <div class="panel pad stack">
+                        <div class="slotdemo"><TripCard key="slot-add" placeholder slotMode="add" /></div>
+                        <div class="slotdemo"><TripCard key="slot-add2" placeholder slotMode="add" slotLabel={"會砍掉 上野公園、阿美橫町"} /></div>
+                        <div class="slotdemo tall"><TripCard key="slot-sort" placeholder slotMode="sort" /></div>
+                    </div>
+                </div>
+                <div>
+                    <h4>行程表的放的位置（TimelineBlock 的 slot 變種）、交通先藏起時間（pending）與計算中</h4>
+                    <p>拖進行程表時，放的位置是列表裡的一項：上面一段虛線（新的交通），下一張的交通先藏起時間；串接地圖服務尚未回傳時顯示交通計算中與時間等待狀態</p>
+                    <div class="panel pad">
+                        <TimelineBlock block={built(0).blocks[2]} travelOpen={false} />
+                        <TimelineBlock slot={{ height: 56, mode: "add", label: "", topLine: true, bottomLine: false }} />
+                        <TimelineBlock block={built(0).blocks[3]} pending travelOpen={false} />
+                        <TimelineBlock
+                            block={{
+                                ...built(0).blocks[2],
+                                travel: { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true },
+                                rows: built(0).blocks[2].rows.map((r) => ({ ...r, timeLoading: true })),
+                            }}
+                            travelOpen={false}
+                        />
+                        <TimelineBlock
+                            block={{
+                                ...built(0).blocks[2],
+                                travel: { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true },
+                                rows: built(0).blocks[2].rows.map((r) => ({ ...r, time: "", end: "", timeLoading: true })),
+                            }}
+                            travelOpen={false}
+                        />
+                    </div>
+                </div>
+                <div>
+                    <h4>動畫的變種（ui/motion.ts，改動畫只改這個檔案）</h4>
+                    <p>reflow 排序滑動；shrinkToPool 拖起時變成景點池變種；land 先移過去再沉下去；growIn 放進行程表；returnHome 沒有地方放時回原位；deleteWithMerge 刪除行程時前後交通融合；slideIn / slideOut 手機換頁和換日期左右移動</p>
+                </div>
+                <div>
+                    <h4>動畫：排序 reflow（ui/motion.ts）</h4>
+                    <p>列表的順序改變時，每一張卡片從原本的位置滑到新的位置（景點池拖移時用這個）</p>
+                    <Button size="sm" label="打亂順序" onclick={() => (demo = [...demo].sort(() => Math.random() - 0.5))} />
+                    <div class="panel pad stack top">
+                        {#each demo as p (p.name)}<div animate:reflow><TripCard key={"m" + p.name} what="景點" shell row={p} /></div>{/each}
+                    </div>
+                </div>
+            </div>
+        </section>
         <section class="card">
             <h3>行程詳情 ItemDetail（電腦）</h3>
             <p>點行程後的詳細資訊</p>
@@ -227,10 +293,17 @@
             </div>
         </section>
         <section class="card">
-            <h3>行程卡片 TimelineBlock（手機）</h3>
-            <p>行程表的一張卡片（往左滑出現編輯和刪除）</p>
+            <h3>行程卡 TripCard：行程表（手機）</h3>
+            <p>放在 TimelineBlock 裡（上面是交通）；往左滑出現編輯和刪除，長按拖移</p>
             <div class="phone frame">
                 <div class="scrollpad">{#each built(0).blocks as b, i (i)}<TimelineBlock block={b} phone travelOpen={travelAll} onTravel={() => (travelAll = !travelAll)} />{/each}</div>
+            </div>
+        </section>
+        <section class="card">
+            <h3>往左滑 SwipeRow（手機）</h3>
+            <p>往左滑出現編輯和刪除、滑到底刪除、往右滑有橡皮筋；行程卡（行程表的每一組、景點池）都用這一個（滑鼠也可以拖）</p>
+            <div class="phone frame">
+                <div class="scrollpad"><div class="stack">{#each cards.slice(0, 3) as p (p.name)}<TripCard key={"p" + p.name} phone what="景點" shell row={p} />{/each}</div></div>
             </div>
         </section>
         <section class="card">
@@ -239,7 +312,7 @@
             <div class="phone frame">
                 <div class="scrollpad">
                     <Button label="打開底部面板" onclick={() => (sheet = true)} />
-                    <div class="stack top">{#each cards.slice(0, 2) as p (p.name)}<PlaceCard place={p} phone />{/each}</div>
+                    <div class="stack top">{#each cards.slice(0, 2) as p (p.name)}<TripCard key={"q" + p.name} phone what="景點" shell row={p} />{/each}</div>
                 </div>
                 <div class="tabwrap"><M.TabBar items={phoneTabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => (tab = id), shift: id === "pool" }))} /></div>
                 {#if sheet}
@@ -313,6 +386,32 @@
         margin: 0;
         font-size: 16px;
         font-weight: var(--bold);
+    }
+    /* 一個元件的各種變種：小標題 + 示範 */
+    h4 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: var(--bold);
+    }
+    .grid.two > div {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+    }
+    .grid.two > div > h4 {
+        margin: 0;
+    }
+    /* 放的位置的示範：高度由拖移決定，這裡固定一個高度 */
+    .slotdemo {
+        display: grid;
+        height: 56px;
+    }
+    .slotdemo:nth-child(2) {
+        height: 84px;
+    }
+    .slotdemo.tall {
+        height: 76px;
     }
     .demo {
         display: flex;

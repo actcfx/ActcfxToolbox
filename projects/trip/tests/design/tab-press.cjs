@@ -1,0 +1,40 @@
+// 分頁列按下：按鈕自己的底色變深（不疊遮罩）；行程卡拖起後很快（還沒變成景點池變種前）放進景點池也正常（用 land）
+const { chromium } = require('playwright');
+(async () => {
+    const b = await chromium.launch();
+    const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
+    const errs = [];
+    const p = await b.newPage({ viewport: { width: 402, height: 874 } });
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(process.argv[2] + '?layout=phone');
+    await p.waitForTimeout(800);
+    const tab = p.locator('nav.tabbar button[aria-label="地圖"]');
+    const r = await tab.boundingBox();
+    const st = () => tab.evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, img: getComputedStyle(e).backgroundImage }));
+    const s0 = await st();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(250);
+    const s1 = await st();
+    await p.mouse.up();
+    report('tab bar: pressing gives the button its own background (no overlay image)', s0.bg !== s1.bg && s1.img === 'none', JSON.stringify([s0, s1]));
+    // 電腦：行程卡拖起後 0.2 秒就放進景點池（還沒換成景點池變種）
+    const d = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+    d.on('pageerror', (e) => errs.push(e.message));
+    await d.goto(process.argv[2] + '?layout=desktop');
+    await d.waitForTimeout(800);
+    const c = await d.locator('.col [data-drag-id="skytree"]').boundingBox();
+    const f = await d.locator('.placelist [data-drag-id]').first().boundingBox();
+    await d.mouse.move(c.x + 150, c.y + c.height / 2);
+    await d.mouse.down();
+    await d.mouse.move(f.x + 100, f.y + 10, { steps: 6 });
+    await d.waitForTimeout(80);
+    await d.mouse.up();
+    await d.waitForTimeout(1200);
+    const pool = await d.evaluate(() => [...document.querySelectorAll('.placelist [data-drag-id]')].map((e) => e.dataset.dragId));
+    const leftover = await d.evaluate(() => [...document.querySelectorAll('body > *')].some((e) => e.style.zIndex === '60'));
+    const hidden = await d.evaluate(() => [...document.querySelectorAll('.placelist [data-drag-id]')].some((e) => getComputedStyle(e).visibility === 'hidden'));
+    report('quick drop into the pool: card added, no floating card left, nothing left hidden', pool[0] === '東京晴空塔' && !leftover && !hidden, JSON.stringify(pool));
+    console.log(errs.length ? errs : 'no page errors');
+    await b.close();
+})();

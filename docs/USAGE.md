@@ -61,7 +61,7 @@
 - 網站圖示的原始檔是 `assets/icon.svg`（照狐狸 emoji 的形狀畫的北極狐頭：寬耳朵、往外翹的臉頰毛，全白，只有深色的外框、眼睛和鼻子；透明背景）。改了之後執行 `npm run icons`，會產生 `public/favicon.svg`、`favicon.ico`（16、32、48px）和主畫面用的 `apple-touch-icon.png`、`icon-192.png`、`icon-512.png`（淺灰底滿版方形，系統會自己裁成圓角）。`public/site.webmanifest` 列出這些圖示。
 - 連結預覽圖（Open Graph，1200×630）由 `npm run og` 產生：先建置入口網站和全部專案，再用 Chromium 截取每個網頁最上方 1200×630 的畫面（深色模式）。首頁是 `public/og/site.png`（404 也用這張），每個專案是 `public/og/<slug>.png`。這些圖會進 git，因為 Cloudflare 建置時沒有瀏覽器可以產生它們。改了頁面最上方的內容後，記得重跑。
 - `npm run og` 需要 Playwright 的 Chromium，第一次先跑 `npx playwright install chromium`。
-- 各頁面的 `<head>` 標籤由 `packages/shared/PageMeta.astro` 產生。預覽圖要完整網址，網域設定在每個 `astro.config.mjs` 的 `site`（`https://tool.actcfx.net`）。
+- 各頁面的 `<head>` 標籤由 `packages/shared/PageMeta.astro` 產生。預覽圖要完整網址，網域設定在每個 `astro.config.mjs` 的 `site`：預設是 `https://tool.actcfx.net`，建置時有環境變數 `SITE_URL` 就用它（alpha 版用）。
 
 ## 上架新專案
 
@@ -123,6 +123,7 @@
 4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `alpha` 時才不會也在正式版建置。
 5. 網址：預設是 `actcfxtoolbox-alpha.<帳號>.workers.dev`；要自己的網域時，到 alpha Worker 的 Settings → Domains & Routes 加上（例如 `alpha.tool.actcfx.net`）。
 6. 祕密值要另外設定一次：`npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha`。
+7. 連結預覽圖：alpha Worker → Settings → Build → Variables and secrets 加上 `SITE_URL`，值是 alpha 的網址（例如 `https://alpha.tool.actcfx.net`）。預覽圖和連結（`og:image`、`og:url`）要完整網址，沒有設定時會指到正式版的 `https://tool.actcfx.net`。這是建置時的變數，不是執行時的。
 
 之後把要測試的修改 merge（或 push）到 `alpha`，alpha 網址就會更新；正式版只跟著 `main`。
 

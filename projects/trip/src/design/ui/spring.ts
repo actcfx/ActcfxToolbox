@@ -52,3 +52,16 @@ export function tracker() {
         },
     };
 }
+
+// 同一條曲線寫成 0～1 的函式（給 Svelte 的 in/out 動畫用）：p 是經過的時間比例（0～1），回傳走了多少（0～1）
+// T = 0.47 秒是 spring 停下來的時間（tokens.css 的 --ease-time）
+export function springEase(p: number) {
+    const T = 0.47;
+    const w = (2 * Math.PI) / DURATION;
+    const x = (t: number) => 1 - (1 + w * t) * Math.exp(-w * t);
+    return x(p * T) / x(T);
+}
+// Svelte 的 out 動畫：t 從 1 走到 0，曲線直接用 springEase（Svelte 會反過來套用），退出時就是「一開始快、最後慢慢停」
+export const springOut = springEase;
+// 動畫的時間（tokens.css 的 --ease-time）
+export const easeTime = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ease-time")) * 1000 || 470;

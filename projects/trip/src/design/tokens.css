@@ -26,10 +26,12 @@
     --ink2: #6e6e73;
     --sep: #d2d2d7;
     --map-bg: #eeebe5;
-    /* 可以拖動的元件（行程卡、景點卡）的陰影 */
+    /* 可以拖動的元件（行程卡）的陰影 */
     --card-shadow: 0 1px 2px rgba(37, 52, 86, 0.08), 0 2px 8px rgba(37, 52, 86, 0.08);
     /* 可以拖動的卡片：滑鼠移上去時陰影變大，像被拿起來 */
+    /* --card-lift：滑鼠移上去（像被拿起來）；--card-float：拖起來的時候（浮得更高、影子更遠） */
     --card-lift: 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14);
+    --card-float: 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24);
     /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；白底的選項變淺灰；卡片和行程列疊一層淡色 */
     --accent-hover: #eac002;
     --accent-press: #d0aa00;
@@ -37,12 +39,15 @@
     --sub-press: #d6d6db;
     --chip-on-hover: #f8f8fb;
     --chip-on-press: #efeff4;
-    --veil-hover: rgba(37, 52, 86, 0.05);
-    --veil-press: rgba(37, 52, 86, 0.1);
-    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「編輯」灰底；底部面板後面的暗色 */
+    /* 可以點的提示（行程卡）：自己的底色混進一點這個顏色（滑過 --tint-hover、按下 --tint-press） */
+    --tint-ink: rgb(37, 52, 86);
+    --tint-hover: 5%;
+    --tint-press: 10%;
+    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「複製」藍底、「編輯」灰底；底部面板後面的暗色 */
     --glass: rgba(255, 255, 255, 0.72);
     --glass-edge: rgba(0, 0, 0, 0.06);
     --tab-on: rgba(37, 52, 86, 0.08);
+    --swipe-copy: #4c6293;
     --swipe-edit: #8e8e93;
     --scrim: rgba(0, 0, 0, 0.25);
     /* 選中的選項（日期、篩選）：白底 */
@@ -87,12 +92,10 @@
         --ink2: #a1a1a6;
         --sep: #38383a;
         --map-bg: #242426;
-    --chip-on: #3a3a3c;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
-    --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
         --chip-on: #3a3a3c;
         --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
         --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
+        --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
         --pin-off: #48484a;
         --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
         --accent: #e4bf3d;
@@ -118,8 +121,9 @@
         --sub-press: #444446;
         --chip-on-hover: #444446;
         --chip-on-press: #4a4a4c;
-        --veil-hover: rgba(255, 255, 255, 0.06);
-        --veil-press: rgba(255, 255, 255, 0.11);
+        --tint-ink: #ffffff;
+        --tint-hover: 6%;
+        --tint-press: 11%;
         --glass: rgba(44, 44, 46, 0.72);
         --glass-edge: rgba(255, 255, 255, 0.08);
         --tab-on: rgba(255, 255, 255, 0.14);
@@ -138,6 +142,10 @@
     --ink2: #a1a1a6;
     --sep: #38383a;
     --map-bg: #242426;
+    --chip-on: #3a3a3c;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+    --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
+    --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
     --pin-off: #48484a;
     --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
     --accent: #e4bf3d;
@@ -163,36 +171,48 @@
     --sub-press: #444446;
     --chip-on-hover: #444446;
     --chip-on-press: #4a4a4c;
-    --veil-hover: rgba(255, 255, 255, 0.06);
-    --veil-press: rgba(255, 255, 255, 0.11);
+    --tint-ink: #ffffff;
+    --tint-hover: 6%;
+    --tint-press: 11%;
     --glass: rgba(44, 44, 46, 0.72);
     --glass-edge: rgba(255, 255, 255, 0.08);
     --tab-on: rgba(255, 255, 255, 0.14);
     --scrim: rgba(0, 0, 0, 0.5);
 }
 
-/* 手機：頁面底色上直接放卡片，沒有區塊這一層 */
+/* 手機：頁面底色上直接放卡片，沒有區塊這一層。
+   卡片都可以拖（長按拖移、往左滑），所以陰影比電腦明顯一點；--card-lift 是長按浮起來時 */
 .phone {
     --bg: #f2f2f7;
     --panel: #ffffff;
     --card: #ffffff;
     --fill: #ffffff;
+    --card-shadow: 0 1px 2px rgba(37, 52, 86, 0.1), 0 3px 12px rgba(37, 52, 86, 0.12);
+    --card-lift: 0 4px 8px rgba(37, 52, 86, 0.12), 0 12px 32px rgba(37, 52, 86, 0.2);
+    --card-float: 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24);
 }
 
 @media (prefers-color-scheme: dark) {
+    /* 深色：底色不用純黑，用很深的灰（#111113）：純黑上面黑色的陰影看不到，卡片可以拖，要看得出浮在上面 */
     :root:not([data-theme="light"]) .phone {
-        --bg: #000000;
+        --bg: #111113;
         --panel: #1c1c1e;
         --card: #1c1c1e;
         --fill: #1c1c1e;
+        --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.75);
+        --card-lift: 0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85);
+        --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
     }
 }
 
 :root[data-theme="dark"] .phone {
-    --bg: #000000;
+    --bg: #111113;
     --panel: #1c1c1e;
     --card: #1c1c1e;
     --fill: #1c1c1e;
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.75);
+    --card-lift: 0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85);
+    --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
 }
 
 html,
@@ -222,6 +242,10 @@ input {
 ::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
+}
+/* 動畫中也可以點：擴散的那一層不接收點擊，點擊直接到下面的頁面 */
+::view-transition {
+    pointer-events: none;
 }
 
 /* 按鈕的字不能選取（點按鈕時不會不小心選到字）；卡片是 div，字還是可以選取 */

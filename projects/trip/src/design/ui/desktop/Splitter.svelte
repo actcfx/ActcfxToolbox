@@ -1,9 +1,9 @@
 <script lang="ts" module>
-    // 讀出這台裝置上次的大小（頁面在建立 Splitter 之前就要知道寬度）
-    export function loadSize(k: string, fallback: number) {
+    // 讀出這台裝置上次的比例（頁面在建立 Splitter 之前就要知道寬度）
+    export function loadRatio(k: string, fallback: number) {
         try {
-            const n = Number(localStorage.getItem("trip.size." + k));
-            return n > 0 ? n : fallback;
+            const n = Number(localStorage.getItem("trip.ratio." + k));
+            return n > 0 && n < 1 ? n : fallback;
         } catch {
             return fallback;
         }
@@ -12,45 +12,53 @@
 
 <script lang="ts">
     // 拖動邊界調整大小（電腦）：放在兩個區塊之間，或某個區塊的邊上。
-    // 往右拖時 value 變大（dir = 1，例如左邊的景點池）或變小（dir = -1，例如右邊的地圖）；限制在 min 到 max 之間。
-    // 滑過時出現一條細線，游標變成左右箭頭；按兩下回到預設值。鍵盤：選到後用左右鍵調整。
-    // 大小記在這台裝置（key），下次打開一樣。
+    // 記的是比例（ratio = 這一塊的寬度 ÷ total），不是 px：視窗變大變小、瀏覽器縮放時，各區塊照比例跟著變，不會跑版。
+    // 往右拖時這一塊變寬（dir = 1，例如左邊的景點池）或變窄（dir = -1，例如右邊的地圖）；寬度限制在 min 到 max（px）之間。
+    // 滑過時出現一條細線，游標變成左右箭頭；按兩下回到預設比例。鍵盤：選到後用左右鍵調整。
+    // 比例記在這台裝置（key），下次打開一樣。
     let {
-        value = $bindable(),
+        ratio = $bindable(),
+        total,
         min,
         max,
         dir = 1,
         initial,
         key,
         label,
-    }: { value: number; min: number; max: number; dir?: 1 | -1; initial: number; key: string; label: string } = $props();
+        inset = 12,
+    }: { ratio: number; total: number; min: number; max: number; dir?: 1 | -1; initial: number; key: string; label: string; inset?: number } = $props();
+    // inset：滑過時那條線上下留多少空間。在兩個圓角區塊之間留 12px；在面板的邊框上（地圖和行程資訊的左邊）用 0，線填滿整條
 
-    let start: { x: number; v: number } | null = $state(null);
-    const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
+    let start: { x: number; px: number } | null = $state(null);
+    const clampPx = (v: number) => Math.min(Math.max(min, max), Math.max(min, v));
+    const px = $derived(clampPx(ratio * total));
+    function set(v: number) {
+        if (total > 0) ratio = clampPx(v) / total;
+    }
     function save() {
         try {
-            localStorage.setItem("trip.size." + key, String(value));
+            localStorage.setItem("trip.ratio." + key, String(ratio));
         } catch {
             // 私密瀏覽等情況不能存，只影響這一次
         }
     }
     function down(e: PointerEvent) {
-        start = { x: e.clientX, v: value };
+        start = { x: e.clientX, px };
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         e.preventDefault();
     }
     function move(e: PointerEvent) {
-        if (start) value = clamp(start.v + dir * (e.clientX - start.x));
+        if (start) set(start.px + dir * (e.clientX - start.x));
     }
     function up() {
         if (!start) return;
         start = null;
         save();
     }
-    function key_(e: KeyboardEvent) {
+    function onKey(e: KeyboardEvent) {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
-        value = clamp(value + (e.key === "ArrowRight" ? 1 : -1) * dir * 16);
+        set(px + (e.key === "ArrowRight" ? 1 : -1) * dir * 16);
         save();
     }
 </script>
@@ -59,10 +67,11 @@
 <div
     class="split"
     class:on={!!start}
+    style:--inset="{inset}px"
     role="separator"
     aria-orientation="vertical"
     aria-label={label}
-    aria-valuenow={value}
+    aria-valuenow={Math.round(px)}
     aria-valuemin={min}
     aria-valuemax={max}
     tabindex="0"
@@ -70,8 +79,8 @@
     onpointermove={move}
     onpointerup={up}
     onpointercancel={up}
-    ondblclick={() => ((value = clamp(initial)), save())}
-    onkeydown={key_}
+    ondblclick={() => ((ratio = initial), save())}
+    onkeydown={onKey}
 ></div>
 
 <style>
@@ -88,8 +97,8 @@
     .split::after {
         content: "";
         position: absolute;
-        top: 12px;
-        bottom: 12px;
+        top: var(--inset);
+        bottom: var(--inset);
         left: 5px;
         width: 2px;
         border-radius: 1px;

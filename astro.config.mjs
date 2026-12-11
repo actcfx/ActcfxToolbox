@@ -7,7 +7,8 @@ import toolboxDev from "@toolbox/shared/dev";
 // In dev, scripts/dev.mjs starts every project on its own port, and links move between them.
 export default defineConfig({
     // Full URLs for link previews (og:image, og:url)
-    site: "https://tool.actcfx.net",
+    // 連結預覽要完整網址；alpha 版在 Cloudflare 的建置變數設定 SITE_URL（例如 https://alpha.tool.actcfx.net）
+    site: process.env.SITE_URL || "https://tool.actcfx.net",
     // Every page is built as <slug>/index.html, so URLs end with "/"
     build: { format: "directory" },
     trailingSlash: "ignore",

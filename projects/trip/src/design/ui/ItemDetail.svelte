@@ -5,20 +5,24 @@
     import MetaLine from "./MetaLine.svelte";
     import RowActions from "./RowActions.svelte";
     import Tag from "./Tag.svelte";
+    import TripCard from "./TripCard.svelte";
     import { ic } from "../icons";
-    import type { Sel } from "../timeline";
+    import { detailRows, type Sel } from "../timeline";
 
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
-    //   子行程、備案：每一列和卡片一樣，可以拖出來（有陰影），電腦滑過時右邊出現編輯和刪除
+    //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
     //   資訊、注意事項：滑鼠在這個區塊裡，標題旁才出現「＋」；滑到某一列時那一列出現編輯和刪除
     //   標題旁：電腦是關閉（浮窗）；手機的底部面板往下拉或點暗處就關閉，所以沒有關閉，改放編輯行程和刪除
     let { sel, closable = true, phone = false, onclose }: { sel: Sel; closable?: boolean; phone?: boolean; onclose?: () => void } = $props();
 
     // 每一列右邊的編輯和刪除只有電腦（滑過時出現）；手機之後用往左滑
     const rowActions = $derived(!phone);
+    const rows = $derived(detailRows(sel));
 </script>
 
-<div class="detail" class:phone>
+<div class="detail" class:phone class:closable>
+    <!-- 關閉（×）：往下捲動時固定在右上角（sticky），不會跟著捲走 -->
+    {#if closable}<div class="closebar"><IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled onclick={onclose} /></div>{/if}
     <div class="head">
         <div class="title">
             {#if sel.tags.length}<MetaLine tags={sel.tags} gap={4} />{/if}
@@ -31,7 +35,6 @@
                 <IconButton icon={ic.edit} label="編輯行程" size="md" filled />
                 <IconButton icon={ic.trash} label="刪除行程" size="md" filled />
             {/if}
-            {#if closable}<IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled onclick={onclose} />{/if}
         </div>
     </div>
 
@@ -42,18 +45,9 @@
                 <Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />
             </div>
             {#if sel.subs.length}
-                <!-- 子行程是一張一張的卡片，電腦可以拖出來（拖到行程表或備案），所以有陰影 -->
+                <!-- 子行程：一張一張的行程卡（有時間的是行程表那種，沒有時間的也留著時間欄） -->
                 <div class="cards">
-                    {#each sel.subs as sb (sb.time + sb.name)}
-                        <div class="sub row card" class:a={!!(sb.note || sb.tags.length || sb.meet || sb.via)} tabindex="0" role="button">
-                            <span class="subtime" class:booked={sb.booked}>{sb.time}</span>
-                            <span class="subname">{sb.name}</span>
-                            {#if sb.note || sb.tags.length}<span class="subline"><MetaLine tags={sb.tags} items={sb.note ? [{ text: sb.note }] : []} gap={8} /></span>{/if}
-                            {#if sb.meet}<span class="subline more">集合地點　<span class="v">{sb.meet}</span></span>{/if}
-                            {#if sb.via}<span class="subline more">預約方式　<a href="#top" class="v link">{sb.via}</a></span>{/if}
-                            {#if rowActions}{@render actions("子行程")}{/if}
-                        </div>
-                    {/each}
+                    {#each rows.subs as r (r.id + r.name)}<TripCard key={"sub:" + sel.name + ":" + r.id} {phone} what="子行程" shell row={r} />{/each}
                 </div>
             {:else}
                 <div class="drop">{phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡"}</div>
@@ -66,14 +60,9 @@
                 <Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />
             </div>
             {#if sel.backups.length}
+                <!-- 備案：沒有時間的行程卡（景點池那種） -->
                 <div class="cards">
-                    {#each sel.backups as bk (bk.name)}
-                        <div class="backup row card" class:a={!!bk.note} tabindex="0" role="button">
-                            <span class="bkname">{bk.name}</span>
-                            {#if bk.note}<span class="bknote">{bk.note}</span>{/if}
-                            {#if rowActions}{@render actions("備案")}{/if}
-                        </div>
-                    {/each}
+                    {#each rows.backups as r (r.id + r.name)}<TripCard key={"bk:" + sel.name + ":" + r.id} {phone} what="備案" shell row={r} />{/each}
                 </div>
             {:else}
                 <div class="drop">{phone ? "從景點池加入備案" : "從景點池拖備案到這裡"}</div>
@@ -140,6 +129,20 @@
         --note-shift: 1.5px;
         --tw: 46px;
     }
+    /* × 那一列高度是 0（不佔空間，下面的 gap 也扣掉）；捲動時停在捲動區塊的內距下緣（和沒捲動時一樣的位置） */
+    .closebar {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        height: 0;
+        margin-bottom: -16px;
+        display: flex;
+        justify-content: flex-end;
+    }
+    /* 標題右邊留出 × 的位置 */
+    .closable .title {
+        padding-right: 44px;
+    }
     .head {
         display: flex;
         align-items: flex-start;
@@ -195,113 +198,11 @@
         border-radius: 12px;
         overflow: hidden;
     }
-    /* 子行程、備案：一張一張分開的卡片（和行程卡、景點卡一樣），有陰影 */
+    /* 子行程、備案：一張一張分開的行程卡（TripCard），中間留 8px */
     .cards {
         display: flex;
         flex-direction: column;
         gap: 8px;
-    }
-    .card {
-        border-radius: 12px;
-        box-shadow: var(--card-shadow);
-        transition: box-shadow 0.25s var(--ease);
-    }
-    /* 電腦：子行程、備案可以拖出來，滑鼠移上去時陰影變大 */
-    @media (hover: hover) {
-        .detail:not(.phone) .card:hover {
-            box-shadow: var(--card-lift);
-        }
-    }
-    .card::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        background: var(--veil-press);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.15s var(--ease);
-    }
-    .row {
-        position: relative;
-        cursor: grab;
-    }
-    /* 手機不能拖動，所以不顯示可以拖、可以點的提示 */
-    .phone .row {
-        cursor: default;
-    }
-    /* 子行程：文字框切到字的大小，再用 align-self 對齊；有小字時時間和名稱靠上 */
-    .sub {
-        display: grid;
-        grid-template-columns: var(--tw) minmax(0, 1fr);
-        column-gap: 12px;
-        row-gap: 0;
-        line-height: 24px;
-        padding: var(--sub-pad);
-        background: var(--fill);
-    }
-    .sub.a {
-        row-gap: 15px;
-    }
-    .subtime,
-    .subname {
-        grid-row: 1;
-        align-self: center;
-        text-box: trim-both cap alphabetic;
-    }
-    .a .subtime,
-    .a .subname {
-        align-self: start;
-    }
-    .subtime {
-        justify-self: end;
-        font-size: 14px;
-        line-height: 21px;
-        color: var(--ink2);
-    }
-    .subtime.booked {
-        color: var(--accent-text);
-        font-weight: var(--bold);
-    }
-    .subname {
-        font-weight: var(--bold);
-    }
-    .subline {
-        grid-column: 2;
-        margin-left: var(--note-shift);
-    }
-    .more {
-        font-size: 14px;
-        line-height: 21px;
-        color: var(--ink2);
-        text-box: trim-both cap alphabetic;
-    }
-    .more .v {
-        color: var(--ink);
-    }
-    .more .link {
-        color: var(--accent-text);
-    }
-    .backup {
-        display: flex;
-        flex-direction: column;
-        gap: 0;
-        padding: var(--sub-pad);
-        background: var(--fill);
-    }
-    .backup.a {
-        gap: 15px;
-    }
-    .bkname {
-        font-weight: var(--bold);
-        text-box: trim-both cap alphabetic;
-    }
-    .bknote {
-        margin-left: var(--note-shift);
-        font-size: 14px;
-        line-height: 21px;
-        color: var(--ink2);
-        text-box: trim-both cap alphabetic;
     }
     /* 沒有子行程、備案時：灰色虛線框，提示可以拖進來 */
     .drop {
@@ -341,10 +242,7 @@
         min-width: 0;
         text-box: trim-both cap alphabetic;
     }
-    /* 電腦：滑過時右邊出現編輯和刪除（和注意事項一樣只亮圖示，不疊色）；按下時疊一層淡色（手機沒有） */
-    .detail:not(.phone) .row:active:not(:has(:global(.ra:active)))::after {
-        opacity: 1;
-    }
+    /* 資訊、注意事項：電腦滑過時右邊出現編輯和刪除（只亮圖示，不疊色） */
     /* 安全區：卡片右邊整個高度都是編輯和刪除的範圍（RowActions 自己會擋掉點擊，不會點到卡片） */
     .act {
         position: absolute;
@@ -358,13 +256,11 @@
         border-bottom-right-radius: inherit;
         opacity: 0;
     }
-    .row:has(:focus-visible) .act,
     .irow:has(:focus-visible) .act,
     .tip:has(:focus-visible) .act {
         opacity: 1;
     }
     @media (hover: hover) {
-        .row:hover .act,
         .irow:hover .act,
         .tip:hover .act {
             opacity: 1;

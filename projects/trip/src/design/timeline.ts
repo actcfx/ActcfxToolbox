@@ -15,13 +15,18 @@ export interface Row {
     place: string;
     travel: string;
     legs?: Item["legs"];
+    // 交通是手動調整過的（藍色）；travelKept：手動調整過、前一個地點換了沒有重新計算（交通旁邊出現提示）
+    travelPinned?: boolean;
+    travelKept?: string;
+    travelLoading?: boolean;
+    timeLoading?: boolean;
     time: string;
     end: string;
     name: string;
     fixed: boolean;
     icon?: string;
     meta: string[];
-    // 小字那行最前面的標籤（類別、必去／想去），和詳情、景點卡一樣
+    // 小字那行最前面的標籤（類別、必去／想去），和詳情、景點池一樣
     tags?: { label: string; bg: string }[];
     warn?: string;
     // 有編輯和刪除（電腦滑過、手機往左滑）；editOnly 只能編輯（飯店在住宿裡改）
@@ -31,6 +36,12 @@ export interface Row {
     gap?: number;
     strike?: boolean;
     nameAfter?: string;
+    // 來不及銜接後面的固定行程，被砍掉了：字變灰、沒有時間
+    cut?: boolean;
+    // 沒有時間也留著時間欄（同一個清單裡有的有時間、有的沒有時，名稱才對齊，例如子行程）
+    keepTime?: boolean;
+    // 小字下面再多幾行（例如子行程的集合地點、預約方式）：k 是灰字的標題，v 是內容，link 是連結
+    lines?: { k: string; v: string; link?: boolean }[];
     // 晚到切換後才有的欄位
     delayed?: boolean;
     newTime?: string;
@@ -44,13 +55,17 @@ export interface Row {
     onWarn?: () => void;
     // 按下 +N 會切換的那一組（同一個 key 的列一起切換，滑過時也一起出現底線）
     lateKey?: string;
+    // 要比開始時間早多少分鐘到（提前到 + 排隊）：判斷預定趕不趕得上用
+    lead?: number;
+    // 預定行程前面的附屬行程（提前到、排隊）：時間跟著預定固定，不標「+N」也不延後
+    pre?: boolean;
     onPick: () => void;
     op: number;
 }
 
 export interface Block {
     place: string;
-    travel: { text: string; icon: string; legs: { icon: string; text: string }[] } | null;
+    travel: { text: string; icon: string; legs: { icon: string; text: string }[]; pinned: boolean; kept: string; loading?: boolean } | null;
     rows: Row[];
     ids: string[];
     op: number;
@@ -87,7 +102,7 @@ export const addMin = (t: string, m: number) => {
 
 export const durText = (m: number) => (m >= 60 ? Math.floor(m / 60) + " 小時" + (m % 60 ? " " + (m % 60) + " 分" : "") : m + " 分");
 
-const travelMin = (t: string) => Number((t.match(/(\d+) 小時/) || [])[1] || 0) * 60 + Number((t.match(/(\d+) 分/) || [])[1] || 0);
+export const travelMin = (t: string) => Number((t.match(/(\d+) 小時/) || [])[1] || 0) * 60 + Number((t.match(/(\d+) 分/) || [])[1] || 0);
 
 // 交通字串「大眾運輸 15 分・…」→ 圖示和精簡的時間
 export const travelOf = (t: string) => {
@@ -104,16 +119,21 @@ const metaOf = (it: Item) => {
 };
 
 // 行程列的標籤：和詳情一樣，從類別（景點・必去…）取出有顏色的標籤
+const detailOfItem = (it: { id: string; origin?: string }) => details[it.id] || (it.origin ? details[it.origin] : undefined);
+
 const tagsOf = (it: Item) => {
-    const det = details[it.id] || placeInfo[it.name];
-    const t = det ? det.cat.split("・").filter((l) => catTag[l] || priorityTag[l]).map((label) => ({ label, bg: catTag[label] || priorityTag[label] })) : [];
+    const det = detailOfItem(it) || placeInfo[it.name];
+    const cat = det?.cat ?? it.cat;
+    const t = cat ? cat.split("・").filter((l) => catTag[l] || priorityTag[l]).map((label) => ({ label, bg: catTag[label] || priorityTag[label] })) : [];
     return booked(it) ? [...t, { label: "預定", bg: bookedTag }] : t;
 };
 
 const durMin = (t?: string) => travelMin(t || "");
+// 行程真正結束的時間：結束後還有附屬行程（clear）時，加上它的時間
+const endOf = (it: Item) => (it.clear && it.end && !it.clearCut ? addMin(it.end, durMin(it.clear)) : it.end);
 
 // 預定：行程本身有訂好的開始時間，或裡面有預定子行程
-const booked = (it: { id: string; fixed: boolean }) => !!it.fixed || ((details[it.id] || {}).subs || []).some((x) => !!x[4]);
+const booked = (it: { id: string; origin?: string; fixed: boolean }) => !!it.fixed || ((detailOfItem(it) || {}).subs || []).some((x) => !!x[4]);
 
 // 一天的行程表。pick(id) 決定點一列時做什麼（單日檢視、總覽、手機各自不同）
 // 規則和畫布一樣：飯店和出發／退房／抵達是一列；班機和機場是一列；排隊、入關、提前到機場、辦理退房是附屬行程
@@ -144,7 +164,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
 
     day.items.forEach((it, idx) => {
         if (it.flight === "depart") {
-            rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, -durMin(it.lead)), "提前 " + it.lead + "到機場", it.travel, it.legs), warn: it.warn });
+            rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, -durMin(it.lead)), "提前 " + it.lead + "到機場", it.travel, it.legs), warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
             rows.push(flightRow(it, "起飛"));
             return;
         }
@@ -154,35 +174,59 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             return;
         }
         const place = it.place || placeOf(it.name);
-        // 彈性時間：預定行程的前一個行程結束到該出發去預定之間空出來的時間，屬於前一個行程
-        const prev = idx > 0 ? day.items[idx - 1] : null;
-        if (it.fixed && prev && prev.end) {
-            const tr = travelMin((it.travel || "").split("・")[0]);
-            const gap = toMin(it.time) - tr - toMin(prev.end);
-            if (gap > 0) rows.push({ id: prev.id, kind: "wait", place: prev.place || placeOf(prev.name), travel: "", time: addMin(it.time, -tr), end: "", name: "彈性時間 " + durText(gap), fixed: false, icon: ic.clock, gap, meta: [], onPick: pick(prev.id), op: 1 });
-        }
         const q = Number((it.tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
-        if (q) rows.push(waitRow(it.id, place, addMin(it.time, -q), "排隊等候", it.travel, it.legs));
+        // 砍掉的前面的附屬行程（提前到）：不算時間
+        const lead = it.leadCut ? 0 : durMin(it.lead);
+        // 彈性時間：預定行程的前一個行程結束（包括它結束後的附屬行程）到該出發去預定（要提前到、排隊的話再往前）之間空出來的時間，屬於前一個行程
+        // 前一個沒被砍掉的行程
+        const prev = day.items.slice(0, idx).filter((x) => !x.cut).pop() ?? null;
+        // 時間固定：預定，或手動調整過（pinned）
+        const fx = it.fixed || !!it.pinned;
+        const trv = { travel: it.travel, legs: it.legs, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading };
+        if (fx && prev && prev.end && !prev.timeLoading && !it.travelLoading) {
+            const tr = travelMin((it.travel || "").split("・")[0]);
+            const leave = toMin(it.time) - lead - q - tr;
+            const gap = leave - toMin(endOf(prev));
+            if (gap > 0) rows.push({ id: prev.id, kind: "wait", place: prev.place || placeOf(prev.name), travel: "", time: addMin("00:00", leave), end: "", name: "彈性時間 " + durText(gap), fixed: false, icon: ic.clock, gap, meta: [], onPick: pick(prev.id), op: 1 });
+        }
+        // 前面的附屬行程（顯示開始時間）：先提前到，再排隊；交通接在第一列
+        const before: Row[] = [];
+        if (it.lead && (lead || it.leadCut)) before.push(it.leadCut || it.cut ? { ...waitRow(it.id, place, "", "提前 " + it.lead + "到"), cut: true } : { ...waitRow(it.id, place, it.time ? addMin(it.time, -lead - q) : "", "提前 " + it.lead + "到"), timeLoading: !!it.timeLoading });
+        if (q) before.push(it.cut ? { ...waitRow(it.id, place, "", "排隊等候"), cut: true } : { ...waitRow(it.id, place, it.time ? addMin(it.time, -q) : "", "排隊等候"), timeLoading: !!it.timeLoading });
+        if (before.length) Object.assign(before[0], trv);
+        if (fx) before.forEach((r) => (r.pre = true));
+        rows.push(...before);
         rows.push({
-            id: it.id, kind: "plain", place, travel: q ? "" : it.travel, legs: q ? undefined : it.legs,
-            time: it.time, end: it.end, name: it.name, fixed: it.fixed, hold: it.hold, meta: metaOf(it), tags: tagsOf(it), warn: it.warn, actions: true, onPick: pick(it.id), op: 1,
+            id: it.id, kind: "plain", place, ...(before.length ? { travel: "" } : trv),
+            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, cut: !!it.cut, hold: it.hold, lead: lead + q, meta: metaOf(it), tags: tagsOf(it), warn: it.warn, actions: true, onPick: pick(it.id), op: 1,
         });
+        // 後面的附屬行程（顯示結束時間）
+        if (it.clear) rows.push(it.clearCut || it.cut ? { ...waitRow(it.id, place, "", it.clear), cut: true } : { ...waitRow(it.id, place, endOf(it), it.clear), timeLoading: !!it.timeLoading });
     });
 
     // 晚上：交通 + 飯店列（抵達）；最後一天不回飯店就沒有
     const backTime = ((day.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1];
     if (day.back && backTime) {
-        const last = day.items[day.items.length - 1];
-        const travel = day.back.mode + " " + durText(toMin(backTime) - toMin(last.end));
+        const last = day.items.filter((x) => !x.cut).pop() ?? day.items[day.items.length - 1];
+        const lastEnd = last ? endOf(last) : "";
         extra.push({ id: "hotel-pm", name: day.back.name, time: backTime, end: "", fixed: false });
-        rows.push(hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel));
+        if (day.backLoading) {
+            rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm"), travelLoading: true, timeLoading: true });
+        } else if (lastEnd) {
+            const diff = toMin(backTime) - toMin(lastEnd);
+            const travel = diff > 0 ? day.back.mode + " " + durText(diff) : "";
+            rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel), timeLoading: !!day.backTimeLoading });
+        } else {
+            rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm"), timeLoading: !!day.backTimeLoading });
+        }
     }
 
     // 晚到：點「+N」後，這一列和後面的時間都延後，遇到預定就停；預定趕不上就標「來不及」。
     // 還沒按的「+N」：後面的行程也先標「+N」、彈性時間顯示剩多少、會趕不上的預定標「來不及」（點了一樣切換成延後）
     // 預定會不會趕不上：晚到保留時間以內是「勉強」，超過才是「來不及」（點了一樣切換延後）
+    // 要提前到、排隊的行程，要在那之前到（r.lead 分鐘）
     const judge = (r: Row, arrive: number, click?: () => void, key?: string) => {
-        const by = arrive - toMin(r.time);
+        const by = arrive - (toMin(r.time) - (r.lead ?? 0));
         if (by <= 0) return;
         r.missBy = by;
         if (by <= (r.hold ?? 10)) r.tight = true;
@@ -198,6 +242,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     let pendKey = "";
     let prevEnd = "";
     for (const r of rows) {
+        if (r.pre) continue;
         if (r.gap) {
             const d = shift || pend;
             if (d) {
@@ -244,20 +289,80 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
         if (r.time) prevEnd = r.delayed ? r.newEnd || r.newTime || "" : r.end || r.time;
     }
 
-// 同一地點、中間沒有交通的列合併成一張卡片
+// 同一行程的列（例如排隊、提前到、附屬行程）合併成一張卡片；不同行程即使同一地點也不合併，中間畫不帶時間的虛線
     const blocks: Block[] = [];
     for (const r of rows) {
         const last = blocks[blocks.length - 1];
-        if (last && !r.travel && last.place === r.place) {
+        if (last && !r.travel && !r.travelLoading && last.ids[last.ids.length - 1] === r.id) {
             last.rows.push(r);
             last.ids.push(r.id);
             continue;
         }
         const t = travelOf(r.travel);
         const legs = r.legs ? r.legs.map(([k, text]) => ({ icon: ic[k], text })) : r.travel ? [{ icon: t.icon, text: r.travel }] : [];
-        blocks.push({ place: r.place, travel: r.travel ? { text: t.text, icon: t.icon, legs } : null, rows: [r], ids: [r.id], op: 1, travelOp: 1, travelLocked: false });
+        const travel = r.travelLoading
+            ? { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true }
+            : r.travel
+              ? { text: t.text, icon: t.icon, legs, pinned: !!r.travelPinned, kept: r.travelKept || "" }
+              : blocks.length > 0 && !r.cut
+                ? { text: "", icon: "", legs: [], pinned: false, kept: "" }
+                : null;
+        blocks.push({ place: r.place, travel, rows: [r], ids: [r.id], op: 1, travelOp: 1, travelLocked: false });
     }
     return { rows, blocks, extra };
+}
+
+// 一張卡片（Block）裡可以拖的行程 id（照順序）：每一組（連續、同一個 id 的列）的主行程，飯店不能拖、班機可以（和 TimelineBlock 一樣）
+export function dragIdsOf(b: Block): string[] {
+    const out: string[] = [];
+    let prev = "";
+    for (const r of b.rows) {
+        if (r.id === prev) continue;
+        prev = r.id;
+        const main = b.rows.find((x) => x.id === r.id && x.actions);
+        if (main && (main.kind !== "anchor" || main.fixed)) out.push(main.id);
+    }
+    return out;
+}
+
+// 行程表加上拖移的放的位置（ui/reorder.ts 的 Slot）：放的位置是列表裡的一項（TimelineBlock 的 slot 變種），每一項有固定的 key（animate:reflow 用）
+//   slot.index：放在第幾個（在其他可以拖的行程之間，不算藏起來的那一個）
+//   hide：被拖的那一個藏起來（還留在頁面上，手機的觸控事件還要送到它）
+//   放的位置上面有前一張卡片時畫一段虛線（新的交通，還不知道多久）；下一張卡片的交通先藏起時間（pending），
+//   下一張沒有交通（例如第一張是班機）時，放的位置下面也畫一段虛線
+export interface SlotView {
+    key: string;
+    block?: Block;
+    hidden?: boolean;
+    pending?: boolean;
+    slot?: { height: number; mode: "sort" | "add"; label: string; topLine: boolean; bottomLine: boolean };
+}
+export function slotted(blocks: Block[], slot: { index: number; height: number; mode: "sort" | "add"; label: string } | null, hide = ""): SlotView[] {
+    const used = new Set<string>();
+    const views: SlotView[] = blocks.map((b, i) => {
+        let key = "b:" + (b.ids[0] ?? i) + ":" + b.place;
+        if (used.has(key)) key += ":" + i;
+        used.add(key);
+        const ids = dragIdsOf(b);
+        return { key, block: b, hidden: !!hide && ids.length > 0 && ids.every((id) => id === hide) };
+    });
+    if (!slot) return views;
+    let n = 0;
+    let at = -1;
+    let lastDrag = -1;
+    views.forEach((v, i) => {
+        const ids = dragIdsOf(v.block!).filter((id) => id !== hide);
+        if (!ids.length) return;
+        if (at === -1 && n + ids.length > slot.index) at = i;
+        n += ids.length;
+        lastDrag = i;
+    });
+    if (at === -1) at = lastDrag === -1 ? Math.min(1, views.length) : lastDrag + 1;
+    const prev = views.slice(0, at).filter((v) => !v.hidden).pop();
+    const next = views.slice(at).find((v) => !v.hidden);
+    if (next && next.block?.travel) next.pending = true;
+    views.splice(at, 0, { key: "__slot", slot: { height: slot.height, mode: slot.mode, label: slot.label, topLine: !!prev, bottomLine: !!next && !next.block?.travel } });
+    return views;
 }
 
 // 選了行程時：其他卡片、同一張卡片的其他列、所有交通都變淡，交通也不能點
@@ -323,7 +428,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
     const it = day.items.find((x) => x.id === id) || extra.find((x) => x.id === id);
     if (!it) return null;
     const isStay = /飯店$/.test(it.name);
-    const det: Detail = details[it.id] || placeInfo[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
+    const det: Detail = detailOfItem(it) || placeInfo[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
     const tagOf = (label: string) => ({ label, bg: catTag[label] || priorityTag[label] || remindTag });
     // 有時間的子行程依時間排，沒有時間的放在最後
     const subs = [...det.subs.filter((x) => x[0]).sort((a, b) => a[0].localeCompare(b[0])), ...det.subs.filter((x) => !x[0])];
@@ -351,19 +456,119 @@ export interface Pin {
     y: number;
     size: number;
     on: boolean;
+    // 主題色的點（拖移中的行程）
+    hot?: boolean;
 }
 
-export const stopsOf = (day: Day) => day.items.filter((it) => !it.name.startsWith("退房"));
+// 地圖上編號的地點（1、2、3…）：不包括退房和入住（入住就是飯店，標 0）
+export const stopsOf = (day: Day) => day.items.filter((it) => !it.name.startsWith("退房") && !it.name.startsWith("入住"));
 
-export function pinsOf(day: Day, spots: [number, number][], selId: string, big: number, small: number): Pin[] {
-    return stopsOf(day).map((it, i) => ({ n: String(i + 1), x: spots[i % spots.length][0], y: spots[i % spots.length][1], size: it.id === selId ? big : small, on: !selId || it.id === selId }));
+// 飯店也是行程，地圖上標 0：早上出發的飯店、晚上回去的飯店（同一間只有一個點；換飯店那天有兩個）
+// ids 是點了會選到這間飯店的行程：出發（hotel-am）、抵達（hotel-pm）、入住
+export function hotelsOf(day: Day): { name: string; ids: string[] }[] {
+    const out: { name: string; ids: string[] }[] = [];
+    const add = (name: string | undefined, id: string) => {
+        if (!name) return;
+        const h = out.find((x) => x.name === name);
+        if (h) h.ids.push(id);
+        else out.push({ name, ids: [id] });
+    };
+    add(day.start?.name, "hotel-am");
+    for (const it of day.items) if (it.name.startsWith("入住")) add(it.name.replace(/^入住\s*/, ""), it.id);
+    add(day.back?.name, "hotel-pm");
+    return out;
+}
+
+// 地圖上的路線（虛線框）：MapView 的 route
+export type Route = { left: number; top: number; w: number; h: number };
+
+// 飯店在路線上的位置（點的中心在虛線上）：第一間在左邊靠下（一天從這裡出發、最後回到這裡），換飯店那天的第二間在下面的中間。
+// 都放在虛線的直線段上（MapView 的虛線框四個角是圓角，右上角的圓角很大，放在角上會離開虛線）
+export function homesOn(route: Route): [number, number][] {
+    return [
+        // 虛線是 3px 的邊框，加在 w、h 外面：左邊的虛線中心是 left + 1.5，下面的是 top + h + 6 − 1.5
+        [route.left + 1.5, route.top + route.h * 0.72],
+        [route.left + route.w * 0.5, route.top + route.h + 4.5],
+    ];
+}
+
+// route：有給的話，飯店（0）放在路線上；地點的位置是 spots（示意，左上角）
+// hot：選中的點用主題色（拖移中的行程），其他的點變灰
+export function pinsOf(day: Day, spots: [number, number][], selId: string, big: number, small: number, route?: Route, hot = false): Pin[] {
+    const at = (i: number) => spots[i % spots.length];
+    const hs: [number, number][] = route ? homesOn(route) : [[at(0)[0] - 50, at(0)[1] + 40], [at(1)[0] + 60, at(1)[1] + 50]];
+    const hotels = hotelsOf(day).map((h, i): Pin => {
+        const p = hs[i % hs.length];
+        const sel = h.ids.includes(selId);
+        const size = sel ? big : small;
+        // 點是從左上角畫的，外面還有 2px 的白框：中心要在 p，所以往左上移半個點（包括白框）
+        const half = route ? size / 2 + 2 : 0;
+        return { n: "0", x: p[0] - half, y: p[1] - half, size, on: !selId || sel };
+    });
+    const stops = stopsOf(day).map((it, i): Pin => ({ n: String(i + 1), x: at(i)[0], y: at(i)[1], size: it.id === selId ? big : small, on: !selId || it.id === selId, hot: hot && it.id === selId }));
+    return [...hotels, ...stops];
+}
+
+// 行程資訊的子行程、備案：用行程卡的模板（TripCard + TimelineRow）
+//   子行程：有時間的照時間排（預定的時間是藍色），沒有時間的也留著時間欄；小字是類別和說明，下面是集合地點、預約方式
+//   備案：沒有時間（景點池那種）；小字是說明
+export function detailRows(sel: Sel): { subs: Row[]; backups: Row[] } {
+    const anyTime = sel.subs.some((s) => s.time);
+    return {
+        subs: sel.subs.map((sb, i) => ({
+            id: "sub" + i,
+            kind: "plain" as RowKind,
+            place: sb.name,
+            travel: "",
+            time: sb.time,
+            end: "",
+            name: sb.name,
+            fixed: sb.booked,
+            keepTime: anyTime,
+            meta: sb.note ? [sb.note] : [],
+            tags: sb.tags,
+            lines: [...(sb.meet ? [{ k: "集合地點", v: sb.meet }] : []), ...(sb.via ? [{ k: "預約方式", v: sb.via, link: true }] : [])],
+            actions: true,
+            onPick: () => {},
+            op: 1,
+        })),
+        backups: sel.backups.map((bk, i) => ({
+            id: "bk" + i,
+            kind: "plain" as RowKind,
+            place: bk.name,
+            travel: "",
+            time: "",
+            end: "",
+            name: bk.name,
+            fixed: false,
+            meta: bk.note ? [bk.note] : [],
+            actions: true,
+            onPick: () => {},
+            op: 1,
+        })),
+    };
 }
 
 // 景點池卡片
-export function poolCards(list: [string, string, string, string, string][]) {
-    return list.map(([name, cat, pri, stay, queue]) => ({
+// 景點池的每一個景點：用行程列的格式（和行程表一樣的行程卡），只是沒有時間；小字是停留、排隊，標籤是類別、優先度
+export function poolRow(id: string, [name, cat, pri, stay, queue]: [string, string, string, string, string]): Row {
+    return {
+        id,
+        kind: "plain" as RowKind,
+        place: name,
+        travel: "",
+        time: "",
+        end: "",
         name,
+        fixed: false,
+        meta: [stay && "停留 " + stay, queue && "排隊 " + queue].filter(Boolean) as string[],
         tags: [...(catTag[cat] ? [{ label: cat, bg: catTag[cat] }] : []), ...(priorityTag[pri] ? [{ label: pri, bg: priorityTag[pri] }] : [])],
-        stats: [stay && { icon: ic.clock, text: stay, label: "停留" }, queue && { icon: ic.wait, text: queue, label: "排隊" }].filter(Boolean) as Stat[],
-    }));
+        actions: true,
+        onPick: () => {},
+        op: 1,
+    };
+}
+
+export function poolRows(list: [string, string, string, string, string][]): Row[] {
+    return list.map((p) => poolRow(p[0], p));
 }

@@ -66,15 +66,17 @@
         position: relative;
         transition:
             color 0.25s var(--ease),
-            font-weight 0.25s var(--ease);
+            font-weight 0.25s var(--ease),
+            background-color 0.15s var(--ease);
     }
     /* 選中：淡色的底是滑塊（glide），按鈕本身透明 */
     button.on {
         color: var(--ink);
         font-weight: var(--bold);
     }
+    /* 按下：按鈕自己的底色（和行程卡按下一樣深，不疊遮罩） */
     button:active {
-        background-image: linear-gradient(var(--veil-press), var(--veil-press));
+        background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
     }
     button:focus-visible {
         outline: 2px solid currentColor;

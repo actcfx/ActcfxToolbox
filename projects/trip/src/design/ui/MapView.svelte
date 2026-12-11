@@ -17,7 +17,7 @@
         <div class="route" style:left="{route.left}px" style:top="{route.top}px" style:width="{route.w}px" style:height="{route.h}px"></div>
     {/if}
     {#each pins as p, i (i)}
-        <span class="pin" class:off={!p.on} style:left="{p.x}px" style:top="{p.y}px" style:width="{p.size}px" style:height="{p.size}px"><span class="t">{p.n}</span></span>
+        <span class="pin" class:off={!p.on} class:hot={p.hot} style:left="{p.x}px" style:top="{p.y}px" style:width="{p.size}px" style:height="{p.size}px"><span class="t">{p.n}</span></span>
     {/each}
     {#if nav}
         <div class="nav"><Button variant="primary" size="sm" label="導航" icon={ic.nav} /></div>
@@ -53,6 +53,11 @@
     }
     .pin.off {
         background: var(--pin-off);
+    }
+    /* 主題色的點（拖移中的行程） */
+    .pin.hot {
+        background: var(--accent);
+        color: var(--accent-ink);
     }
     .nav {
         position: absolute;

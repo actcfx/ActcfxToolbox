@@ -14,8 +14,9 @@
     // actions：右邊的編輯和刪除（由外層放進來，只放在一組的主行程那一列）
     let { row: r, phone = false, actions }: { row: Row; phone?: boolean; actions?: Snippet } = $props();
 
-    // 小字那行：標籤（類別、必去／想去）＋小字
-    const hasLine = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
+    // 小字那行：標籤（類別、必去／想去）＋小字；下面多的幾行（lines）也算
+    const hasMeta = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
+    const hasLine = $derived(hasMeta || (r.lines?.length ?? 0) > 0);
 
     function warnText() {
         return r.delayed ? r.newTime : r.missed ? "來不及" : r.tight ? "勉強" : r.warn;
@@ -46,6 +47,10 @@
     class:phone
     class:a={hasLine}
     class:c={!hasLine && !!r.end}
+    class:notime={!r.time && !r.end && !r.icon && !r.cut && !r.keepTime && !r.timeLoading}
+    class:tload={!!r.timeLoading}
+    class:cut={r.cut}
+    class:gaprow={!!r.gap}
     class:fixed={r.fixed}
     class:delayed={r.delayed}
     style:opacity={r.op}
@@ -59,6 +64,8 @@
         {#if r.icon && !r.time}
             <!-- 沒有時間：用看不見的「00:00」撐出時間的寬度，圖示放在正中間 -->
             <span class="slot"><span aria-hidden="true" class="ghost">00:00</span><span class="mid"><Icon d={r.icon} size={14} /></span></span>
+        {:else if r.timeLoading && !r.time}
+            <span class="tskel" aria-hidden="true"></span>
         {/if}{r.time}
     </span>
     <!-- 還沒延後的「+N」：兩行的列放在開始和結束兩個時間的中間；來不及、勉強、延後的時間在開始時間旁邊 -->
@@ -74,7 +81,10 @@
     <span class="warncol w2">
         {#if r.delayed && r.newEnd}<button class="warn big" class:hot={!!r.lateKey && hot.late === r.lateKey} onclick={onWarn} onmouseenter={() => (hot.late = r.lateKey ?? "")} onmouseleave={() => (hot.late = "")}>{r.newEnd}</button>{/if}
     </span>
-    <span class="meta">{#if hasLine}<MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit />{/if}</span>
+    {#if hasMeta}<span class="meta"><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
+    {#each r.lines ?? [] as ln (ln.k)}
+        <span class="line">{ln.k}　{#if ln.link}<a href="#top" class="v link">{ln.v}</a>{:else}<span class="v">{ln.v}</span>{/if}</span>
+    {/each}
     {#if actions}<span class="act">{@render actions()}</span>{/if}
 </div>
 
@@ -86,27 +96,19 @@
         column-gap: 0;
         row-gap: 0;
         padding: 16px 12px 16px 10px;
-        background: var(--fill);
+        /* 可以點的提示：外層（TripCard）滑過、按下時給 --tint，底色混進一點 --tint-ink（和按鈕一樣變深） */
+        background: color-mix(in srgb, var(--fill), var(--tint-ink) var(--tint, 0%));
         color: var(--ink);
         font-size: 16px;
         line-height: 24px;
         cursor: pointer;
-        transition: opacity 0.25s var(--ease);
+        transition:
+            opacity 0.25s var(--ease),
+            background-color 0.15s var(--ease);
         --meta-gap: 9px;
     }
-    /* 按下時的淡色：疊在整列（包括右邊的編輯和刪除）上面的一層，用透明度做動畫（background-image 不能做動畫）；
-       什麼時候出現由外層決定（例如 TimelineBlock 的 .group:active） */
-    .row::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: var(--veil-press);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.15s var(--ease);
-    }
-    /* 電腦：卡片可以拖動，游標是手掌；手機用長按 */
-    .row:not(.phone) {
+    /* 電腦：可以拖的卡片（有 drag id）游標是手掌，其他是一般可以點的游標；手機用長按 */
+    :global([data-drag-id]) .row:not(.phone) {
         cursor: grab;
     }
     .phone {
@@ -171,6 +173,24 @@
         grid-row: 2;
         align-self: center;
     }
+    /* 小字下面多的幾行（集合地點、預約方式）：灰字的標題，內容是一般的字色，連結是藍色 */
+    .line {
+        grid-column: 3;
+        margin-left: var(--meta-gap);
+        font-size: 14px;
+        line-height: 21px;
+        color: var(--ink2);
+        text-box: trim-both cap alphabetic;
+    }
+    .line .v {
+        color: var(--ink);
+    }
+    .line .link {
+        color: var(--accent-text);
+    }
+    .notime .line {
+        margin-left: 0;
+    }
     .meta {
         grid-column: 3;
         grid-row: 2;
@@ -192,6 +212,15 @@
     .c .name {
         grid-row: 1 / span 2;
     }
+    /* 沒有時間的列（景點池：還沒排進行程）：時間欄收起來，名稱和小字靠左 */
+    .notime {
+        grid-template-columns: 0 0 minmax(0, 1fr);
+        padding-left: 14px;
+    }
+    .notime .name,
+    .notime .meta {
+        margin-left: 0;
+    }
     .fixed .time,
     .fixed .end {
         color: var(--accent-text);
@@ -200,12 +229,9 @@
 
     /* 飯店、機場：淺藍底，圖示放在時間欄 */
     .anchor {
-        background: var(--sec-soft);
+        background: color-mix(in srgb, var(--sec-soft), var(--tint-ink) var(--tint, 0%));
     }
-    .anchor .time {
-        font-weight: var(--bold);
-        color: var(--sec-text);
-    }
+    /* 飯店的出發、抵達時間不是固定時間：和一般的時間一樣（班機是固定時間，照上面的 .fixed） */
     .slot {
         position: relative;
         display: block;
@@ -221,11 +247,27 @@
         justify-content: center;
     }
 
-    /* 排隊：灰字、一般粗細；沙漏不佔高度（高 0），用 align-items 和字的中心對齊 */
+    /* 附屬行程（提前到、排隊、入關、辦理退房…）和一般行程同樣等級：一樣的字色，一般粗細；
+       彈性時間是空出來的時間，不是行程：灰字。沙漏不佔高度（高 0），用 align-items 和字的中心對齊 */
     .wait .time,
     .wait .name {
-        color: var(--ink2);
+        color: var(--ink);
         font-weight: var(--regular);
+    }
+    .wait.gaprow .time,
+    .wait.gaprow .name {
+        color: var(--ink2);
+    }
+    /* 來不及銜接後面的固定行程，被砍掉了：字變灰（標籤也淡一點），沒有時間 */
+    .cut .time,
+    .cut .end,
+    .cut .name,
+    .cut .ntext {
+        color: var(--ink2);
+    }
+    .cut .meta,
+    .cut .nicon {
+        opacity: 0.5;
     }
     .name.iconed {
         display: flex;
@@ -307,5 +349,34 @@
         font-weight: var(--regular);
         color: var(--ink2);
         text-decoration: line-through;
+    }
+    /* 前方交通還在查詢時：既有時間柔和脈動；尚未有時間的新增行程顯示骨架條 */
+    .tload .time,
+    .tload .end {
+        color: var(--ink2);
+        animation: time-pulse 1.2s ease-in-out infinite;
+    }
+    .tskel {
+        display: block;
+        width: 36px;
+        height: 12px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--ink2) 22%, transparent);
+    }
+    @keyframes time-pulse {
+        0%,
+        100% {
+            opacity: 0.42;
+        }
+        50% {
+            opacity: 0.8;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .tload .time,
+        .tload .end {
+            animation: none;
+            opacity: 0.65;
+        }
     }
 </style>

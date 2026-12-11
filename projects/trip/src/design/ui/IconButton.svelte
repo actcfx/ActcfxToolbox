@@ -11,15 +11,17 @@
         size = "md",
         filled = false,
         tone = "neutral",
+        turn = 0,
         onclick,
-    }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; onclick?: (e: MouseEvent) => void } = $props();
+    }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; turn?: number; onclick?: (e: MouseEvent) => void } = $props();
+    // turn：圖示轉幾度（例如深淺切換每按一次往右轉 180 度），轉的時候有動畫，和其他動畫同一條曲線
 
     const box = $derived({ sm: 32, md: 40, lg: 44 }[size]);
     const glyph = $derived({ sm: 16, md: 20, lg: 20 }[size]);
 </script>
 
 <button class="ib" class:filled class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" aria-label={label} title={label} {onclick}>
-    <Icon d={icon} size={glyph} />
+    <Icon d={icon} size={glyph} style="transform: rotate({turn}deg); transition: transform var(--ease-time) var(--ease)" />
 </button>
 
 <style>

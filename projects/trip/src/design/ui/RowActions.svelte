@@ -2,7 +2,7 @@
     import Icon from "./Icon.svelte";
     import { ic } from "../icons";
 
-    // 編輯和刪除（共用元件，電腦用）：行程卡片、景點卡、子行程、備案、資訊、注意事項、交通都用這一個。
+    // 複製、編輯和刪除（共用元件，電腦用）：行程卡（包括景點池）、子行程、備案、資訊、注意事項、交通都用這一個。
     // 和注意事項一樣只亮圖示：平常灰色，滑到某一個圖示上只有那個圖示變深，按下時變淡；沒有灰底方框（不會碰到卡片的陰影）。
     // 什麼時候出現（滑過一列或一張卡片）由外層決定；手機不用這個，改用往左滑
     // add：只有「＋」（資訊、注意事項的標題旁，新增一列），樣子和編輯、刪除一樣
@@ -11,13 +11,15 @@
         editOnly = false,
         add = false,
         size = "md",
+        oncopy,
         onedit,
         ondelete,
         onadd,
-    }: { what?: string; editOnly?: boolean; add?: boolean; size?: "sm" | "md"; onedit?: () => void; ondelete?: () => void; onadd?: () => void } = $props();
+    }: { what?: string; editOnly?: boolean; add?: boolean; size?: "sm" | "md"; oncopy?: () => void; onedit?: () => void; ondelete?: () => void; onadd?: () => void } = $props();
 
-    // md：按鈕和只有一行字的行程列一樣高（44px），圖示 20px；sm：放在一行文字旁邊（交通），28px、圖示 18px
+    // md：按鈕和只有一行字的行程列一樣高（44px），含複製時每個寬 38px；sm：放在一行文字旁邊（交通），28px、圖示 18px
     const box = $derived(size === "sm" ? 28 : 44);
+    const bw = $derived(size === "sm" ? 28 : oncopy ? 38 : 44);
     const glyph = $derived(size === "sm" ? 18 : 20);
 
     function stop(e: MouseEvent, fn?: () => void) {
@@ -31,12 +33,15 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span class="ra" onclick={(e) => e.stopPropagation()}>
     {#if add}
-        <button style:width="{box}px" style:height="{box}px" aria-label={"新增" + what} title={"新增" + what} onclick={(e) => stop(e, onadd)}><Icon d={ic.plus} size={glyph} /></button>
+        <button style:width="{bw}px" style:height="{box}px" aria-label={"新增" + what} title={"新增" + what} onclick={(e) => stop(e, onadd)}><Icon d={ic.plus} size={glyph} /></button>
     {:else}
-    <button style:width="{box}px" style:height="{box}px" aria-label={"編輯" + what} title={"編輯" + what} onclick={(e) => stop(e, onedit)}><Icon d={ic.edit} size={glyph} /></button>
-    {#if !editOnly}
-        <button style:width="{box}px" style:height="{box}px" aria-label={"刪除" + what} title={"刪除" + what} onclick={(e) => stop(e, ondelete)}><Icon d={ic.trash} size={glyph} /></button>
-    {/if}
+        {#if oncopy}
+            <button style:width="{bw}px" style:height="{box}px" aria-label={"複製" + what} title={"複製" + what} onclick={(e) => stop(e, oncopy)}><Icon d={ic.copy} size={glyph} /></button>
+        {/if}
+        <button style:width="{bw}px" style:height="{box}px" aria-label={"編輯" + what} title={"編輯" + what} onclick={(e) => stop(e, onedit)}><Icon d={ic.edit} size={glyph} /></button>
+        {#if !editOnly}
+            <button style:width="{bw}px" style:height="{box}px" aria-label={"刪除" + what} title={"刪除" + what} onclick={(e) => stop(e, ondelete)}><Icon d={ic.trash} size={glyph} /></button>
+        {/if}
     {/if}
 </span>
 

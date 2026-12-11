@@ -15,10 +15,13 @@ export { default as ChoiceChip } from "./ChoiceChip.svelte";
 export { default as Segmented } from "./Segmented.svelte";
 export { default as MapView } from "./MapView.svelte";
 export { default as TimelineRow } from "./TimelineRow.svelte";
-// 編輯和刪除（電腦：只亮圖示）；行程卡片、景點卡、行程詳情的每一列、交通都用這一個
+// 編輯和刪除（電腦：只亮圖示）；行程卡（包括景點池）、行程詳情的每一列、交通都用這一個
 export { default as RowActions } from "./RowActions.svelte";
+// 行程卡（行程表的每一組、景點池的每一個景點）：拖動、編輯和刪除、手機往左滑、陰影、按下的淡色都在這裡
+export { default as TripCard } from "./TripCard.svelte";
+// 拖移改變順序（電腦用滑鼠按住拖、手機長按）：use:reorder={{ onMove }}
+export { reorder } from "./reorder";
 
-// 目前還是一個元件、用 phone 參數切換互動；之後做手機的景點卡左滑、詳情列左滑時，再拆成電腦和手機兩個版本
+// 目前還是一個元件、用 phone 參數切換互動；之後做手機的景點池左滑、詳情列左滑時，再拆成電腦和手機兩個版本
 export { default as TimelineBlock } from "./TimelineBlock.svelte";
-export { default as PlaceCard } from "./PlaceCard.svelte";
 export { default as ItemDetail } from "./ItemDetail.svelte";

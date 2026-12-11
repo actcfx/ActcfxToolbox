@@ -14,7 +14,8 @@ const apiPort = (() => {
 })();
 
 export default defineConfig({
-    site: "https://tool.actcfx.net",
+    // 連結預覽要完整網址；alpha 版在 Cloudflare 的建置變數設定 SITE_URL（例如 https://alpha.tool.actcfx.net）
+    site: process.env.SITE_URL || "https://tool.actcfx.net",
     base: "/trip/",
     build: { format: "directory" },
     trailingSlash: "ignore",

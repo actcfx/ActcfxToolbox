@@ -16,6 +16,7 @@
         tabs: { label: string; icon: string; iconOn?: string; on: boolean; pick: () => void }[];
         onTheme?: (e?: MouseEvent) => void;
     } = $props();
+    let themeTurn = $state(0);
 </script>
 
 <header class="top">
@@ -31,7 +32,8 @@
     <div class="right">
         <IconButton icon={ic.undo} label="復原" />
         <IconButton icon={ic.redo} label="重做" />
-        <IconButton icon={ic.theme} label="切換主題" onclick={onTheme} />
+        <!-- 深淺切換：每按一次圖示往右轉 180 度（和擴散的動畫一起） -->
+        <IconButton icon={ic.theme} label="切換主題" turn={themeTurn} onclick={(e) => ((themeTurn += 180), onTheme?.(e))} />
         <span class="gap"></span>
         <Button label="共用" icon={ic.share} />
     </div>

@@ -20,6 +20,16 @@ export interface Item {
     tag: string;
     // 預定：訂好的開始時間（不會跟著延後）
     fixed: boolean;
+    // 手動調整過時間：變成固定時間（和預定一樣不會跟著重新計算、顯示成藍色），但不是預定
+    pinned?: boolean;
+    // 手動調整過交通：改變行程時不重新計算（顯示成藍色）
+    travelPinned?: boolean;
+    // 交通是手動調整過的，但前一個地點換了（沒有跟著重新計算）：交通旁邊出現提示。值是這次改變的 key（按「保留」後記住，不再提示）
+    travelKept?: string;
+    // 來不及銜接後面的固定行程時被砍掉（字變灰、不算時間）：cut 整個行程；leadCut、clearCut 只砍掉前面、後面的附屬行程
+    cut?: boolean;
+    leadCut?: boolean;
+    clearCut?: boolean;
     // 預定的保留時間（分鐘），沒寫就是 10 分鐘：晚到這麼多以內還來得及（顯示「勉強」）
     hold?: number;
     travel: string;
@@ -28,9 +38,18 @@ export interface Item {
     anchor?: Anchor;
     // 班機：arrive 抵達（time 是降落）、depart 出發（time 是起飛）
     flight?: "arrive" | "depart";
-    // 抵達：入關要多久；出發：要提前多久到機場
+    // 所有行程都可以有（不只班機）：
+    //   lead 要提前多久到（例如「10 分」；班機是提前到機場），放在行程前面，顯示開始時間
+    //   clear 結束後的附屬行程（例如「入關 1 小時」「逛藥妝 10 分」），放在行程後面，顯示結束時間
     clear?: string;
     lead?: string;
+    // 類別、優先度（例如「景點・必去」）：從景點池加進來的行程用這個顯示標籤（其他行程從 details、placeInfo 找）
+    cat?: string;
+    // 複製出的行程用來承接原本的詳情與標籤
+    origin?: string;
+    // 交通正在向地圖服務查詢中；timeLoading 表示這筆行程的時間受前面計算中的交通影響、等待更新
+    travelLoading?: boolean;
+    timeLoading?: boolean;
 }
 
 export interface Day {
@@ -41,6 +60,9 @@ export interface Day {
     // 早上離開的飯店；time 是出發（退房那天是開始退房）的時間
     start?: { time: string; name: string };
     back?: { name: string; mode: string };
+    // 回飯店的交通正在計算中，或因前一個行程時間尚未確定而等待更新抵達時間
+    backLoading?: boolean;
+    backTimeLoading?: boolean;
     items: Item[];
 }
 
@@ -82,8 +104,8 @@ export const days: Day[] = [
         start: { time: "09:00", name: "淺草站前飯店" },
         items: [
             { id: "ueno", time: "09:20", end: "10:20", name: "上野公園", tag: "停留 1 小時", fixed: false, travel: "步行 20 分", warn: "+30" },
-            { id: "ameyoko", time: "10:32", end: "11:32", name: "阿美橫町", tag: "停留 1 小時", fixed: false, travel: "步行 12 分" },
-            { id: "lunch", time: "12:00", end: "13:00", name: "午餐訂位", tag: "", fixed: true, travel: "大眾運輸 8 分" },
+            { id: "ameyoko", time: "10:32", end: "11:32", name: "阿美橫町", tag: "停留 1 小時", fixed: false, travel: "步行 12 分" , clear: "逛藥妝 5 分" },
+            { id: "lunch", time: "12:00", end: "13:00", name: "午餐訂位", tag: "", fixed: true, travel: "大眾運輸 8 分", lead: "10 分" },
         ],
     },
     {
@@ -94,8 +116,8 @@ export const days: Day[] = [
         back: { name: "新宿東口飯店", mode: "步行" },
         start: { time: "11:00", name: "淺草站前飯店" },
         items: [
-            { id: "in2", time: "15:00", end: "15:15", name: "入住 新宿東口飯店", tag: "", fixed: false, travel: "大眾運輸 30 分" },
-            { id: "ichiran", time: "15:50", end: "16:30", name: "一蘭拉麵 新宿", tag: "排隊 30 分・停留 40 分", fixed: false, travel: "步行 5 分" },
+            { id: "in2", time: "15:00", end: "15:15", name: "入住 新宿東口飯店", tag: "", fixed: false, pinned: true, travel: "大眾運輸 30 分" },
+            { id: "ichiran", time: "15:50", end: "16:30", name: "一蘭拉麵 新宿", tag: "排隊 30 分・停留 40 分", fixed: false, travel: "步行 5 分", travelPinned: true },
         ],
     },
     {

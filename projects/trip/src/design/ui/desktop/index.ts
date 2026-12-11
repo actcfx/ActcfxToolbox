@@ -2,5 +2,5 @@
 export { default as TopBar } from "./TopBar.svelte";
 export { default as DateStrip } from "./DateStrip.svelte";
 // 拖動邊界調整大小（景點池、地圖和行程資訊、總覽的浮窗）
-export { default as Splitter, loadSize } from "./Splitter.svelte";
+export { default as Splitter, loadRatio } from "./Splitter.svelte";
 export { default as NavBar } from "../NavBar.svelte";

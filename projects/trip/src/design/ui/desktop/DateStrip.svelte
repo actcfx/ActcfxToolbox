@@ -105,7 +105,9 @@
         height: 20px;
         background: var(--sep);
     }
+    /* 左邊用 margin（不是 padding）：日期往左捲時，被裁掉的地方和細線之間也留 10px，和「總覽」到細線的距離一樣 */
     .scrollwrap {
+        margin-left: 10px;
         position: relative;
         flex: 1;
         min-width: 0;
@@ -117,7 +119,7 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 0 10px;
+        padding: 0 10px 0 0;
         overflow-x: auto;
         overscroll-behavior-x: contain;
         scrollbar-width: none;
