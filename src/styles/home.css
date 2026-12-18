@@ -1,41 +1,154 @@
-:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--ink2:#6e6e73;--ink3:#86868b;--sep:#d2d2d7;--sep2:#e8e8ed;--blue:#0066cc;--bar:rgba(255,255,255,.72);--shadow:0 2px 6px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.08)}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--ink2:#a1a1a6;--ink3:#86868b;--sep:#38383a;--sep2:#2c2c2e;--blue:#2997ff;--bar:rgba(22,22,23,.72);--shadow:0 2px 6px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.5)}}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:"M PLUS 2 Variable",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang TC","Hiragino Sans","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;font-size:15px;line-height:1.5;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
-a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
-.bar{position:sticky;top:0;z-index:10;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--sep)}
-.bar.auto{position:fixed;left:0;right:0;transform:translateY(-100%);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s}
-.bar.auto.vis{transform:none;opacity:1;pointer-events:auto}
-.bar-in{max-width:1120px;margin:auto;padding:0 22px;height:52px;display:flex;align-items:center;gap:16px}
-.bar-title{font-size:19px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}.bar-title:hover{text-decoration:none}
-.grow{flex:1}
-.bar-meta{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
-main{flex:1;width:100%;max-width:1120px;margin:auto;padding:0 22px 120px}
-.hero{padding:72px 0 40px}
-h1{margin:0;font-family:"M PLUS 2 Variable","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Hiragino Sans","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1.07}
-.sub{margin:14px 0 0;font-size:21px;color:var(--ink2);font-weight:400;letter-spacing:.01em}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
-.card{display:flex;flex-direction:column;min-height:200px;padding:24px 24px 20px;background:var(--card);border-radius:18px;color:var(--ink);transition:transform .3s cubic-bezier(.3,.7,.2,1),box-shadow .3s}
-.card:hover{text-decoration:none;transform:translateY(-3px);box-shadow:var(--shadow)}
-.card:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.tag{display:inline-block;font-size:11px;font-weight:600;line-height:1;padding:4px 7px;border-radius:5px;color:var(--ink2);background:var(--sep2)}
-.card h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
-.card p{margin:8px 0 0;font-size:15px;color:var(--ink2);line-height:1.55}
-.card-foot{margin-top:auto;padding-top:20px;display:flex;align-items:baseline;font-size:13px}
-.go{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;transition:opacity .25s,transform .3s cubic-bezier(.3,.7,.2,1)}
-.go svg{width:16px;height:16px}
-@media (hover:hover){.go{opacity:0;transform:translateX(-8px) scale(.9)}.card:hover .go,.card:focus-visible .go{opacity:1;transform:none}}
-.empty{padding:48px;text-align:center;color:var(--ink3);background:var(--card);border-radius:18px}
-footer{max-width:1120px;width:100%;margin:auto;padding:0 22px 40px;font-size:12px;color:var(--ink3)}
-footer .in{border-top:.5px solid var(--sep);padding-top:16px}
-@media (max-width:760px){
- .bar-in{padding:0 16px}
- main{padding:0 16px 80px}
- footer{padding:0 16px 32px}
- .hero{padding:44px 0 28px}
- h1{font-size:36px}.sub{font-size:16px}
- .grid{grid-template-columns:1fr;gap:14px}
- .card{min-height:0;padding:20px}
- .card h2{font-size:22px}
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: var(--regular);
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: var(--accent-text);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+.bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--glass);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 0.5px solid var(--glass-edge);
+}
+
+.bar-in {
+    max-width: 1120px;
+    margin: auto;
+    padding: 0 22px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.bar-title {
+    font-size: 19px;
+    font-weight: var(--bold);
+    letter-spacing: -0.02em;
+    color: var(--ink);
+}
+
+.bar-title:hover {
+    text-decoration: none;
+}
+
+.grow {
+    flex: 1;
+}
+
+.bar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.bar-meta {
+    font-size: 13px;
+    color: var(--ink2);
+    font-variant-numeric: tabular-nums;
+}
+
+main {
+    flex: 1;
+    width: 100%;
+    max-width: 1120px;
+    margin: auto;
+    padding: 0 22px 120px;
+}
+
+.hero {
+    padding: 72px 0 32px;
+}
+
+h1 {
+    margin: 0;
+    font-size: 56px;
+    font-weight: var(--bold);
+    letter-spacing: -0.03em;
+    line-height: 1.07;
+}
+
+.sub {
+    margin: 14px 0 0;
+    font-size: 21px;
+    color: var(--ink2);
+    font-weight: var(--regular);
+    letter-spacing: 0.01em;
+}
+
+.notfound-act {
+    margin-top: 24px;
+}
+
+footer {
+    max-width: 1120px;
+    width: 100%;
+    margin: auto;
+    padding: 0 22px 40px;
+    font-size: 12px;
+    color: var(--ink2);
+}
+
+footer .in {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-top: 0.5px solid var(--sep);
+    padding-top: 16px;
+}
+
+footer .ver {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+    .bar-in {
+        padding: 0 16px;
+    }
+
+    main {
+        padding: 0 16px 80px;
+    }
+
+    footer {
+        padding: 0 16px 32px;
+    }
+
+    .hero {
+        padding: 44px 0 24px;
+    }
+
+    h1 {
+        font-size: 36px;
+    }
+
+    .sub {
+        font-size: 16px;
+    }
 }

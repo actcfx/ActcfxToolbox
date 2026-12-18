@@ -166,7 +166,7 @@ const { chromium } = require('playwright');
     const nrtLeft = await dp.locator('.col [data-drag-id="nrt"]').count();
     report('desktop edge delete: first item nrt cleans up', nrtLeftover === 0 && nrtLeft === 0, JSON.stringify({ nrtLeftover, nrtLeft }));
 
-    await dp.getByRole('button', { name: 'D4 3/4（四）', exact: true }).click();
+    await dp.getByRole('button', { name: 'D5 3/5（五）', exact: true }).click();
     await dp.waitForTimeout(600);
     await dp.locator('.col [data-drag-id="flight"]').hover();
     await dp.locator('.col [data-drag-id="flight"] [aria-label="刪除行程"]').click({ force: true });

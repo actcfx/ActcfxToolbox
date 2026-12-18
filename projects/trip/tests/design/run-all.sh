@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 for f in "$DIR"/*.cjs; do
     name="$(basename "$f" .cjs)"
     # 元件總覽的截圖用另一個網址
-    if [ "$name" = "catalog-shot" ]; then u="${URL}components/"; else u="$URL"; fi
+    if [ "$name" = "catalog-shot" ] || [ "$name" = "palette" ]; then u="${URL}components/"; else u="$URL"; fi
     r="$(NODE_PATH="$PWD/node_modules" node "$f" "$u" "$OUT" 2>&1)"
     echo "$name: $(echo "$r" | grep -c '^PASS') pass, $(echo "$r" | grep -c '^FAIL') fail"
     echo "$r" | grep -E '^FAIL|Error' | head -3

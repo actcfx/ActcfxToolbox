@@ -70,7 +70,8 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
                 const st = stays.get(s.item.stay);
                 if (st) desc.push(s.item.kind === "checkin" ? `規定入住時間 ${st.checkIn.time}` : `規定退房時間 ${st.checkOut.time}`);
             }
-            for (const t of s.place?.tips ?? []) desc.push(`【${TIP_LABEL[t.kind]}】${t.text}`);
+            for (const t of [...(s.place?.tips ?? []), ...(s.item.tips ?? [])]) desc.push(`【${TIP_LABEL[t.kind]}】${t.text}`);
+            if (s.item.clear) desc.push(`結束後行程：${s.item.clear.name} ${formatDuration(s.item.clear.minutes)}`);
             if (s.item.notes) desc.push(s.item.notes);
             if (s.place?.notes) desc.push(s.place.notes);
             const url = s.place ? mapsPlaceUrl(s.place) : undefined;

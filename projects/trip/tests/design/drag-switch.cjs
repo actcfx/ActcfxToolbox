@@ -32,7 +32,7 @@ const { chromium } = require('playwright');
     await moveA(rp.x + rp.width / 2, rp.y + rp.height / 2);
     await page.waitForTimeout(300);
     const d1 = await dockRight();
-    report('moving onto right dock expands into all days', !!d1 && d1.exp && d1.days === 4, JSON.stringify(d1));
+    report('moving onto right dock expands into all days', !!d1 && d1.exp && d1.days === 5, JSON.stringify(d1));
     await page.screenshot({ path: `${out}/drag-hint.png` });
     // 移開捷徑：縮回行程圖示
     await moveA(200, A.y);
@@ -75,7 +75,7 @@ const { chromium } = require('playwright');
     const names = await page.evaluate(() => [...document.querySelectorAll('.daylist [data-drag-id]')].map((e) => (e.querySelector('.ntext') || e).textContent.trim().slice(0, 8)));
     report('dropped into D2 at the top', names[0] && names[0].includes('墨田水族館'), JSON.stringify(names));
     report('dock removed after drop', (await page.locator('.dock').count()) === 0);
-    // 停在右邊天數 1 秒：先高亮進度條，滿 1 秒切換到那一天（在景點池）
+    // 停在右邊天數 0.35 秒：先高亮進度條，滿 0.35 秒切換到那一天（在景點池）
     await page.locator('nav.tabbar button[aria-label="景點"]').dispatchEvent('click');
     await page.waitForTimeout(600);
     const c2 = await page.locator('.placelist [data-drag-id="上野公園"]').boundingBox();
@@ -84,14 +84,18 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(600);
     const rp2 = await page.locator('.dock.right .pill').boundingBox();
     await moveA(rp2.x + rp2.width / 2, rp2.y + rp2.height / 2);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(180);
     const d1b = await page.locator('.dock.right [data-dock-day="0"]').boundingBox();
-    await moveA(d1b.x + d1b.width / 2, d1b.y + d1b.height / 2);
-    await page.waitForTimeout(350);
-    const hot = await page.evaluate(() => { const el = document.querySelector('.dock.right [data-dock-day="0"]'); return { on: el?.classList.contains('on'), prog: !!el?.querySelector('.prog') }; });
-    report('hovering D1 highlights it with progress before 1s switch', hot.on && hot.prog && (await tab()) === '景點', JSON.stringify(hot) + ' tab ' + (await tab()));
-    await page.waitForTimeout(850);
-    report('dwelling 1s on D1 switches to 行程 D1 while still dragging', (await tab()) === '行程' && (await dayOn()).startsWith('D1'), (await tab()) + ' ' + (await dayOn()));
+    await moveA(d1b.x + d1b.width / 2, d1b.y + d1b.height / 2, 2);
+    await page.waitForTimeout(50);
+    const hot = await page.evaluate(() => {
+        const el = document.querySelector('.dock.right [data-dock-day="0"]');
+        const tab = document.querySelector('nav.tabbar [aria-current="page"]')?.getAttribute('aria-label');
+        return { on: !!el?.classList.contains('on'), prog: !!el?.querySelector('.prog'), tab };
+    });
+    report('hovering D1 highlights it with progress before 0.35s switch', hot.on && hot.prog && hot.tab === '景點', JSON.stringify(hot));
+    await page.waitForTimeout(500);
+    report('dwelling 0.35s on D1 switches to 行程 D1 while still dragging', (await tab()) === '行程' && (await dayOn()).startsWith('D1'), (await tab()) + ' ' + (await dayOn()));
     await send('touchEnd', []);
     await page.waitForTimeout(800);
     console.log(errs.length ? errs : 'no page errors');

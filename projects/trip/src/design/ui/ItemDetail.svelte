@@ -1,28 +1,44 @@
 <script lang="ts">
-    import Button from "./Button.svelte";
-    import Icon from "./Icon.svelte";
-    import IconButton from "./IconButton.svelte";
-    import MetaLine from "./MetaLine.svelte";
-    import RowActions from "./RowActions.svelte";
-    import Tag from "./Tag.svelte";
+    import { Button, Icon, IconButton, MetaLine, RowActions, Tag } from "@toolbox/shared/ui";
     import TripCard from "./TripCard.svelte";
-    import { ic } from "../icons";
+    import { ic } from "@toolbox/shared/icons";
     import { detailRows, type Sel } from "../timeline";
 
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
     //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
     //   資訊、注意事項：滑鼠在這個區塊裡，標題旁才出現「＋」；滑到某一列時那一列出現編輯和刪除
     //   標題旁：電腦是關閉（浮窗）；手機的底部面板往下拉或點暗處就關閉，所以沒有關閉，改放編輯行程和刪除
-    let { sel, closable = true, phone = false, onclose }: { sel: Sel; closable?: boolean; phone?: boolean; onclose?: () => void } = $props();
+    let {
+        sel,
+        closable = true,
+        phone = false,
+        canDelete = true,
+        onclose,
+        onedit,
+        ondelete,
+    }: {
+        sel: Sel;
+        closable?: boolean;
+        phone?: boolean;
+        canDelete?: boolean;
+        onclose?: () => void;
+        onedit?: () => void;
+        ondelete?: () => void;
+    } = $props();
 
-    // 每一列右邊的編輯和刪除只有電腦（滑過時出現）；手機之後用往左滑
-    const rowActions = $derived(!phone);
+    // 每一列右邊的編輯和刪除只有電腦在非唯讀時顯示；手機之後用往左滑
+    const rowActions = $derived(!phone && !!onedit);
     const rows = $derived(detailRows(sel));
 </script>
 
-<div class="detail" class:phone class:closable>
+<div class="detail" class:phone class:closable class:editable={!!onedit}>
     <!-- 關閉（×）：往下捲動時固定在右上角（sticky），不會跟著捲走 -->
-    {#if closable}<div class="closebar"><IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled onclick={onclose} /></div>{/if}
+    {#if closable || (!phone && onedit)}
+        <div class="closebar">
+            {#if !phone && onedit}<IconButton icon={ic.edit} label="編輯行程" size="sm" filled onclick={onedit} />{/if}
+            {#if closable}<IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled onclick={onclose} />{/if}
+        </div>
+    {/if}
     <div class="head">
         <div class="title">
             {#if sel.tags.length}<MetaLine tags={sel.tags} gap={4} />{/if}
@@ -32,8 +48,8 @@
         <div class="tools">
             {#if phone}
                 <!-- 手機：手指要按得到，用 md（40px；觸碰範圍再往外多 6px，見 tokens.css） -->
-                <IconButton icon={ic.edit} label="編輯行程" size="md" filled />
-                <IconButton icon={ic.trash} label="刪除行程" size="md" filled />
+                {#if onedit}<IconButton icon={ic.edit} label="編輯行程" size="md" filled onclick={onedit} />{/if}
+                {#if canDelete && ondelete}<IconButton icon={ic.trash} label="刪除行程" size="md" filled onclick={ondelete} />{/if}
             {/if}
         </div>
     </div>
@@ -42,30 +58,30 @@
         <section>
             <div class="sechead">
                 <h3>子行程</h3>
-                <Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />
+                {#if onedit}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />{/if}
             </div>
             {#if sel.subs.length}
                 <!-- 子行程：一張一張的行程卡（有時間的是行程表那種，沒有時間的也留著時間欄） -->
                 <div class="cards">
-                    {#each rows.subs as r (r.id + r.name)}<TripCard key={"sub:" + sel.name + ":" + r.id} {phone} what="子行程" shell row={r} />{/each}
+                    {#each rows.subs as r (r.id + r.name)}<TripCard key={"sub:" + sel.name + ":" + r.id} {phone} actions={!!onedit} what="子行程" shell row={r} />{/each}
                 </div>
             {:else}
-                <div class="drop">{phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡"}</div>
+                <div class="drop">{!onedit ? "沒有子行程" : phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡"}</div>
             {/if}
         </section>
 
         <section>
             <div class="sechead">
                 <h3>備案</h3>
-                <Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />
+                {#if onedit}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />{/if}
             </div>
             {#if sel.backups.length}
                 <!-- 備案：沒有時間的行程卡（景點池那種） -->
                 <div class="cards">
-                    {#each rows.backups as r (r.id + r.name)}<TripCard key={"bk:" + sel.name + ":" + r.id} {phone} what="備案" shell row={r} />{/each}
+                    {#each rows.backups as r (r.id + r.name)}<TripCard key={"bk:" + sel.name + ":" + r.id} {phone} actions={!!onedit} what="備案" shell row={r} />{/each}
                 </div>
             {:else}
-                <div class="drop">{phone ? "從景點池加入備案" : "從景點池拖備案到這裡"}</div>
+                <div class="drop">{!onedit ? "沒有備案" : phone ? "從景點池加入備案" : "從景點池拖備案到這裡"}</div>
             {/if}
         </section>
     {/if}
@@ -77,7 +93,7 @@
                 {#if rowActions}<span class="add"><RowActions what="資訊" add /></span>{/if}
             </div>
             <div class="list">
-                {#each sel.info as f (f.k)}
+                {#each sel.info as f, i (i + ":" + f.k)}
                     <div class="irow">
                         <span class="ico"><Icon d={f.icon} size={16} label={f.k} /></span><span>{f.v}</span>
                         {#if rowActions}{@render actions("資訊")}{/if}
@@ -94,7 +110,7 @@
                 {#if rowActions}<span class="add"><RowActions what="注意事項" add /></span>{/if}
             </div>
             <div class="list">
-                {#each sel.notes as n (n.text)}
+                {#each sel.notes as n, i (i + ":" + n.kind + ":" + n.text)}
                     <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
                     <div class="tip">
                         <Tag label={n.kind} bg={n.bg} size="md" /><span class="tiptext">{n.text}</span>
@@ -138,10 +154,15 @@
         margin-bottom: -16px;
         display: flex;
         justify-content: flex-end;
+        gap: 6px;
     }
-    /* 標題右邊留出 × 的位置 */
-    .closable .title {
+    /* 標題右邊留出 × 與編輯按鈕的位置 */
+    .closable .title,
+    .editable:not(.phone) .title {
         padding-right: 44px;
+    }
+    .closable.editable:not(.phone) .title {
+        padding-right: 80px;
     }
     .head {
         display: flex;

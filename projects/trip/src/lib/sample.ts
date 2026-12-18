@@ -3,7 +3,7 @@ import type { TripDoc } from "./schema";
 
 export function sampleTrip(): TripDoc {
     return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         trip: {
             title: "東京四日遊（範例）",
             start: "2027-03-01",
@@ -26,6 +26,7 @@ export function sampleTrip(): TripDoc {
             {
                 id: "p_sensoji", name: "淺草寺", category: "sight", priority: "must", lat: 35.7148, lng: 139.7967,
                 duration: 90, openHours: "06:00-17:00",
+                info: [{ k: "營業時間", v: "06:00-17:00" }],
                 tips: [
                     { kind: "pitfall", text: "雷門前的人力車會主動拉客，不搭就直接說不用" },
                     { kind: "food", text: "仲見世通的炸肉餅和人形燒" },
@@ -37,6 +38,12 @@ export function sampleTrip(): TripDoc {
             { id: "p_ueno", name: "上野公園", category: "sight", priority: "maybe", lat: 35.7156, lng: 139.7745, duration: 60 },
             { id: "p_ichiran", name: "一蘭拉麵 新宿", category: "food", lat: 35.6905, lng: 139.7021, duration: 40, queue: 30, openHours: "10:00-06:00" },
             { id: "p_aquarium", name: "墨田水族館", category: "sight", lat: 35.7104, lng: 139.8100, duration: 60, notes: "下雨時的備案" },
+        ],
+        pool: [
+            { id: "pool_ueno", place: "p_ueno" },
+            { id: "pool_kappabashi", place: "p_kappabashi" },
+            { id: "pool_cafe", place: "p_cafe" },
+            { id: "pool_aquarium", place: "p_aquarium" },
         ],
         stays: [
             {
@@ -58,17 +65,63 @@ export function sampleTrip(): TripDoc {
             {
                 date: "2027-03-01",
                 startTime: "11:00",
+                back: { stay: "s1", place: "p_hotel_asakusa", travel: { mode: "transit", minutes: 12 } },
                 items: [
-                    { id: "i_arrive", title: "抵達成田機場", place: "p_nrt", start: "12:00", duration: 60, leadTime: 0 },
-                    { id: "i_in1", kind: "checkin", stay: "s1", place: "p_hotel_asakusa", start: "14:00", travel: { mode: "transit", minutes: 60 } },
+                    { id: "i_arrive", title: "抵達成田機場", place: "p_nrt", flight: "arrive", start: "12:00", duration: 0, leadTime: 0, clear: { name: "入關", minutes: 60 } },
                     {
-                        id: "i_sensoji", place: "p_sensoji", travel: { mode: "walk", minutes: 8 },
-                        ifEarly: [{ place: "p_kappabashi", duration: 40 }, { place: "p_cafe", duration: 30 }],
+                        id: "i_in1",
+                        kind: "checkin",
+                        stay: "s1",
+                        place: "p_hotel_asakusa",
+                        start: "14:00",
+                        travel: {
+                            mode: "transit",
+                            minutes: 60,
+                            depart: "13:00",
+                            arrive: "14:00",
+                            steps: [
+                                { mode: "walk", minutes: 5 },
+                                {
+                                    mode: "train",
+                                    line: "成田 Sky Access 線",
+                                    trainType: "Access 特急",
+                                    from: "成田機場第 2 航廈",
+                                    to: "淺草",
+                                    depart: "13:05",
+                                    arrive: "13:55",
+                                    minutes: 50,
+                                    nextTrains: [{ depart: "13:20", arrive: "14:10", trainType: "Access 特急", trainNo: "1306K" }],
+                                },
+                                { mode: "walk", minutes: 5 },
+                            ],
+                        },
+                    },
+                    {
+                        id: "i_sensoji",
+                        place: "p_sensoji",
+                        travel: { mode: "walk", minutes: 8 },
+                        subs: [{ id: "sub_kaminarimon", name: "雷門", category: "sight", duration: 20, meet: "雷門前", note: "合照後進仲見世通" }],
+                        backups: [
+                            { id: "bk_kappabashi", name: "合羽橋道具街", place: "p_kappabashi", category: "shop", duration: 40 },
+                            { id: "bk_cafe", name: "淺草咖啡廳", place: "p_cafe", category: "food", duration: 30 },
+                        ],
                         reminders: [{ text: "準備零錢抽籤", at: "-10m" }],
                     },
-                    { id: "i_skytree", place: "p_skytree", travel: { mode: "transit", minutes: 15 }, alternatives: ["p_aquarium"] },
+                    {
+                        id: "i_skytree",
+                        place: "p_skytree",
+                        travel: {
+                            mode: "transit",
+                            minutes: 15,
+                            steps: [
+                                { mode: "walk", minutes: 7 },
+                                { mode: "train", line: "東武晴空塔線", from: "淺草", to: "とうきょうスカイツリー", note: "1 站", minutes: 3 },
+                                { mode: "walk", minutes: 5 },
+                            ],
+                        },
+                        backups: [{ id: "bk_aquarium", name: "墨田水族館", place: "p_aquarium", category: "sight", duration: 60 }],
+                    },
                 ],
-                unscheduled: ["p_ueno"],
             },
             { date: "2027-03-02", items: [] },
             {
@@ -76,14 +129,14 @@ export function sampleTrip(): TripDoc {
                 items: [
                     { id: "i_out1", kind: "checkout", stay: "s1", place: "p_hotel_asakusa", start: "11:00" },
                     { id: "i_in2", kind: "checkin", stay: "s2", place: "p_hotel_shinjuku", start: "15:00", travel: { mode: "transit", minutes: 30 } },
-                    { id: "i_ichiran", place: "p_ichiran", travel: { mode: "walk", minutes: 5 } },
+                    { id: "i_ichiran", place: "p_ichiran", travel: { mode: "walk", minutes: 5, pinned: true } },
                 ],
             },
             {
                 date: "2027-03-04",
                 items: [
                     { id: "i_out2", kind: "checkout", stay: "s2", place: "p_hotel_shinjuku", start: "07:00" },
-                    { id: "i_flight", title: "回程班機", place: "p_nrt", start: "11:00", end: "14:30", endTimezone: "Asia/Taipei", travel: { mode: "transit", minutes: 90 } },
+                    { id: "i_flight", title: "回程班機", place: "p_nrt", flight: "depart", start: "11:00", end: "14:30", endTimezone: "Asia/Taipei", travel: { mode: "transit", minutes: 90 } },
                 ],
             },
         ],

@@ -44,7 +44,7 @@ let running = false;
 
 /**
  * 找出需要（重新）計算交通時間的項目並更新。
- * - travel.auto === false：手動填的，不動
+ * - travel.pinned === true：手動填的，不動
  * - 沒有 travel：預設大眾運輸、自動計算
  * - key 和目前的起訖點、方式不同：重算
  */
@@ -61,12 +61,12 @@ export async function refreshTravel(store: TripStore, doc: TripDoc) {
             const timed = timeline.find((t) => t.schedule.date === day.date);
             for (const s of sched.slots) {
                 const t = s.item.travel;
-                // 手動填的分鐘數（auto 不是 true）不動；只有方式沒有分鐘數的才幫忙算
-                if (s.skipped || (t && t.auto !== true && t.minutes !== undefined)) continue;
+                // 手動設定過的（pinned）不動；其他才自動重算
+                if (s.skipped || (t?.pinned && t.minutes !== undefined)) continue;
                 const from = s.from;
                 const to = s.place;
                 if (!from || !to || from.id === to.id) {
-                    if (t?.minutes && t.auto) store.run(setTravel, day.date, s.item.id, { mode: t.mode, auto: true, minutes: 0, key: "same" });
+                    if (t?.minutes && !t.pinned) store.run(setTravel, day.date, s.item.id, { mode: t.mode, minutes: 0, key: "same" });
                     continue;
                 }
                 const mode = t?.mode ?? "transit";
@@ -85,7 +85,7 @@ export async function refreshTravel(store: TripStore, doc: TripDoc) {
                 const key = minutes !== undefined ? want : travelKey(from, to, mode, false);
                 minutes ??= estimateTravel(from, to, mode);
                 if (t?.minutes === minutes && t.key === key) continue;
-                store.run(setTravel, day.date, s.item.id, { mode, auto: true, minutes, ...(distance ? { distance } : {}), key, ...(t?.from ? { from: t.from } : {}) });
+                store.run(setTravel, day.date, s.item.id, { mode, minutes, ...(distance ? { distance } : {}), key, ...(t?.from ? { from: t.from } : {}) });
             }
         }
     } finally {

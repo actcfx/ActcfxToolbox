@@ -16,7 +16,6 @@
         "astro": "^7.4.13",
         "partyserver": "^0.5.10",
         "svelte": "^5.59.1",
-        "svelte-dnd-action": "^0.9.81",
         "y-indexeddb": "^9.0.12",
         "y-partyserver": "^2.2.0",
         "y-protocols": "^1.0.7",

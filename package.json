@@ -14,7 +14,9 @@
         "new": "node scripts/new.mjs",
         "astro": "astro",
         "og": "node scripts/og.mjs",
-        "icons": "node scripts/icons.mjs"
+        "icons": "node scripts/icons.mjs",
+        "version:show": "node scripts/version.mjs",
+        "release": "node scripts/release.mjs"
     },
     "dependencies": {
         "@astrojs/svelte": "^9.1.6",

@@ -9,6 +9,7 @@
         size = "md",
         tone = "default",
         href,
+        external = false,
         disabled = false,
         onclick,
     }: {
@@ -18,6 +19,7 @@
         size?: "sm" | "md" | "lg";
         tone?: "default" | "warn";
         href?: string;
+        external?: boolean;
         disabled?: boolean;
         onclick?: () => void;
     } = $props();
@@ -28,7 +30,14 @@
 </script>
 
 {#if href}
-    <a {href} class="btn {variant} {size}" class:warn={tone === "warn"} {onclick}>
+    <a
+        {href}
+        target={external ? "_blank" : undefined}
+        rel={external ? "noopener noreferrer" : undefined}
+        class="btn {variant} {size}"
+        class:warn={tone === "warn"}
+        {onclick}
+    >
         {#if icon}<Icon d={icon} size={fs + 2} {stroke} />{/if}
         <span class="t">{label}</span>
     </a>

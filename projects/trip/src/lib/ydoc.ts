@@ -9,7 +9,7 @@ export const ROOT = "trip";
 export const LOG = "log";
 
 /** 這些 key 的值是「有 id 的清單」，每個元素是 Y.Map */
-const ENTITY_LISTS = new Set(["members", "places", "stays", "bookings", "days", "items", "expenses"]);
+const ENTITY_LISTS = new Set(["members", "places", "pool", "stays", "bookings", "days", "items", "subs", "backups", "expenses"]);
 /** 這些 key 的值是 Y.Map（欄位分開同步） */
 const NESTED_MAPS = new Set(["trip", "settlement"]);
 
@@ -76,6 +76,26 @@ export function mergeMap(ymap: Y.Map<unknown>, obj: Record<string, unknown>) {
             if (cur instanceof Y.Array) mergeList(cur as Y.Array<Y.Map<unknown>>, v as Record<string, unknown>[]);
             else ymap.set(k, toY(k, v));
         } else if (NESTED_MAPS.has(k) && v && typeof v === "object" && !Array.isArray(v)) {
+            if (cur instanceof Y.Map) mergeMap(cur, v as Record<string, unknown>);
+            else ymap.set(k, toY(k, v));
+        } else if (cur instanceof Y.AbstractType || !equal(cur, v)) {
+            ymap.set(k, clone(v));
+        }
+    }
+}
+
+/** 局部更新 Y.Map：null / undefined / 空字串會刪掉該欄位；有設定的子清單或嵌套物件保持 CRDT 合併 */
+export function patchYMap(ymap: Y.Map<unknown>, patch: Record<string, unknown>) {
+    for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || v === null || v === "") {
+            ymap.delete(k);
+            continue;
+        }
+        const cur = ymap.get(k);
+        if (ENTITY_LISTS.has(k) && Array.isArray(v)) {
+            if (cur instanceof Y.Array) mergeList(cur as Y.Array<Y.Map<unknown>>, v as Record<string, unknown>[]);
+            else ymap.set(k, toY(k, v));
+        } else if (NESTED_MAPS.has(k) && typeof v === "object" && !Array.isArray(v)) {
             if (cur instanceof Y.Map) mergeMap(cur, v as Record<string, unknown>);
             else ymap.set(k, toY(k, v));
         } else if (cur instanceof Y.AbstractType || !equal(cur, v)) {

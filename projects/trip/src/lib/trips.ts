@@ -14,6 +14,11 @@ export interface TripEntry {
 
 const KEY = "trip-list";
 
+function apiBase(): string {
+    const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
+    return `${base.replace(/\/$/, "")}/api`;
+}
+
 export function loadEntries(): TripEntry[] {
     try {
         const v = JSON.parse(localStorage.getItem(KEY) ?? "[]");
@@ -45,16 +50,84 @@ export function findEntry(localId: string): TripEntry | undefined {
     return loadEntries().find((x) => x.localId === localId);
 }
 
+export function tripIdOf(e: Pick<TripEntry, "key" | "viewKey">): string | undefined {
+    const raw = e.key || e.viewKey;
+    if (!raw) return undefined;
+    const i = raw.indexOf(".");
+    return i > 0 ? raw.slice(0, i) : undefined;
+}
+
+export function findEntryByTripId(tripId: string): TripEntry | undefined {
+    if (!tripId) return undefined;
+    const entries = loadEntries();
+    return entries.find((x) => x.localId === tripId) ?? entries.find((x) => tripIdOf(x) === tripId);
+}
+
+export type HashRoute =
+    | { kind: "key"; key: string }
+    | { kind: "local"; localId: string }
+    | { kind: "none" };
+
+export function parseHashRoute(hash: string): HashRoute {
+    const trimmed = hash.trim();
+    const mKey = /^#\/k\/([^/?#]+)/.exec(trimmed);
+    if (mKey?.[1]) {
+        try {
+            return { kind: "key", key: decodeURIComponent(mKey[1]) };
+        } catch {
+            return { kind: "key", key: mKey[1] };
+        }
+    }
+    const mLocal = /^#\/t\/([^/?#]+)/.exec(trimmed);
+    if (mLocal?.[1]) {
+        try {
+            return { kind: "local", localId: decodeURIComponent(mLocal[1]) };
+        } catch {
+            return { kind: "local", localId: mLocal[1] };
+        }
+    }
+    return { kind: "none" };
+}
+
+/** 依 memberId 或暱稱（name:xxx）解析目前使用者顯示名稱 */
+export function resolveWho(members: { id: string; name: string }[] | undefined, me: string | undefined): string {
+    if (!me) return "訪客";
+    const found = members?.find((x) => x.id === me);
+    if (found?.name) return found.name;
+    if (me.startsWith("name:")) {
+        const nick = me.slice(5).trim();
+        return nick || "訪客";
+    }
+    return "訪客";
+}
+
 /** 用連結上的 key 找到或建立清單項目；同一份行程用可編輯 key 開過的話，保留可編輯權限 */
 export async function entryFromKey(key: string): Promise<TripEntry | undefined> {
-    const [id, secret] = key.split(".");
-    if (!id || !secret) return undefined;
-    const r = await fetch(`${import.meta.env.BASE_URL}api/room/${id}?k=${encodeURIComponent(secret)}`);
-    if (!r.ok) return undefined;
-    const { role } = (await r.json()) as { role: "edit" | "view" };
-    const old = findEntry(id);
-    if (old && old.role === "edit" && role === "view") return old;
-    const e: TripEntry = { ...(old ?? { localId: id, title: "共用行程", updated: Date.now() }), key, role };
+    const parts = key.split(".");
+    const [id, secret] = parts;
+    if (parts.length !== 2 || !id || !secret) return undefined;
+    const old = findEntryByTripId(id);
+    let role: "edit" | "view";
+    try {
+        const r = await fetch(`${apiBase()}/room/${id}?k=${encodeURIComponent(secret)}`);
+        if (!r.ok) return undefined;
+        role = ((await r.json()) as { role: "edit" | "view" }).role;
+    } catch {
+        // 離線重載已開過的共用行程時，保留既有本機項目讓畫面讀取 IndexedDB 快取
+        if (old && (old.key === key || old.viewKey === key || old.role === "edit")) return old;
+        return undefined;
+    }
+    if (old && old.role === "edit" && role === "view") {
+        const kept: TripEntry = { ...old, viewKey: old.viewKey ?? key, updated: Date.now() };
+        saveEntry(kept);
+        return kept;
+    }
+    const e: TripEntry = {
+        ...(old ?? { localId: id, title: "共用行程", updated: Date.now() }),
+        key,
+        role,
+        updated: Date.now(),
+    };
     if (role === "edit" && old?.viewKey) e.viewKey = old.viewKey;
     saveEntry(e);
     return e;

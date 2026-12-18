@@ -39,10 +39,11 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(1000);
     const d2 = await ids();
     report('淺草寺 moved to the top of D2', d2[0]?.startsWith('sensoji@'), JSON.stringify(d2));
-    // 彈性行程往後推（前一個結束 + 交通），預定（午餐）的時間不變
+    // 彈性行程往後推（前一個結束 + 交通），預定（午餐）的時間不變；原本前面的行程不會被自動刪除，預定只顯示「來不及」（不顯示「+N」）
     const at = (arr, id) => (arr.find((t) => t.startsWith(id + '@')) || '').split('@')[1];
-    // 淺草寺（必去）放在預定的午餐前面：來不及，沒有標籤的上野公園、阿美橫町被砍掉（沒有時間），午餐的時間不變
-    report('D2: untagged items cut to reach the booked lunch, lunch keeps its time', at(d2, 'ueno') === '' && at(d2, 'ameyoko') === '' && at(d2, 'lunch') === at(d2before, 'lunch'), JSON.stringify(d2before) + ' -> ' + JSON.stringify(d2));
+    const lunchWarns = (await page.locator('.page:not(.off):not(.leaving) .daylist [data-drag-id="lunch"] .warn').allInnerTexts()).map((s) => s.trim());
+    const hasGapAfter = await page.locator('.page:not(.off):not(.leaving) .daylist .gaprow').count();
+    report('D2: untagged items stay un-cut with recomputed times, gap removed, lunch keeps time and shows only 來不及', hasGapAfter === 0 && at(d2, 'ueno') !== '' && at(d2, 'ueno') !== at(d2before, 'ueno') && at(d2, 'ameyoko') !== '' && at(d2, 'ameyoko') !== at(d2before, 'ameyoko') && at(d2, 'lunch') === at(d2before, 'lunch') && lunchWarns.length === 1 && lunchWarns[0] === '來不及', JSON.stringify({ d2before, d2, lunchWarns, hasGapAfter }));
     await pick('D1');
     report('淺草寺 gone from D1', !(await ids()).some((t) => t.startsWith('sensoji@')), JSON.stringify(await ids()));
 
@@ -59,10 +60,13 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(800);
     report('hovering 總覽 chip → 總覽', (await dayOn()).startsWith('總覽'), await dayOn());
     const lp = await page.locator('.dock.left .pill').boundingBox();
-    await moveA(lp.x + lp.width / 2, lp.y + lp.height / 2);
-    await page.waitForTimeout(250);
-    const poolOn = await page.locator('.dock.left .pill').evaluate((e) => e.classList.contains('on'));
-    report('hovering left dock highlights pool icon before 1s switch', poolOn && (await dayOn()).startsWith('總覽'), JSON.stringify({ poolOn, day: await dayOn() }));
+    await moveA(lp.x + lp.width / 2, lp.y + lp.height / 2, 2);
+    await page.waitForTimeout(120);
+    const crossDock = await page.evaluate(() => ({
+        poolOn: !!document.querySelector('.dock.left .pill.on'),
+        day: document.querySelector('.page:not(.off) nav.dates [aria-pressed="true"]')?.textContent?.trim() || '',
+    }));
+    report('hovering left dock highlights pool icon before 0.35s switch', crossDock.poolOn && crossDock.day.startsWith('總覽'), JSON.stringify(crossDock));
     // 3. 總覽：放進手指下面的 D3
     await moveA(200, 500, 4);
     const d3 = page.locator('.dayblock[data-day="2"] [data-drag-id]').first();

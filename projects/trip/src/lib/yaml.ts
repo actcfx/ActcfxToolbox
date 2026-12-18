@@ -24,7 +24,7 @@ function prune(v: unknown): unknown {
     return v;
 }
 
-const ORDER = ["schemaVersion", "trip", "members", "places", "stays", "bookings", "days", "expenses", "settlement"];
+const ORDER = ["schemaVersion", "trip", "members", "places", "pool", "stays", "bookings", "days", "expenses", "settlement"];
 
 export function toYaml(doc: TripDoc): string {
     const pruned = prune(doc) as Record<string, unknown>;
@@ -47,6 +47,13 @@ export interface ParseError {
     path?: string;
     line?: number;
     message: string;
+}
+
+/** 去掉貼上內容外層的 Markdown 程式碼區塊標記（例如 ```yaml ... ```） */
+export function stripYamlFence(raw: string): string {
+    const trimmed = raw.trim();
+    const match = /^```(?:ya?ml)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(trimmed);
+    return match ? match[1] : trimmed;
 }
 
 export function parseYaml(text: string): { ok: true; doc: TripDoc } | { ok: false; errors: ParseError[] } {
@@ -102,8 +109,16 @@ export interface DiffLine {
 /** 匯入前的差異預覽：列出新增、刪除、修改了哪些東西 */
 export function diffDocs(a: TripDoc, b: TripDoc): DiffLine[] {
     const out: DiffLine[] = [];
-    const lists = ["members", "places", "stays", "bookings", "expenses"] as const;
-    const name = (o: Record<string, unknown>) => String(o.name ?? o.title ?? o.id ?? "");
+    const lists = ["members", "places", "pool", "stays", "bookings", "expenses"] as const;
+    const placeNames = new Map<string, string>();
+    for (const p of a.places) placeNames.set(p.id, p.name);
+    for (const p of b.places) placeNames.set(p.id, p.name);
+    const placeLabel = (placeId: unknown) =>
+        typeof placeId === "string" ? (placeNames.get(placeId) ?? placeId) : undefined;
+    const name = (o: Record<string, unknown>) =>
+        String(o.name ?? o.title ?? placeLabel(o.place) ?? o.id ?? "");
+    const itemName = (x: { title?: string; place?: string; id: string }) =>
+        x.title ?? placeLabel(x.place) ?? x.id;
     for (const k of lists) {
         const ma = new Map((a[k] as unknown as Record<string, unknown>[]).map((x) => [x.id as string, x]));
         const mb = new Map((b[k] as unknown as Record<string, unknown>[]).map((x) => [x.id as string, x]));
@@ -126,12 +141,12 @@ export function diffDocs(a: TripDoc, b: TripDoc): DiffLine[] {
         const ia = new Map(old.items.map((x) => [x.id, x]));
         const ib = new Map(d.items.map((x) => [x.id, x]));
         for (const [id, x] of ib) {
-            if (!ia.has(id)) out.push({ kind: "add", path: `days.${date}.${id}`, label: `${date} ${x.title ?? x.place ?? id}` });
+            if (!ia.has(id)) out.push({ kind: "add", path: `days.${date}.${id}`, label: `${date} ${itemName(x)}` });
             else if (JSON.stringify(ia.get(id)) !== JSON.stringify(x)) {
-                out.push({ kind: "change", path: `days.${date}.${id}`, label: `${date} ${x.title ?? x.place ?? id}（${changedKeys(ia.get(id) as never, x as never).join("、")}）` });
+                out.push({ kind: "change", path: `days.${date}.${id}`, label: `${date} ${itemName(x)}（${changedKeys(ia.get(id) as never, x as never).join("、")}）` });
             }
         }
-        for (const [id, x] of ia) if (!ib.has(id)) out.push({ kind: "remove", path: `days.${date}.${id}`, label: `${date} ${x.title ?? x.place ?? id}` });
+        for (const [id, x] of ia) if (!ib.has(id)) out.push({ kind: "remove", path: `days.${date}.${id}`, label: `${date} ${itemName(x)}` });
         const orderA = old.items.map((x) => x.id).filter((id) => ib.has(id));
         const orderB = d.items.map((x) => x.id).filter((id) => ia.has(id));
         if (orderA.join() !== orderB.join()) out.push({ kind: "change", path: `days.${date}`, label: `${date} 的順序` });

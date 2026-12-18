@@ -89,16 +89,14 @@
 **修改首頁**：網站名稱與副標在 `packages/shared/site.json`；首頁在 `src/pages/index.astro`；404 在 `src/pages/404.astro`；共用版型在 `src/layouts/Site.astro`；樣式在 `src/styles/home.css`。
 
 **旅攜歸**（`projects/trip/`）：
-- `/trip/` 是新版面（還沒有功能的前端模板），`/trip/old/` 是舊版有功能的 App。新版面完成後會取代舊版。
-- 舊版 App 是一個 Svelte 單頁 App（`src/pages/old.astro` 只載入 `src/components/App.svelte`）。網址用 hash：`#/` 是行程清單，`#/t/<id>` 打開這台裝置上的行程，`#/k/<tripId>.<secret>` 是共用連結（連結用目前這一頁的網址，所以會打開 `/trip/old/`）。
-- 新版面在 `/trip/`（`src/pages/index.astro`），程式在 `src/design/`：顏色和字重 `tokens.css`、圖示 `icons.ts`、範例資料 `sample.ts`、把資料整理成卡片的邏輯 `timeline.ts`、元件 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定。設計以 Claude 畫布原型為準；要改版面時先改畫布，再改程式。
-- 元件：共用的元件從 `src/design/ui/index.ts` 引入；電腦和手機互動不一樣的元件分成 `ui/desktop/` 和 `ui/phone/`（名稱相同，例如頂欄 `TopBar`、日期列 `DateStrip`、手機的底部面板 `BottomSheet`）。所有元件和變種列在 `/trip/components/`（`src/pages/components.astro`、`src/design/Catalog.svelte`），和畫布的「元件總覽」看板一樣。新頁面用這些元件組合，謹慎新增元件。
-- 資料格式在 `src/lib/schema.ts`（zod）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
+- 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面程式位於 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、範例資料 `sample.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
+- 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。所有元件和變種列在 `/trip/components/`（`src/pages/components.astro`、`src/design/Catalog.svelte`）。
+- 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 所有修改都經過 `src/lib/ops.ts`：每個操作是一個 Yjs transaction，並寫一筆變更紀錄。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
-- 資料先存在瀏覽器的 IndexedDB；按「共用」後在伺服器建立一份行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`），用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
-- Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；要啟用 Maps JavaScript API 和 Places API (New)，並限制 HTTP referrer）。伺服器用的 key 見上面的「祕密值」（要啟用 Routes API）。沒有 key 時，地圖改成地點清單和 Google／Apple 地圖連結，交通時間用直線距離估計。
+- 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
+- Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見上面的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。畫面和同步的測試在 `projects/trip/tests/e2e/`，要先開伺服器：`sync-api.mjs`（需要 `npx wrangler dev`）、`ui.mjs <網址> <截圖資料夾> [chromium|webkit]`、`dnd.mjs <網址>`（這兩個測舊版 App，網址用 `/trip/old/`）。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`（需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
 **日語動詞整理**（`projects/jp-verbs/`）：
 - 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。
@@ -127,11 +125,33 @@
 
 之後把要測試的修改 merge（或 push）到 `alpha`，alpha 網址就會更新；正式版只跟著 `main`。
 
+## 版本號與發布（Git tag）
+
+全站共用同一套版本號，格式為 `v<major>.<minor>.<patch>`（正式版 `main`）與 `v<major>.<minor>.<patch>-<alpha|beta>`（測試與開發分支）。
+
+- `major`（大版本）：累積的正式發布次數（從 `v1.0.0` 起算，目前尚未正式發布，維持 `0`）。
+- `minor`（預發布次數）：該大版本週期內發布到 `alpha` 或 `beta` 的累積次數。從 `alpha` 進入 `beta` 時共用這一個計數並繼續遞增；發布新的 `main` 正式版後，下一輪預發布的 `minor` 會重新從 `1` 起算（在 `main` 上固定為 `0`）。
+- `patch`（功能分支提交數）：開發分支目前領先目標環境分支（`alpha` 或 `beta`）的 commit 數。合併進 `alpha`、`beta` 或 `main` 後，這個位數會歸零。
+
+版本計算與顯示方式：
+
+- 當你把改動合併或 push 到 `main`、`alpha` 或 `beta` 分支時，GitHub Actions（`.github/workflows/release-tag.yml`）會執行 `node scripts/release.mjs "${GITHUB_REF_NAME}" --auto-tag --push`，自動在該 commit 上建立並推送對應的 Git tag，不會額外寫入或修改受 `CODEOWNERS` 保護的分支檔案。
+- `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動預加這一次版本進位，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
+- 本機開發則結合 `version.json` 與目前分支的可達 Git tag 計算，不主動遞增；如要在本機手動預定版本並更新 `version.json`，仍可執行 `npm run release -- <alpha|beta|main>`。
+- 建置時由 `@toolbox/shared/version-plugin` 自動計算並透過 `@toolbox/shared/appVersion` 注入畫面，目前顯示在入口網站首頁頁尾右側，以及旅攜歸電腦版與手機版的「更多」分頁。
+
+常用指令：
+
+- 查看目前版本推算結果：`npm run version:show`
+- 預覽自動 tag 模式會產生的 Git tag（不修改 Git 狀態）：`npm run release -- <alpha|beta|main> --auto-tag --dry-run --push`
+- 預覽手動更新 `version.json` 與建立版本 commit 的結果：`npm run release -- <alpha|beta|main> --dry-run`
+- 在本機手動更新 `version.json`、建立 commit 與 Git tag：`npm run release -- <alpha|beta|main>`（完成後再執行 `git push && git push origin <tag>`）
+
 靜態檔案的設定在 `wrangler.toml` 的 `[assets]`。`dist/` 裡的檔案是純靜態檔案；但旅攜歸的同步、共用和行事曆訂閱需要 Worker 和 Durable Object，所以整個網站要部署在 Cloudflare Workers 才有完整功能。
 
 祕密值（不要寫進 `wrangler.toml`）：
 
-- `GOOGLE_MAPS_SERVER_KEY`：旅攜歸計算交通時間用的 Google Routes API key。執行 `npx wrangler secret put GOOGLE_MAPS_SERVER_KEY` 設定；本機開發放在根目錄的 `.dev.vars`（範本是 `.dev.vars.example`，不進 git）。
+- `GOOGLE_MAPS_SERVER_KEY`：旅攜歸呼叫 Google Routes API 與 Places API (New) 用的伺服器端 key（路線計算、地點搜尋與網址解析）。執行 `npx wrangler secret put GOOGLE_MAPS_SERVER_KEY` 設定；本機開發放在根目錄的 `.dev.vars`（範本是 `.dev.vars.example`，不進 git）。
 
 ## 後端 API
 
@@ -153,7 +173,9 @@ src/styles/home.css            入口網站的樣式
 public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
-packages/shared/               共用套件 @toolbox/shared：PageMeta.astro、site.json、dev/（開發工具）
+packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、共用元件、版本號計算模組與 dev/ 工具
+.github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
+version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
 assets/icon.svg                網站圖示的原始檔
 assets/icon-toolbox.svg        舊版圖示（北極狐趴在工具提箱裡），留著備用，不會被 npm run icons 使用
 astro.config.mjs               入口網站的 Astro 設定
@@ -163,6 +185,8 @@ scripts/dev.mjs                開全部開發伺服器
 scripts/new.mjs                建立新專案
 scripts/icons.mjs              從 assets/icon.svg 產生網站圖示
 scripts/og.mjs                 截取連結預覽圖
+scripts/version.mjs            顯示目前分支的版本號推算明細
+scripts/release.mjs            更新 version.json、建立版本 commit 與 Git tag
 worker/index.js                後端 API 的入口（依 /<slug>/api 分派到各專案）
 wrangler.toml                  Cloudflare 部署設定（靜態檔案、Durable Object、migrations）
 .dev.vars.example              wrangler dev 用的祕密值範本（複製成 .dev.vars）

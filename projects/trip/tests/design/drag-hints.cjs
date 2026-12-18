@@ -1,5 +1,5 @@
 // 電腦拖移的提示（新的做法）：滑過可以拖的卡片往上浮；拖起來不斜；拖進行程表時放的位置是列表裡的一項（黃色、「+」），
-// 上面一段虛線、下一張卡片的交通先藏起時間；會砍掉行程時寫在「+」下面；拖到行程表最上面（第一張是班機，沒有交通）時放的位置下面也有虛線
+// 上面一段虛線、下一張卡片的交通先藏起時間；會晚到的固定行程寫在「+」下面；拖到行程表最上面（第一張是班機，沒有交通）時放的位置下面也有虛線
 const { chromium } = require('playwright');
 (async () => {
     const out = process.argv[3];
@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
     await p.mouse.up();
     await p.waitForTimeout(1000);
     report('slot removed after drop', (await p.locator('[data-drop-slot]').count()) === 0);
-    // D2：淺草寺放到午餐前面 → 「+」下面寫會砍掉哪些
+    // D2：淺草寺放到午餐前面 → 「+」下面寫午餐訂位會晚幾分
     await p.goto(process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     await p.locator('nav.dates button', { hasText: 'D2' }).click();
@@ -50,7 +50,7 @@ const { chromium } = require('playwright');
     await p.mouse.move(t2.x + 150, t2.y + 6, { steps: 25 });
     await p.waitForTimeout(700);
     const label = await p.locator('.col [data-drop-slot]').getAttribute('data-label');
-    report('the slot warns which items will be cut', /^會砍掉 /.test(label || ''), JSON.stringify(label));
+    report('the slot warns which fixed item will be late (no auto-cut)', /午餐訂位 晚 \d+ 分/.test(label || '') && !/砍掉/.test(label || ''), JSON.stringify(label));
     await p.screenshot({ path: `${out}/hints-cut.png` });
     await p.mouse.up();
     await p.waitForTimeout(1000);

@@ -8,14 +8,56 @@ import type { Category, Place } from "./schema";
 const KEY: string | undefined = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY;
 export const hasMapsKey = !!KEY;
 
+let optionsSet = false;
+function ensureOptions() {
+    if (!KEY) throw new Error("沒有設定 PUBLIC_GOOGLE_MAPS_KEY");
+    if (optionsSet) return;
+    setOptions({ key: KEY, v: "weekly", language: "zh-TW", region: "TW" });
+    optionsSet = true;
+}
+
 let ready: Promise<void> | undefined;
 export function loadMaps(): Promise<void> {
     if (!KEY) return Promise.reject(new Error("沒有設定 PUBLIC_GOOGLE_MAPS_KEY"));
     ready ??= (async () => {
-        setOptions({ key: KEY, v: "weekly", language: "zh-TW", region: "TW" });
+        ensureOptions();
         await importLibrary("maps");
     })();
     return ready;
+}
+
+export interface LoadedMapLibs {
+    Map: typeof google.maps.Map;
+    Polyline: typeof google.maps.Polyline;
+    Marker: typeof google.maps.Marker;
+    LatLngBounds: typeof google.maps.LatLngBounds;
+    SymbolPath: typeof google.maps.SymbolPath;
+    ColorScheme: typeof google.maps.ColorScheme;
+}
+
+let mapLibsReady: Promise<LoadedMapLibs> | undefined;
+export function loadMapLibraries(): Promise<LoadedMapLibs> {
+    if (!KEY) return Promise.reject(new Error("沒有設定 PUBLIC_GOOGLE_MAPS_KEY"));
+    mapLibsReady ??= (async () => {
+        ensureOptions();
+        const [core, maps, marker] = await Promise.all([
+            importLibrary("core"),
+            importLibrary("maps"),
+            importLibrary("marker"),
+        ]);
+        return {
+            Map: maps.Map,
+            Polyline: maps.Polyline,
+            Marker: marker.Marker,
+            LatLngBounds: core.LatLngBounds,
+            SymbolPath: core.SymbolPath,
+            ColorScheme: core.ColorScheme,
+        };
+    })().catch((err) => {
+        mapLibsReady = undefined;
+        throw err;
+    });
+    return mapLibsReady;
 }
 
 const FIELDS = ["id", "displayName", "formattedAddress", "location", "primaryType", "types", "googleMapsURI"];

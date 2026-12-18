@@ -89,7 +89,7 @@ export function toKml(doc: TripDoc): string {
     const mark = (p: Place, name: string, desc = "") =>
         p.lat === undefined || p.lng === undefined
             ? ""
-            : `    <Placemark><name>${xml(name)}</name><description>${xml(desc || CATEGORY_LABEL[p.category])}</description><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>\n`;
+            : `    <Placemark><name>${xml(name)}</name><description>${xml(desc || CATEGORY_LABEL[p.category ?? "other"])}</description><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>\n`;
     let body = "";
     const used = new Set<string>();
     for (const d of doc.days) {

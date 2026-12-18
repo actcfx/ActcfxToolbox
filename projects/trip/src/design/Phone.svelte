@@ -1,16 +1,112 @@
 <script lang="ts">
-    // 元件從入口檔引入：共用的在 ./ui，手機版的在 ./ui/phone
-    import { Button, ChoiceChip, Icon, ItemDetail, MapView, MetaLine, TimelineBlock, TripCard } from "./ui";
-    import { BottomSheet, DateStrip, DragDock, TabBar, TopBar } from "./ui/phone";
+    // 元件從入口檔引入：共用／變體在 ./ui，手機專屬的在 ./ui/phone
+    import {
+        Button,
+        DataSheet,
+        DateStrip,
+        FilterGroup,
+        HistorySheet,
+        ItemDetail,
+        ItemEditor,
+        MapView,
+        MetaLine,
+        NavBar,
+        Segmented,
+        ShareSheet,
+        SplitPanel,
+        TextField,
+        TimelineBlock,
+        TopBar,
+        TravelDetail,
+        TravelEditor,
+        TripCard,
+        TripListSheet,
+    } from "./ui";
+    import { BottomSheet, DragDock } from "./ui/phone";
     import { reorder, retargetDrag, type DockTarget, type Slot } from "./ui/reorder";
-    import { deleteWithMerge, reflow, slideAway, slideBack, slideIn, slideOut } from "./ui/motion";
+    import { deleteWithMerge, dur, reflow, slideAway, slideBack, slideIn, slideOut } from "./ui/motion";
     import { untrack } from "svelte";
-    import { swipe } from "./ui/swipe.svelte";
-    import { ic, type IconName } from "./icons";
+    import { swipe } from "@toolbox/shared/ui/swipe.svelte";
+    import { ic, type IconName } from "@toolbox/shared/icons";
+    import { appVersion } from "@toolbox/shared/appVersion";
     import { shared } from "./shared.svelte";
-    import { addPlace, dragging, duplicateItem, duplicatePlace, endDragPreview, keepItem, movePlace, moveItem, moveToDay, poolRowOf, previewDrop, removeItem, removePlace, shownDays, shownPlaces, toPool, travelHint, withoutItem } from "./order.svelte";
-    import { days, members, poolFilters, trip } from "./sample";
+    import {
+        activeEntry,
+        addTripMember,
+        canRedo,
+        canUndo,
+        changeLog,
+        createItem,
+        createLocalTrip,
+        deleteExpense,
+        deleteLocalTrip,
+        deleteTransfer,
+        detailForTravel,
+        draftForCreate,
+        draftForItem,
+        draftForTravel,
+        dragging,
+        duplicateItem,
+        duplicatePlace,
+        endDragPreview,
+        importTripYaml,
+        isReadOnly,
+        isShared,
+        keepItem,
+        loadSnapshots,
+        meValue,
+        movePlace,
+        movePoolToDay,
+        moveItem,
+        moveToDay,
+        placeDetails,
+        poolRowOf,
+        previewDrop,
+        previewSnapshotDiff,
+        rawTripDoc,
+        recordTransfer,
+        redo,
+        refreshExchangeRates,
+        removeItem,
+        removePlace,
+        removeTripMember,
+        resetTravel,
+        resolvePlace,
+        restoreSnapshot,
+        saveExpense,
+        saveSnapshotNow,
+        searchPlaces,
+        setActiveItemPresence,
+        setMe,
+        setNickname,
+        setSettlementOptions,
+        shareLinks,
+        shownDays,
+        shownPlaces,
+        startShare,
+        switchTrip,
+        syncPeers,
+        syncStatus,
+        toPool,
+        travelHint,
+        tripEntries,
+        tripInfo,
+        tripMembers,
+        undo,
+        updateHotel,
+        updateItem,
+        updateTravel,
+        updateTripRate,
+        whoName,
+        withoutItem,
+    } from "./order.svelte";
+    import { buildDayMapData, buildOverviewMapData } from "./mapData";
+    import type { ItemEditorResult } from "./itemPatch";
+    import type { TravelEditorResult } from "./travelPatch";
+    import { buildPoolFilterOptions, filterPoolRows, mapFilteredPoolIndex } from "./poolFilter";
     import { buildDay, detailOf, pinsOf, slotted, statsOf, type Block } from "./timeline";
+
+    let { onTheme }: { onTheme?: (e?: MouseEvent) => void } = $props();
 
     // 手機（和電腦更像，但符合手機的操作）：
     //   頂欄（返回、行程名稱、同步、頭像；復原、重做、共用）→ 日期列（總覽固定在最左邊，日期可以左右滑）
@@ -23,20 +119,194 @@
     let view = $state<"overview" | "day">(shared.view);
     let day = $state(shared.day);
     let sheet = $state(shared.item);
-    let filter = $state(shared.filter);
-    let travelAll = $state(shared.travelAll);
+    let filter = $state<string[]>([...shared.filter]);
+    let poolQuery = $state(shared.poolQuery);
+    let travelSheet = $state<{ di: number; id: string } | null>(null);
     let late = $state<Record<string, boolean>>(shared.late);
     $effect(() => {
-        Object.assign(shared, { tab, view, day, item: sheet, filter, travelAll, late });
+        Object.assign(shared, { tab, view, day, item: sheet, filter, poolQuery, late });
     });
 
+    type EditTarget =
+        | { kind: "create"; di: number }
+        | { kind: "item"; di: number; id: string; returnDetail: boolean }
+        | { kind: "travel"; di: number; id: string; returnDetail: boolean }
+        | null;
+    let editing = $state<EditTarget>(null);
+    const editDraft = $derived.by(() =>
+        !editing
+            ? null
+            : editing.kind === "create"
+              ? draftForCreate(editing.di)
+              : editing.kind === "item"
+                ? draftForItem(editing.di, editing.id)
+                : null,
+    );
+    const travelDetail = $derived.by(() => (travelSheet ? detailForTravel(travelSheet.di, travelSheet.id) : null));
+    const travelDraft = $derived.by(() => (editing?.kind === "travel" ? draftForTravel(editing.di, editing.id) : null));
+    const editKey = $derived(
+        !editing
+            ? ""
+            : editing.kind === "create"
+              ? "create:" + editing.di
+              : editing.kind === "item"
+                ? "edit:" + editing.di + ":" + editing.id
+                : "travel:" + editing.di + ":" + editing.id,
+    );
+
+    const trip = $derived(tripInfo());
+    const members = $derived(tripMembers());
+    const pDetails = $derived(placeDetails());
+    const days = $derived(shownDays());
+    const ro = $derived(isReadOnly());
+    const curShared = $derived(isShared());
+    const curSync = $derived(syncStatus());
+    const peers = $derived(syncPeers());
+    const barMembers = $derived(
+        curShared
+            ? peers.map((p) => ({
+                id: p.clientId,
+                name: [...p.name][0] || "訪",
+                color: p.color,
+                title: p.item ? `${p.name}（檢視中）` : p.name,
+            }))
+            : members,
+    );
+    const curEntry = $derived(activeEntry());
+    const rawDoc = $derived(rawTripDoc());
+    let activeModal = $state<"share" | "trips" | "history" | "data" | null>(null);
+    let mapDay = $state(-1);
+    let mapFocus = $state<{ di: number; id: string } | null>(null);
+
+    $effect(() => {
+        if (days.length > 0 && day >= days.length) day = 0;
+    });
+    const safeDay = $derived(days.length ? Math.min(day, days.length - 1) : 0);
+
+    $effect(() => {
+        setActiveItemPresence(sheet || undefined);
+    });
+
+    function openModal(kind: "share" | "trips" | "history" | "data") {
+        editing = null;
+        sheet = "";
+        travelSheet = null;
+        swipe.key = "";
+        activeModal = kind;
+    }
+
     const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
-    const last = days.length - 1;
-    // 點行程：打開那一天的底部面板（滑開的列由 TimelineBlock 先收回）
+    const last = $derived(days.length - 1);
+    function handleUndo() {
+        if (ro) return;
+        editing = null;
+        travelSheet = null;
+        swipe.key = "";
+        undo();
+    }
+    function handleRedo() {
+        if (ro) return;
+        editing = null;
+        travelSheet = null;
+        swipe.key = "";
+        redo();
+    }
+    // 點行程或交通：打開那一天的底部面板（滑開的列由 TimelineBlock 先收回）
     const openItem = (di: number) => (id: string) => () => {
+        editing = null;
+        travelSheet = null;
         day = di;
         sheet = id;
     };
+    function openTravel(di: number, id: string) {
+        editing = null;
+        day = di;
+        sheet = "";
+        swipe.key = "";
+        travelSheet = { di, id };
+    }
+    function openCreate(di: number) {
+        if (ro) return;
+        day = di;
+        sheet = "";
+        travelSheet = null;
+        swipe.key = "";
+        editing = { kind: "create", di };
+    }
+    function openEdit(di: number, id: string, returnDetail: boolean) {
+        if (ro) return;
+        day = di;
+        travelSheet = null;
+        if (!returnDetail) sheet = "";
+        swipe.key = "";
+        editing = { kind: "item", di, id, returnDetail };
+    }
+    function openTravelEdit(di: number, id: string, returnDetail = true) {
+        if (ro) return;
+        day = di;
+        sheet = "";
+        swipe.key = "";
+        travelSheet = { di, id };
+        editing = { kind: "travel", di, id, returnDetail };
+    }
+    function saveEdit(res: ItemEditorResult) {
+        if (!editing || editing.kind === "travel") return;
+        const curEdit = editing;
+        editing = null;
+        if (curEdit.kind === "create") {
+            createItem(res);
+            day = res.dayIndex;
+            sheet = "";
+            return;
+        }
+        const { di, id, returnDetail } = curEdit;
+        if (id === "hotel-am" || id === "hotel-pm") {
+            updateHotel(di, id, res);
+            sheet = returnDetail ? id : "";
+            return;
+        }
+        updateItem(di, id, res);
+        day = res.dayIndex;
+        sheet = returnDetail ? id : "";
+    }
+    function saveTravelEdit(res: TravelEditorResult) {
+        if (!editing || editing.kind !== "travel") return;
+        const { di, id, returnDetail } = editing;
+        editing = null;
+        updateTravel(di, id, res);
+        travelSheet = returnDetail ? { di, id } : null;
+    }
+    function resetTravelEdit() {
+        if (!editing || editing.kind !== "travel") return;
+        const { di, id, returnDetail } = editing;
+        editing = null;
+        resetTravel(di, id);
+        travelSheet = returnDetail ? { di, id } : null;
+    }
+    function cancelEdit() {
+        if (!editing) return;
+        const curEdit = editing;
+        editing = null;
+        if (curEdit.kind === "item") {
+            if (!curEdit.returnDetail) sheet = "";
+        } else if (curEdit.kind === "travel") {
+            if (!curEdit.returnDetail) travelSheet = null;
+        }
+    }
+    function deleteFromEdit() {
+        if (!editing || editing.kind !== "item") return;
+        const { di, id } = editing;
+        editing = null;
+        sheet = "";
+        del(di, days[di].n)(id);
+    }
+    function moveBackToPool() {
+        if (!editing || editing.kind !== "item") return;
+        const { di, id } = editing;
+        editing = null;
+        if (sheet === id) sheet = "";
+        keepItem(() => toPool(di, id, shownPlaces().length), id, true);
+    }
     // 拖移後的順序、刪掉的行程和景點：電腦和手機共用（order.svelte.ts）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子（時間、交通重新計算）
     const baseShown = $derived(shownDays());
@@ -44,18 +314,55 @@
     // 地圖的路線（示意）；飯店（0）放在路線上；拖移中照放下去以後的樣子畫
     const routeMap = { left: 70, top: 180, w: 240, h: 300 };
     const routeMini = { left: 90, top: 40, w: 220, h: 90 };
-    const dragDay = $derived(dragging.preview && dragging.day === day ? dragging.preview : shown[day]);
-    const mapSel = $derived(dragging.preview && dragging.day === day ? dragging.id : "");
-    const mapHot = $derived(!!dragging.preview && dragging.day === day);
-    const del = (di: number, n: string) => (id: string) =>
+    const dragDay = $derived(dragging.preview && dragging.day === safeDay ? dragging.preview : shown[safeDay]);
+    const mapSel = $derived(dragging.preview && dragging.day === safeDay ? dragging.id : "");
+    const mapHot = $derived(!!dragging.preview && dragging.day === safeDay);
+    const phoneMapData = $derived(
+        rawDoc
+            ? buildOverviewMapData(rawDoc, mapDay, {
+                  selectedDay: mapFocus?.di,
+                  selectedId: mapFocus?.id,
+              })
+            : undefined,
+    );
+    const focusedMapStop = $derived(
+        mapFocus && phoneMapData
+            ? phoneMapData.stops.find((s) => s.dayIndex === mapFocus!.di && s.id === mapFocus!.id) ?? null
+            : null,
+    );
+    const travelMiniMapData = $derived(
+        rawDoc && travelSheet
+            ? buildDayMapData(rawDoc, travelSheet.di, { selectedId: travelSheet.id })
+            : undefined,
+    );
+    const itemMiniMapData = $derived(
+        rawDoc && sheet ? buildDayMapData(rawDoc, safeDay, { selectedId: sheet }) : undefined,
+    );
+    const del = (di: number, n: string) => (id: string) => {
+        if (ro) return;
         deleteWithMerge(di, id, () => {
             if (sheet === id) sheet = "";
+            if (travelSheet && travelSheet.di === di && travelSheet.id === id) travelSheet = null;
+            if (editing && (editing.kind === "item" || editing.kind === "travel") && editing.id === id) editing = null;
             removeItem(n)(id);
         });
+    };
     const move = moveItem;
-    const dayBlocks = $derived(buildDay(shown[day], openItem(day), dayState, day === last));
+    const curShown = $derived(shown[safeDay]);
+    const dayBlocks = $derived(curShown ? buildDay(curShown, openItem(safeDay), dayState, safeDay === last) : { blocks: [], extra: {} });
     const overview = $derived(shown.map((d, di) => ({ d, stats: statsOf(d, late), blocks: buildDay(d, openItem(di), dayState, di === last).blocks })));
-    const sel = $derived(sheet ? detailOf(shown[day], dayBlocks.extra, sheet) : null);
+    const sel = $derived(sheet && curShown ? detailOf(curShown, dayBlocks.extra, sheet, pDetails) : null);
+    const sheetOpen = $derived(!!activeModal || ((!!sel || !!travelDetail || !!editDraft || !!travelDraft) && tab === "trip"));
+    let sheetBehind = $state(false);
+    $effect(() => {
+        if (sheetOpen) {
+            sheetBehind = true;
+            return;
+        }
+        if (!sheetBehind) return;
+        const t = window.setTimeout(() => (sheetBehind = false), dur() + 60);
+        return () => clearTimeout(t);
+    });
 
     // 換分頁、換日期的水平滑動方向（1 往後、-1 往前、0 不滑）與離開前的捲動位置
     const tabs: [string, string, IconName, IconName][] = [
@@ -104,7 +411,9 @@
         }
     });
 
-    const shownCards = $derived(shownPlaces());
+    const allCards = $derived(shownPlaces());
+    const poolFilterOptions = $derived(buildPoolFilterOptions(allCards, poolQuery));
+    const shownCards = $derived(filterPoolRows(allCards, filter, poolQuery));
     // 拖移時的放的位置（ui/reorder.ts 告訴這裡）：行程表（哪一天）和景點池；被拖的那一張藏起來，但留在頁面上（手指還按著它）
     let tlSlot = $state<{ di: number; s: NonNullable<Slot> } | null>(null);
     const setTl = (di: number) => (s: Slot) => {
@@ -148,12 +457,13 @@
         return views;
     }
     // 拖行程卡（reorder 的 transfer）：景點池和行程表的行程卡都一樣（src 是從哪裡拖起來的：景點池或第幾天）
-    //   在景點池抓著卡片時，畫面右邊出現行程圖示，移上去展開成所有天數；停 1 秒切換到那一天並繼續拖，馬上放開則加到那一天最後
-    //   在行程表抓著卡片時，畫面左邊出現景點池圖示；停 1 秒切換到景點池並繼續拖，馬上放開則加到景點池最後
+    //   在景點池抓著卡片時，畫面右邊出現行程圖示，移上去展開成所有天數；停 0.35 秒切換到那一天並繼續拖，馬上放開則加到那一天最後並跳到那一天
+    //   在行程表抓著卡片時，畫面左邊出現景點池圖示；停 0.35 秒切換到景點池並繼續拖，馬上放開則加到景點池最後並跳到景點池
     //   拖到日期列的按鈕上停一下，就像按了它；也可以用另一隻手指點
     //   放在哪裡：景點頁是景點池；單日是這一天的行程表；總覽是手指下面的那一天
     //   放開：景點 → 行程是加進去；行程 → 別天是移過去；行程 → 景點池是拿掉（放回景點池）。時間和交通由 arrange 重新計算
     let dockExpanded = $state(false);
+    let dockExpandAt = 0;
     let dockHover = $state("");
     let dockDropped = $state<{ side: "left" | "right"; key: string } | null>(null);
     let dockDropTimer = 0;
@@ -174,27 +484,20 @@
         }
     }
 
-    function dropToDayEnd(src: number | "pool", id: string, di: number) {
+    function dropToDayEnd(src: number | "pool", id: string, di: number): string {
         const to = baseShown[di].items.length;
-        if (src === "pool") {
-            addPlace(di, id, to);
-            removePlace(id);
-            return;
-        }
-        if (src === di) {
-            keepItem(() => move(src)(id, to), id);
-            return;
-        }
-        keepItem(() => moveToDay(src, id, di, to), id);
+        if (src === "pool") return movePoolToDay(di, id, to) ?? id;
+        if (src === di) return keepItem(() => move(src)(id, to), id);
+        return keepItem(() => moveToDay(src, id, di, to), id);
     }
 
-    function dropToPoolEnd(src: number | "pool", id: string) {
-        const to = shownCards.length;
+    function dropToPoolEnd(src: number | "pool", id: string): string {
+        const to = allCards.length;
         if (src === "pool") {
             movePlace(id, to);
-            return;
+            return id;
         }
-        keepItem(() => toPool(src, id, to), id, true);
+        return keepItem(() => toPool(src, id, to), id, true);
     }
 
     const dockFor = (src: number | "pool") => ({
@@ -204,20 +507,25 @@
                     const pill = rightDockEl.querySelector<HTMLElement>(".pill");
                     if (!pill) return { target: null, over: false };
                     const r = pill.getBoundingClientRect();
-                    const inside = x >= r.left - 14 && y >= r.top - 14 && y <= r.bottom + 14;
+                    const inside = x >= r.left - 14 && y >= r.top - 56 && y <= r.bottom + 56;
                     if (!inside) return { target: null, over: false };
                     if (isInit) return { target: null, over: true };
                     dockExpanded = true;
+                    dockExpandAt = performance.now();
+                    return { target: null, over: true };
                 }
+                // 天數列表剛展開淡入（~0.12s）時先不啟動特定天數的 0.35 秒倒數，避免手指剛碰到收合圖示就誤觸倒數
+                if (performance.now() - dockExpandAt < 120) return { target: null, over: true };
                 const els = [...rightDockEl.querySelectorAll<HTMLElement>("[data-dock-day]")];
                 if (!els.length) return { target: null, over: false };
                 const first = els[0].getBoundingClientRect();
                 const lastR = els[els.length - 1].getBoundingClientRect();
-                if (!(x >= first.left - 22 && y >= first.top - 22 && y <= lastR.bottom + 22)) {
+                if (!(x >= first.left - 22 && y >= first.top - 56 && y <= lastR.bottom + 56)) {
                     dockExpanded = false;
+                    dockExpandAt = 0;
                     return { target: null, over: false };
                 }
-                if (y < first.top - 10 || y > lastR.bottom + 10) return { target: null, over: true };
+                if (y < first.top - 28 || y > lastR.bottom + 28) return { target: null, over: true };
                 let best = els[0];
                 let bestRect = first;
                 let bestDist = Infinity;
@@ -245,7 +553,7 @@
                 const pill = leftDockEl.querySelector<HTMLElement>(".pill");
                 if (!pill) return { target: null, over: false };
                 const r = pill.getBoundingClientRect();
-                const inside = x <= r.right + 14 && y >= r.top - 14 && y <= r.bottom + 14;
+                const inside = x <= r.right + 14 && y >= r.top - 56 && y <= r.bottom + 56;
                 if (!inside) return { target: null, over: false };
                 if (isInit) return { target: null, over: true };
                 return {
@@ -274,10 +582,14 @@
                 dockDropped = { side, key: droppedKey };
                 dockDropTimer = window.setTimeout(() => {
                     dockDropped = null;
-                    if (!swipe.reorder) dockExpanded = false;
+                    if (!swipe.reorder) {
+                        dockExpanded = false;
+                        dockExpandAt = 0;
+                    }
                 }, 320);
             } else {
                 dockExpanded = false;
+                dockExpandAt = 0;
             }
         },
     });
@@ -296,18 +608,15 @@
         preview: (id: string, to: number, list: HTMLElement) => previewDrop(src, id, list.dataset.day === undefined ? "pool" : Number(list.dataset.day), to, true),
         drop: (id: string, to: number, list: HTMLElement) => {
             if (list.dataset.day === undefined) {
+                const fullTo = mapFilteredPoolIndex(allCards, shownCards, id, to);
                 if (src === "pool") {
-                    movePlace(id, to);
+                    movePlace(id, fullTo);
                     return id;
                 }
-                return keepItem(() => toPool(src, id, to), id, true);
+                return keepItem(() => toPool(src, id, fullTo), id, true);
             }
             const dst = Number(list.dataset.day);
-            if (src === "pool") {
-                const nid = addPlace(dst, id, to);
-                removePlace(id);
-                return nid;
-            }
+            if (src === "pool") return movePoolToDay(dst, id, to);
             if (dst === src) return keepItem(() => move(src)(id, to), id);
             return keepItem(() => moveToDay(src, id, dst, to), id);
         },
@@ -319,9 +628,12 @@
         ghostRow: (id: string) => (src === "pool" ? null : poolRowOf(src, id)),
         // 拖起來時先把原本的行程（或景點池卡片）從預覽清單拿掉
         lift: (id: string) => {
+            if (editing && (editing.kind === "item" || editing.kind === "travel") && editing.id === id) editing = null;
+            if (travelSheet && travelSheet.di === src && travelSheet.id === id) travelSheet = null;
             clearTimeout(dockDropTimer);
             dockDropped = null;
             dockExpanded = false;
+            dockExpandAt = 0;
             dockHover = "";
             if (src === "pool") poolHide = id;
             else dragging.lift = { day: src, id };
@@ -380,7 +692,9 @@
             tripOff = false;
         }
         tab = next;
+        editing = null;
         sheet = "";
+        travelSheet = null;
         swipe.key = "";
         window.scrollTo({ top: 0 });
     }
@@ -390,6 +704,7 @@
         dayDir = -1;
         dayScroll = window.scrollY;
         view = "overview";
+        editing = null;
         swipe.key = "";
         window.scrollTo({ top: 0 });
     }
@@ -400,78 +715,69 @@
         dayScroll = window.scrollY;
         view = "day";
         day = i;
+        editing = null;
         swipe.key = "";
         // 換一天：回到最上面
         window.scrollTo({ top: 0 });
     }
 
-    // 在卡片以外的地方左右滑：換日期（順序是總覽、D1、D2…）；往左滑到下一天，往右滑到前一天
-    // 卡片上的左右滑是往左滑出編輯和刪除，所以從卡片開始的不算；直向比較多是捲動頁面，也不算
-    function swipeDays(node: HTMLElement) {
-        let s: { x: number; y: number; t: number } | null = null;
-        const ts = (e: TouchEvent) => {
-            const t = e.target as Element;
-            s = e.touches.length === 1 && !t.closest(".rows, .card, button, a, input") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now() } : null;
-        };
-        const te = (e: TouchEvent) => {
-            if (!s || swipe.reorder) return;
-            const p = e.changedTouches[0];
-            const dx = p.clientX - s.x;
-            const dy = p.clientY - s.y;
-            s = null;
-            if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-            const at = view === "overview" ? -1 : day;
-            const next = Math.max(-1, Math.min(days.length - 1, at + (dx < 0 ? 1 : -1)));
-            if (next === at) return;
-            if (next === -1) pickOverview();
-            else pickDay(next);
-        };
-        node.addEventListener("touchstart", ts, { passive: true });
-        node.addEventListener("touchend", te);
-        return {
-            destroy() {
-                node.removeEventListener("touchstart", ts);
-                node.removeEventListener("touchend", te);
-            },
-        };
-    }
 </script>
 
 <!-- 頂欄固定在畫面最上面（換分頁時不動）；日期列只在行程頁裡跟著分頁一起滑動 -->
 <div class="phone app" class:on-map={tab === "map"}>
     <div class="head">
-        <!-- 頂欄（手機）：ui/phone/TopBar -->
-        <TopBar title={trip.title} {members} />
+        <!-- 頂欄（手機）：ui/TopBar phone 變體 -->
+        <TopBar
+            phone
+            title={trip.title}
+            members={barMembers}
+            syncStatus={curSync}
+            readonly={ro}
+            canUndo={canUndo()}
+            canRedo={canRedo()}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onBack={() => openModal("trips")}
+            onShare={() => openModal("share")}
+        />
     </div>
 
     <div class="tab-stage">
         <!-- 景點頁：拖移中且從景點池開始時（keepPool）也留著，滑出後隱藏——手指還按著景點池的卡片，景點頁不能被移除 -->
         {#if tab === "pool" || keepPool}
-            <div class="page" class:off={poolOff} bind:this={poolEl} in:slideIn={tabDir} out:slideOut={{ dir: poolAway ? 0 : tabDir, top: -tabScroll }}>
+            <div class="page" class:off={poolOff} bind:this={poolEl} in:slideIn={tabDir} out:slideOut={() => ({ dir: poolAway ? 0 : tabDir, top: -tabScroll })}>
                 <div class="scroll content poolpage">
                     <!-- 住宿沒有單獨的頁面（住在哪裡直接在行程表的飯店卡片上改） -->
                     <div class="poolhead">
                         <h2>景點池 <span class="count">{shownCards.length}</span></h2>
-                        <Button label="＋ 新增地點" />
+                        {#if !ro}<Button label="＋ 新增地點" />{/if}
                     </div>
-                    <div class="search" role="search">
-                        <Icon d={ic.search} size={18} />
-                        <input aria-label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    </div>
-                    <div class="filters">
-                        {#each poolFilters as f, i (f)}<ChoiceChip label={f} on={filter === i} size="sm" onclick={() => (filter = i)} />{/each}
-                    </div>
-                    <!-- 長按拖移改變順序；拖到畫面右邊的行程圖示展開並選哪一天（停 1 秒切換過去，馬上放開則加到那一天最後） -->
-                    <div class="placelist" use:reorder={{ onMove: movePlace, transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
+                    <TextField phone bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
+                    <FilterGroup bind:selected={filter} options={poolFilterOptions} size="sm" label="篩選景點池" />
+                    <!-- 長按拖移改變順序；拖到畫面右邊的行程圖示展開並選哪一天（停 0.35 秒切換過去，馬上放開則加到那一天最後並跳過去） -->
+                    <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, shownCards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
                             <div animate:reflow style:display={p.hidden ? "none" : undefined}>
                                 {#if p.slot}
                                     <div class="slotwrap" style:height="{p.slot.height}px"><TripCard key="pool-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>
                                 {:else if p.row}
-                                    <TripCard key={p.row.id} phone what="景點" dragId={p.row.id} shell row={p.row} oncopy={() => duplicatePlace(p.row!.id)} ondelete={() => removePlace(p.row!.id)} />
+                                    <TripCard
+                                        key={p.row.id}
+                                        phone
+                                        what="景點"
+                                        actions={!ro}
+                                        dragId={ro ? undefined : p.row.id}
+                                        shell
+                                        row={p.row}
+                                        oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
+                                        ondelete={ro ? undefined : () => removePlace(p.row!.id)}
+                                    />
                                 {/if}
                             </div>
                         {/each}
+                        {#if poolView.length === 0 && (filter.length > 0 || poolQuery.trim())}
+                            <p class="poolempty">沒有符合條件的地點</p>
+                        {/if}
                     </div>
                 </div>
             </div>
@@ -479,51 +785,78 @@
 
         <!-- 行程頁：拖移中且從行程表開始時（keepTrip）也留著，滑出後隱藏——手指還按著行程表的卡片，行程頁不能被移除 -->
         {#if tab === "trip" || keepTrip}
-            <div class="page" class:off={tripOff} bind:this={tripEl} in:slideIn={tabDir} out:slideOut={{ dir: tripAway ? 0 : tabDir, top: -tabScroll }}>
+            <div class="page" class:off={tripOff} bind:this={tripEl} in:slideIn={tabDir} out:slideOut={() => ({ dir: tripAway ? 0 : tabDir, top: -tabScroll })}>
                 <div class="subhead">
-                    <!-- 日期列（手機）：ui/phone/DateStrip -->
-                    <DateStrip {days} overviewOn={view === "overview"} dayOn={day} onOverview={pickOverview} onDay={pickDay} />
+                    <!-- 日期列（手機）：ui/DateStrip phone 變體 -->
+                    <DateStrip phone {days} overviewOn={view === "overview"} dayOn={safeDay} onOverview={pickOverview} onDay={pickDay} />
                 </div>
 
-                <!-- 在卡片以外的地方左右滑換日期 -->
-                <div class="scroll content tripcontent" use:swipeDays>
+                <div class="scroll content tripcontent">
                     <div class="day-stage">
                         {#key pageKey}
-                            <div class="day-pane page-in" in:slideIn={dayDir} out:slideOut={{ dir: dayDir, top: -dayScroll }}>
+                            <div class="day-pane page-in" in:slideIn={dayDir} out:slideOut={() => ({ dir: dayDir, top: -dayScroll })}>
                                 {#if view === "overview"}
                                     <!-- 總覽：上面已經有日期列，所以不放分天的按鈕，直接一天一段排出全部的行程；不同天之間有一條細線 -->
                                     {#each overview as o, di (o.d.n)}
                                         {@const activeSlot = tab === "trip" && view === "overview" && tlSlot && tlSlot.di === di ? tlSlot.s : null}
                                         <!-- 長按拖移改變順序；拖到別天（手指下面的那一天、日期列）就移過去，拖到左邊景點池圖示則移回景點池 -->
-                                        <section class="dayblock" class:sep={di > 0} aria-label="{o.d.n} {o.d.label}" data-day={di} use:reorder={{ onMove: (id, to) => keepItem(() => move(di)(id, to), id), transfer: cardMove(di), slot: setTl(di) }}>
+                                        <section class="dayblock" class:sep={di > 0} aria-label="{o.d.n} {o.d.label}" data-day={di} use:reorder={{ disabled: ro, onMove: (id, to) => keepItem(() => move(di)(id, to), id), transfer: cardMove(di), slot: setTl(di) }}>
                                             <div class="dayhead">
                                                 <div class="titlecol">
                                                     <div class="title"><span class="dx">{o.d.n}</span><h2>{o.d.label}</h2></div>
                                                     <MetaLine items={o.stats} gap={12} />
                                                 </div>
                                                 <!-- 總覽也可以加入行程（加到這一天） -->
-                                                <Button size="md" label="＋ 加入行程" />
+                                                {#if !ro}<Button size="md" label="＋ 加入行程" onclick={() => openCreate(di)} />{/if}
                                             </div>
                                             {#each phoneSlotted(di, o.blocks, activeSlot) as v (v.key)}
-                                                <div animate:reflow><TimelineBlock block={v.block} slot={v.slot} pending={v.pending} hidden={v.hidden} phone travelOpen={travelAll} onTravel={() => (travelAll = !travelAll)} onTravelHint={travelHint} oncopy={(id) => duplicateItem(di, id)} ondelete={del(di, o.d.n)} /></div>
+                                                <div animate:reflow>
+                                                    <TimelineBlock
+                                                        block={v.block}
+                                                        slot={v.slot}
+                                                        pending={v.pending}
+                                                        hidden={v.hidden}
+                                                        phone
+                                                        readonly={ro}
+                                                        onTravel={(id) => openTravel(di, id)}
+                                                        onTravelHint={ro ? undefined : travelHint}
+                                                        oncopy={ro ? undefined : (id) => duplicateItem(di, id)}
+                                                        onedit={ro ? undefined : (id) => openEdit(di, id, false)}
+                                                        ondelete={ro ? undefined : del(di, o.d.n)}
+                                                    />
+                                                </div>
                                             {/each}
                                         </section>
                                     {/each}
-                                {:else}
-                                    {@const activeSlot = tab === "trip" && view === "day" && tlSlot && tlSlot.di === day ? tlSlot.s : null}
+                                {:else if curShown}
+                                    {@const activeSlot = tab === "trip" && view === "day" && tlSlot && tlSlot.di === safeDay ? tlSlot.s : null}
                                     <!-- 單日：標題列和電腦一樣（左邊兩行字、右邊加入行程，置中） -->
                                     <div class="dayhead">
                                         <div class="titlecol">
-                                            <div class="title"><span class="dx">{days[day].n}</span><h2>{days[day].label}</h2></div>
-                                            <MetaLine items={statsOf(shown[day], late)} gap={12} />
+                                            <div class="title"><span class="dx">{curShown.n}</span><h2>{curShown.label}</h2></div>
+                                            <MetaLine items={statsOf(curShown, late)} gap={12} />
                                         </div>
-                                        <Button size="md" label="＋ 加入行程" />
+                                        {#if !ro}<Button size="md" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
                                     </div>
                                     <!-- 長按拖移改變順序；從景點池拖進來時也放進這裡（daylist） -->
-                                    <div class="daylist" data-day={day} use:reorder={{ onMove: (id, to) => keepItem(() => move(day)(id, to), id), transfer: cardMove(day), slot: setTl(day) }}>
+                                    <div class="daylist" data-day={safeDay} use:reorder={{ disabled: ro, onMove: (id, to) => keepItem(() => move(safeDay)(id, to), id), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
                                         <!-- 放的位置是列表裡的一項（slotted）；被拖的那一張藏起來但留在頁面上（手指還按著它）；其他卡片用 animate:reflow 滑開 -->
-                                        {#each phoneSlotted(day, dayBlocks.blocks, activeSlot) as v (v.key)}
-                                            <div animate:reflow><TimelineBlock block={v.block} slot={v.slot} pending={v.pending} hidden={v.hidden} phone travelOpen={travelAll} onTravel={() => (travelAll = !travelAll)} onTravelHint={travelHint} oncopy={(id) => duplicateItem(day, id)} ondelete={del(day, days[day].n)} /></div>
+                                        {#each phoneSlotted(safeDay, dayBlocks.blocks, activeSlot) as v (v.key)}
+                                            <div animate:reflow>
+                                                <TimelineBlock
+                                                    block={v.block}
+                                                    slot={v.slot}
+                                                    pending={v.pending}
+                                                    hidden={v.hidden}
+                                                    phone
+                                                    readonly={ro}
+                                                    onTravel={(id) => openTravel(safeDay, id)}
+                                                    onTravelHint={ro ? undefined : travelHint}
+                                                    oncopy={ro ? undefined : (id) => duplicateItem(safeDay, id)}
+                                                    onedit={ro ? undefined : (id) => openEdit(safeDay, id, false)}
+                                                    ondelete={ro ? undefined : del(safeDay, curShown.n)}
+                                                />
+                                            </div>
                                         {/each}
                                     </div>
                                 {/if}
@@ -535,27 +868,137 @@
         {/if}
 
         {#if tab === "map"}
-            <div class="page map" in:slideIn={tabDir} out:slideOut={{ dir: tabDir, top: -tabScroll }}>
-                <div class="mapfill"><MapView pins={pinsOf(dragDay, [[60, 440], [130, 170], [260, 220], [290, 470]], mapSel, 34, 26, routeMap, mapHot)} route={routeMap} /></div>
+            <div class="page map" in:slideIn={tabDir} out:slideOut={() => ({ dir: tabDir, top: -tabScroll })}>
+                <div class="mapfill">
+                    <MapView
+                        dataset={phoneMapData}
+                        pins={dragDay ? pinsOf(dragDay, [[60, 440], [130, 170], [260, 220], [290, 470]], mapSel, 34, 26, routeMap, mapHot) : []}
+                        route={routeMap}
+                        nav={mapDay !== -1}
+                        onSelect={(di, id) => {
+                            mapFocus = { di, id };
+                        }}
+                    />
+                    <div class="mapcontrols">
+                        {#if focusedMapStop}
+                            <div class="mapfocuscard">
+                                <div class="mfhead">
+                                    <strong>{focusedMapStop.name}</strong>
+                                    <button type="button" class="mfclose" aria-label="關閉地點卡" onclick={() => (mapFocus = null)}>×</button>
+                                </div>
+                                <div class="mfactions">
+                                    <a href={focusedMapStop.mapsUrl} target="_blank" rel="noopener noreferrer">Google</a>
+                                    <a href={focusedMapStop.appleUrl} target="_blank" rel="noopener noreferrer">Apple</a>
+                                    <Button
+                                        variant="primary"
+                                        size="sm"
+                                        label="查看行程"
+                                        onclick={() => {
+                                            const target = focusedMapStop;
+                                            mapFocus = null;
+                                            view = "day";
+                                            day = target.dayIndex;
+                                            sheet = target.id;
+                                            pickTab("trip");
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        {/if}
+                        <div class="mapdaychips" aria-label="地圖顯示">
+                            <Segmented
+                                tone="chip"
+                                width="{Math.min(340, 56 * (days.length + 1))}px"
+                                options={[
+                                    { label: "全部", on: mapDay === -1, pick: () => { mapDay = -1; mapFocus = null; } },
+                                    ...days.map((d, di) => ({
+                                        label: d.n,
+                                        on: mapDay === di,
+                                        pick: () => { mapDay = di; mapFocus = null; },
+                                    })),
+                                ]}
+                            />
+                        </div>
+                    </div>
+                </div>
             </div>
         {/if}
 
         {#if tab === "money"}
-            <div class="page" in:slideIn={tabDir} out:slideOut={{ dir: tabDir, top: -tabScroll }}>
-                <div class="scroll content"><div class="todo">分帳（之後的部分再設計內容）</div></div>
+            <div class="page" in:slideIn={tabDir} out:slideOut={() => ({ dir: tabDir, top: -tabScroll })}>
+                <div class="scroll content moneycontent">
+                    {#if rawDoc}
+                        <SplitPanel
+                            phone
+                            doc={rawDoc}
+                            readonly={ro}
+                            me={meValue()}
+                            onAddMember={addTripMember}
+                            onRemoveMember={removeTripMember}
+                            onSaveExpense={saveExpense}
+                            onDeleteExpense={deleteExpense}
+                            onUpdateSettlement={setSettlementOptions}
+                            onRecordTransfer={recordTransfer}
+                            onDeleteTransfer={deleteTransfer}
+                            onUpdateRate={updateTripRate}
+                            onRefreshRates={refreshExchangeRates}
+                        />
+                    {/if}
+                </div>
             </div>
         {/if}
 
         {#if tab === "more"}
-            <div class="page" in:slideIn={tabDir} out:slideOut={{ dir: tabDir, top: -tabScroll }}>
-                <div class="scroll content"><div class="todo">更多（設定、共用、匯入匯出、紀錄、主題）（之後的部分再設計內容）</div></div>
+            <div class="page" in:slideIn={tabDir} out:slideOut={() => ({ dir: tabDir, top: -tabScroll })}>
+                <div class="scroll content morelist">
+                    <div class="morecards">
+                        <button type="button" class="morecard" onclick={() => openModal("trips")}>
+                            <span class="mcmain">
+                                <strong>行程清單與切換</strong>
+                                <span>切換這台裝置上的行程，或建立空白與範例行程</span>
+                            </span>
+                            <span class="mchint">{tripEntries().length} 份</span>
+                        </button>
+                        <button type="button" class="morecard" onclick={() => openModal("share")}>
+                            <span class="mcmain">
+                                <strong>雲端同步與共用</strong>
+                                <span>管理共用連結、同行者狀態與目前身分（{whoName()}）</span>
+                            </span>
+                            <span class="mchint">{curShared ? (curSync === "connected" ? "已同步" : curSync === "offline" ? "離線" : "同步中") : "本機"}</span>
+                        </button>
+                        <button type="button" class="morecard" onclick={() => openModal("history")}>
+                            <span class="mcmain">
+                                <strong>變更紀錄與快照還原</strong>
+                                <span>查看操作紀錄，或在已共用行程預覽差異與還原快照</span>
+                            </span>
+                            <span class="mchint">{changeLog().length} 筆</span>
+                        </button>
+                        <button type="button" class="morecard" onclick={() => openModal("data")}>
+                            <span class="mcmain">
+                                <strong>匯入與匯出</strong>
+                                <span>YAML、行事曆（.ics）、KML 與複製給 AI</span>
+                            </span>
+                            <span class="mchint">資料</span>
+                        </button>
+                        {#if onTheme}
+                            <button type="button" class="morecard" onclick={(e) => onTheme(e)}>
+                                <span class="mcmain">
+                                    <strong>切換深淺主題</strong>
+                                    <span>立即切換淺色與深色顯示外觀</span>
+                                </span>
+                                <span class="mchint">外觀</span>
+                            </button>
+                        {/if}
+                    </div>
+                    <p class="appver">版本 {appVersion.tag}</p>
+                </div>
             </div>
         {/if}
     </div>
 
-    <!-- 分頁列：懸浮在底部上方，內容延伸到它下面 -->
-    <div class="tabwrap">
-        <TabBar items={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id), shift: id === "pool" }))} />
+    <!-- 分頁列（手機）：ui/NavBar phone 變體，懸浮在底部上方 -->
+    <div class="tabwrap" class:behind={sheetBehind}>
+        <NavBar phone items={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id), shift: id === "pool" }))} />
     </div>
 
     <!-- 拖移卡片時的側邊捷徑：在景點池顯示行程與天數、在行程表顯示景點池 -->
@@ -580,12 +1023,138 @@
         />
     {/if}
 
-    <!-- 行程詳情：底部面板。原本的畫面不換頁，上面蓋一層暗色；點暗色或把面板往下拉就關閉 -->
-    {#if sel && tab === "trip"}
+    <!-- 詳細資訊與編輯：同一個底部面板內原地切換。往下拉或點暗處關閉 -->
+    {#if !activeModal && (sel || travelDetail || editDraft || travelDraft) && tab === "trip"}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
-        <BottomSheet label="行程資訊" onclose={() => (sheet = "")}>
-            <div class="minimap"><MapView height="160px" pins={pinsOf(shown[day], [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
-            <ItemDetail {sel} phone closable={false} />
+        <BottomSheet
+            label={travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
+            onclose={() => {
+                editing = null;
+                sheet = "";
+                travelSheet = null;
+            }}
+        >
+            {#if travelDraft}
+                {#key editKey}
+                    <TravelEditor phone draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} />
+                {/key}
+            {:else if editDraft}
+                {#key editKey}
+                    <ItemEditor
+                        phone
+                        draft={editDraft}
+                        days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        onsave={saveEdit}
+                        oncancel={cancelEdit}
+                        ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
+                        ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" ? deleteFromEdit : undefined}
+                        onPlaceSearch={searchPlaces}
+                        onPlaceResolve={resolvePlace}
+                    />
+                {/key}
+            {:else if travelDetail}
+                {@const travelMapDay = shown[travelSheet?.di ?? safeDay]}
+                <div class="minimap"><MapView height="160px" compact dataset={travelMiniMapData} pins={travelMapDay ? pinsOf(travelMapDay, [[90, 110], [150, 36], [250, 50], [300, 110]], travelSheet?.id ?? "", 34, 26, routeMini) : []} route={routeMini} /></div>
+                <TravelDetail
+                    phone
+                    closable={false}
+                    detail={travelDetail}
+                    onedit={ro ? undefined : () => travelSheet && openTravelEdit(travelSheet.di, travelSheet.id, true)}
+                />
+            {:else if sel && curShown}
+                <div class="minimap"><MapView height="160px" compact dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
+                <ItemDetail
+                    {sel}
+                    phone
+                    closable={false}
+                    onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)}
+                    canDelete={!ro && sheet !== "hotel-am" && sheet !== "hotel-pm"}
+                    ondelete={ro ? undefined : () => del(safeDay, curShown.n)(sheet)}
+                />
+            {/if}
+        </BottomSheet>
+    {:else if activeModal}
+        <BottomSheet
+            label={activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+            onclose={() => (activeModal = null)}
+        >
+            <div class="sheetwrap" data-modal="true">
+                <h2 class="sheettitle">
+                    {activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+                </h2>
+                {#if activeModal === "share"}
+                    <ShareSheet
+                        phone
+                        status={curSync}
+                        shared={curShared}
+                        readonly={ro}
+                        {peers}
+                        {members}
+                        me={meValue()}
+                        who={whoName()}
+                        links={shareLinks()}
+                        onStartShare={startShare}
+                        onSelectMember={setMe}
+                        onSetNickname={setNickname}
+                        onOpenHistory={() => (activeModal = "history")}
+                    />
+                {:else if activeModal === "trips"}
+                    <TripListSheet
+                        phone
+                        entries={tripEntries()}
+                        activeLocalId={curEntry?.localId ?? ""}
+                        onSwitch={async (id) => {
+                            activeModal = null;
+                            await switchTrip(id);
+                        }}
+                        onCreate={async (opts) => {
+                            activeModal = null;
+                            await createLocalTrip(opts);
+                        }}
+                        onDelete={async (id) => {
+                            await deleteLocalTrip(id);
+                        }}
+                    />
+                {:else if activeModal === "data" && rawDoc}
+                    <DataSheet
+                        phone
+                        doc={rawDoc}
+                        tripId={curEntry?.key ? curEntry.key.split(".")[0] : curEntry?.localId}
+                        calendarUrl={shareLinks().calendar}
+                        readonly={ro}
+                        onImport={async (next) => {
+                            const ok = await importTripYaml(next);
+                            if (ok) {
+                                editing = null;
+                                sheet = "";
+                                travelSheet = null;
+                            }
+                            return ok;
+                        }}
+                    />
+                {:else}
+                    <HistorySheet
+                        phone
+                        shared={curShared}
+                        readonly={ro}
+                        status={curSync}
+                        log={changeLog()}
+                        onLoadSnapshots={loadSnapshots}
+                        onSaveSnapshot={saveSnapshotNow}
+                        onPreviewDiff={previewSnapshotDiff}
+                        onRestore={async (id) => {
+                            const ok = await restoreSnapshot(id);
+                            if (ok) {
+                                editing = null;
+                                sheet = "";
+                                travelSheet = null;
+                            }
+                            return ok;
+                        }}
+                        onOpenShare={() => (activeModal = "share")}
+                    />
+                {/if}
+            </div>
         </BottomSheet>
     {/if}
 </div>
@@ -743,41 +1312,11 @@
         font-weight: var(--regular);
         color: var(--ink2);
     }
-    .search {
-        height: 44px;
-        box-sizing: border-box;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 0 12px;
-        border-radius: 10px;
-        background: var(--sub);
+    .poolempty {
+        margin: 12px 0;
+        text-align: center;
+        font-size: 14px;
         color: var(--ink2);
-    }
-    .search input {
-        flex: 1;
-        min-width: 0;
-        height: 100%;
-        padding: 0;
-        border: 0;
-        outline: none;
-        background: transparent;
-        color: var(--ink);
-        font-size: 16px;
-        caret-color: var(--ink);
-    }
-    /* 和電腦一樣：點了搜尋列，不顯示外框，提示文字消失 */
-    .search input::placeholder {
-        color: var(--ink2);
-        transition: color 0.15s var(--ease);
-    }
-    .search input:focus::placeholder {
-        color: transparent;
-    }
-    .filters {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
     }
     .todo {
         margin-top: 16px;
@@ -787,11 +1326,19 @@
         color: var(--ink2);
         text-align: center;
     }
+    .appver {
+        margin: 16px 0 0;
+        text-align: center;
+        font-size: 12px;
+        color: var(--ink2);
+        font-variant-numeric: tabular-nums;
+    }
     /* 地圖頁：頂欄下面整塊都是地圖 */
     .page.map {
         height: calc(100dvh - 52px - env(safe-area-inset-top));
     }
     .mapfill {
+        position: relative;
         flex: 1;
         min-height: 0;
         display: flex;
@@ -802,6 +1349,75 @@
     .map :global(.map) {
         height: 100% !important;
     }
+    .mapcontrols {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: calc(92px + env(safe-area-inset-bottom));
+        z-index: 9;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        pointer-events: none;
+    }
+    .mapdaychips,
+    .mapfocuscard {
+        pointer-events: auto;
+    }
+    .mapdaychips {
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(var(--shadow-rgb), 0.15);
+    }
+    .mapfocuscard {
+        width: 100%;
+        max-width: 360px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: var(--card-float);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-sizing: border-box;
+    }
+    .mfhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .mfhead strong {
+        font-size: 15px;
+        font-weight: var(--bold);
+    }
+    .mfclose {
+        border: 0;
+        background: transparent;
+        color: var(--ink2);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 2px 6px;
+    }
+    .mfactions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .mfactions a {
+        font-size: 13px;
+        font-weight: var(--bold);
+        color: var(--sec);
+        text-decoration: none;
+    }
+    .mfactions a:hover {
+        text-decoration: underline;
+    }
+    .moneycontent {
+        padding-top: 12px;
+        padding-bottom: calc(112px + env(safe-area-inset-bottom));
+    }
 
     /* 懸浮的分頁列：左右各留 16px，離底部 12px 加上 iPhone 的 Home 指示條 */
     .tabwrap {
@@ -811,10 +1427,71 @@
         right: 16px;
         bottom: calc(12px + env(safe-area-inset-bottom));
     }
+    /* 底部面板開啟與滑動期間暫停底層分頁列毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓 */
+    .tabwrap.behind :global(.glass) {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: var(--fill);
+    }
 
     .minimap {
         border-radius: 12px;
         overflow: hidden;
         margin-bottom: 16px;
+    }
+    .morelist {
+        padding-top: 12px;
+    }
+    .morecards {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .morecard {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--card);
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+        box-shadow: var(--card-shadow);
+    }
+    .morecard:active {
+        background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint-press));
+    }
+    .mcmain {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .mcmain strong {
+        font-size: 16px;
+        font-weight: var(--bold);
+    }
+    .mcmain span {
+        font-size: 13px;
+        color: var(--ink2);
+    }
+    .mchint {
+        flex: none;
+        font-size: 13px;
+        font-weight: var(--bold);
+        color: var(--accent-text);
+    }
+    .sheetwrap {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .sheettitle {
+        margin: 0;
+        font-size: 18px;
+        font-weight: var(--bold);
     }
 </style>

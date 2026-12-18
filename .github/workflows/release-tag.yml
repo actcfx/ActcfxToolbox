@@ -1,0 +1,40 @@
+name: Auto Release Tag
+
+on:
+    push:
+        branches:
+            - main
+            - alpha
+            - beta
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: release-tag-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    tag:
+        name: Create version tag
+        runs-on: ubuntu-latest
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/alpha' || github.ref == 'refs/heads/beta'
+        steps:
+            - name: Checkout full history
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Configure Git author
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            - name: Create and push version tag
+              run: node scripts/release.mjs "${GITHUB_REF_NAME}" --auto-tag --push

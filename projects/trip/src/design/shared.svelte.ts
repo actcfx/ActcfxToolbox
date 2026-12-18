@@ -5,7 +5,8 @@ export const shared = $state({
     day: 0,
     // 打開資訊的行程（電腦的右邊面板或浮窗、手機的底部面板）
     item: "",
-    filter: 0,
+    filter: [] as string[],
+    poolQuery: "",
     travelAll: false,
     late: {} as Record<string, boolean>,
 });

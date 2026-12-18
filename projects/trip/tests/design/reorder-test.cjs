@@ -39,6 +39,13 @@ const { chromium } = require('playwright');
     const last = await page.locator('.page:not(.off) .block:not(.hidden) [data-drag-id]').last().boundingBox();
     const ty = last.y + last.height - 4;
     for (let i = 1; i <= 15; i++) { await touch('touchMove', x, y + ((ty - y) * i) / 15); await page.waitForTimeout(16); }
+    const reflowCheck = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.page:not(.off) .daylist > div')];
+        const anims = items.flatMap((el) => el.getAnimations());
+        const maxKf = anims.reduce((m, a) => Math.max(m, a.effect?.getKeyframes?.().length || 0), 0);
+        return { count: anims.length, maxKf };
+    });
+    report('mobile reflow uses native <=2 keyframe WAAPI', reflowCheck.count > 0 && reflowCheck.maxKf <= 2, JSON.stringify(reflowCheck));
     await page.screenshot({ path: process.argv[3] + '/reorder-drag.png' });
     await touch('touchEnd');
     await page.waitForTimeout(900);

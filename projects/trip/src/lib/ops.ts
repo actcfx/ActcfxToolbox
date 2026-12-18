@@ -6,16 +6,18 @@ import {
     TripDoc,
     type Booking,
     type Day,
+    type DayReturn,
     type Expense,
     type Item,
     type Member,
     type Place,
+    type PoolEntry,
     type Stay,
     type Transfer,
     type Travel,
     type TripInfo,
 } from "./schema";
-import { findIn, indexIn, list, logArray, mapFrom, nested, newId, rootMap, toPlain, type LogEntry } from "./ydoc";
+import { findIn, indexIn, list, logArray, mapFrom, mergeMap, nested, newId, patchYMap, rootMap, toPlain, type LogEntry } from "./ydoc";
 import { dateRange, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
@@ -40,7 +42,8 @@ export function readDoc(doc: Y.Doc): TripDoc {
         schemaVersion: SCHEMA_VERSION,
         trip,
         members: arr<Member>("members"),
-        places: arr<Place>("places").map((p) => ({ category: "other", ...p }) as Place),
+        places: arr<Place>("places"),
+        pool: arr<PoolEntry>("pool"),
         stays: arr<Stay>("stays"),
         bookings: arr<Booking>("bookings"),
         days: arr<Day>("days").map((d) => ({ ...d, items: Array.isArray(d.items) ? d.items : [] })),
@@ -64,12 +67,7 @@ function clean<T>(v: T): T {
     return JSON.parse(JSON.stringify(v));
 }
 
-function patchMap(m: Y.Map<unknown>, patch: Record<string, unknown>) {
-    for (const [k, v] of Object.entries(patch)) {
-        if (v === undefined || v === null || v === "") m.delete(k);
-        else m.set(k, clean(v));
-    }
-}
+const patchMap = patchYMap;
 
 const root = (doc: Y.Doc) => rootMap(doc);
 const days = (doc: Y.Doc) => list(root(doc), "days");
@@ -100,6 +98,7 @@ export function createTrip(doc: Y.Doc, who: string, t: NewTrip) {
         const members = t.members.filter(Boolean).map((name, i) => ({ id: `m${i + 1}`, name }));
         list(r, "members").insert(0, members.map((m) => mapFrom(m)));
         list(r, "places");
+        list(r, "pool");
         list(r, "stays");
         list(r, "bookings");
         list(r, "expenses");
@@ -134,6 +133,18 @@ function ensureDaysInTx(doc: Y.Doc) {
 
 export function ensureDays(doc: Y.Doc, who: string) {
     commit(doc, who, "", () => ensureDaysInTx(doc), AUTO_ORIGIN);
+}
+
+export function restoreDocSnapshot(doc: Y.Doc, who: string, snap: TripDoc, snapshotId: number) {
+    commit(doc, who, `還原至快照 #${snapshotId}`, () => {
+        mergeMap(rootMap(doc), snap as unknown as Record<string, unknown>);
+    });
+}
+
+export function importDocYaml(doc: Y.Doc, who: string, next: TripDoc) {
+    commit(doc, who, "匯入 YAML 行程", () => {
+        mergeMap(rootMap(doc), next as unknown as Record<string, unknown>);
+    });
 }
 
 export function updateDay(doc: Y.Doc, who: string, date: string, patch: Patch<Omit<Day, "items" | "date">>) {
@@ -193,32 +204,118 @@ function placeName(doc: Y.Doc, id: string) {
     return (findIn(list(root(doc), "places"), id)?.get("name") as string) ?? id;
 }
 
-/** 刪除地點；用到它的項目改成自由項目（保留名稱），備案、加碼、未排清單裡的參照一起拿掉 */
+/** 刪除地點；從景點池移除參照它的大卡，用到它的行程和備案保留名稱並解除地點關聯 */
 export function removePlace(doc: Y.Doc, who: string, id: string) {
     const name = placeName(doc, id);
-    commit(doc, who, `從景點池刪除「${name}」`, () => {
+    commit(doc, who, `從地點清單刪除「${name}」`, () => {
         const arr = list(root(doc), "places");
         const i = indexIn(arr, id);
         if (i >= 0) arr.delete(i, 1);
+        const poolArr = list(root(doc), "pool");
+        for (let k = poolArr.length - 1; k >= 0; k--) {
+            if (poolArr.get(k).get("place") === id) poolArr.delete(k, 1);
+        }
         for (const d of days(doc)) {
-            const un = d.get("unscheduled") as string[] | undefined;
-            if (un?.includes(id)) {
-                const rest = un.filter((x) => x !== id);
-                if (rest.length) d.set("unscheduled", rest);
-                else d.delete("unscheduled");
+            if (d.get("startPlace") === id) d.delete("startPlace");
+            const back = d.get("back") as DayReturn | undefined;
+            if (back?.place === id) {
+                const { place: _removed, ...rest } = back;
+                d.set("back", { ...rest, name: rest.name ?? name });
             }
             for (const it of itemsOf(d)) {
                 if (it.get("place") === id) {
                     it.delete("place");
                     if (!it.get("title")) it.set("title", name);
                 }
-                const alt = it.get("alternatives") as string[] | undefined;
-                if (alt?.includes(id)) it.set("alternatives", alt.filter((x) => x !== id));
-                const early = it.get("ifEarly") as { place: string }[] | undefined;
-                if (early?.some((o) => o.place === id)) it.set("ifEarly", early.filter((o) => o.place !== id));
+                const backups = it.get("backups");
+                if (backups instanceof Y.Array) {
+                    for (const bk of backups) {
+                        if (bk instanceof Y.Map && bk.get("place") === id) bk.delete("place");
+                    }
+                }
             }
         }
     });
+}
+
+// ── 景點池卡片順序與操作 ──
+
+function poolLabel(doc: Y.Doc, entry?: Y.Map<unknown>, id?: string): string {
+    if (!entry) return id ?? "景點";
+    const name = entry.get("name") as string | undefined;
+    if (name) return name;
+    const place = entry.get("place") as string | undefined;
+    return place ? placeName(doc, place) : (id ?? "景點");
+}
+
+function reorderYList(arr: Y.Array<Y.Map<unknown>>, ids: string[]) {
+    const curIds = arr.toArray().map((m) => m.get("id") as string);
+    const curSet = new Set(curIds);
+    const seen = new Set(ids);
+    const next = [...ids.filter((x) => curSet.has(x)), ...curIds.filter((x) => !seen.has(x))];
+    if (next.join() === curIds.join()) return;
+    // 只搬移位置改變的元素，其他元素保持不動（減少同步衝突）
+    for (let i = 0; i < next.length; i++) {
+        const at = arr.get(i);
+        if (at && at.get("id") === next[i]) continue;
+        const j = indexIn(arr, next[i]);
+        const data = (arr.get(j) as Y.Map<unknown>).toJSON();
+        arr.delete(j, 1);
+        arr.insert(i, [mapFrom(data)]);
+    }
+}
+
+export function addPoolEntry(
+    doc: Y.Doc,
+    who: string,
+    entry: Omit<PoolEntry, "id"> & { id?: string },
+    index?: number,
+    summary?: string,
+): string {
+    const id = entry.id ?? newId("pool");
+    const label = entry.name ?? (entry.place ? placeName(doc, entry.place) : "地點");
+    commit(doc, who, summary ?? `把「${label}」加入景點池`, () => {
+        const arr = list(root(doc), "pool");
+        const m = mapFrom({ ...clean(entry), id });
+        if (index === undefined || index >= arr.length) arr.push([m]);
+        else arr.insert(Math.max(0, index), [m]);
+    });
+    return id;
+}
+
+export function updatePoolEntry(doc: Y.Doc, who: string, id: string, patch: Patch<PoolEntry>, summary?: string) {
+    commit(doc, who, summary ?? `更新景點池「${patch.name ?? poolLabel(doc, findIn(list(root(doc), "pool"), id), id)}」`, () => {
+        const m = findIn(list(root(doc), "pool"), id);
+        if (m) patchMap(m, patch);
+    });
+}
+
+export function removePoolEntry(doc: Y.Doc, who: string, id: string) {
+    const arr = list(root(doc), "pool");
+    const label = poolLabel(doc, findIn(arr, id), id);
+    commit(doc, who, `從景點池移除「${label}」`, () => {
+        const i = indexIn(arr, id);
+        if (i >= 0) arr.delete(i, 1);
+    });
+}
+
+export function reorderPool(doc: Y.Doc, who: string, ids: string[]) {
+    commit(doc, who, "調整景點池順序", () => {
+        reorderYList(list(root(doc), "pool"), ids);
+    });
+}
+
+export function duplicatePoolEntry(doc: Y.Doc, who: string, id: string): string | undefined {
+    const arr = list(root(doc), "pool");
+    const i = indexIn(arr, id);
+    if (i < 0) return undefined;
+    const copyId = newId("pool");
+    const src = (arr.get(i) as Y.Map<unknown>).toJSON() as PoolEntry;
+    const label = poolLabel(doc, arr.get(i), id);
+    commit(doc, who, `複製景點池「${label}」`, () => {
+        arr.insert(i + 1, [mapFrom({ ...clean(src), id: copyId })]);
+    });
+    return copyId;
 }
 
 // ── 行程項目 ──
@@ -233,13 +330,6 @@ export function addItem(doc: Y.Doc, who: string, date: string, item: Omit<Item, 
         const m = mapFrom({ ...clean(item), id });
         if (index === undefined || index >= arr.length) arr.push([m]);
         else arr.insert(Math.max(0, index), [m]);
-        // 從這天的「未排時間」移除
-        const un = d.get("unscheduled") as string[] | undefined;
-        if (item.place && un?.includes(item.place)) {
-            const rest = un.filter((x) => x !== item.place);
-            if (rest.length) d.set("unscheduled", rest);
-            else d.delete("unscheduled");
-        }
     });
     return id;
 }
@@ -295,48 +385,62 @@ export function reorderDay(doc: Y.Doc, who: string, date: string, ids: string[])
     commit(doc, who, `調整 ${date} 的順序`, () => {
         const d = dayMap(doc, date);
         if (!d) return;
-        const arr = itemsOf(d);
-        const cur = arr.toArray().map((m) => m.toJSON() as Item);
-        const byId = new Map(cur.map((x) => [x.id, x]));
-        const next = [...ids.filter((x) => byId.has(x)), ...cur.map((x) => x.id).filter((x) => !ids.includes(x))];
-        if (next.join() === cur.map((x) => x.id).join()) return;
-        // 只搬移位置改變的元素，其他元素保持不動（減少同步衝突）
-        for (let i = 0; i < next.length; i++) {
-            const at = arr.get(i);
-            if (at && at.get("id") === next[i]) continue;
-            const j = indexIn(arr, next[i]);
-            const data = (arr.get(j) as Y.Map<unknown>).toJSON();
-            arr.delete(j, 1);
-            arr.insert(i, [mapFrom(data)]);
-        }
+        reorderYList(itemsOf(d), ids);
     });
 }
 
-export function setUnscheduled(doc: Y.Doc, who: string, date: string, placeIds: string[], summary?: string) {
-    commit(doc, who, summary ?? `修改 ${date} 的未排時間清單`, () => {
-        const d = dayMap(doc, date);
-        if (!d) return;
-        if (placeIds.length) d.set("unscheduled", [...new Set(placeIds)]);
-        else d.delete("unscheduled");
-    });
-}
-
-/** 主案和備案互換（例如下雨） */
-export function swapAlternative(doc: Y.Doc, who: string, date: string, id: string, altPlace: string) {
+/** 主行程和其中一個備案互換 */
+export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, backupId: string) {
     const d = dayMap(doc, date);
     const m = d && findIn(itemsOf(d), id);
     if (!m) return;
-    const cur = m.get("place") as string | undefined;
-    commit(doc, who, `${date}：把「${cur ? placeName(doc, cur) : "主案"}」換成備案「${placeName(doc, altPlace)}」`, () => {
-        const alts = ((m.get("alternatives") as string[]) ?? []).filter((x) => x !== altPlace);
-        if (cur) alts.unshift(cur);
-        m.set("place", altPlace);
-        m.delete("title");
-        m.delete("duration");
-        if (alts.length) m.set("alternatives", alts);
-        else m.delete("alternatives");
+    const backups = m.get("backups");
+    if (!(backups instanceof Y.Array)) return;
+    const bi = indexIn(backups, backupId);
+    if (bi < 0) return;
+    const bm = backups.get(bi) as Y.Map<unknown>;
+    const nextPlace = bm.get("place") as string | undefined;
+    const nextName = bm.get("name") as string;
+    const nextCat = bm.get("category") as string | undefined;
+    const nextDur = bm.get("duration") as number | undefined;
+    const nextNote = bm.get("note") as string | undefined;
+
+    const curPlace = m.get("place") as string | undefined;
+    const curTitle = m.get("title") as string | undefined;
+    const curCat = m.get("category") as string | undefined;
+    const curDur = m.get("duration") as number | undefined;
+    const curLabel = itemName(doc, date, id);
+
+    commit(doc, who, `${date}：把「${curLabel}」換成備案「${nextName}」`, () => {
+        const placeRec = curPlace ? findIn(list(root(doc), "places"), curPlace) : undefined;
+        const prevCat = curCat ?? (placeRec?.get("category") as string | undefined);
+        const prevDur = curDur ?? (placeRec?.get("duration") as number | undefined);
+        const prevBackup: Record<string, unknown> = {
+            id: newId("bk"),
+            name: curTitle || (curPlace ? placeName(doc, curPlace) : curLabel),
+            ...(curPlace ? { place: curPlace } : {}),
+            ...(prevCat ? { category: prevCat } : {}),
+            ...(prevDur !== undefined ? { duration: prevDur } : {}),
+        };
+        backups.delete(bi, 1);
+        backups.insert(0, [mapFrom(prevBackup)]);
+
+        if (nextPlace) {
+            m.set("place", nextPlace);
+            if (nextName !== placeName(doc, nextPlace)) m.set("title", nextName);
+            else m.delete("title");
+        } else {
+            m.delete("place");
+            m.set("title", nextName);
+        }
+        if (nextCat) m.set("category", nextCat);
+        else m.delete("category");
+        if (nextDur !== undefined) m.set("duration", nextDur);
+        else m.delete("duration");
+        if (nextNote && !m.get("notes")) m.set("notes", nextNote);
+
         const travel = m.get("travel") as Travel | undefined;
-        if (travel?.auto) m.set("travel", { mode: travel.mode, auto: true });
+        if (travel && !travel.pinned) m.set("travel", { mode: travel.mode });
     });
 }
 
@@ -347,6 +451,15 @@ export function setTravel(doc: Y.Doc, who: string, date: string, id: string, tra
         if (!m) return;
         if (travel) m.set("travel", clean(travel));
         else m.delete("travel");
+    }, summary ? LOCAL_ORIGIN : AUTO_ORIGIN);
+}
+
+export function setDayBackTravel(doc: Y.Doc, who: string, date: string, back: DayReturn | null, summary = "") {
+    commit(doc, who, summary, () => {
+        const d = dayMap(doc, date);
+        if (!d) return;
+        if (back) d.set("back", clean(back));
+        else d.delete("back");
     }, summary ? LOCAL_ORIGIN : AUTO_ORIGIN);
 }
 

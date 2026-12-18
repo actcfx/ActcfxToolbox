@@ -1,7 +1,6 @@
 <script lang="ts">
     import { hot } from "./hover.svelte";
-    import Icon from "./Icon.svelte";
-    import MetaLine from "./MetaLine.svelte";
+    import { Icon, MetaLine } from "@toolbox/shared/ui";
     import type { Snippet } from "svelte";
     import type { Row } from "../timeline";
 
@@ -18,14 +17,14 @@
     const hasMeta = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
     const hasLine = $derived(hasMeta || (r.lines?.length ?? 0) > 0);
 
-    function warnText() {
-        return r.delayed ? r.newTime : r.missed ? "來不及" : r.tight ? "勉強" : r.warn;
-    }
+    const statusText = $derived(r.missed ? "來不及" : r.tight ? "勉強" : "");
+    const w1Text = $derived(r.delayed ? r.newTime : statusText || r.warn);
+    const w2Text = $derived(r.delayed ? r.newEnd : "");
 
     function warnTitle() {
         if (r.delayed) return "點一下換回原本的時間";
-        if (r.missed) return `延後後會晚 ${r.missBy} 分鐘到，超過預定的保留時間，點一下換回原本的時間`;
-        if (r.tight) return `延後後會晚 ${r.missBy} 分鐘到，還在預定的保留時間內，點一下換回原本的時間`;
+        if (r.missed) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，超過預約的保留時間，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，超過預約的保留時間`;
+        if (r.tight) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，還在預約的保留時間內，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，還在預約的保留時間內`;
         return "會晚到（分鐘），點一下看延後的時間";
     }
 
@@ -47,9 +46,8 @@
     class:phone
     class:a={hasLine}
     class:c={!hasLine && !!r.end}
-    class:notime={!r.time && !r.end && !r.icon && !r.cut && !r.keepTime && !r.timeLoading}
+    class:notime={!r.time && !r.end && !r.icon && !r.keepTime && !r.timeLoading}
     class:tload={!!r.timeLoading}
-    class:cut={r.cut}
     class:gaprow={!!r.gap}
     class:fixed={r.fixed}
     class:delayed={r.delayed}
@@ -68,18 +66,23 @@
             <span class="tskel" aria-hidden="true"></span>
         {/if}{r.time}
     </span>
-    <!-- 還沒延後的「+N」：兩行的列放在開始和結束兩個時間的中間；來不及、勉強、延後的時間在開始時間旁邊 -->
-    <span class="warncol w1" class:span2={!!r.warn && !r.delayed && !r.missed && !r.tight && (hasLine || !!r.end)}>
-        {#if r.warn || r.delayed || r.missed || r.tight}
-            <button class="warn" class:big={r.delayed} class:hot={!!r.lateKey && hot.late === r.lateKey} title={warnTitle()} onclick={onWarn} onmouseenter={() => (hot.late = r.lateKey ?? "")} onmouseleave={() => (hot.late = "")}>{warnText()}</button>
+    {#snippet warnItem(text: string, big: boolean)}
+        {#if r.onWarn}
+            <button class="warn" class:big class:hot={!!r.lateKey && hot.late === r.lateKey} title={warnTitle()} onclick={onWarn} onmouseenter={() => (hot.late = r.lateKey ?? "")} onmouseleave={() => (hot.late = "")}>{text}</button>
+        {:else}
+            <span class="warn static" title={warnTitle()}>{text}</span>
         {/if}
+    {/snippet}
+    <!-- 還沒延後的「+N」：同時有開始與結束時間時置中在兩行之間，否則與開始時間對齊；來不及、勉強放在開始時間旁，不顯示 +N；延後的時間分別放在上下兩行 -->
+    <span class="warncol w1" class:span2={!!r.warn && !r.delayed && !statusText && !!r.time && !!r.end}>
+        {#if w1Text}{@render warnItem(w1Text, !!r.delayed)}{/if}
     </span>
     <span class="name" class:iconed={!!(r.icon && r.time)}>
         {#if r.icon && r.time}<span class="nicon" class:small={!!r.gap}><Icon d={r.icon} size={r.gap ? 16 : 19.5} /></span>{/if}<span class="ntext" class:strike={r.strike}>{r.name}</span>{#if r.nameAfter}<span class="after">{r.nameAfter}</span>{/if}
     </span>
     <span class="end">{r.end}</span>
     <span class="warncol w2">
-        {#if r.delayed && r.newEnd}<button class="warn big" class:hot={!!r.lateKey && hot.late === r.lateKey} onclick={onWarn} onmouseenter={() => (hot.late = r.lateKey ?? "")} onmouseleave={() => (hot.late = "")}>{r.newEnd}</button>{/if}
+        {#if w2Text}{@render warnItem(w2Text, !!r.delayed)}{/if}
     </span>
     {#if hasMeta}<span class="meta"><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
     {#each r.lines ?? [] as ln (ln.k)}
@@ -105,7 +108,7 @@
         transition:
             opacity 0.25s var(--ease),
             background-color 0.15s var(--ease);
-        --meta-gap: 9px;
+        --meta-gap: 15px;
     }
     /* 電腦：可以拖的卡片（有 drag id）游標是手掌，其他是一般可以點的游標；手機用長按 */
     :global([data-drag-id]) .row:not(.phone) {
@@ -114,7 +117,7 @@
     .phone {
         grid-template-columns: 46px auto minmax(0, 1fr);
         padding: 16px 12px;
-        --meta-gap: 9.5px;
+        --meta-gap: 15.5px;
     }
     /* 只有兩行的列（a 有小字、c 有結束時間）才有行距；一行的列第二列是空的，不留空間 */
     .a,
@@ -159,7 +162,7 @@
         grid-row: 1;
         align-self: center;
         min-width: 0;
-        margin-left: 8px;
+        margin-left: 14px;
         font-weight: var(--bold);
     }
     /* 第二行：結束時間和小字一樣大，都在第二行置中，所以底部對齊（小字那行有標籤、比較高時也一樣） */
@@ -258,17 +261,6 @@
     .wait.gaprow .name {
         color: var(--ink2);
     }
-    /* 來不及銜接後面的固定行程，被砍掉了：字變灰（標籤也淡一點），沒有時間 */
-    .cut .time,
-    .cut .end,
-    .cut .name,
-    .cut .ntext {
-        color: var(--ink2);
-    }
-    .cut .meta,
-    .cut .nicon {
-        opacity: 0.5;
-    }
     .name.iconed {
         display: flex;
         align-items: center;
@@ -299,6 +291,10 @@
         align-items: center;
         height: 0;
         flex: none;
+        margin-left: 0;
+        margin-right: 6px;
+    }
+    .wait .nicon {
         margin-left: -0.28em;
         margin-right: 2px;
     }
@@ -319,16 +315,19 @@
     .warn.big {
         margin-left: 5px;
     }
+    .warn.static {
+        cursor: default;
+    }
     /* 誤點的時間（+N、延後的時間、來不及、勉強）：滑過加底線、按下變淡；
        按一下會一起切換同一組的每一列，所以滑到其中一個時，同一組的都一起出現底線（.hot） */
     @media (hover: hover) {
-        .warn:hover,
+        .warn:not(.static):hover,
         .warn.hot {
             text-decoration: underline;
             text-underline-offset: 3px;
         }
     }
-    .warn:active {
+    .warn:not(.static):active {
         opacity: 0.6;
     }
     /* 右邊的編輯和刪除：疊在這一列的右邊，底色和這一列一樣（蓋住下面的字）；什麼時候出現由外層決定 */

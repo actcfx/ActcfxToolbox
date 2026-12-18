@@ -1,6 +1,7 @@
 import { defineConfig } from "astro/config";
 import svelte from "@astrojs/svelte";
 import toolboxDev from "@toolbox/shared/dev";
+import toolboxVersion from "@toolbox/shared/version-plugin";
 
 // The hub: home page, 404, icons, link preview images.
 // Projects in projects/<slug>/ build on their own; scripts/build.mjs copies them to dist/<slug>/.
@@ -13,5 +14,5 @@ export default defineConfig({
     build: { format: "directory" },
     trailingSlash: "ignore",
     server: { port: 3000 },
-    integrations: [svelte(), ...toolboxDev()],
+    integrations: [svelte(), ...toolboxDev(), toolboxVersion()],
 });

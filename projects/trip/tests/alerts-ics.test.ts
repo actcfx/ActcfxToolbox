@@ -62,6 +62,14 @@ describe("alerts", () => {
         expect(at("2027-03-04", "07:05")).toContain("late:i_flight");
     });
 
+    it("includes item-level tips alongside place tips", () => {
+        const custom = sampleTrip();
+        custom.days[0].items[3].tips = [{ kind: "reminder", text: "記得帶快速通關 QR" }];
+        const customAlerts = computeAlerts(custom, tripTimeline(custom));
+        const startAlert = customAlerts.find((a) => a.kind === "start" && a.itemId === "i_skytree");
+        expect(startAlert?.body).toContain("記得帶快速通關 QR");
+    });
+
     it("does not repeat dismissed alerts", () => {
         const now = tokyo("2027-03-01", "15:45");
         const due = dueAlerts(alerts, now, new Set());
@@ -90,9 +98,14 @@ describe("ics", () => {
         expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     });
 
-    it("escapes commas and semicolons", () => {
+    it("escapes commas, semicolons, and includes item tips and clear duration", () => {
         const doc = sampleTrip();
         doc.places[3].name = "A,B;C";
-        expect(toIcs(doc)).toContain("SUMMARY:A\\,B\\;C");
+        doc.days[0].items[2].tips = [{ kind: "info", text: "現場買票即可" }];
+        const out = toIcs(doc);
+        const unfolded = out.replace(/\r\n /g, "");
+        expect(unfolded).toContain("SUMMARY:A\\,B\\;C");
+        expect(unfolded).toContain("現場買票即可");
+        expect(unfolded).toContain("結束後行程：入關 1 小時");
     });
 });

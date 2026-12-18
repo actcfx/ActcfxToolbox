@@ -4,9 +4,9 @@ import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import YProvider from "y-partyserver/provider";
 import type { TripDoc } from "./schema";
-import { LOCAL_ORIGIN, readDoc } from "./ops";
-import { isEmpty, logArray, rootMap, type LogEntry } from "./ydoc";
-import { saveEntry, type TripEntry } from "./trips";
+import { AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "./ops";
+import { importPlain, isEmpty, logArray, rootMap, type LogEntry } from "./ydoc";
+import { resolveWho, saveEntry, type TripEntry } from "./trips";
 
 export type SyncStatus = "local" | "connecting" | "connected" | "offline" | "denied";
 
@@ -17,9 +17,16 @@ export interface Peer {
     item?: string;
 }
 
+export interface SnapshotMeta {
+    id: number;
+    at: number;
+    size: number;
+    summary: string;
+}
+
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];
 
-const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
+const API = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/").replace(/\/$/, "")}/api`;
 
 export class TripStore {
     doc = new Y.Doc();
@@ -27,6 +34,7 @@ export class TripStore {
     data = $state.raw<TripDoc | undefined>(undefined);
     log = $state.raw<LogEntry[]>([]);
     loaded = $state(false);
+    synced = $state(false);
     status = $state<SyncStatus>("local");
     peers = $state.raw<Peer[]>([]);
     canUndo = $state(false);
@@ -38,11 +46,14 @@ export class TripStore {
     #undo: Y.UndoManager;
     #failures = 0;
     #listeners: (() => void)[] = [];
+    #sharePromise: Promise<string> | null = null;
+    #snapshotWaiters = new Set<() => void>();
+    #lastItem?: string;
 
     constructor(entry: TripEntry) {
         this.entry = entry;
         this.me = readMe(entry.localId);
-        this.#undo = new Y.UndoManager(rootMap(this.doc), { trackedOrigins: new Set([LOCAL_ORIGIN]), captureTimeout: 800 });
+        this.#undo = new Y.UndoManager(rootMap(this.doc), { trackedOrigins: new Set([LOCAL_ORIGIN]), captureTimeout: 0 });
         const refreshUndo = () => {
             this.canUndo = this.#undo.canUndo();
             this.canRedo = this.#undo.canRedo();
@@ -70,20 +81,22 @@ export class TripStore {
         return !!this.entry.key;
     }
 
-    /** 這台裝置的使用者名稱（變更紀錄用） */
+    /** 這台裝置的使用者名稱（變更紀錄與即時協作用） */
     get who(): string {
-        const m = this.data?.members.find((x) => x.id === this.me);
-        return m?.name ?? "訪客";
+        return resolveWho(this.data?.members, this.me);
     }
 
     async open() {
-        this.#idb = new IndexeddbPersistence(`trip:${this.entry.localId}`, this.doc);
-        await this.#idb.whenSynced;
+        if (typeof indexedDB !== "undefined") {
+            this.#idb = new IndexeddbPersistence(`trip:${this.entry.localId}`, this.doc);
+            await this.#idb.whenSynced;
+        }
         this.refresh();
         if (this.entry.key) this.connect();
+        else this.synced = true;
         this.loaded = true;
         try {
-            await navigator.storage?.persist?.();
+            await navigator?.storage?.persist?.();
         } catch {
             // Safari 可能不支援或拒絕；資料仍以伺服器為準
         }
@@ -107,13 +120,14 @@ export class TripStore {
     connect() {
         const key = this.entry.key;
         if (!key || this.#provider) return;
+        if (typeof location === "undefined" || typeof WebSocket === "undefined") return;
         const [id, secret] = key.split(".");
         this.status = "connecting";
         const provider = new YProvider(location.host, id, this.doc, {
             prefix: `${API}/room/${id}`,
             params: { k: secret },
             protocol: location.protocol === "https:" ? "wss" : "ws",
-            maxBackoffTimeout: 10000,
+            maxBackoffTime: 10000,
         });
         this.#provider = provider;
         provider.on("status", ({ status }: { status: string }) => {
@@ -122,13 +136,22 @@ export class TripStore {
                 this.#failures = 0;
             } else if (this.status !== "denied") this.status = navigator.onLine ? "connecting" : "offline";
         });
+        provider.on("synced", (state: boolean) => {
+            if (state) this.synced = true;
+        });
+        provider.on("custom-message", (msg: string) => {
+            if (msg === "snapshot-saved") {
+                for (const resolve of [...this.#snapshotWaiters]) resolve();
+                this.#snapshotWaiters.clear();
+            }
+        });
         provider.on("connection-error", () => {
             this.#failures++;
-            // 連續失敗時檢查是不是 key 錯了（例如連結被改過）
-            if (this.#failures === 3) void this.#checkKey();
+            // 失敗時檢查是不是 key 錯了（例如連結被改過）
+            if (this.#failures === 1 || this.#failures === 3) void this.#checkKey();
         });
         provider.awareness.on("change", () => this.#updatePeers());
-        this.setPresence();
+        this.setPresence(this.#lastItem);
 
         // iOS 切到背景時連線會斷：回到前景或網路恢復時立刻重連
         const wake = () => {
@@ -162,6 +185,7 @@ export class TripStore {
     }
 
     setPresence(item?: string) {
+        this.#lastItem = item;
         const p = this.#provider;
         if (!p) return;
         const color = COLORS[this.doc.clientID % COLORS.length];
@@ -182,47 +206,91 @@ export class TripStore {
     /** 執行一個修改操作（唯讀時不做任何事） */
     run<A extends unknown[], R>(op: (doc: Y.Doc, who: string, ...args: A) => R, ...args: A): R | undefined {
         if (this.readonly) return undefined;
-        return op(this.doc, this.who, ...args);
+        const out = op(this.doc, this.who, ...args);
+        this.refresh();
+        return out;
+    }
+
+    /** 以單一 transaction 執行複合操作，確保一次寫入與單步復原 */
+    transact(summary: string, fn: () => void, auto = false): void {
+        if (!auto && this.readonly) return;
+        commit(this.doc, this.who, summary, fn, auto ? AUTO_ORIGIN : LOCAL_ORIGIN);
+        this.refresh();
+    }
+
+    /** 寫入初始資料（不進入復原紀錄） */
+    seed(doc: TripDoc): void {
+        importPlain(this.doc, doc, AUTO_ORIGIN);
+        this.refresh();
     }
 
     undo() {
+        if (this.readonly) return;
         this.#undo.undo();
+        this.refresh();
     }
 
     redo() {
+        if (this.readonly) return;
         this.#undo.redo();
+        this.refresh();
     }
 
     setMe(memberId: string | undefined) {
         this.me = memberId;
         writeMe(this.entry.localId, memberId);
-        this.setPresence();
+        this.setPresence(this.#lastItem);
+    }
+
+    setNickname(name: string) {
+        const clean = name.trim();
+        this.setMe(clean ? `name:${clean}` : undefined);
+    }
+
+    /** 確保目前行程已有雲端房間（可共用與呼叫伺服器地圖 API）；多處同時呼叫會共用同一個請求 */
+    async ensureRoom(): Promise<string> {
+        if (this.readonly) throw new Error("唯讀權限無法執行此操作");
+        if (this.entry.key) return this.entry.key;
+        if (!this.#sharePromise) {
+            this.#sharePromise = this.share()
+                .then(() => {
+                    if (!this.entry.key) throw new Error("建立雲端房間失敗");
+                    return this.entry.key;
+                })
+                .finally(() => {
+                    this.#sharePromise = null;
+                });
+        }
+        return this.#sharePromise;
     }
 
     /** 開始共用：在伺服器建立行程，取得可編輯和唯讀的 key，再把本機資料同步上去 */
     async share(): Promise<void> {
+        if (this.readonly) throw new Error("唯讀權限無法建立共用連結");
         if (this.entry.key) return;
         const r = await fetch(`${API}/trips`, { method: "POST" });
         if (!r.ok) throw new Error(`建立失敗（${r.status}）`);
         const { edit, view } = (await r.json()) as { edit: string; view: string };
-        this.entry = { ...this.entry, key: edit, viewKey: view, role: "edit" };
+        this.entry = { ...this.entry, key: edit, viewKey: view, role: "edit", updated: Date.now() };
         saveEntry(this.entry);
+        this.synced = false;
         this.connect();
     }
 
     /** 唯讀連結看到的使用者不會有 viewKey；可編輯的人可以看到兩個連結 */
     links() {
-        // 用目前這一頁的網址（舊版 App 在 /trip/old/），共用連結才會打開同一個 App
-        const base = `${location.origin}${location.pathname}`;
+        // 用目前這一頁的網址，共用連結才會打開同一個 App
+        const base = typeof location !== "undefined" ? `${location.origin}${location.pathname}` : "";
+        const calOrigin = typeof location !== "undefined" ? location.origin : "";
         const e = this.entry;
         return {
             edit: e.role === "edit" && e.key ? `${base}#/k/${e.key}` : undefined,
             view: e.viewKey ? `${base}#/k/${e.viewKey}` : e.role === "view" && e.key ? `${base}#/k/${e.key}` : undefined,
-            calendar: e.viewKey || e.key ? `${location.origin}${API}/cal/${e.viewKey ?? e.key}.ics` : undefined,
+            calendar: e.viewKey || e.key ? `${calOrigin}${API}/cal/${e.viewKey ?? e.key}.ics` : undefined,
         };
     }
 
-    async snapshots(): Promise<{ id: number; at: number; size: number; summary: string }[]> {
+    async snapshots(): Promise<SnapshotMeta[]> {
         if (!this.entry.key) return [];
         const [id, secret] = this.entry.key.split(".");
         const r = await fetch(`${API}/room/${id}/snapshots?k=${encodeURIComponent(secret)}`);
@@ -230,7 +298,8 @@ export class TripStore {
     }
 
     async snapshotDoc(snapshotId: number): Promise<TripDoc | undefined> {
-        const [id, secret] = this.entry.key!.split(".");
+        if (!this.entry.key) return undefined;
+        const [id, secret] = this.entry.key.split(".");
         const r = await fetch(`${API}/room/${id}/snapshots/${snapshotId}?k=${encodeURIComponent(secret)}`);
         if (!r.ok) return undefined;
         const d = new Y.Doc();
@@ -239,11 +308,47 @@ export class TripStore {
     }
 
     requestSnapshot() {
+        if (this.readonly) return;
         this.#provider?.sendMessage("snapshot");
+    }
+
+    /** 立刻請求伺服器保存一份快照並等待確認，供還原前保護目前狀態 */
+    saveSnapshotNow(timeoutMs = 3000): Promise<boolean> {
+        if (this.readonly || !this.#provider?.wsconnected) return Promise.resolve(false);
+        return new Promise((resolve) => {
+            let done = false;
+            const finish = (ok: boolean) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                this.#snapshotWaiters.delete(onSaved);
+                resolve(ok);
+            };
+            const onSaved = () => finish(true);
+            const timer = setTimeout(() => finish(false), timeoutMs);
+            this.#snapshotWaiters.add(onSaved);
+            try {
+                this.#provider!.sendMessage("snapshot");
+            } catch {
+                finish(false);
+            }
+        });
+    }
+
+    /** 還原至指定快照（還原前會嘗試先保存目前版本，寫入使用 LOCAL_ORIGIN 支援單步復原） */
+    async restoreSnapshot(snapshotId: number): Promise<boolean> {
+        if (this.readonly || !this.entry.key) return false;
+        const snap = await this.snapshotDoc(snapshotId);
+        if (!snap) return false;
+        await this.saveSnapshotNow(1500);
+        restoreDocSnapshot(this.doc, this.who, snap, snapshotId);
+        this.refresh();
+        return true;
     }
 
     destroy() {
         for (const f of this.#listeners) f();
+        this.#snapshotWaiters.clear();
         this.#provider?.destroy();
         this.#idb?.destroy();
         this.#undo.destroy();

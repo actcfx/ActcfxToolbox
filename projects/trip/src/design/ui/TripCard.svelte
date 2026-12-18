@@ -1,8 +1,8 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import RowActions from "./RowActions.svelte";
+    import { RowActions } from "@toolbox/shared/ui";
+    import { SwipeRow } from "@toolbox/shared/ui/phone";
     import TimelineRow from "./TimelineRow.svelte";
-    import SwipeRow from "./phone/SwipeRow.svelte";
     import type { Row } from "../timeline";
 
     // 行程卡（共用元件）：行程表的每一組（行程本身和它的附屬行程）、景點池的每一個景點都用這一個，改這裡就全部一起改。
@@ -26,11 +26,13 @@
         collapse = true,
         onband,
         oncopy,
+        onedit,
         ondelete,
         row,
         placeholder = false,
         slotMode = undefined,
         slotLabel = undefined,
+        clickEdit = false,
         children,
     }: {
         key: string;
@@ -49,6 +51,7 @@
         collapse?: boolean;
         onband?: (x: number) => void;
         oncopy?: () => void;
+        onedit?: () => void;
         ondelete?: () => void;
         row?: Row;
         // 放的位置（拖移時的虛線框）：和行程卡一樣的圓角和大小，只有虛線框和淡淡的底色（ui/reorder.ts 放進來、決定位置和高度）
@@ -56,12 +59,14 @@
         // 放的位置放在列表的資料裡時（列表自己畫）：sort 排序（灰色、排序圖示）、add 加入（黃色、「+」）；slotLabel 是下面的提示
         slotMode?: "sort" | "add";
         slotLabel?: string;
+        // 點整張卡片即進入編輯頁（滑過與按下卡片時連動高亮編輯圖示）
+        clickEdit?: boolean;
         children?: Snippet<[Snippet]>;
     } = $props();
 </script>
 
 {#snippet act()}
-    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {ondelete} /></span>{/if}
+    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete} /></span>{/if}
 {/snippet}
 
 {#snippet inner()}
@@ -81,12 +86,12 @@
     <div class="card placeholder" data-drop-slot data-mode={slotMode} data-label={slotLabel} aria-hidden="true"></div>
 {:else if phone}
     <div class="card phone" class:shell>
-        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? 12 : 0} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {ondelete}>
+        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? 12 : 0} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete}>
             {@render inner()}
         </SwipeRow>
     </div>
 {:else}
-    <div class="card desk" class:shell data-drag-id={dragId} style:gap="{gap}px">
+    <div class="card desk" class:shell class:clickedit={clickEdit} data-drag-id={dragId} style:gap="{gap}px">
         {@render inner()}
     </div>
 {/if}
@@ -140,7 +145,7 @@
         font-weight: var(--regular);
         line-height: 1;
     }
-    /* 會砍掉哪些行程、哪個固定行程會晚到（ui/reorder.ts 寫在 data-label，一件事一行）。
+    /* 當天是否已有相同地點、哪個固定行程會晚到（ui/reorder.ts 寫在 data-label，一件事一行）。
        平常的 .card 沒有 ::after（可以點的提示是每一列自己的底色），這裡用來放字 */
     .card.placeholder::after {
         content: attr(data-label);
@@ -192,6 +197,19 @@
     }
     .card:active:not(:has(:global(.ra:active), :global(button:active), :global(.moving))) {
         --tint: var(--tint-press);
+    }
+    @media (hover: hover) {
+        :global(html:not([data-dragging])) .card.desk.clickedit:hover:not(:active):not(:has(:global(.ra button:not(.edit):hover))) {
+            --tint: var(--tint-hover);
+        }
+        :global(html:not([data-dragging])) .card.desk.clickedit:hover:not(:has(:global(.ra button:not(.edit):hover))) {
+            --edit-color: var(--ink);
+        }
+    }
+    .card.desk.clickedit:active:not(:has(:global(.ra button:not(.edit):active), :global(.moving))) {
+        --tint: var(--tint-press);
+        --edit-color: var(--ink);
+        --edit-op: 0.6;
     }
     /* 編輯和刪除：放安全區的那一層（TimelineRow 的 .act）和裡面的按鈕，
        只有滑鼠在這張卡片上面（或用鍵盤選到）才出現；不然右邊的字會被安全區的底色蓋住 */

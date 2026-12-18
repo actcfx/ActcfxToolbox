@@ -78,6 +78,18 @@ describe("scheduleDay", () => {
         const s = scheduleDay(doc, day(doc, "2027-03-01"));
         expect(formatTime(s.slots[3].arrive)).toBe("14:30");
     });
+
+    it("adds clear activity duration before advancing cursor to next item", () => {
+        const doc = sampleTrip();
+        doc.days[1].items = [
+            { id: "a", title: "逛街", start: "10:00", duration: 30, clear: { name: "退稅", minutes: 15 } },
+            { id: "b", title: "下一站", travel: { mode: "walk", minutes: 10 }, duration: 20 },
+        ];
+        const s = scheduleDay(doc, day(doc, "2027-03-02"));
+        expect(formatTime(s.slots[0].end)).toBe("10:30");
+        expect(formatTime(s.slots[1].depart)).toBe("10:45");
+        expect(formatTime(s.slots[1].begin)).toBe("10:55");
+    });
 });
 
 describe("earlyOptions", () => {
@@ -94,8 +106,9 @@ describe("earlyOptions", () => {
         expect(kappa.fits).toBe(false);
     });
 
-    it("suggests nearby pool places when ifEarly is empty", () => {
+    it("suggests nearby pool places when backups is empty", () => {
         const doc = sampleTrip();
+        doc.days[0].items[3].backups = undefined;
         const s = scheduleDay(doc, day(doc, "2027-03-01"));
         const r = earlyOptions(doc, s, 3, 17 * 60);
         expect(r.options.every((o) => o.fromPool)).toBe(true);

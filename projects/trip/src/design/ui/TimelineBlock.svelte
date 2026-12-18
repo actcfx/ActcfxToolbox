@@ -1,7 +1,6 @@
 <script lang="ts">
-    import Icon from "./Icon.svelte";
-    import RowActions from "./RowActions.svelte";
-    import { ic } from "../icons";
+    import { Icon } from "@toolbox/shared/ui";
+    import { ic } from "@toolbox/shared/icons";
     import TimelineRow from "./TimelineRow.svelte";
     import TripCard from "./TripCard.svelte";
     import type { Block, Row } from "../timeline";
@@ -18,9 +17,10 @@
         pending = false,
         hidden = false,
         phone = false,
-        travelOpen = false,
+        readonly = false,
         onTravel,
         oncopy,
+        onedit,
         ondelete,
         onTravelHint,
     }: {
@@ -29,9 +29,10 @@
         pending?: boolean;
         hidden?: boolean;
         phone?: boolean;
-        travelOpen?: boolean;
-        onTravel?: () => void;
+        readonly?: boolean;
+        onTravel?: (id: string) => void;
         oncopy?: (id: string) => void;
+        onedit?: (id: string) => void;
         ondelete?: (id: string) => void;
         // 交通旁邊的提示（手動調整過的交通沒有跟著重新計算）：recalc 重新計算、不然是保留
         onTravelHint?: (key: string, recalc: boolean) => void;
@@ -42,8 +43,7 @@
     let keptOpen = $state(false);
     const legs = $derived(travel?.legs ?? []);
     const multi = $derived(legs.length > 1);
-    const open = $derived(legs.length > 0 && travelOpen);
-    const canToggle = $derived(legs.length > 0 && !block?.travelLocked && !pending && !travel?.loading);
+    const canOpenTravel = $derived(!pending && !travel?.loading && !!onTravel && !!(travel?.text || travel?.icon));
     let reveal = $state(false);
     let prevLoading = false;
     $effect(() => {
@@ -57,8 +57,8 @@
         prevLoading = cur;
     });
 
-    function toggleTravel() {
-        if (canToggle) onTravel?.();
+    function openTravelDetail() {
+        if (canOpenTravel && block?.ids[0]) onTravel?.(block.ids[0]);
     }
 
     // 連續、同一個 id 的列放成一組；有編輯和刪除的是主列（飯店只能編輯）
@@ -95,17 +95,24 @@
 {:else if block}
 <div class="block" class:phone class:sel={!!block.selId} class:hidden class:pending style:opacity={block.op}>
     {#if travel}
-        <!-- 交通：精簡是交通工具的圖示加總時間；點一下全部的交通一起展開每一段，再點一下全部收起；電腦滑過時字後面出現編輯 -->
-        <!-- 打開行程資訊時交通不能點：整行當作空白（data-blank），點了就關掉行程資訊（由頁面的 closeOnBlank 處理） -->
-        <div class="travelrow" data-blank={block.travelLocked ? "" : undefined}>
-            {#if canToggle}
-                <button class="travel can" class:open class:reveal={reveal && !travel.loading} class:pinned={travel.pinned} style:opacity={block.travelOp} title={open ? "點一下收起全部的交通" : "點一下展開全部的交通"} onclick={toggleTravel}>
+        <!-- 交通：精簡是交通工具的圖示加總時間；點一下顯示交通詳細資訊，從詳細資訊內再進入編輯 -->
+        <div class="travelrow" data-blank={canOpenTravel ? undefined : ""}>
+            {#if canOpenTravel}
+                <button
+                    class="travel can"
+                    class:selected={!!block.travelSel}
+                    class:reveal={reveal && !travel.loading}
+                    class:pinned={travel.pinned}
+                    style:opacity={block.travelOp}
+                    title="查看交通詳細資訊"
+                    onclick={openTravelDetail}
+                >
                     {@render travelBody()}
                 </button>
             {:else}
-                <div class="travel" class:open class:loading={!!travel.loading} class:reveal={reveal && !travel.loading} class:pinned={travel.pinned} style:opacity={block.travelOp}>{@render travelBody()}</div>
+                <div class="travel" class:loading={!!travel.loading} class:reveal={reveal && !travel.loading} class:pinned={travel.pinned} style:opacity={block.travelOp}>{@render travelBody()}</div>
             {/if}
-            {#if travel.kept}
+            {#if travel.kept && !readonly}
                 <!-- 手動調整過的交通：行程改變後沒有重新計算。平常只有一個「!」（滑過看說明），點了才出現重新計算、保留 -->
                 <span class="kept">
                     <button class="bang" class:on={keptOpen} title="手動設定的交通，前一個地點換了，沒有重新計算" aria-label="手動設定的交通，沒有重新計算" aria-expanded={keptOpen} onclick={() => (keptOpen = !keptOpen)}>
@@ -117,7 +124,6 @@
                     {/if}
                 </span>
             {/if}
-            {#if !phone && !block.travelLocked && !travel.loading}<span class="travelact"><RowActions what="交通" editOnly size="sm" /></span>{/if}
         </div>
     {/if}
 
@@ -130,20 +136,21 @@
                     key={g.key}
                     {phone}
                     what="行程"
-                    actions={g.actions}
+                    actions={!readonly && g.actions}
                     showActions={showAct(g)}
                     canDelete={g.canDelete}
-                    dragId={canDrag(g) ? g.main?.id : undefined}
+                    dragId={!readonly && canDrag(g) ? g.main?.id : undefined}
                     gap={2}
                     collapse={!ondelete}
                     onband={paintBand}
-                    oncopy={g.canDelete && oncopy ? () => g.main && oncopy(g.main.id) : undefined}
-                    ondelete={() => g.main && ondelete?.(g.main.id)}
+                    oncopy={!readonly && g.canDelete && oncopy ? () => g.main && oncopy(g.main.id) : undefined}
+                    onedit={!readonly && g.actions && onedit ? () => g.main && onedit(g.main.id) : undefined}
+                    ondelete={() => !readonly && g.main && ondelete?.(g.main.id)}
                 >
                     {#snippet children(act)}
                         {#each g.rows as r (r.id + r.kind + r.name)}
                             <!-- 電腦：編輯和刪除放在主行程那一列（有附屬行程時也一樣），滑過這一組才出現 -->
-                            {#if !phone && r === g.main && g.actions && showAct(g)}
+                            {#if !phone && !readonly && r === g.main && g.actions && showAct(g)}
                                 <TimelineRow row={r} {phone}>
                                     {#snippet actions()}{@render act()}{/snippet}
                                 </TimelineRow>
@@ -162,10 +169,6 @@
 {#snippet travelBody()}
     {#if travel?.loading}
         <span class="compact loading" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t total">計算中</span></span>
-    {:else if open}
-        {#each legs as lg, i (i)}
-            <span class="leg"><Icon d={lg.icon} size={14} /><span class="t">{lg.text}</span></span>
-        {/each}
     {:else if travel?.text || travel?.icon}
         <span class="compact">
             {#if multi}
@@ -206,9 +209,6 @@
         color: var(--ink2);
         text-align: left;
     }
-    .travel.open {
-        padding: 6px 0 6px 18px;
-    }
     /* 手動調整過的交通：固定，和固定時間一樣是藍色 */
     .travel.pinned {
         color: var(--accent-text);
@@ -224,7 +224,6 @@
     }
     /* 放的位置下面那一張：交通的時間先藏起來，只留虛線（放下去才知道多久） */
     .pending .travel > *,
-    .pending .travelact,
     .pending .kept {
         visibility: hidden;
     }
@@ -291,16 +290,15 @@
     .travel.can {
         cursor: pointer;
     }
-    .compact,
-    .leg {
+    .compact {
         display: flex;
         align-items: center;
         gap: 4px;
         white-space: nowrap;
     }
-    .leg {
-        gap: 5px;
-        white-space: normal;
+    .travel.selected .total {
+        text-decoration: underline;
+        text-underline-offset: 3px;
     }
     .sep {
         opacity: 0.6;
@@ -327,8 +325,7 @@
         margin-left: 0;
         animation: travel-pulse 1.2s ease-in-out infinite;
     }
-    .travel.reveal .compact,
-    .travel.reveal .leg {
+    .travel.reveal .compact {
         transform-origin: left center;
         animation: travel-reveal 0.25s var(--ease);
     }
@@ -349,20 +346,20 @@
     @keyframes travel-reveal {
         from {
             opacity: 0;
-            filter: blur(2px);
             transform: scale(0.92);
         }
     }
     @media (prefers-reduced-motion: reduce) {
+        .bang,
+        .kb,
         .spin,
         .loading .total,
-        .travel.reveal .compact,
-        .travel.reveal .leg {
+        .travel.reveal .compact {
             animation: none;
         }
     }
 
-    /* 交通列：電腦滑過時，字後面出現編輯（沒有底色方框）；可以點的交通滑過加底線、按下變淡 */
+    /* 交通列：可點擊的交通在滑過時加底線、按下變淡；點一下開啟交通詳細資訊 */
     /* 交通列在卡片上面一層：卡片滑過時往上浮 4px，浮上來的那一條不算卡片，交通（時間）還是點得到 */
     .travelrow {
         position: relative;
@@ -370,22 +367,8 @@
         display: flex;
         align-items: center;
     }
-    .travelact {
-        display: flex;
-        opacity: 0;
-    }
-    .travelrow:has(:focus-visible) .travelact {
-        opacity: 1;
-    }
     @media (hover: hover) {
-        .travelrow:hover .travelact {
-            opacity: 1;
-        }
-    }
-    /* 點一下會一起展開（收起）全部的交通，所以滑到任何一個交通，全部的交通都一起出現底線 */
-    @media (hover: hover) {
-        :global(html:has(.travel.can:hover)) .travel.can .total,
-        :global(html:has(.travel.can:hover)) .travel.can .leg .t {
+        .travel.can:hover .total {
             text-decoration: underline;
             text-underline-offset: 3px;
         }
@@ -402,6 +385,7 @@
         gap: 2px;
         border-radius: 12px;
         overflow: hidden;
+        isolation: isolate;
         box-shadow: var(--card-shadow);
         transition:
             box-shadow 0.25s var(--ease),
@@ -427,9 +411,10 @@
     .travel {
         transition: opacity 0.25s var(--ease);
     }
-    /* 電腦：打開行程資訊時（其他行程變淡），滑鼠移到別的行程上，那個行程變亮（交通還是淡的）；拖移中不變亮 */
+    /* 電腦：打開行程資訊時（其他行程變淡），滑鼠移到別的行程或交通上，那個元素變亮；拖移中不變亮 */
     @media (hover: hover) {
-        :global(html:not([data-dragging])) .block.sel:not(.phone):has(.group:hover) {
+        :global(html:not([data-dragging])) .block.sel:not(.phone):has(.group:hover),
+        :global(html:not([data-dragging])) .block.sel:not(.phone):has(.travel.can:hover) {
             opacity: 1 !important;
         }
         :global(html:not([data-dragging])) .block.sel:not(.phone) .group:hover :global(.row) {
@@ -437,6 +422,9 @@
         }
         :global(html:not([data-dragging])) .block.sel:not(.phone):has(.group:hover) .travel {
             opacity: 0.45 !important;
+        }
+        :global(html:not([data-dragging])) .block.sel:not(.phone):has(.travel.can:hover) .travel.can {
+            opacity: 1 !important;
         }
     }
     .group {

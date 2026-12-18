@@ -2,17 +2,18 @@
 // Shared shell for the home page and the 404 page.
 import site from "@toolbox/shared/site.json";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
+import ThemeToggle from "../components/ThemeToggle.svelte";
 import "@fontsource-variable/m-plus-2";
+import "@toolbox/shared/tokens.css";
 import "../styles/home.css";
 
 interface Props {
     title?: string;
     description?: string;
-    autoBar?: boolean;
     image?: string;
 }
 
-const { title, description, autoBar = false, image } = Astro.props;
+const { title, description, image } = Astro.props;
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
 ---
 <!doctype html>
@@ -20,15 +21,21 @@ const pageTitle = title ? `${title} · ${site.title}` : site.title;
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         <title>{pageTitle}</title>
         <PageMeta title={pageTitle} description={description} image={image} />
+        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
     </head>
     <body>
-        <header class="bar" data-auto={autoBar ? "" : undefined}>
+        <header class="bar">
             <div class="bar-in">
                 <a class="bar-title" href="/">{site.title}</a>
                 <span class="grow"></span>
-                <slot name="bar" />
+                <div class="bar-right">
+                    <slot name="bar" />
+                    <ThemeToggle client:load />
+                </div>
             </div>
         </header>
         <main>
@@ -36,16 +43,5 @@ const pageTitle = title ? `${title} · ${site.title}` : site.title;
         </main>
         <slot name="footer" />
         {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
-        <script>
-            // Hide the top bar until the hero title has scrolled out of view
-            const bar = document.querySelector<HTMLElement>(".bar[data-auto]");
-            const h1 = document.querySelector(".hero h1");
-            if (bar && h1 && "IntersectionObserver" in window) {
-                bar.classList.add("auto");
-                new IntersectionObserver(([e]) => {
-                    bar.classList.toggle("vis", !e.isIntersecting && e.boundingClientRect.top < 0);
-                }).observe(h1);
-            }
-        </script>
     </body>
 </html>

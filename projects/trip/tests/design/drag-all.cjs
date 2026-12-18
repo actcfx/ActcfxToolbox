@@ -1,5 +1,5 @@
 // 拖移改變順序：電腦（滑鼠）和手機（長按）。檢查卡片不會疊在一起、原本的位置收起來、虛線框在空出來的地方；
-// 也檢查手機在卡片以外的地方左右滑會換日期
+// 也檢查手機在卡片以外的地方左右滑不會誤換日期
 const { chromium } = require('playwright');
 (async () => {
     const out = process.argv[3];
@@ -77,21 +77,17 @@ const { chromium } = require('playwright');
     report('phone: skytree moved before in1', po.indexOf('skytree') === po.indexOf('in1') - 1, JSON.stringify(po));
     report('phone: no card left hidden', await ph.evaluate(() => ![...document.querySelectorAll('.block')].some((e) => e.style.visibility === 'hidden')));
 
-    // 手機：在卡片以外的地方左右滑換日期
+    // 手機：在卡片以外的地方左右滑不換日期
     await ph.evaluate(() => scrollTo(0, 0));
     await ph.waitForTimeout(300);
     const on = () => ph.locator('nav.dates [aria-pressed="true"]').innerText();
     const swipeAt = async (x0, y0, dx) => { await touch('touchStart', x0, y0); for (let i = 1; i <= 8; i++) { await touch('touchMove', x0 + (dx * i) / 8, y0 + 2); await ph.waitForTimeout(16); } await touch('touchEnd'); await ph.waitForTimeout(800); };
     const head = await ph.locator('.content .dayhead').first().boundingBox();
     await swipeAt(120, head.y + head.height / 2, -150);
-    report('phone: swipe left on blank area → next day (D2)', (await on()).startsWith('D2'), await on());
-    const h2 = await ph.locator('.content .dayhead').first().boundingBox();
-    await swipeAt(120, h2.y + h2.height / 2, 150);
-    await swipeAt(120, h2.y + h2.height / 2, 150);
-    report('phone: swipe right twice → overview', (await on()).startsWith('總覽'), await on());
+    report('phone: swipe left on blank area stays on D1', (await on()).startsWith('D1'), await on());
+    await swipeAt(120, head.y + head.height / 2, 150);
+    report('phone: swipe right on blank area stays on D1', (await on()).startsWith('D1'), await on());
     // 從卡片開始左右滑：是往左滑出編輯和刪除，不換日期
-    await ph.getByRole('button', { name: /^D1/ }).tap();
-    await ph.waitForTimeout(800);
     const c = await ph.locator('[data-drag-id="sensoji"]').boundingBox();
     await swipeAt(c.x + c.width - 30, c.y + c.height / 2, -150);
     report('phone: swipe on a card does not change the day', (await on()).startsWith('D1'), await on());

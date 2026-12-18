@@ -1,33 +1,18 @@
-// 共用的動畫（所有的變種都在這裡，改動畫只要改這個檔案）。曲線和時間和 tokens.css 的 --ease、--ease-time 一樣
-//   reflow       排序：列表裡的項目換位置時，從原本的位置滑到新的位置（有 key 的 each，animate:reflow）
-//   liftScale    拖起來的卡片放大多少
-//   shrinkToPool 拖起行程卡：浮起來的卡片變成景點池變種（時間收起、附屬行程收起、小字變化、卡片變形，同時）
-//   land         放下：先移過去（還是浮起來的樣子），再沉下去
-//   growIn       放進行程表（景點池變種 → 行程卡）：名稱對齊、向左伸出時間、向右填滿；附屬行程長出來、時間淡入
+// 旅攜歸卡片專屬的拖移與刪除融合動畫（基礎通用動畫在 @toolbox/shared/ui/motion）：
+//   liftScale       拖起來的卡片放大多少
+//   shrinkToPool    拖起行程卡：浮起來的卡片變成景點池變種（時間收起、附屬行程收起、小字變化、卡片變形，同時）
+//   land            放下：直接沿同一條曲線滑進新的位置（和 growIn 一致，不另外做沉下去的效果）
+//   growIn          放進行程表（景點池變種 → 行程卡）：名稱對齊、向左伸出時間、向右填滿；附屬行程長出來、時間淡入
 //   returnHome      沒有地方放：浮起來的卡片回到原本的位置
+//   landAfterJump   手機側邊捷徑直接放開：先換到那一天或景點池，新頁滑好後（需要時先捲到新的卡片）浮起來的卡片再落進去
 //   landInto        放下時選一個：growIn 或 land
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
-//   slideIn / slideOut / slideAway / slideBack  手機換頁和換日期：左右水平滑動（沒有淡入淡出）
-// 浮起來的卡片（ghost）是複製出來放在最上層的，不是 Svelte 管的元件，這些動畫直接改它的樣式；
-// 新的卡片（dest）是 Svelte 畫的，只暫時加樣式，做完就拿掉
 import { flushSync, mount, unmount } from "svelte";
-import { flip } from "svelte/animate";
-import { easeTime, springEase, springOut } from "./spring";
+import { SLIDE_IN_MS, cssVar, dur, ease, easeOf, reducedMotion } from "@toolbox/shared/ui/motion";
 import TripCard from "./TripCard.svelte";
 import type { Row } from "../timeline";
 
-export const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-// 曲線（CSS 的 linear()）、時間（毫秒）、「時間 曲線」（transition 用）
-const ease = () => cssVar("--ease", "ease-out");
-const dur = () => (parseFloat(cssVar("--ease-time", "0.47s")) || 0.47) * 1000;
-const easeOf = () => `${cssVar("--ease-time", "0.47s")} ${ease()}`;
-
-// 排序：列表的順序改變時，每一個項目從原本的位置滑到新的位置
-//   用法：{#each items as it (it.id)}<div animate:reflow>…</div>{/each}
-export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
-    if (!rects.from.height || !rects.to.height) return { duration: 0 };
-    return flip(node, rects, { duration: easeTime(), easing: springEase });
-}
+export * from "@toolbox/shared/ui/motion";
 
 // 拖起來的卡片放大多少：電腦 1.05（比較明顯），手機 1.03（卡片已經很寬）
 export const liftScale = (phone: boolean) => (phone ? 1.03 : 1.05);
@@ -95,6 +80,13 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     const probeBg = probeCs?.backgroundColor ?? "";
     unmount(pc);
     probe.remove();
+    const gx = Math.min(at.x - r.left, w - 24);
+    if (reducedMotion()) {
+        Object.assign(g.style, { transition: "none", width: w + "px", height: h + "px", left: at.x - gx + "px", top: at.y - h / 2 + "px" });
+        g.replaceChildren();
+        swap(mount(TripCard, { target: g, props: { key: "drag-ghost", row, phone, shell: true, actions: false } }));
+        return "none";
+    }
     const tr = easeOf();
     const copy = g.firstElementChild as HTMLElement | null;
     const rows = copy ? [...copy.querySelectorAll<HTMLElement>(".row")] : [];
@@ -121,7 +113,6 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     if (copy) copy.style.width = "100%";
     void g.offsetWidth;
     const sizing = ["width", "height", "left", "top"].map((p) => p + " " + tr).join(", ");
-    const gx = Math.min(at.x - r.left, w - 24);
     g.style.transition = sizing + ", transform " + tr;
     Object.assign(g.style, { width: w + "px", height: h + "px", left: at.x - gx + "px", top: at.y - h / 2 + "px" });
     // 時間那一欄收起、淡出（字切在欄裡面，欄變窄時不會跑出卡片外）；名稱和小字往左靠
@@ -163,34 +154,53 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     if (line) morphLine(line, { tags: (row.tags ?? []).map((t) => t.label), items: row.meta }, poolParts, tr);
     // 做完後換成真的景點池變種（看起來一樣）；已經放開（g 不在畫面上）就不用
     setTimeout(() => {
-        if (!g.isConnected) return;
+        if (!g.isConnected || g.dataset.landing) return;
         g.replaceChildren();
         swap(mount(TripCard, { target: g, props: { key: "drag-ghost", row, phone, shell: true, actions: false } }));
     }, dur() + 30);
     return sizing;
 }
 
-// ---- 放下：先移過去，再沉下去 ----
-//   分兩段（同一條曲線，總長和 --ease-time 一樣）：先移到新的卡片的位置（還是浮起來的大小和陰影，大小變成新的卡片的大小），再沉下去（縮回原本大小、陰影變小）。
-//   新的卡片整張先藏起來（不只裡面的字，不然卡片的底色和陰影會先出現），沉好了才換成它
-export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, phone: boolean) {
+// ---- 放下：直接以同一條曲線滑進新的位置（和放進行程表一樣，不做額外的沉下去效果）----
+//   新的卡片先藏起來，浮起來的卡片以正常大小與一般陰影直接對齊名稱位置滑進去，滑好才顯示新的卡片
+export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phone: boolean) {
+    g.dataset.landing = "1";
+    if (reducedMotion()) {
+        g.remove();
+        return;
+    }
+    const gr = g.getBoundingClientRect();
+    const gn = g.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
+    const dn = dest?.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
+    if (dest && !g.querySelector(".row.notime")) {
+        const clone = dest.cloneNode(true) as HTMLElement;
+        clone.removeAttribute("data-drag-id");
+        for (const x of clone.querySelectorAll(".ra, .cact")) x.remove();
+        clone.style.visibility = "";
+        g.replaceChildren(clone);
+    }
     if (dest) dest.style.visibility = "hidden";
-    const top = parseFloat(g.style.top);
-    const left = parseFloat(g.style.left);
-    const sc = new DOMMatrix(getComputedStyle(g).transform).a || 1;
-    const dx = r.left - left;
-    const dy = r.top - top;
+    const startLeft = gn && dn ? gn.left - (dn.left - r.left) : gr.left + (gr.width - r.width) / 2;
+    const startTop = gn && dn ? gn.top - (dn.top - r.top) : gr.top + (gr.height - r.height) / 2;
+    const dx = r.left - startLeft;
+    const dy = r.top - startTop;
     const total = dur();
-    const lifted = cssVar(phone ? "--card-lift" : "--card-float", "none");
-    const from = { transform: getComputedStyle(g).transform, width: g.offsetWidth + "px", height: g.offsetHeight + "px", boxShadow: lifted };
-    g.style.transition = "none";
+    Object.assign(g.style, {
+        transition: "none",
+        left: startLeft + "px",
+        top: startTop + "px",
+        width: r.width + "px",
+        height: r.height + "px",
+        transform: "translate3d(0, 0, 0)",
+        boxShadow: cssVar("--card-shadow", "none"),
+        opacity: "1",
+    });
     const anim = g.animate(
         [
-            { ...from, easing: ease(), offset: 0 },
-            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sc})`, width: r.width + "px", height: r.height + "px", boxShadow: lifted, easing: ease(), offset: 0.5 },
-            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1)`, width: r.width + "px", height: r.height + "px", boxShadow: cssVar("--card-shadow", "none"), offset: 1 },
+            { transform: "translate3d(0, 0, 0)" },
+            { transform: `translate3d(${dx}px, ${dy}px, 0)` },
         ],
-        { duration: total, fill: "forwards" },
+        { duration: total, easing: ease(), fill: "forwards" },
     );
     let finished = false;
     const done = () => {
@@ -203,11 +213,24 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, phone
     setTimeout(done, total + 300);
 }
 
+const activeGrowIns = new WeakMap<HTMLElement, () => void>();
+
+// 中斷並立即收尾指定卡片（或其外層 .rows）正在進行的 growIn，清除殘留的 clip-path、內聯尺寸與暫時複製的節點
+export function cancelGrowIn(el: Element | null | undefined) {
+    const rows = el?.closest<HTMLElement>(".rows");
+    if (rows) activeGrowIns.get(rows)?.();
+}
+
 // ---- 放進行程表（景點池變種 → 行程卡）：新的卡片從浮起來的卡片的位置出來 ----
 //   名稱和小字從浮起來的卡片上的位置，同步移到新的卡片上該在的位置（新的卡片整張移動，名稱對齊浮起來的卡片的名稱）
 //   一開始只露出浮起來的卡片那麼大（從名稱左邊開始），然後向左伸出時間、向右填滿（新的卡片比較窄時，向右內縮）
 //   附屬行程的列從 0 長出來；時間、+N 和小字的變化在移動後半（--ease-time 內完成）才出現
 export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
+    activeGrowIns.get(rows)?.();
+    if (reducedMotion()) {
+        g.remove();
+        return;
+    }
     const tr = easeOf();
     const total = dur();
     const fade = Math.min(250, total);
@@ -238,7 +261,7 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     const travel = rows.parentElement?.querySelector<HTMLElement>(".travelrow");
     // 小字那行：浮起來的卡片上沒有的段（例如「預定」）展開，新的卡片沒有的段收起（暫時複製進來，做完拿掉），和時間同時
     const destLine = dest.querySelector<HTMLElement>(".row:not(.wait) .line");
-    const ghostLine = g.querySelector<HTMLElement>(".line");
+    const ghostLine = g.querySelector<HTMLElement>(".row:not(.wait) .line") ?? g.querySelector<HTMLElement>(".line");
     const metaTr = fadeTr;
     const temp: HTMLElement[] = [];
     let grown: HTMLElement[] = [];
@@ -272,179 +295,110 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     subs.forEach((r, i) => Object.assign(r.style, { transition: `height ${tr}, padding ${tr}, margin ${tr}, opacity ${subFadeTr}`, height: full[i].h + "px", paddingTop: full[i].pt, paddingBottom: full[i].pb, marginTop: "0px", opacity: "" }));
     for (const e of texts) Object.assign(e.style, { transition: `opacity ${fadeTr}, transform ${fadeTr}`, opacity: "", transform: "" });
     if (travel) Object.assign(travel.style, { transition: `opacity ${fadeTr}`, opacity: "" });
-    setTimeout(() => {
+    let cleaned = false;
+    let timer = 0;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        clearTimeout(timer);
         rows.style.transition = "";
+        rows.style.transform = "";
         rows.style.clipPath = "";
-        for (const e of [...texts, ...(travel ? [travel] : [])]) e.style.transition = "";
-        for (const r of subs) Object.assign(r.style, { transition: "", height: "", paddingTop: "", paddingBottom: "", marginTop: "", overflow: "", boxSizing: "" });
+        for (const e of texts) Object.assign(e.style, { transition: "", opacity: "", transform: "" });
+        if (travel) Object.assign(travel.style, { transition: "", opacity: "" });
+        for (const r of subs) Object.assign(r.style, { transition: "", height: "", paddingTop: "", paddingBottom: "", marginTop: "", opacity: "", overflow: "", boxSizing: "" });
         for (const c of grown) Object.assign(c.style, { transition: "", width: "", marginRight: "", opacity: "", overflow: "", whiteSpace: "", flex: "" });
         for (const n of temp) n.remove();
-    }, total + 50);
+        if (activeGrowIns.get(rows) === cleanup) activeGrowIns.delete(rows);
+    };
+    activeGrowIns.set(rows, cleanup);
+    timer = window.setTimeout(cleanup, total + 50);
 }
 
 // ---- 沒有地方放：浮起來的卡片回到原本的位置（看不到原本的位置時淡出）----
 export function returnHome(g: HTMLElement, fade: boolean) {
+    g.dataset.landing = "1";
+    if (reducedMotion()) {
+        g.remove();
+        return;
+    }
     const tr = easeOf();
     Object.assign(g.style, { transition: `transform ${tr}, opacity ${tr}`, transform: "translate3d(0, 0, 0) scale(1)", opacity: fade ? "0" : "" });
     setTimeout(() => g.remove(), dur() + 50);
 }
 
-// ---- 手機側邊捷徑直接放開：浮起來的卡片縮進那個圖示或天數裡 ----
-export function flyIntoDock(g: HTMLElement, rect: DOMRect) {
+// ---- 手機側邊捷徑直接放開：呼叫前資料已經改好、頁面已經換到那一天或景點池（新頁正在滑進來） ----
+//   浮起來的卡片先停在手指放開的位置，新的卡片先藏起來；新頁滑好後，新的卡片不在畫面裡就先捲過去，再用 landInto 落進新的卡片
+//   可以看到的範圍：上面扣掉頂欄和日期列，下面扣掉懸浮的分頁列
+const JUMP_TOP = 150;
+const JUMP_BOTTOM = 120;
+export function landAfterJump(g: HTMLElement, id: string, phone: boolean) {
+    // 已經放開：縮成景點池變種的動畫照樣做完，但不再換成真的元件（放開後就沒有人負責卸載它）
+    g.dataset.landing = "1";
+    const find = () =>
+        [...document.querySelectorAll<HTMLElement>(`[data-drag-id="${CSS.escape(id)}"]`)].find((el) => !el.closest(".off, .leaving, .block.hidden")) ?? null;
+    let hidden: HTMLElement | null = null;
+    const hide = () => {
+        const d = find();
+        if (!d) return;
+        hidden = d.closest<HTMLElement>(".block") ?? d;
+        hidden.style.visibility = "hidden";
+    };
+    const go = () => {
+        if (hidden) hidden.style.visibility = "";
+        landInto(g, id, phone);
+    };
     if (reducedMotion()) {
-        g.remove();
+        go();
         return;
     }
-    const cs = getComputedStyle(g);
-    const fromTransform = cs.transform === "none" ? "translate3d(0, 0, 0)" : cs.transform;
-    const fromOpacity = cs.opacity || "1";
-    const gr = g.getBoundingClientRect();
-    const dx = rect.left + rect.width / 2 - (gr.left + gr.width / 2);
-    const dy = rect.top + rect.height / 2 - (gr.top + gr.height / 2);
-    const m = new DOMMatrix(fromTransform);
-    const total = Math.min(360, dur());
-    Object.assign(g.style, { transition: "none", left: cs.left, top: cs.top, width: cs.width, height: cs.height });
-    const anim = g.animate(
-        [
-            { transform: fromTransform, opacity: fromOpacity },
-            { transform: `translate3d(${m.m41 + dx}px, ${m.m42 + dy}px, 0) scale(0.16)`, opacity: "0" },
-        ],
-        { duration: total, easing: ease(), fill: "forwards" },
-    );
-    let finished = false;
-    const done = () => {
-        if (finished) return;
-        finished = true;
-        g.remove();
-    };
-    anim.onfinish = done;
-    setTimeout(done, total + 150);
+    hide();
+    window.setTimeout(() => {
+        if (!g.isConnected) {
+            if (hidden) hidden.style.visibility = "";
+            return;
+        }
+        if (!hidden) hide();
+        const d = find();
+        if (!d) return go();
+        const r = d.getBoundingClientRect();
+        const bottom = innerHeight - JUMP_BOTTOM;
+        if (r.top >= JUMP_TOP && r.bottom <= bottom) return go();
+        const maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+        const want = scrollY + r.top - Math.max(JUMP_TOP, (JUMP_TOP + bottom - r.height) / 2);
+        const y = Math.min(maxY, Math.max(0, want));
+        if (Math.abs(y - scrollY) < 2) return go();
+        let done = false;
+        const fin = () => {
+            if (done) return;
+            done = true;
+            removeEventListener("scrollend", fin);
+            go();
+        };
+        addEventListener("scrollend", fin, { once: true });
+        scrollTo({ top: y, behavior: "smooth" });
+        window.setTimeout(fin, 500);
+    }, SLIDE_IN_MS + 90);
 }
 
 // ---- 放下時選一個動畫 ----
-//   景點池變種（沒有時間）放進行程表用 growIn；其他用 land（拖起的行程卡已經縮成景點池變種，放進景點池用 land 就好）
-//   id：新的卡片的 data-drag-id；fallback：找不到新的卡片時滑到這裡
+//   放進行程表用 growIn；放進景點池（或其他卡片）用單段滑動的 land
+//   先取消 dest 本身與其列表項容器正在跑的 animate:reflow，避免原本就在列表裡的卡片（例如行程卡拖回景點池）量到舊位置而錯位
 export function landInto(g: HTMLElement | null, id: string, phone: boolean, fallback?: DOMRect) {
     if (!g) return;
     const dest = [...document.querySelectorAll<HTMLElement>(`[data-drag-id="${CSS.escape(id)}"]`)].find(
         (el) => !el.closest(".off, .leaving, .block.hidden"),
     ) ?? null;
     if (dest) {
-        const fromPool = !!g.querySelector(".row.notime");
+        for (let p: HTMLElement | null = dest; p && !p.matches(".placelist, .col, .column, .daylist, .dayblock"); p = p.parentElement) {
+            for (const a of p.getAnimations()) a.cancel();
+        }
         const rows = dest.closest<HTMLElement>(".rows");
-        if (rows && fromPool) return growIn(g, dest, rows);
+        if (rows) return growIn(g, dest, rows);
     }
     const r = dest?.getBoundingClientRect() ?? fallback;
     if (!r) return g.remove();
     land(g, dest, r, phone);
-}
-
-const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function restoreLeavingSlots(node: HTMLElement) {
-    for (const s of node.querySelectorAll<HTMLElement>("[data-leaving-slot]")) {
-        s.removeAttribute("data-leaving-slot");
-        s.setAttribute("data-drop-slot", "");
-        s.style.visibility = "";
-    }
-}
-
-function hideLeavingSlots(node: HTMLElement) {
-    for (const s of node.querySelectorAll<HTMLElement>("[data-drop-slot]")) {
-        s.removeAttribute("data-drop-slot");
-        s.setAttribute("data-leaving-slot", "");
-        s.style.visibility = "hidden";
-    }
-}
-
-// ---- 手機換頁、換日期：水平左右滑動（沒有淡入淡出）----
-//   dir：1 往後（從右進、往左出），-1 往前（從左進、往右出），0 不滑
-export function slideIn(node: HTMLElement, dir: number) {
-    node.classList.remove("leaving");
-    node.style.top = "";
-    if (node.classList.contains("day-pane")) node.classList.add("page-in");
-    restoreLeavingSlots(node);
-    if (!dir || reducedMotion()) return { duration: 0 };
-    return {
-        duration: easeTime(),
-        easing: springEase,
-        css: (_t: number, u: number) => `transform: translate3d(${u * dir * 100}%, 0, 0)`,
-    };
-}
-
-export function slideOut(node: HTMLElement, opts: number | { dir: number; top?: number }) {
-    const dir = typeof opts === "number" ? opts : opts.dir;
-    const top = typeof opts === "number" ? 0 : (opts.top ?? 0);
-    node.classList.add("leaving");
-    node.classList.remove("page-in");
-    node.style.top = top ? `${top}px` : "";
-    hideLeavingSlots(node);
-    if (!dir || reducedMotion()) return { duration: 0 };
-    return {
-        duration: easeTime(),
-        easing: springOut,
-        css: (_t: number, u: number) => `pointer-events: none; transform: translate3d(${-u * dir * 100}%, 0, 0)`,
-    };
-}
-
-const slideAnims = new WeakMap<HTMLElement, { anim: Animation; token: number }>();
-let slideToken = 0;
-
-function cancelSlide(node: HTMLElement) {
-    const cur = slideAnims.get(node);
-    if (!cur) return;
-    cur.token = -1;
-    cur.anim.cancel();
-    slideAnims.delete(node);
-}
-
-// 拖移中的景點池頁（keepPool 留在 DOM 裡）：切出去和切回來時用同一條曲線水平滑動
-export function slideAway(node: HTMLElement, dir: number, top: number, onDone: () => void) {
-    cancelSlide(node);
-    node.classList.add("leaving");
-    node.style.top = top ? `${top}px` : "";
-    if (!dir || reducedMotion()) {
-        node.classList.remove("leaving");
-        node.style.top = "";
-        onDone();
-        return;
-    }
-    const token = ++slideToken;
-    const total = dur();
-    const anim = node.animate(
-        [{ transform: "translate3d(0, 0, 0)" }, { transform: `translate3d(${-dir * 100}%, 0, 0)` }],
-        { duration: total, easing: ease(), fill: "forwards" },
-    );
-    slideAnims.set(node, { anim, token });
-    let finished = false;
-    const done = () => {
-        if (finished) return;
-        finished = true;
-        if (slideAnims.get(node)?.token !== token) return;
-        slideAnims.delete(node);
-        onDone();
-        anim.cancel();
-        node.classList.remove("leaving");
-        node.style.top = "";
-    };
-    anim.onfinish = done;
-    setTimeout(done, total + 100);
-}
-
-export function slideBack(node: HTMLElement, dir: number) {
-    cancelSlide(node);
-    node.classList.remove("leaving", "off");
-    node.style.top = "";
-    if (!dir || reducedMotion()) return;
-    const token = ++slideToken;
-    const anim = node.animate(
-        [{ transform: `translate3d(${dir * 100}%, 0, 0)` }, { transform: "translate3d(0, 0, 0)" }],
-        { duration: dur(), easing: ease() },
-    );
-    slideAnims.set(node, { anim, token });
-    anim.onfinish = () => {
-        if (slideAnims.get(node)?.token === token) slideAnims.delete(node);
-    };
 }
 
 // ---- 刪除行程：前後兩段交通時間融合 ----
@@ -530,6 +484,9 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         nextWrap = nextWrap.nextElementSibling as HTMLElement | null;
     }
 
+    cancelGrowIn(blockB.querySelector(".rows"));
+    if (blockC) cancelGrowIn(blockC.querySelector(".rows"));
+
     const listR = list.getBoundingClientRect();
     const rowsB = blockB.querySelector<HTMLElement>(".rows");
     const rowsBR = rowsB ? relRect(rowsB, list, listR) : null;
@@ -584,13 +541,14 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
     const anims: Animation[] = [];
     const tNewTargets: HTMLElement[] = [];
 
-    // 1. 連續虛線（bridge）：從 A 的底部（或新交通頂端）一路連到正在往上移動的 C 卡片頂緣
+    // 1. 連續虛線（bridge）：從 A 的底部（或新交通頂端）一路連到正在往上移動的 C 卡片頂緣（固定高度＋矩形裁切，不壓扁虛線也不觸發排版）
     const refT = t1R ?? tNewR ?? t2R;
     if (connectedC && tNewEl && tNewR && refT) {
         const bridgeTop = t1R ? t1R.top : tNewR.top;
         const startBottom = t2R ? t2R.top + t2R.height : (blockCR?.top ?? tNewR.top + tNewR.height);
         const startH = Math.max(0, startBottom - bridgeTop);
         const endH = Math.max(0, tNewR.top + tNewR.height - bridgeTop);
+        const maxH = Math.max(startH, endH);
         const bridge = document.createElement("div");
         bridge.setAttribute("data-merge-bridge", "");
         Object.assign(bridge.style, {
@@ -598,7 +556,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
             left: `${refT.left}px`,
             top: `${bridgeTop}px`,
             width: "2px",
-            height: `${startH}px`,
+            height: `${maxH}px`,
             borderLeft: "2px dotted var(--sep)",
             boxSizing: "border-box",
             zIndex: "1",
@@ -607,13 +565,16 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         tNewEl.style.borderLeftColor = "transparent";
         anims.push(
             bridge.animate(
-                [{ height: `${startH}px` }, { height: `${endH}px` }],
+                [
+                    { clipPath: `inset(0px 0px ${Math.max(0, maxH - startH)}px 0px)` },
+                    { clipPath: `inset(0px 0px ${Math.max(0, maxH - endH)}px 0px)` },
+                ],
                 { duration: total, easing: springEaseName, fill: "forwards" },
             ),
         );
     }
 
-    // 2. 被刪除的卡片 B：快速向上收起高度，避免與向上遞補的 C 重疊
+    // 2. 被刪除的卡片 B：保持固定尺寸搭配底部裁切收起，避免觸發排版或與向上遞補的 C 重疊
     if (rowsBClone && rowsBR) {
         Object.assign(rowsBClone.style, {
             position: "absolute",
@@ -630,8 +591,8 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         anims.push(
             rowsBClone.animate(
                 [
-                    { height: `${rowsBR.height}px`, opacity: 1 },
-                    { height: "0px", opacity: 0 },
+                    { clipPath: "inset(0px 0px 0px 0px)", opacity: 1 },
+                    { clipPath: `inset(0px 0px ${rowsBR.height}px 0px)`, opacity: 0 },
                 ],
                 { duration: collapseDur, easing: springEaseName, fill: "forwards" },
             ),
@@ -643,7 +604,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
     const keepT2 = !t1Has && t2Has && tNewHas && t2Text === tNewText;
     const mergeY = tNewR ? tNewR.top + tNewR.height / 2 : t1R ? t1R.top + t1R.height / 2 : 0;
 
-    // 3. 上方交通 t1：若後面還有 C，微向下迎接後收向匯合中點並柔化；若沒有 C，直接隨虛線收起
+    // 3. 上方交通 t1：若後面還有 C，微向下迎接後收向匯合中點並微縮淡出；若沒有 C，直接隨底部裁切收起
     if (t1Clone && t1R) {
         const t1Wrap = document.createElement("div");
         t1Wrap.setAttribute("data-merge-t1", "");
@@ -664,8 +625,8 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
             anims.push(
                 t1Wrap.animate(
                     [
-                        { height: `${t1R.height}px`, opacity: t1Op },
-                        { height: "0px", opacity: 0 },
+                        { clipPath: "inset(0px 0px 0px 0px)", opacity: t1Op },
+                        { clipPath: `inset(0px 0px ${t1R.height}px 0px)`, opacity: 0 },
                     ],
                     { duration: collapseDur, easing: springEaseName, fill: "forwards" },
                 ),
@@ -689,10 +650,10 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                 anims.push(
                     t1Wrap.animate(
                         [
-                            { transform: "translate3d(0, 0, 0) scale(1)", opacity: t1Op, filter: "blur(0px)", easing: springEaseName, offset: 0 },
-                            { transform: "translate3d(0, 5px, 0) scale(1)", opacity: t1Op, filter: "blur(0px)", easing: springEaseName, offset: 0.24 },
-                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, filter: "blur(3px)", offset: 0.62 },
-                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, filter: "blur(3px)", offset: 1 },
+                            { transform: "translate3d(0, 0, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0 },
+                            { transform: "translate3d(0, 5px, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0.24 },
+                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 0.62 },
+                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 1 },
                         ],
                         { duration: total, fill: "forwards" },
                     ),
@@ -701,7 +662,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         }
     }
 
-    // 4. 下方交通 t2：隨 C 同步向上滑行，接近匯合點後柔化融入
+    // 4. 下方交通 t2：隨 C 同步向上滑行，接近匯合點後微縮淡出融入
     if (t2Clone && t2R && t2Has && !keepT2) {
         const t2Carrier = document.createElement("div");
         t2Carrier.setAttribute("data-merge-t2", "");
@@ -735,10 +696,10 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
             anims.push(
                 t2Inner.animate(
                     [
-                        { transform: "scale(1)", opacity: t2Op, filter: "blur(0px)", offset: 0 },
-                        { transform: "scale(1)", opacity: t2Op, filter: "blur(0px)", offset: 0.15 },
-                        { transform: "scale(0.88)", opacity: 0, filter: "blur(3px)", offset: 0.6 },
-                        { transform: "scale(0.88)", opacity: 0, filter: "blur(3px)", offset: 1 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0.15 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 0.6 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 1 },
                     ],
                     { duration: total, fill: "forwards" },
                 ),
@@ -747,10 +708,10 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
             anims.push(
                 t2Inner.animate(
                     [
-                        { transform: "scale(1)", opacity: t2Op, filter: "blur(0px)", offset: 0 },
-                        { transform: "scale(1)", opacity: t2Op, filter: "blur(0px)", offset: 0.24 },
-                        { transform: "scale(0.88)", opacity: 0, filter: "blur(3px)", offset: 0.62 },
-                        { transform: "scale(0.88)", opacity: 0, filter: "blur(3px)", offset: 1 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0.24 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 0.62 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 1 },
                     ],
                     { duration: total, fill: "forwards" },
                 ),
@@ -758,7 +719,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         }
     }
 
-    // 5. 新的交通時間（tNew 與保留提示 .kept）：從匯合點浮現
+    // 5. 新的交通時間（tNew 與保留提示 .kept）：從匯合點放大淡入浮現
     if (tNewEl && (tNewHas || tNewKept) && !keepT2) {
         if (tNewHas) tNewTargets.push(...([...tNewEl.children] as HTMLElement[]));
         if (tNewKept) tNewTargets.push(tNewKept);
@@ -769,10 +730,10 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
             anims.push(
                 el.animate(
                     [
-                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", filter: keepT1 ? "blur(0px)" : "blur(3px)", offset: 0 },
-                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", filter: keepT1 ? "blur(0px)" : "blur(3px)", easing: springEaseName, offset: tIn0 },
-                        { opacity: 1, transform: "scale(1)", filter: "blur(0px)", offset: tIn1 },
-                        { opacity: 1, transform: "scale(1)", filter: "blur(0px)", offset: 1 },
+                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", offset: 0 },
+                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", easing: springEaseName, offset: tIn0 },
+                        { opacity: 1, transform: "scale(1)", offset: tIn1 },
+                        { opacity: 1, transform: "scale(1)", offset: 1 },
                     ],
                     { duration: total, fill: "forwards" },
                 ),

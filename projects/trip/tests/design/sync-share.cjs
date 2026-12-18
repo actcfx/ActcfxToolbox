@@ -1,0 +1,351 @@
+// 驗證階段 3：本機行程清單切換與建立刪除、共用與身分設定、快照預覽與還原（含復原）、唯讀模式防護與無效連結回復
+const { chromium } = require('playwright');
+
+(async () => {
+    const baseUrl = process.argv[2];
+    const Y = await import('yjs');
+    const browser = await chromium.launch();
+    const errs = [];
+    let failed = 0;
+    const report = (name, ok, extra = '') => {
+        if (!ok) failed++;
+        console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : ''));
+    };
+
+    try {
+        // 1. 桌面版：行程清單切換、建立空白行程與移除
+        const dCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
+        const dp = await dCtx.newPage();
+        dp.on('pageerror', (e) => errs.push('desktop: ' + e.message));
+        await dp.goto(baseUrl + '?layout=desktop');
+        await dp.waitForTimeout(800);
+
+        // 先從 IndexedDB 擷取初始範例行程的完整 Yjs 二進位狀態，供後續快照測試與唯讀種子使用
+        const initialUpdates = await dp.evaluate(async () => {
+            const entries = JSON.parse(localStorage.getItem('trip-list') || '[]');
+            const id = entries[0]?.localId;
+            if (!id) return [];
+            return await new Promise((resolve) => {
+                const req = indexedDB.open('trip:' + id);
+                req.onsuccess = () => {
+                    const db = req.result;
+                    const tx = db.transaction('updates', 'readonly');
+                    const getAll = tx.objectStore('updates').getAll();
+                    getAll.onsuccess = () => {
+                        db.close();
+                        resolve(getAll.result.map((u) => Array.from(new Uint8Array(u))));
+                    };
+                };
+            });
+        });
+        const snapBin = Buffer.from(Y.mergeUpdates(initialUpdates.map((a) => new Uint8Array(a))));
+
+        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.waitForTimeout(250);
+        const listDialogVisible = await dp.locator('[role="dialog"][aria-label="行程清單"]').isVisible();
+        const hasTokyoCurrent = (await dp.locator('[role="dialog"] .itemcard.active').innerText()).includes('東京五日遊');
+        report('desktop: TripListSheet opens showing active Tokyo trip', listDialogVisible && hasTokyoCurrent);
+
+        await dp.locator('[role="dialog"] input[aria-label="行程名稱"]').fill('京都二日行');
+        await dp.locator('[role="dialog"] input[aria-label="出發日期"]').fill('2027-04-10');
+        await dp.locator('[role="dialog"] input[aria-label="結束日期"]').fill('2027-04-11');
+        await dp.locator('[role="dialog"] button', { hasText: '建立空白行程' }).click();
+        await dp.waitForTimeout(600);
+
+        const newTitle = (await dp.locator('header.top h1').innerText()).trim();
+        const newDayTabs = await dp.locator('nav.dates button').allInnerTexts();
+        const newHash = await dp.evaluate(() => location.hash);
+        report(
+            'desktop: create blank 2-day trip updates title, D1-D2, and #/t/ hash',
+            newTitle === '京都二日行' && newDayTabs.some((t) => t.includes('D2')) && !newDayTabs.some((t) => t.includes('D3')) && /^#\/t\/local_/.test(newHash),
+            JSON.stringify({ newTitle, newDayTabs, newHash }),
+        );
+
+        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.waitForTimeout(250);
+        await dp.locator('[role="dialog"] .pickbtn', { hasText: '東京五日遊' }).click();
+        await dp.waitForTimeout(600);
+        const backTitle = (await dp.locator('header.top h1').innerText()).trim();
+        report('desktop: switch back to Tokyo trip', backTitle === '東京五日遊');
+
+        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.waitForTimeout(250);
+        await dp.locator('[role="dialog"] button[aria-label="移除 京都二日行"]').click();
+        await dp.waitForTimeout(150);
+        await dp.locator('[role="dialog"] button', { hasText: '確定移除' }).click();
+        await dp.waitForTimeout(350);
+        const countAfterDel = await dp.locator('[role="dialog"] .itemcard').count();
+        report('desktop: deleting secondary trip removes it cleanly', countAfterDel === 1, `count=${countAfterDel}`);
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.waitForTimeout(200);
+
+        // 2. 共用與同步面板（mock API）+ 身分切換 + 複製連結回饋
+        await dCtx.route('**/trip/api/**', async (route) => {
+            const req = route.request();
+            const url = new URL(req.url());
+            if (url.pathname === '/trip/api/trips' && req.method() === 'POST') {
+                return route.fulfill({
+                    status: 201,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: 'tripdemo1234',
+                        edit: 'tripdemo1234.editsecret1234567890',
+                        view: 'tripdemo1234.viewsecret1234567890',
+                    }),
+                });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234') {
+                const k = url.searchParams.get('k');
+                if (k === 'editsecret1234567890') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'edit' }) });
+                if (k === 'viewsecret1234567890') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
+                return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234/snapshots') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify([{ id: 1, at: Date.now() - 600000, size: snapBin.byteLength, summary: '華：初始行程' }]),
+                });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234/snapshots/1') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/octet-stream',
+                    body: snapBin,
+                });
+            }
+            return route.fulfill({ status: 404, body: 'not found' });
+        });
+
+        await dp.locator('header.top button', { hasText: '共用' }).click();
+        await dp.waitForTimeout(250);
+        const showsLocalStatus = (await dp.locator('[role="dialog"] .statuscard').innerText()).includes('僅儲存在這台裝置');
+        await dp.locator('[role="dialog"] button', { hasText: '開啟雲端同步與共用' }).click();
+        await dp.waitForTimeout(500);
+
+        const editUrl = await dp.locator('[role="dialog"] input[aria-label="可編輯連結"]').inputValue();
+        const viewUrl = await dp.locator('[role="dialog"] input[aria-label="唯讀連結"]').inputValue();
+        const calUrl = await dp.locator('[role="dialog"] input[aria-label="行事曆訂閱網址"]').inputValue();
+        const sharedHash = await dp.evaluate(() => location.hash);
+        report(
+            'desktop: ShareSheet creates room, displays edit/view/calendar URLs and updates hash',
+            showsLocalStatus &&
+                editUrl.includes('#/k/tripdemo1234.editsecret1234567890') &&
+                viewUrl.includes('#/k/tripdemo1234.viewsecret1234567890') &&
+                calUrl.includes('/trip/api/cal/tripdemo1234.viewsecret1234567890.ics') &&
+                sharedHash === '#/k/tripdemo1234.editsecret1234567890',
+            JSON.stringify({ editUrl, viewUrl, calUrl, sharedHash }),
+        );
+
+        await dp.locator('[role="dialog"] .linkrow button', { hasText: '複製' }).first().click();
+        await dp.waitForTimeout(150);
+        const copiedShown = (await dp.locator('[role="dialog"] .linkrow button').first().innerText()).includes('已複製');
+        await dp.locator('[role="dialog"] .idcard button', { hasText: '華' }).click();
+        const whoMember = (await dp.locator('[role="dialog"] .idcard').innerText()).includes('目前顯示：華');
+        await dp.locator('[role="dialog"] .idcard input[aria-label="自訂顯示名稱"]').fill('旅人測試');
+        await dp.locator('[role="dialog"] .idcard button', { hasText: '套用' }).click();
+        const whoNick = (await dp.locator('[role="dialog"] .idcard').innerText()).includes('目前顯示：旅人測試');
+        await dp.locator('[role="dialog"] .idcard button', { hasText: '華' }).click();
+        report('desktop: copy button and identity selection/nickname work', copiedShown && whoMember && whoNick, JSON.stringify({ copiedShown, whoMember, whoNick }));
+
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.waitForTimeout(200);
+
+        // 3. 快照歷史、差異預覽、還原與單步復原
+        await dp.locator('.col [data-drag-id="sensoji"] [aria-label="編輯行程"]').click({ force: true });
+        await dp.waitForTimeout(200);
+        const durIn = dp.locator('.editor input[aria-label="停留時間"]');
+        await durIn.click();
+        await durIn.fill('45');
+        await dp.locator('.editor button', { hasText: '儲存' }).click();
+        await dp.waitForTimeout(300);
+        const editedStay = (await dp.locator('.col [data-drag-id="sensoji"]').innerText()).includes('停留 45 分');
+
+        await dp.locator('header.top button', { hasText: '共用' }).click();
+        await dp.waitForTimeout(200);
+        await dp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        await dp.waitForTimeout(350);
+
+        await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
+        await dp.waitForTimeout(350);
+        const diffText = await dp.locator('[role="dialog"] .diffbox').innerText();
+        await dp.locator('[role="dialog"] button', { hasText: '還原這個版本' }).click();
+        await dp.waitForTimeout(150);
+        await dp.locator('[role="dialog"] button', { hasText: '確定還原' }).click();
+        await dp.waitForTimeout(400);
+        const restoreNotice = (await dp.locator('[role="dialog"] .history').innerText()).includes('已還原至快照 #1');
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.waitForTimeout(250);
+
+        const restoredStay = (await dp.locator('.col [data-drag-id="sensoji"]').innerText()).includes('停留 1 小時 30 分');
+        await dp.locator('header.top button[aria-label="復原"]').click();
+        await dp.waitForTimeout(250);
+        const undoneRestoreStay = (await dp.locator('.col [data-drag-id="sensoji"]').innerText()).includes('停留 45 分');
+        report(
+            'desktop: HistorySheet diff preview + snapshot restore + 1-step undo work',
+            editedStay && diffText.includes('淺草寺') && restoreNotice && restoredStay && undoneRestoreStay,
+            JSON.stringify({ editedStay, diffHasSensoji: diffText.includes('淺草寺'), restoreNotice, restoredStay, undoneRestoreStay }),
+        );
+        await dCtx.close();
+
+        // 4. 唯讀模式（桌面版 + 手機版）
+        const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
+        const rp = await roCtx.newPage();
+        rp.on('pageerror', (e) => errs.push('desktop-ro: ' + e.message));
+        await roCtx.route('**/trip/api/**', async (route) => {
+            const url = new URL(route.request().url());
+            if (url.pathname === '/trip/api/room/readonlytrip1') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ role: url.searchParams.get('k') === 'viewsecret1234567890' ? 'view' : 'denied' }),
+                });
+            }
+            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify([{ id: 1, at: Date.now() - 600000, size: snapBin.byteLength, summary: '快照 1' }]),
+                });
+            }
+            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots/1') {
+                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
+            }
+            return route.fulfill({ status: 404, body: 'not found' });
+        });
+
+        await rp.goto(baseUrl + 'components/?layout=desktop');
+        await rp.evaluate(async (arr) => {
+            await new Promise((resolve, reject) => {
+                const req = indexedDB.open('trip:readonlytrip1', 1);
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore('updates', { autoIncrement: true });
+                    req.result.createObjectStore('custom');
+                };
+                req.onsuccess = () => {
+                    const db = req.result;
+                    const tx = db.transaction('updates', 'readwrite');
+                    tx.objectStore('updates').add(new Uint8Array(arr));
+                    tx.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    tx.onerror = () => reject(tx.error);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }, Array.from(snapBin));
+
+        await rp.goto(baseUrl + '?layout=desktop#/k/readonlytrip1.viewsecret1234567890');
+        await rp.waitForTimeout(800);
+
+        const roTagVisible = (await rp.locator('header.top').innerText()).includes('唯讀');
+        const roUndoGone = (await rp.locator('header.top button[aria-label="復原"]').count()) === 0;
+        const roAddBtnsGone =
+            (await rp.locator('button', { hasText: '＋ 加入行程' }).count()) === 0 &&
+            (await rp.locator('button', { hasText: '＋ 新增地點' }).count()) === 0;
+        const roNoDragIds = (await rp.locator('[data-drag-id]').count()) === 0;
+        const roNoCardActions =
+            (await rp.locator('[aria-label="編輯行程"]').count()) === 0 &&
+            (await rp.locator('[aria-label="刪除行程"]').count()) === 0;
+
+        await rp.locator('.col .row', { hasText: '淺草寺' }).first().click();
+        await rp.waitForTimeout(250);
+        const roDetailOpen = (await rp.locator('.pane .detail h2').innerText()).includes('淺草寺');
+        const roDetailNoEdit = (await rp.locator('.pane .detail [aria-label="編輯行程"]').count()) === 0;
+
+        await rp.locator('.col .travel.can').first().click();
+        await rp.waitForTimeout(250);
+        const roTravelDetailNoEdit = (await rp.locator('.pane .detail [aria-label="編輯交通"]').count()) === 0;
+
+        await rp.locator('header.top button', { hasText: '共用' }).click();
+        await rp.waitForTimeout(250);
+        const roNoEditUrl = (await rp.locator('[role="dialog"] input[aria-label="可編輯連結"]').count()) === 0;
+        const roHasViewUrl = (await rp.locator('[role="dialog"] input[aria-label="唯讀連結"]').count()) === 1;
+        await rp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        await rp.waitForTimeout(300);
+        await rp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
+        await rp.waitForTimeout(250);
+        const roNoRestore = (await rp.locator('[role="dialog"] button', { hasText: '還原這個版本' }).count()) === 0;
+
+        report(
+            'desktop: read-only link hides all mutations across TopBar, Timeline, Details, ShareSheet & HistorySheet',
+            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoRestore,
+            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoRestore }),
+        );
+        await roCtx.close();
+
+        // 手機版唯讀模式 + 無效連結復原
+        const roPhoneCtx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+        const mp = await roPhoneCtx.newPage();
+        mp.on('pageerror', (e) => errs.push('phone-ro: ' + e.message));
+        await roPhoneCtx.route('**/trip/api/**', async (route) => {
+            const url = new URL(route.request().url());
+            if (url.pathname === '/trip/api/room/readonlytrip1') {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
+            }
+            if (url.pathname === '/trip/api/room/invalidtrip123') {
+                return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+            }
+            return route.fulfill({ status: 404, body: 'not found' });
+        });
+
+        await mp.goto(baseUrl + 'components/?layout=phone');
+        await mp.evaluate(async (arr) => {
+            await new Promise((resolve, reject) => {
+                const req = indexedDB.open('trip:readonlytrip1', 1);
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore('updates', { autoIncrement: true });
+                    req.result.createObjectStore('custom');
+                };
+                req.onsuccess = () => {
+                    const db = req.result;
+                    const tx = db.transaction('updates', 'readwrite');
+                    tx.objectStore('updates').add(new Uint8Array(arr));
+                    tx.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    tx.onerror = () => reject(tx.error);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }, Array.from(snapBin));
+
+        await mp.goto(baseUrl + '?layout=phone#/k/readonlytrip1.viewsecret1234567890');
+        await mp.waitForTimeout(800);
+
+        const pRoTag = (await mp.locator('header.bar').innerText()).includes('唯讀');
+        const pRoUndoGone = (await mp.locator('header.bar button[aria-label="復原"]').count()) === 0;
+        const pRoAddGone = (await mp.locator('button', { hasText: '＋ 加入行程' }).count()) === 0;
+        await mp.locator('.daylist .row', { hasText: '淺草寺' }).first().click();
+        await mp.waitForTimeout(450);
+        const pRoSheetNoEdit =
+            (await mp.locator('.sheet .detail h2').innerText()).includes('淺草寺') &&
+            (await mp.locator('.sheet .detail [aria-label="編輯行程"]').count()) === 0 &&
+            (await mp.locator('.sheet .detail [aria-label="刪除行程"]').count()) === 0;
+        await mp.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await mp.waitForTimeout(450);
+
+        // 無效連結與恢復按鈕
+        await mp.goto(baseUrl + '?layout=phone#/k/invalidtrip123.wrongsecret1234567890');
+        await mp.waitForTimeout(500);
+        const invalidShown = (await mp.locator('.statecard h1').innerText()).includes('無法開啟這份行程連結');
+        await mp.locator('.statecard button', { hasText: '回到我的行程' }).click();
+        await mp.waitForTimeout(700);
+        const recovered = (await mp.locator('header.bar h1').count()) === 1;
+
+        report(
+            'phone: read-only mode & invalid share link recovery work',
+            pRoTag && pRoUndoGone && pRoAddGone && pRoSheetNoEdit && invalidShown && recovered,
+            JSON.stringify({ pRoTag, pRoUndoGone, pRoAddGone, pRoSheetNoEdit, invalidShown, recovered }),
+        );
+        await roPhoneCtx.close();
+
+        if (errs.length) failed++;
+        console.log(errs.length ? errs : 'no page errors');
+        if (failed) process.exit(1);
+    } finally {
+        await browser.close();
+    }
+})();

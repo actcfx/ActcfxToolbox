@@ -1,544 +1,1483 @@
-// 拖移後的順序、刪掉的行程和景點（模板：只存在這台裝置的記憶體）。電腦和手機共用，換版面時也留著。
-import { days, details, pool, type Day, type Item } from "./sample";
-import { addMin, poolRow, poolRows, toMin, travelMin, type Row } from "./timeline";
-import { estimateTravel, fetchTravel, travelKey } from "./travel";
-
-type Place = [string, string, string, string, string];
-type PoolEntry = { id: string; place: Place };
+// 新版介面的狀態與操作層：所有改動統一透過 TripStore 寫入 Yjs（本機 IndexedDB + 單步復原重做）。
+import { untrack } from "svelte";
+import { parseTimeMin } from "@toolbox/shared/ui/timeInput";
+import { parseTime, zonedToEpoch } from "../lib/time";
+import { fetchRouteApi, getMapsConfig, resolvePlaceApi, searchPlacesApi, type PlaceCandidate } from "../lib/mapsApi";
+import {
+    addExpense,
+    addMember,
+    addTransfer,
+    createTrip,
+    importDocYaml,
+    readDoc,
+    removeExpense,
+    removeMember,
+    removeTransfer,
+    replaceExpense,
+    updateSettlement,
+    updateTrip,
+} from "../lib/ops";
+import { memberName } from "../lib/split";
+import { apiBase, TripStore, type Peer, type SnapshotMeta, type SyncStatus } from "../lib/store.svelte";
+import { entryFromKey, findEntry, loadEntries, newLocalId, parseHashRoute, removeEntry, saveEntry, tripIdOf, type TripEntry } from "../lib/trips";
+import { diffDocs, type DiffLine } from "../lib/yaml";
+import { indexIn, isEmpty, list, mapFrom, patchYMap, rootMap, type LogEntry } from "../lib/ydoc";
+import type {
+    Expense as SchemaExpense,
+    InfoEntry as SchemaInfoEntry,
+    Item as SchemaItem,
+    Place as SchemaPlace,
+    PoolEntry as SchemaPoolEntry,
+    Tip as SchemaTip,
+    Transfer as SchemaTransfer,
+    Travel as SchemaTravel,
+    TripDoc,
+} from "../lib/schema";
+import { mergeFetchedRates } from "./splitForm";
+import { shared } from "./shared.svelte";
+import type { Day, Detail } from "./sample";
+import { durText, poolRows, travelMin, type Row } from "./timeline";
+import { estimateTravel, fetchTravel } from "./travel";
+import { emptyDraft, hotelToDraft, itemToDraft, type ItemEditorDraft, type ItemEditorResult, type ResolvedPlaceData } from "./itemPatch";
+import {
+    buildTravelDetail,
+    travelToDraft,
+    TRAVEL_MODES,
+    type TravelDetailData,
+    type TravelEditorDraft,
+    type TravelEditorResult,
+    type TravelMode,
+} from "./travelPatch";
+import {
+    designSampleDoc,
+    docToDesignView,
+    formatSchemaTravel,
+    hotelResultToPlacePatch,
+    itemResultToDocPatch,
+    itemToPoolEntryData,
+    parseTravelString,
+    seedTravelCacheFromDoc,
+    travelResultToDocTravel,
+    type PendingEdge,
+} from "./docAdapter";
 
 let uid = 0;
 const nextId = (prefix: string) => `${prefix}-${++uid}-${Date.now().toString(36)}`;
 
-export const order = $state({
-    // 刪掉的行程，key 是「D1:id」
-    removed: [] as string[],
-    // 每一天可以拖的行程 id 的順序（班機也可以拖；時間固定）
-    seq: {} as Record<string, string[]>,
-    // 從景點池拖進來、從別天移過來或複製的行程（每一天一份）
-    added: {} as Record<string, Item[]>,
-    // 刪掉的景點、景點池的順序、從行程拖回或複製到景點池的地點
-    removedPlaces: [] as string[],
-    placeOrder: [] as string[],
-    extraPlaces: [] as PoolEntry[],
-    // 交通旁邊的提示：按「保留」的（travelKept 的值，不再提示）、按「重新計算」的（行程 id，之後跟著重新計算）
-    keptOk: [] as string[],
-    travelAuto: [] as string[],
-});
+export type SessionState = "loading" | "ready" | "waiting-sync" | "denied" | "invalid-link";
 
-// 計算用的狀態：平常就是 order；預覽放下去的結果時（previewDrop）換成一份複本，改了也不會影響畫面
-let S: typeof order = order;
+let activeStore = $state.raw<TripStore | undefined>(undefined);
+let ready = $state(false);
+let sessionState = $state<SessionState>("loading");
+let entriesVersion = $state(0);
+let initPromise: Promise<TripStore | undefined> | null = null;
+let openSeq = 0;
 
-// 交通時間非同步查詢快取與等待中狀態（供串接 Google Maps API 時顯示「計算中」）
+// 交通時間非同步查詢快取與等待中狀態（供串接地圖服務時顯示「計算中」與完整轉乘段落）
 const travelCache = $state<Record<string, string>>({});
+const travelDetailCache = new Map<string, SchemaTravel>();
 const travelPending = $state<Record<string, boolean>>({});
 const inflight = new Set<string>();
 
-function requestTravel(from: string, to: string, di: number) {
-    if (!from || !to || from === to) return;
-    const k = travelKey(from, to);
-    if (k in travelCache || inflight.has(k)) return;
-    inflight.add(k);
-    travelPending[k] = true;
-    fetchTravel(from, to)
-        .then((val) => {
-            travelCache[k] = val;
-            delete travelPending[k];
-            inflight.delete(k);
-            syncTravels(di);
-        })
-        .catch(() => {
-            delete travelPending[k];
-            inflight.delete(k);
+const designView = $derived.by(() => {
+    const data = activeStore?.data;
+    if (!data) return null;
+    return docToDesignView(data, { travelCache, travelPending });
+});
+
+function clearRecord(rec: Record<string, unknown>) {
+    for (const k of Object.keys(rec)) delete rec[k];
+}
+
+function resetSessionTransient(resetShared = true): void {
+    clearRecord(travelCache);
+    travelDetailCache.clear();
+    clearRecord(travelPending);
+    inflight.clear();
+    Object.assign(dragging, { day: -1, preview: null, id: "", lift: null });
+    if (resetShared) {
+        Object.assign(shared, {
+            tab: "trip",
+            view: "day" as const,
+            day: 0,
+            item: "",
+            filter: [],
+            poolQuery: "",
+            travelAll: false,
+            late: {},
         });
-}
-
-function orderedItems(d: Day): Item[] {
-    const added = S.added[d.n] ?? [];
-    // 加入的行程放在出發的班機前面（班機是一天最後一個）
-    const dep = d.items.findIndex((it) => it.flight === "depart");
-    const base = dep === -1 ? [...d.items, ...added] : [...d.items.slice(0, dep), ...added, ...d.items.slice(dep)];
-    let list = base.filter((it) => !S.removed.includes(d.n + ":" + it.id));
-    const o = S.seq[d.n];
-    if (o) {
-        const byId = new Map(list.map((it) => [it.id, it]));
-        list = [...o.map((id) => byId.get(id)).filter((it) => !!it), ...list.filter((it) => !o.includes(it.id))];
     }
-    return list;
 }
 
-// 掃描某一天尚未削減前與預估削減後新增的移動邊，一次併發查詢未快取的交通時間
-function syncTravels(di: number) {
-    const d = days[di];
-    if (!d) return;
-    const orig = new Map(d.items.map((it, i) => [it.id, i ? d.items[i - 1].id : ""]));
-    const origLast = d.items[d.items.length - 1];
-    const collect = (items: Item[]) => {
-        let prevPlace = d.start?.name ?? "";
-        let prevKept = "";
-        for (const it of items) {
-            if (it.cut) continue;
-            const place = placeOf(it);
-            if (orig.get(it.id) !== prevKept && !travelPinned(it) && prevPlace && prevPlace !== place) {
-                requestTravel(prevPlace, place, di);
+function setHashSilently(hash: string): void {
+    if (typeof history === "undefined" || typeof location === "undefined") return;
+    if (location.hash === hash) return;
+    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+}
+
+function mergeTravelCacheFromDoc(doc: TripDoc): void {
+    const seeded = seedTravelCacheFromDoc(doc);
+    untrack(() => {
+        for (const [k, v] of Object.entries(seeded)) {
+            if (!(k in travelCache)) travelCache[k] = v;
+        }
+    });
+    for (const d of doc.days) {
+        for (const it of d.items) {
+            const t = it.travel;
+            if (t && !t.pinned && t.key && t.minutes !== undefined && t.minutes > 0 && !travelDetailCache.has(t.key)) {
+                travelDetailCache.set(t.key, t);
             }
-            prevPlace = place;
-            prevKept = it.id;
         }
-        const last = items.filter((it) => !it.cut).pop();
-        if (d.back && last && origLast && last.id !== origLast.id) {
-            const p = placeOf(last);
-            if (p && p !== d.back.name) requestTravel(p, d.back.name, di);
+        const bt = d.back?.travel;
+        if (bt && !bt.pinned && bt.key && bt.minutes !== undefined && bt.minutes > 0 && !travelDetailCache.has(bt.key)) {
+            travelDetailCache.set(bt.key, bt);
         }
+    }
+}
+
+function makeDefaultSampleEntry(): TripEntry {
+    const entry: TripEntry = {
+        localId: newLocalId(),
+        title: "東京五日遊",
+        start: "2027-03-01",
+        end: "2027-03-05",
+        updated: Date.now(),
     };
-    collect(orderedItems(d));
-    collect(arrange(d, true).items);
+    saveEntry(entry);
+    entriesVersion++;
+    return entry;
 }
 
-function maybeSync(di: number) {
-    if (S === order) syncTravels(di);
+async function openEntry(
+    entry: TripEntry,
+    opts?: {
+        seedSampleIfEmpty?: boolean;
+        updateHash?: boolean;
+        resetShared?: boolean;
+        initDoc?: (store: TripStore) => void;
+    },
+): Promise<TripStore | undefined> {
+    const seq = ++openSeq;
+    sessionState = "loading";
+    if (activeStore) {
+        activeStore.destroy();
+        activeStore = undefined;
+    }
+    resetSessionTransient(opts?.resetShared ?? true);
+
+    const store = new TripStore(entry);
+    await store.open();
+    if (seq !== openSeq) {
+        store.destroy();
+        return undefined;
+    }
+
+    // 重要保護：只有純本機（未設定 key）且 IndexedDB 為空時才寫入初始內容；共用行程絕不主動寫入預設範例覆蓋雲端資料
+    if (!entry.key && isEmpty(store.doc)) {
+        if (opts?.initDoc) opts.initDoc(store);
+        else if (opts?.seedSampleIfEmpty) store.seed(designSampleDoc());
+    }
+    if (store.data) mergeTravelCacheFromDoc(store.data);
+
+    activeStore = store;
+    ready = true;
+    entriesVersion++;
+    sessionState = store.data ? "ready" : "waiting-sync";
+
+    if (opts?.updateHash) {
+        setHashSilently(entry.key ? `#/k/${entry.key}` : `#/t/${entry.localId}`);
+    }
+    return store;
 }
 
-const durMin = (t?: string) => travelMin(t || "");
-const placeOf = (it: Item) => it.place || it.name.replace(/^(入住|退房) /, "");
-// 一個行程結束的時間（包括結束後的附屬行程，例如「入關 1 小時」）
-const endOf = (it: Item) => {
-    const end = it.end || it.time;
-    return it.clear && !it.clearCut && end ? addMin(end, durMin(it.clear)) : end;
-};
-const detailOfItem = (it: { id: string; origin?: string }) => details[it.id] || (it.origin ? details[it.origin] : undefined);
-// 必去、想去（類別後面的優先度，例如「景點・必去」）；沒有就是空的
-const priOf = (it: Item) => ((detailOfItem(it)?.cat ?? it.cat ?? "").split("・")[1] || "");
-// 停留多久：標籤裡的「停留 1 小時 30 分」，沒寫就照原本的長度
-const stayOf = (it: Item) => travelMin((it.tag.match(/停留 ([^・]+)/) || [])[1] || "") || (it.time && it.end ? toMin(it.end) - toMin(it.time) : 0);
-const queueOf = (it: Item) => Number((it.tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
-const travelPinned = (it: Item) => !!it.travelPinned && !S.travelAuto.includes(it.id);
-
-// 一天的行程照拖移後的順序排（包括從景點池拖進來、從別天移過來的，去掉刪掉的），再重新計算交通和時間：
-//   從第一個改變的地方（前一個行程換了）開始往後算；前面沒改變的都照原本的
-//   交通：前一個地點換了就從快取或非同步查詢取得（sim 為拖移預覽，一律同步估算；尚未查回時標記 travelLoading / timeLoading）；
-//         手動調整過的（travelPinned）維持原本的，並標 travelKept（交通旁邊出現提示）
-//   時間：彈性行程 = 前一個結束 + 交通 + 提前到 + 排隊，停留的長度不變；
-//         預定（fixed）和手動調整過的（pinned）時間固定；趕不上時照順序砍掉行程（見下面），還是趕不上就標「+N」（晚到）
-//   晚上回飯店的時間也跟著最後一個行程改
-export function arrange(d: Day, sim = S !== order): Day {
-    const list = orderedItems(d);
-    // 原本每個行程的前一個是誰：和現在的比，不一樣（或是加進來的）就是改變了
-    const prevOf = new Map(d.items.map((it, i) => [it.id, i ? d.items[i - 1].id : ""]));
-    const prevId = (i: number) => (i ? list[i - 1].id : "");
-    const from = list.findIndex((it, i) => prevOf.get(it.id) !== prevId(i));
-    const lastChanged = list[list.length - 1]?.id !== d.items[d.items.length - 1]?.id;
-    if (from === -1 && !lastChanged) return { ...d, items: list };
-
-    // 從哪裡開始重新計算（趕不上固定行程時，會往前到上一個固定行程後面，那一段的行程都可能要砍）
-    let start = from === -1 ? list.length : from;
-    // 早上從飯店出發（退房要再加 15 分）
-    const checkout = !!d.start && (!d.back || d.back.name !== d.start.name);
-    const fixedAt = (it: Item) => it.fixed || !!it.pinned || !!it.flight;
-
-    // 照目前要砍掉的（cut）算一次：回傳結果和趕不上的固定行程（位置）
-    const run = (cut: Set<string>) => {
-        const out = list.slice();
-        const late: number[] = [];
-        let prevEnd = start > 0 ? endOf(out[start - 1]) : d.start ? addMin(d.start.time, checkout ? 15 : 0) : "";
-        let prevPlace = start > 0 ? placeOf(out[start - 1]) : (d.start?.name ?? "");
-        let prevKept = start > 0 ? out[start - 1].id : "";
-        let dirtyTime = start > 0 ? !!out[start - 1].timeLoading : false;
-        for (let j = start; j < out.length; j++) {
-            const it = out[j];
-            if (cut.has(it.id)) {
-                // 砍掉的行程：字變灰、不算時間，也沒有交通（下一個行程從前一個沒砍掉的地方出發）
-                out[j] = { ...it, cut: true, time: "", end: "", travel: "", legs: undefined, warn: undefined, travelLoading: false, timeLoading: false };
-                continue;
+async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined> {
+    const hash = typeof location !== "undefined" ? location.hash : "";
+    const route = parseHashRoute(hash);
+    if (route.kind === "key") {
+        const cur = activeStore?.entry;
+        if (!isInitial && cur && (cur.key === route.key || cur.viewKey === route.key)) {
+            return activeStore;
+        }
+        const entry = await entryFromKey(route.key);
+        entriesVersion++;
+        if (!entry) {
+            openSeq++;
+            if (activeStore) {
+                activeStore.destroy();
+                activeStore = undefined;
             }
-            const place = placeOf(it);
-            let next: Item = it;
-            let loadingTravel = false;
-            // 交通：前一個（沒砍掉的）換了才重新計算
-            if (prevOf.get(it.id) !== prevKept) {
-                if (travelPinned(it)) {
-                    const key = d.n + ":" + it.id + ":" + prevKept;
-                    next = { ...next, travelKept: S.keptOk.includes(key) ? "" : key };
-                } else if (!prevPlace || prevPlace === place) {
-                    next = { ...next, travel: "", legs: undefined, travelPinned: false };
+            resetSessionTransient(true);
+            sessionState = "invalid-link";
+            ready = true;
+            return undefined;
+        }
+        return openEntry(entry, { seedSampleIfEmpty: false, updateHash: false, resetShared: !isInitial });
+    }
+
+    if (route.kind === "local") {
+        const cur = activeStore?.entry;
+        if (!isInitial && cur?.localId === route.localId) return activeStore;
+        const found = findEntry(route.localId);
+        if (found) {
+            saveEntry({ ...found, updated: Date.now() });
+            return openEntry(found, { seedSampleIfEmpty: false, updateHash: false, resetShared: !isInitial });
+        }
+        const fallback = loadEntries()[0] ?? makeDefaultSampleEntry();
+        return openEntry(fallback, { seedSampleIfEmpty: !fallback.key, updateHash: true, resetShared: !isInitial });
+    }
+
+    if (!isInitial && activeStore) return activeStore;
+    let entry = loadEntries()[0];
+    if (!entry) entry = makeDefaultSampleEntry();
+    return openEntry(entry, { seedSampleIfEmpty: true, updateHash: false, resetShared: false });
+}
+
+/** 開啟或還原這台裝置目前的行程；多次呼叫只執行一次初始化。 */
+export function initSession(): Promise<TripStore | undefined> {
+    if (initPromise) return initPromise;
+    initPromise = routeFromHash(true);
+    return initPromise;
+}
+
+export async function handleHashChange(): Promise<void> {
+    await routeFromHash(false);
+}
+
+export const sessionReady = () => ready;
+export const getStore = () => activeStore;
+export const effectiveSessionState = (): SessionState => {
+    if (sessionState === "invalid-link") return "invalid-link";
+    if (activeStore?.status === "denied") return "denied";
+    if (activeStore?.data) return "ready";
+    return sessionState;
+};
+export const isStoreSynced = () => !!activeStore?.synced;
+export const syncStatus = (): SyncStatus => activeStore?.status ?? "local";
+export const syncPeers = (): Peer[] => activeStore?.peers ?? [];
+export const isReadOnly = () => !!activeStore?.readonly;
+export const isShared = () => !!activeStore?.shared;
+export const activeEntry = (): TripEntry | undefined => activeStore?.entry;
+export const tripEntries = (): TripEntry[] => {
+    void entriesVersion;
+    return loadEntries();
+};
+export const shareLinks = () => activeStore?.links() ?? {};
+export const meValue = () => activeStore?.me;
+export const whoName = () => activeStore?.who ?? "訪客";
+export const changeLog = (): LogEntry[] => activeStore?.log ?? [];
+
+export function setMe(id: string | undefined): void {
+    activeStore?.setMe(id);
+}
+
+export function setNickname(name: string): void {
+    activeStore?.setNickname(name);
+}
+
+export function setActiveItemPresence(itemId?: string): void {
+    activeStore?.setPresence(itemId);
+}
+
+/** 確保目前行程有雲端房間（共用與階段 4 地圖 API 皆使用此函式） */
+export async function ensureRoom(): Promise<string | undefined> {
+    const store = activeStore;
+    if (!store) return undefined;
+    const key = await store.ensureRoom();
+    entriesVersion++;
+    setHashSilently(`#/k/${key}`);
+    return key;
+}
+
+export async function startShare(): Promise<void> {
+    await ensureRoom();
+}
+
+export async function switchTrip(localId: string): Promise<void> {
+    const target = findEntry(localId);
+    if (!target) return;
+    if (activeStore?.entry.localId === localId) {
+        setHashSilently(target.key ? `#/k/${target.key}` : `#/t/${target.localId}`);
+        return;
+    }
+    const updated: TripEntry = { ...target, updated: Date.now() };
+    saveEntry(updated);
+    await openEntry(updated, { seedSampleIfEmpty: !updated.key, updateHash: true, resetShared: true });
+}
+
+export async function createLocalTrip(opts: {
+    title: string;
+    start: string;
+    end: string;
+    currency?: string;
+    timezone?: string;
+    members?: string[];
+    template?: "blank" | "sample";
+}): Promise<TripEntry | undefined> {
+    const isSample = opts.template === "sample";
+    const title = isSample ? "東京五日遊" : opts.title.trim() || "未命名行程";
+    const start = isSample ? "2027-03-01" : opts.start;
+    const end = isSample ? "2027-03-05" : opts.end;
+    const entry: TripEntry = {
+        localId: newLocalId(),
+        title,
+        start,
+        end,
+        updated: Date.now(),
+    };
+    saveEntry(entry);
+    entriesVersion++;
+    const initDoc = isSample
+        ? undefined
+        : (store: TripStore) => {
+            createTrip(store.doc, store.who, {
+                title,
+                start,
+                end,
+                timezone: opts.timezone ?? "Asia/Tokyo",
+                currency: opts.currency ?? "JPY",
+                settlementCurrency: "TWD",
+                members: opts.members ?? [],
+            });
+            store.refresh();
+        };
+    await openEntry(entry, {
+        seedSampleIfEmpty: isSample,
+        updateHash: true,
+        resetShared: true,
+        initDoc,
+    });
+    return entry;
+}
+
+export async function deleteLocalTrip(localId: string): Promise<void> {
+    const isCurrent = activeStore?.entry.localId === localId;
+    removeEntry(localId);
+    entriesVersion++;
+    if (isCurrent && activeStore) {
+        const prev = activeStore;
+        activeStore = undefined;
+        try {
+            await prev.clearLocal();
+        } catch {
+            // 清除失敗時仍繼續切換
+        }
+        prev.destroy();
+        const next = loadEntries()[0] ?? makeDefaultSampleEntry();
+        await openEntry(next, { seedSampleIfEmpty: !next.key, updateHash: true, resetShared: true });
+        return;
+    }
+    try {
+        if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase(`trip:${localId}`);
+    } catch {
+        // 忽略清除本機資料庫錯誤
+    }
+}
+
+export async function openFirstLocalOrSample(): Promise<void> {
+    const next = loadEntries()[0] ?? makeDefaultSampleEntry();
+    await openEntry(next, { seedSampleIfEmpty: !next.key, updateHash: true, resetShared: true });
+}
+
+export function syncTravelCacheFromActiveDoc(): void {
+    const doc = activeStore?.data;
+    if (doc) mergeTravelCacheFromDoc(doc);
+}
+
+export async function loadSnapshots(): Promise<SnapshotMeta[]> {
+    return activeStore?.snapshots() ?? [];
+}
+
+export async function saveSnapshotNow(): Promise<boolean> {
+    return (await activeStore?.saveSnapshotNow()) ?? false;
+}
+
+export async function previewSnapshotDiff(snapshotId: number): Promise<{ doc: TripDoc; diff: DiffLine[] } | null> {
+    const store = activeStore;
+    if (!store?.data) return null;
+    const snap = await store.snapshotDoc(snapshotId);
+    if (!snap) return null;
+    return { doc: snap, diff: diffDocs(store.data, snap) };
+}
+
+export async function restoreSnapshot(snapshotId: number): Promise<boolean> {
+    const store = activeStore;
+    if (!store) return false;
+    const ok = await store.restoreSnapshot(snapshotId);
+    if (ok && store.data) {
+        clearRecord(travelCache);
+        travelDetailCache.clear();
+        mergeTravelCacheFromDoc(store.data);
+    }
+    return ok;
+}
+
+export const canUndo = () => !!activeStore?.canUndo && !activeStore?.readonly;
+export const canRedo = () => !!activeStore?.canRedo && !activeStore?.readonly;
+
+export function undo(): void {
+    if (!activeStore || activeStore.readonly) return;
+    activeStore.undo();
+    syncAllDays();
+}
+
+export function redo(): void {
+    if (!activeStore || activeStore.readonly) return;
+    activeStore.redo();
+    syncAllDays();
+}
+
+export const tripInfo = () => designView?.trip ?? { title: "東京五日遊", range: "" };
+export const tripMembers = () => designView?.members ?? [];
+export const placeDetails = (): Record<string, Detail> => designView?.placeDetails ?? {};
+export const shownDays = (): Day[] => designView?.days ?? [];
+export const shownPlaces = (): Row[] => designView?.pool ?? [];
+
+// ── 階段 5：原始資料讀取、分帳、匯率與 YAML 匯入 ──
+
+export const rawTripDoc = (): TripDoc | undefined => activeStore?.data;
+export const rawMembers = () => activeStore?.data?.members ?? [];
+export const tripExpenses = () => activeStore?.data?.expenses ?? [];
+export const tripSettlement = () => activeStore?.data?.settlement ?? { currency: "TWD", byCurrency: false, paid: [] };
+export const tripMeta = () => activeStore?.data?.trip;
+
+export function addTripMember(name: string): string | undefined {
+    const store = activeStore;
+    const clean = name.trim();
+    if (!store?.data || store.readonly || !clean) return undefined;
+    return store.run(addMember, clean);
+}
+
+export function removeTripMember(id: string): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    store.run(removeMember, id);
+}
+
+export function saveExpense(exp: Omit<SchemaExpense, "id"> & { id?: string }): string | undefined {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return undefined;
+    if (exp.id && store.data.expenses.some((x) => x.id === exp.id)) {
+        store.run(replaceExpense, exp as SchemaExpense);
+        return exp.id;
+    }
+    const { id: _ignored, ...rest } = exp;
+    return store.run(addExpense, rest);
+}
+
+export function deleteExpense(id: string): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    store.run(removeExpense, id);
+}
+
+export function setSettlementOptions(patch: { currency?: string; byCurrency?: boolean }): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    store.run(updateSettlement, patch);
+}
+
+export function recordTransfer(t: Omit<SchemaTransfer, "id">): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    const fromName = memberName(store.data.members, t.from);
+    const toName = memberName(store.data.members, t.to);
+    const summary = `標記已還：${fromName} → ${toName} ${t.amount} ${t.currency}`;
+    store.run(addTransfer, t, summary);
+}
+
+export function deleteTransfer(id: string): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    store.run(removeTransfer, id);
+}
+
+export function updateTripRate(currency: string, rate: number | null): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    const code = currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) return;
+    const nextRates: Record<string, number> = { ...store.data.trip.rates };
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+        delete nextRates[code];
+    } else {
+        nextRates[code] = rate;
+    }
+    store.run(updateTrip, { rates: nextRates }, `更新 ${code} 匯率`);
+}
+
+export async function refreshExchangeRates(): Promise<{ ok: boolean; updated?: string; error?: string }> {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return { ok: false, error: "唯讀模式無法更新匯率" };
+    const doc = store.data;
+    const base = doc.settlement.currency || "TWD";
+    try {
+        const r = await fetch(`${apiBase}/rates?base=${encodeURIComponent(base)}`);
+        if (!r.ok) return { ok: false, error: "無法取得最新匯率，請手動輸入或稍後再試" };
+        const data = (await r.json()) as { rates?: Record<string, number>; updated?: string };
+        if (!data?.rates || typeof data.rates !== "object") {
+            return { ok: false, error: "匯率資料格式不正確，請稍後再試" };
+        }
+        const relevant = [
+            doc.trip.currency,
+            ...doc.expenses.map((e) => e.currency),
+            ...doc.settlement.paid.map((t) => t.currency),
+        ];
+        const merged = mergeFetchedRates(doc.trip.rates, data.rates, base, relevant);
+        const updated = data.updated ?? new Date().toISOString();
+        store.run(updateTrip, { rates: merged, ratesUpdated: updated }, "更新匯率");
+        return { ok: true, updated };
+    } catch {
+        return { ok: false, error: "無法取得最新匯率，請手動輸入或稍後再試" };
+    }
+}
+
+export async function importTripYaml(next: TripDoc): Promise<boolean> {
+    const store = activeStore;
+    if (!store || store.readonly) return false;
+    if (store.shared) {
+        await store.saveSnapshotNow(1500);
+    }
+    importDocYaml(store.doc, store.who, next);
+    store.refresh();
+    clearRecord(travelCache);
+    travelDetailCache.clear();
+    clearRecord(travelPending);
+    if (store.data) mergeTravelCacheFromDoc(store.data);
+    syncAllDays();
+    return true;
+}
+
+// ── 與 Yjs 互動的工具 ──
+
+function stripNulls(obj: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+        if (v !== null && v !== undefined) out[k] = v;
+    }
+    return out;
+}
+
+function docRef(): { store: TripStore; doc: TripDoc } | null {
+    const store = activeStore;
+    if (!store?.data) return null;
+    return { store, doc: store.data };
+}
+
+function dayItemsArr(store: TripStore, di: number) {
+    const daysArr = list(rootMap(store.doc), "days");
+    const dayMap = daysArr.get(di);
+    return dayMap ? list(dayMap, "items") : undefined;
+}
+
+function buildCachedTravelObj(edgeKey: string): SchemaTravel {
+    const rich = travelDetailCache.get(edgeKey);
+    if (rich) return { ...rich, key: edgeKey };
+    const parsed = parseTravelString(travelCache[edgeKey]);
+    return {
+        mode: parsed.mode,
+        minutes: parsed.minutes,
+        key: edgeKey,
+    };
+}
+
+function applyFetchedEdge(edgeKey: string, travelObj: SchemaTravel): void {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return;
+    const view = untrack(() => docToDesignView(store.data!, { travelCache, travelPending: {} }));
+    const targets = view.pendingEdges.filter((e) => e.key === edgeKey);
+    if (!targets.length) return;
+    store.transact(
+        "",
+        () => {
+            for (const t of targets) {
+                const dayMap = list(rootMap(store.doc), "days").get(t.di);
+                if (!dayMap) continue;
+                if (t.id === "hotel-pm") {
+                    const curBack = (dayMap.get("back") as Record<string, unknown> | undefined) ?? {};
+                    dayMap.set("back", { ...curBack, travel: travelObj });
                 } else {
-                    const k = travelKey(prevPlace, place);
-                    if (sim) {
-                        next = { ...next, travel: travelCache[k] ?? (estimateTravel(prevPlace, place) || it.travel), legs: undefined, travelPinned: false };
-                    } else if (k in travelCache) {
-                        next = { ...next, travel: travelCache[k] || it.travel, legs: undefined, travelPinned: false };
-                    } else if (travelPending[k]) {
-                        loadingTravel = true;
-                        next = { ...next, travel: "", legs: undefined, travelPinned: false, travelLoading: true };
-                    } else {
-                        next = { ...next, travel: estimateTravel(prevPlace, place) || it.travel, legs: undefined, travelPinned: false };
+                    const itemsArr = list(dayMap, "items");
+                    const idx = indexIn(itemsArr, t.id);
+                    if (idx >= 0) itemsArr.get(idx).set("travel", travelObj);
+                }
+            }
+        },
+        true,
+    );
+}
+
+async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEdge): Promise<SchemaTravel | null> {
+    const cfg = await getMapsConfig();
+    if (cfg.routes && !store.readonly) {
+        const places = new Map(doc.places.map((p) => [p.id, p]));
+        const fromPlace = (edge.fromPlaceId ? places.get(edge.fromPlaceId) : undefined) ?? doc.places.find((p) => p.name === edge.from);
+        const toPlace = (edge.toPlaceId ? places.get(edge.toPlaceId) : undefined) ?? doc.places.find((p) => p.name === edge.to);
+        const pointOf = (p?: SchemaPlace) =>
+            p && (p.googlePlaceId || (p.lat !== undefined && p.lng !== undefined))
+                ? p.googlePlaceId
+                    ? { placeId: p.googlePlaceId }
+                    : { lat: p.lat, lng: p.lng }
+                : null;
+        const origin = pointOf(fromPlace);
+        const destination = pointOf(toPlace);
+        const mode =
+            edge.mode === "walk" || edge.mode === "transit" || edge.mode === "drive" || edge.mode === "bicycle"
+                ? edge.mode
+                : "transit";
+        if (origin && destination) {
+            try {
+                const tripKey = await ensureRoom();
+                const dayDate = doc.days[edge.di]?.date;
+                const depMin = parseTime(edge.departTime);
+                const tz = doc.days[edge.di]?.timezone || doc.trip.timezone || "Asia/Tokyo";
+                const departure =
+                    mode === "transit" && dayDate && depMin !== undefined
+                        ? zonedToEpoch(dayDate, depMin, tz)
+                        : undefined;
+                if (tripKey) {
+                    const res = await fetchRouteApi(tripKey, {
+                        origin,
+                        destination,
+                        mode,
+                        ...(departure ? { departure } : {}),
+                        timezone: tz,
+                    });
+                    if (res && res.minutes > 0) {
+                        return {
+                            mode,
+                            minutes: res.minutes,
+                            ...(res.distance !== undefined ? { distance: res.distance } : {}),
+                            ...(res.depart ? { depart: res.depart } : {}),
+                            ...(res.arrive ? { arrive: res.arrive } : {}),
+                            ...(res.steps?.length ? { steps: res.steps } : {}),
+                            key: edge.key,
+                        };
                     }
                 }
+            } catch {
+                // 自動建房或 Routes API 失敗時回退估計時間
             }
-            const leadCut = cut.has(it.id + ":lead");
-            const clearCut = cut.has(it.id + ":clear");
-            if (leadCut || clearCut) next = { ...next, leadCut, clearCut };
-            const tr = travelMin((next.travel || "").split("・")[0]);
-            const lead = (leadCut ? 0 : durMin(it.lead)) + queueOf(it);
-            if (it.flight === "arrive") {
-                // 降落時間固定
-                dirtyTime = false;
-            } else if (fixedAt(it)) {
-                // 時間固定：前面有計算中的交通時暫不判定是否晚到，待取得路線時間後再判斷
-                if (loadingTravel || dirtyTime) {
-                    next = { ...next, warn: undefined, timeLoading: false };
-                } else {
-                    const by = prevEnd ? toMin(prevEnd) + tr + lead - toMin(it.time) : 0;
-                    if (by > 0) late.push(j);
-                    next = { ...next, warn: by > 0 ? "+" + by : undefined, timeLoading: false };
-                }
-                dirtyTime = false;
-            } else if (loadingTravel || dirtyTime) {
-                dirtyTime = true;
-                next = { ...next, timeLoading: true, warn: undefined };
-            } else if (prevEnd) {
-                const t = addMin(prevEnd, tr + lead);
-                const len = stayOf(it);
-                next = { ...next, time: t, end: len ? addMin(t, len) : "", warn: undefined, timeLoading: false };
-            }
-            out[j] = next;
-            prevEnd = endOf(next) || prevEnd;
-            prevPlace = place;
-            prevKept = it.id;
         }
-        return { out, late };
+    }
+    const est = await fetchTravel(edge.from, edge.to);
+    if (!est) return null;
+    const parsed = parseTravelString(est);
+    return {
+        mode: parsed.mode,
+        minutes: parsed.minutes,
+        key: edge.key,
+    };
+}
+
+function syncTravels(di: number): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const view = untrack(() => docToDesignView(doc, { travelCache, travelPending }));
+    const edges = view.pendingEdges.filter((e) => e.di === di);
+    if (!edges.length) return;
+
+    const cached = edges.filter((e) => e.key in travelCache);
+    if (cached.length && !store.readonly) {
+        store.transact(
+            "",
+            () => {
+                const dayMap = list(rootMap(store.doc), "days").get(di);
+                if (!dayMap) return;
+                const itemsArr = list(dayMap, "items");
+                for (const e of cached) {
+                    const travelObj = buildCachedTravelObj(e.key);
+                    if (e.id === "hotel-pm") {
+                        const curBack = (dayMap.get("back") as Record<string, unknown> | undefined) ?? {};
+                        dayMap.set("back", { ...curBack, travel: travelObj });
+                    } else {
+                        const idx = indexIn(itemsArr, e.id);
+                        if (idx >= 0) itemsArr.get(idx).set("travel", travelObj);
+                    }
+                }
+            },
+            true,
+        );
+    }
+
+    for (const e of edges) {
+        if (e.key in travelCache || inflight.has(e.key)) continue;
+        inflight.add(e.key);
+        travelPending[e.key] = true;
+        resolveEdgeTravel(store, doc, e)
+            .then((travelObj) => {
+                delete travelPending[e.key];
+                inflight.delete(e.key);
+                if (!travelObj) return;
+                const text = formatSchemaTravel(travelObj).text;
+                if (text) travelCache[e.key] = text;
+                travelDetailCache.set(e.key, travelObj);
+                applyFetchedEdge(e.key, travelObj);
+            })
+            .catch(() => {
+                delete travelPending[e.key];
+                inflight.delete(e.key);
+            });
+    }
+}
+
+export async function searchPlaces(query: string): Promise<PlaceCandidate[]> {
+    const store = activeStore;
+    if (!store?.data || store.readonly) return [];
+    const cfg = await getMapsConfig();
+    if (!cfg.places) return [];
+    try {
+        const key = await ensureRoom();
+        if (!key) return [];
+        const withCoord = store.data.places.find((p) => p.lat !== undefined && p.lng !== undefined);
+        return await searchPlacesApi(
+            key,
+            query,
+            withCoord ? { lat: withCoord.lat, lng: withCoord.lng } : undefined,
+        );
+    } catch {
+        return [];
+    }
+}
+
+export async function resolvePlace(input: { url?: string; placeId?: string }): Promise<PlaceCandidate | null> {
+    const store = activeStore;
+    if (!store || store.readonly) return null;
+    const cfg = await getMapsConfig();
+    if (!cfg.places) return null;
+    try {
+        const key = await ensureRoom();
+        if (!key) return null;
+        return await resolvePlaceApi(key, input);
+    } catch {
+        return null;
+    }
+}
+
+function syncAllDays(): void {
+    const doc = activeStore?.data;
+    if (!doc) return;
+    for (let i = 0; i < doc.days.length; i++) syncTravels(i);
+}
+
+// ── 拖曳、加入、移除、複製操作（每次操作都是單一 LOCAL_ORIGIN transaction）──
+
+function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string): Record<string, unknown> {
+    const item: Record<string, unknown> = { id: newId };
+    if (entry.place) item.place = entry.place;
+    else item.title = entry.name || "景點";
+    if (entry.category) item.category = entry.category;
+    if (entry.priority) item.priority = entry.priority;
+    if (entry.duration !== undefined) item.duration = entry.duration;
+    if (entry.queue !== undefined) item.queue = entry.queue;
+    if (entry.leadTime !== undefined) item.leadTime = entry.leadTime;
+    if (entry.info?.length) item.info = entry.info;
+    if (entry.tips?.length) item.tips = entry.tips;
+    return item;
+}
+
+/** 原子操作：從景點池移除並排入指定天數的指定位置，確保單次復原即同時回復兩側。 */
+export function movePoolToDay(di: number, poolId: string, to: number, newItemId = nextId("add")): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const poolIdx = doc.pool.findIndex((x) => x.id === poolId);
+    const entry = poolIdx >= 0 ? doc.pool[poolIdx] : undefined;
+    if (!entry) return undefined;
+    const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? poolId;
+    const newItem = buildPoolToDayItem(entry, newItemId);
+
+    store.transact(`將「${placeName}」排入第 ${di + 1} 天`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const curIdx = indexIn(poolArr, entry.id);
+        if (curIdx >= 0) poolArr.delete(curIdx, 1);
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(newItem)]);
+        }
+    });
+    syncTravels(di);
+    return newItemId;
+}
+
+export function addPlace(di: number, placeId: string, to: number, newItemId = nextId("add")): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const entry = doc.pool.find((x) => x.id === placeId) ?? doc.pool.find((x) => x.name === placeId);
+    if (!entry) return undefined;
+    const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? placeId;
+    const newItem = buildPoolToDayItem(entry, newItemId);
+    store.transact(`加入「${placeName}」至第 ${di + 1} 天`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(newItem)]);
+        }
+    });
+    syncTravels(di);
+    return newItemId;
+}
+
+export function removePlace(id: string): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    if (!doc.pool.some((x) => x.id === id)) return;
+    store.transact(`從景點池刪除「${id}」`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const idx = indexIn(poolArr, id);
+        if (idx >= 0) poolArr.delete(idx, 1);
+    });
+}
+
+export function movePlace(id: string, to: number): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store } = ref;
+    store.transact("調整景點池順序", () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const curIdx = indexIn(poolArr, id);
+        if (curIdx < 0) return;
+        const data = poolArr.get(curIdx).toJSON();
+        poolArr.delete(curIdx, 1);
+        const pos = Math.max(0, Math.min(to, poolArr.length));
+        poolArr.insert(pos, [mapFrom(data)]);
+    });
+}
+
+export function duplicatePlace(id: string): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const idx = doc.pool.findIndex((x) => x.id === id);
+    if (idx < 0) return undefined;
+    const copyId = "pool-" + ++uid;
+    store.transact(`複製景點「${id}」`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const at = indexIn(poolArr, id);
+        if (at < 0) return;
+        const data = { ...(poolArr.get(at).toJSON() as Record<string, unknown>), id: copyId };
+        poolArr.insert(at + 1, [mapFrom(data)]);
+    });
+    return copyId;
+}
+
+export const moveItem =
+    (di: number) =>
+    (id: string, to: number): string => {
+        const ref = docRef();
+        if (!ref) return id;
+        const { store } = ref;
+        store.transact(`調整第 ${di + 1} 天順序`, () => {
+            const itemsArr = dayItemsArr(store, di);
+            if (!itemsArr) return;
+            const curIdx = indexIn(itemsArr, id);
+            if (curIdx < 0) return;
+            const data = itemsArr.get(curIdx).toJSON();
+            itemsArr.delete(curIdx, 1);
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(data)]);
+        });
+        syncTravels(di);
+        return id;
     };
 
-    // 來不及銜接後面的固定行程：一個一個砍掉，直到趕得上（或沒有可以砍的，就標「+N」）
-    //   先砍附屬行程（前面的提前到、後面的附屬行程；班機的提前到機場不砍），再砍沒有想去、必去的行程，再砍想去的；必去的不砍
-    //   同一種的先砍離固定行程近的（後面的）
-    const cut = new Set<string>();
-    let res = run(cut);
-    for (let guard = 0; guard < 60 && res.late.length; guard++) {
-        let picked = "";
-        for (const f of res.late) {
-            // 這一段：上一個固定行程（或一天的開始）到趕不上的固定行程之間
-            let s0 = f - 1;
-            while (s0 >= 0 && !fixedAt(list[s0])) s0--;
-            if (s0 + 1 < start) {
-                start = s0 + 1;
-                res = run(cut);
-            }
-            const seg = list.slice(s0 + 1, f).filter((x) => !cut.has(x.id)).reverse();
-            const fx = list[f];
-            const subs = [
-                ...(fx.lead && !fx.flight && !cut.has(fx.id + ":lead") ? [fx.id + ":lead"] : []),
-                ...seg.flatMap((x) => [x.clear && !cut.has(x.id + ":clear") ? x.id + ":clear" : "", x.lead && !cut.has(x.id + ":lead") ? x.id + ":lead" : ""]),
-            ].filter(Boolean);
-            const cands = [...subs, ...seg.filter((x) => priOf(x) === "").map((x) => x.id), ...seg.filter((x) => priOf(x) === "想去").map((x) => x.id)];
-            if (cands.length) {
-                picked = cands[0];
-                break;
-            }
+export function moveToDay(from: number, id: string, to: number, at: number): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    if (!doc.days[from]?.items.some((x) => x.id === id) || !doc.days[to]) return undefined;
+    store.transact(`將行程移至第 ${to + 1} 天`, () => {
+        const srcArr = dayItemsArr(store, from);
+        const dstArr = dayItemsArr(store, to);
+        if (!srcArr || !dstArr) return;
+        const idx = indexIn(srcArr, id);
+        if (idx < 0) return;
+        const data = srcArr.get(idx).toJSON();
+        srcArr.delete(idx, 1);
+        const pos = Math.max(0, Math.min(at, dstArr.length));
+        dstArr.insert(pos, [mapFrom(data)]);
+    });
+    syncTravels(from);
+    syncTravels(to);
+    return id;
+}
+
+export const removeItem =
+    (n: string) =>
+    (id: string): void => {
+        const ref = docRef();
+        if (!ref) return;
+        const di = Number(n.replace(/^D/, "")) - 1;
+        if (!Number.isInteger(di) || di < 0 || !ref.doc.days[di]) return;
+        const { store } = ref;
+        store.transact(`從 ${n} 刪除行程`, () => {
+            const itemsArr = dayItemsArr(store, di);
+            if (!itemsArr) return;
+            const idx = indexIn(itemsArr, id);
+            if (idx >= 0) itemsArr.delete(idx, 1);
+        });
+        syncTravels(di);
+    };
+
+export function toPool(di: number, id: string, at: number): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const rawItem = doc.days[di]?.items.find((x) => x.id === id);
+    if (!rawItem) return undefined;
+
+    const placeById = new Map(doc.places.map((p) => [p.id, p]));
+    const resolvedName = (rawItem.title || (rawItem.place ? placeById.get(rawItem.place)?.name : "") || id).replace(/^(入住|退房) /, "");
+    const existingIds = new Set(doc.pool.map((x) => x.id));
+    const existingIdx = doc.pool.findIndex((e) => {
+        const n = e.name ?? (e.place ? placeById.get(e.place)?.name : "");
+        return n === resolvedName;
+    });
+
+    const targetPoolId =
+        existingIdx >= 0
+            ? doc.pool[existingIdx].id
+            : !existingIds.has(resolvedName)
+              ? resolvedName
+              : nextId("pool");
+
+    store.transact(`將「${resolvedName}」放回景點池`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const idx = indexIn(itemsArr, id);
+            if (idx >= 0) itemsArr.delete(idx, 1);
         }
-        if (!picked) break;
-        cut.add(picked);
-        res = run(cut);
-    }
-    // 砍太多了就放回來：後來砍掉整個行程後，前面先砍的附屬行程可能不用砍了。從後面砍的（比較重要的）開始試，放回來還趕得上就放回來
-    const lateKey = (r: typeof res) => r.late.join(",");
-    for (const c of [...cut].reverse()) {
-        cut.delete(c);
-        const r = run(cut);
-        if (lateKey(r) === lateKey(res)) res = r;
-        else cut.add(c);
-    }
-    const out = res.out;
-    // 晚上回飯店：最後一個行程結束 + 交通（最後一個沒換就照原本的交通時間；尚未取得前先維持原時間並標記計算中）
-    let times = d.times;
-    let backLoading = false;
-    let backTimeLoading = false;
-    const back = (d.times.match(/(\d{1,2}:\d{2}) 回飯店/) || [])[1];
-    const last = out.filter((it) => !it.cut).pop();
-    const origLast = d.items[d.items.length - 1];
-    if (d.back && back && last && origLast) {
-        const lastEnd = endOf(last);
-        if (last.id === origLast.id) {
-            if (last.timeLoading || !lastEnd) {
-                backTimeLoading = true;
-            } else {
-                const tr = toMin(back) - toMin(endOf(origLast));
-                times = d.times.replace(back + " 回飯店", addMin(lastEnd, tr) + " 回飯店");
+        const poolArr = list(rootMap(store.doc), "pool");
+        if (existingIdx >= 0) {
+            const curIdx = indexIn(poolArr, targetPoolId);
+            if (curIdx >= 0) {
+                const data = poolArr.get(curIdx).toJSON();
+                poolArr.delete(curIdx, 1);
+                const adjAt = curIdx < at ? at - 1 : at;
+                const pos = Math.max(0, Math.min(adjAt, poolArr.length));
+                poolArr.insert(pos, [mapFrom(data)]);
             }
         } else {
-            const bk = travelKey(placeOf(last), d.back.name);
-            const known = sim ? (travelCache[bk] ?? estimateTravel(placeOf(last), d.back.name)) : (bk in travelCache ? travelCache[bk] : undefined);
-            if (!sim && !(bk in travelCache) && travelPending[bk]) {
-                backLoading = true;
-                backTimeLoading = true;
-            } else if (!sim && (last.timeLoading || !lastEnd)) {
-                backTimeLoading = true;
-            } else if (lastEnd) {
-                const tr = travelMin(known ?? estimateTravel(placeOf(last), d.back.name)) || 15;
-                times = d.times.replace(back + " 回飯店", addMin(lastEnd, tr) + " 回飯店");
-            }
+            const entryData = itemToPoolEntryData(rawItem, placeById);
+            const pos = Math.max(0, Math.min(at, poolArr.length));
+            poolArr.insert(pos, [mapFrom({ ...entryData, id: targetPoolId })]);
         }
-    }
-    return { ...d, times, backLoading, backTimeLoading, items: out };
+    });
+    syncTravels(di);
+    return targetPoolId;
 }
 
-// 從某一天拿掉一個行程：加進來的就從加進來的清單拿掉，原本就有的記成刪掉
-function takeOut(n: string, id: string) {
-    if ((S.added[n] ?? []).some((a) => a.id === id)) S.added = { ...S.added, [n]: S.added[n].filter((a) => a.id !== id) };
-    else S.removed = [...S.removed, n + ":" + id];
-}
-
-// 放進某一天的第 at 個位置（在其他可以拖的行程之間）
-function placeAt(di: number, id: string, at: number) {
-    const d = days[di];
-    const list = arrange(d)
-        .items.filter((x) => x.id !== id)
-        .map((x) => x.id);
-    list.splice(at, 0, id);
-    S.seq = { ...S.seq, [d.n]: list };
-    maybeSync(di);
-}
-
-const basePlaces: PoolEntry[] = pool.map((p) => ({ id: p[0], place: p }));
-const allPoolEntries = () => [...basePlaces, ...S.extraPlaces];
-
-// 把景點池的景點加到某一天的第 to 個位置：停留和排隊照景點池寫的；時間和交通由 arrange 算
-export function addPlace(di: number, placeId: string, to: number, newId = nextId("add")) {
-    const e = allPoolEntries().find((x) => x.id === placeId) ?? allPoolEntries().find((x) => x.place[0] === placeId);
-    if (!e) return;
-    const [name, cat, pri, stay, queue] = e.place;
-    const d = days[di];
-    const id = newId;
-    const item: Item = {
-        id,
-        time: "",
-        end: "",
-        name,
-        place: name,
-        tag: [queue && "排隊 " + queue, stay && "停留 " + stay].filter(Boolean).join("・"),
-        fixed: false,
-        travel: "",
-        cat: [cat, pri].filter(Boolean).join("・"),
-    };
-    S.added = { ...S.added, [d.n]: [...(S.added[d.n] ?? []), item] };
-    placeAt(di, id, to);
-    return id;
-}
-
-// 把行程從 from 那一天移到 to 那一天的第 at 個位置
-export function moveToDay(from: number, id: string, to: number, at: number) {
-    const src = days[from];
-    const dst = days[to];
-    const it = arrange(src).items.find((x) => x.id === id);
-    if (!it) return;
-    takeOut(src.n, id);
-    // 原本就在那一天（之前移走過）就恢復，不然當作加進來的
-    if (dst.items.some((x) => x.id === id)) S.removed = S.removed.filter((k) => k !== dst.n + ":" + id);
-    else S.added = { ...S.added, [dst.n]: [...(S.added[dst.n] ?? []), it] };
-    placeAt(to, id, at);
-    maybeSync(from);
-    return id;
-}
-
-// 把行程拖回景點池的第 at 個位置：從那一天拿掉；景點池已經有這個地點就移到該位置，沒有就加進去
-export function toPool(di: number, id: string, at: number) {
-    const d = days[di];
-    const it = arrange(d).items.find((x) => x.id === id);
-    if (!it) return;
-    takeOut(d.n, id);
-    maybeSync(di);
-    const name = placeOf(it);
-    const active = shownPlaces().find((c) => c.name === name);
-    if (active) {
-        movePlace(active.id, at);
-        return active.id;
-    }
-    if (allPoolEntries().some((e) => e.id === name)) {
-        order.removedPlaces = order.removedPlaces.filter((x) => x !== name);
-    } else {
-        const [cat = "", pri = ""] = (detailOfItem(it)?.cat || it.cat || "").split("・");
-        const stay = (it.tag.match(/停留 ([^・]+)/) || [])[1] || "";
-        const queue = (it.tag.match(/排隊 ([^・]+)/) || [])[1] || "";
-        order.extraPlaces = [...order.extraPlaces, { id: name, place: [name, cat, pri, stay, queue] }];
-    }
-    movePlace(name, at);
-    return name;
-}
-
-// 複製行程卡片：緊接在原卡片下方加入一張複本（時間跟著原卡片之後重新計算，保留原本的詳情與標籤）
 export function duplicateItem(di: number, id: string): string | undefined {
-    const d = days[di];
-    const items = arrange(d).items;
-    const at = items.findIndex((x) => x.id === id);
-    if (at === -1) return;
-    const src = items[at];
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const rawItems = doc.days[di]?.items ?? [];
+    const at = rawItems.findIndex((x) => x.id === id);
+    if (at < 0) return undefined;
+    const src = rawItems[at];
     const copyId = nextId("copy");
     const origin = src.origin || src.id;
-    const copy: Item = {
-        id: copyId,
-        time: src.time,
-        end: src.end,
-        name: src.name,
-        place: placeOf(src),
-        tag: src.tag,
-        fixed: false,
-        pinned: false,
-        travel: "",
-        lead: src.lead,
-        clear: src.clear,
-        hold: src.hold,
-        flight: src.flight,
-        cat: src.cat || details[origin]?.cat,
-        origin,
+    const copyData: Record<string, unknown> = { id: copyId, origin };
+    if (src.place) copyData.place = src.place;
+    if (src.title) copyData.title = src.title;
+    if (src.category) copyData.category = src.category;
+    if (src.priority) copyData.priority = src.priority;
+    if (src.duration !== undefined) copyData.duration = src.duration;
+    if (src.queue !== undefined) copyData.queue = src.queue;
+    if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
+    if (src.clear) copyData.clear = src.clear;
+    if (src.hold !== undefined) copyData.hold = src.hold;
+    if (src.flight) copyData.flight = src.flight;
+    if (src.subs?.length) copyData.subs = src.subs;
+    if (src.backups?.length) copyData.backups = src.backups;
+    if (src.info?.length) copyData.info = src.info;
+    if (src.tips?.length) copyData.tips = src.tips;
+    if (src.notes) copyData.notes = src.notes;
+
+    store.transact(`複製第 ${di + 1} 天的行程`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) itemsArr.insert(at + 1, [mapFrom(copyData)]);
+    });
+    syncTravels(di);
+    return copyId;
+}
+
+// ── 拖曳即時模擬預覽（僅在記憶體計算，完全不寫入 Yjs 與 IndexedDB）──
+
+export const dragging = $state({
+    day: -1,
+    preview: null as Day | null,
+    id: "",
+    lift: null as { day: number; id: string } | null,
+});
+
+function cloneDocForSim(doc: TripDoc, dayIndices: number[]): TripDoc {
+    const wanted = new Set(dayIndices);
+    return {
+        ...doc,
+        days: doc.days.map((d, i) =>
+            wanted.has(i)
+                ? { ...d, items: d.items.map((x) => ({ ...x })), ...(d.back ? { back: { ...d.back } } : {}) }
+                : d,
+        ),
     };
-    order.added = { ...order.added, [d.n]: [...(order.added[d.n] ?? []), copy] };
-    placeAt(di, copyId, at + 1);
-    return copyId;
 }
 
-// 複製景點池卡片：緊接在原卡片下方加入一張複本
-export function duplicatePlace(id: string): string | undefined {
-    const e = allPoolEntries().find((x) => x.id === id);
-    if (!e) return;
-    const copyId = "pool-" + (++uid);
-    const ids = shownPlaces().map((c) => c.id);
-    const at = ids.indexOf(id);
-    order.extraPlaces = [...order.extraPlaces, { id: copyId, place: [...e.place] as Place }];
-    if (at !== -1) {
-        ids.splice(at + 1, 0, copyId);
-        order.placeOrder = ids;
-    }
-    return copyId;
-}
-
-// 拖移中的預覽（電腦）：放下去以後那一天會變成怎樣。地圖用它顯示拖著的行程在哪裡（id 是拖著的行程）
-//   lift：電腦拖起行程表裡的行程時，那一天先畫成拿掉這個行程的樣子（時間、交通重新計算）
-export const dragging = $state({ day: -1, preview: null as Day | null, id: "", lift: null as { day: number; id: string } | null });
-
-// 拿掉一個行程後的那一天（不改真的資料）
 export function withoutItem(di: number, id: string): Day {
-    S = $state.snapshot(order) as typeof order;
-    try {
-        takeOut(days[di].n, id);
-        return arrange(days[di]);
-    } finally {
-        S = order;
-    }
+    const ref = docRef();
+    if (!ref) return { n: `D${di + 1}`, label: "", count: "0 個行程", times: "", items: [] };
+    const simDoc = cloneDocForSim(ref.doc, [di]);
+    simDoc.days[di].items = simDoc.days[di].items.filter((x) => x.id !== id);
+    return docToDesignView(simDoc, { travelCache, sim: true }).days[di];
 }
 
-// 用一份複本試著放下去：回傳放下去以後的那一天、拖著的行程的 id（從景點池拖來的是新的 id）、放之前的那一天
-//   src：從哪裡拖起來的（景點池或第幾天）；dst：放到第幾天；to：放在第幾個
-function simulate(src: number | "pool", id: string, dst: number, to: number) {
-    const before = arrange(days[dst]).items;
-    S = $state.snapshot(order) as typeof order;
-    try {
-        let newId = id;
-        if (src === "pool") newId = addPlace(dst, id, to, "add-preview") ?? "";
-        else if (src === dst) placeAt(dst, id, to);
-        else moveToDay(src, id, dst, to);
-        return { day: arrange(days[dst]), newId, before };
-    } finally {
-        S = order;
-    }
-}
-
-// 預覽放下去的結果（拖移時寫在虛線框裡，「+」的下面）：當天已有相同地點、會砍掉哪些行程、哪個固定行程會晚到；電腦版也更新 dragging（地圖用）
-//   dst 是 "pool"：放回景點池
 export function previewDrop(src: number | "pool", id: string, dst: number | "pool", to: number, updateMap = true): string {
     if (dst === "pool") {
         if (updateMap) Object.assign(dragging, { day: -1, preview: null, id: "" });
         return src === "pool" ? "" : "放回景點池";
     }
-    const { day, newId, before } = simulate(src, id, dst, to);
-    if (updateMap) Object.assign(dragging, { day: dst, preview: day, id: newId });
-    const after = day.items;
-    const me = after.find((x) => x.id === newId);
+    const ref = docRef();
+    if (!ref) return "";
+    const { doc } = ref;
+    const beforeView = docToDesignView(doc, { travelCache, sim: true }).days[dst];
+    const before = beforeView?.items ?? [];
+
+    const touched = src === "pool" ? [dst] : [src, dst];
+    const simDoc = cloneDocForSim(doc, touched);
+    let newItemId = id;
+
+    if (src === "pool") {
+        const entry = doc.pool.find((x) => x.id === id);
+        if (entry) {
+            newItemId = "add-preview";
+            const built = buildPoolToDayItem(entry, newItemId) as unknown as SchemaItem;
+            const arr = simDoc.days[dst].items;
+            arr.splice(Math.max(0, Math.min(to, arr.length)), 0, built);
+        }
+    } else if (src === dst) {
+        const arr = simDoc.days[dst].items;
+        const idx = arr.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+            const [item] = arr.splice(idx, 1);
+            arr.splice(Math.max(0, Math.min(to, arr.length)), 0, item);
+        }
+    } else {
+        const srcArr = simDoc.days[src].items;
+        const idx = srcArr.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+            const [item] = srcArr.splice(idx, 1);
+            const dstArr = simDoc.days[dst].items;
+            dstArr.splice(Math.max(0, Math.min(to, dstArr.length)), 0, item);
+        }
+    }
+
+    const simDay = docToDesignView(simDoc, { travelCache, sim: true }).days[dst];
+    if (updateMap) Object.assign(dragging, { day: dst, preview: simDay, id: newItemId });
+    const after = simDay.items;
+    const me = after.find((x) => x.id === newItemId);
     if (!me) return "";
+    const placeOf = (x: { place?: string; name: string }) => x.place || x.name.replace(/^(入住|退房) /, "");
     const parts: string[] = [];
     if (src !== dst && before.some((x) => placeOf(x) === placeOf(me))) parts.push("這一天已有 " + placeOf(me));
-    if (me.cut) {
-        parts.push("來不及，會被砍掉");
-        return parts.join("\n");
-    }
-    const wasCut = new Set(before.filter((x) => x.cut).map((x) => x.id));
-    const cut = after.filter((x) => x.cut && !wasCut.has(x.id) && x.id !== newId).map((x) => x.name);
-    if (cut.length) parts.push("會砍掉 " + cut.join("、"));
-    const late = after.filter((x) => x.warn && x.id !== newId && !before.some((b) => b.id === x.id && b.warn === x.warn)).map((x) => x.name + " 晚 " + x.warn!.slice(1) + " 分");
+    const late = after
+        .filter((x) => x.warn && x.id !== newItemId && !before.some((b) => b.id === x.id && b.warn === x.warn))
+        .map((x) => x.name + " 晚 " + x.warn!.slice(1) + " 分");
     if (late.length) parts.push(late.join("、"));
     if (me.warn) parts.push("晚 " + me.warn.slice(1) + " 分");
-    // 一件事一行（虛線框裡比較好讀）
     return parts.join("\n");
 }
 
-// 移動行程的保險：移完以後行程不見了（不應該發生），就復原成移動前的樣子（行程回到原本的位置）
-//   fn 回傳新的 id（沒有就用 id）；inPool：移到景點池（用 id 找）
 export function keepItem(fn: () => string | void, id: string, inPool = false): string {
-    const before = $state.snapshot(order) as typeof order;
+    const store = activeStore;
+    if (!store) return id;
     const got = fn() || id;
-    const ok = inPool ? shownPlaces().some((c) => c.id === got) : days.some((d) => arrange(d).items.some((x) => x.id === got));
+    const ok = inPool ? shownPlaces().some((c) => c.id === got) : shownDays().some((d) => d.items.some((x) => x.id === got));
     if (ok) return got;
-    Object.assign(order, before);
+    store.undo();
     return id;
 }
 
-// 行程卡的景點池變種（拖動時浮起來的卡片用）：某一天的某個行程，畫成景點池那樣（名稱、類別和優先度、停留、排隊，沒有時間）
 export function poolRowOf(di: number, id: string): Row | null {
-    const it = arrange(days[di]).items.find((x) => x.id === id);
+    const it = shownDays()[di]?.items.find((x) => x.id === id);
     if (!it) return null;
-    const [cat = "", pri = ""] = (detailOfItem(it)?.cat ?? it.cat ?? "").split("・");
+    const det = it.detail;
+    const [cat = "", pri = ""] = (det?.cat ?? it.cat ?? "").split("・");
     const stay = (it.tag.match(/停留 ([^・]+)/) || [])[1] || "";
     const queue = (it.tag.match(/排隊 ([^・]+)/) || [])[1] || "";
     return poolRows([[it.name, cat, pri, stay, queue]])[0];
 }
 
-// 拖移結束：地圖回到原本的樣子
-export function endDragPreview() {
+export function endDragPreview(): void {
     Object.assign(dragging, { day: -1, preview: null, id: "", lift: null });
 }
 
-// 交通旁邊的提示：重新計算（之後這段交通跟著行程改變）或保留（不再提示）
-export function travelHint(key: string, recalc: boolean) {
-    const id = key.split(":")[1];
+// ── 交通提示與詳情／編輯 ──
+
+export function travelHint(key: string, recalc: boolean): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const [dayN, id] = key.split(":");
+    const di = Number(dayN.replace(/^D/, "")) - 1;
+    if (!Number.isInteger(di) || di < 0 || !doc.days[di] || !id) return;
+
     if (recalc) {
-        order.travelAuto = [...order.travelAuto, id];
-        const di = days.findIndex((d) => d.n === key.split(":")[0]);
-        if (di !== -1) maybeSync(di);
-    } else order.keptOk = [...order.keptOk, key];
+        resetTravel(di, id);
+        return;
+    }
+
+    store.transact("保留手動設定的交通時間", () => {
+        const dayMap = list(rootMap(store.doc), "days").get(di);
+        if (!dayMap) return;
+        if (id === "hotel-pm") {
+            const back = doc.days[di].back;
+            if (back?.travel) dayMap.set("back", { ...back, travel: { ...back.travel, kept: key } });
+            return;
+        }
+        const itemsArr = list(dayMap, "items");
+        const idx = indexIn(itemsArr, id);
+        if (idx >= 0) {
+            const curTravel = itemsArr.get(idx).get("travel") as SchemaTravel | undefined;
+            if (curTravel) itemsArr.get(idx).set("travel", { ...curTravel, kept: key });
+        }
+    });
 }
 
-// 全部的天（照拖移後的順序、去掉刪掉的）
-export function shownDays() {
-    return days.map((d) => arrange(d, false));
+function insertIndexBeforeDepart(di: number, isDepart = false): number {
+    const items = shownDays()[di]?.items ?? [];
+    if (isDepart) return items.length;
+    const dep = items.findIndex((x) => x.flight === "depart");
+    return dep === -1 ? items.length : dep;
 }
 
-// 刪掉一個行程
-export const removeItem = (n: string) => (id: string) => {
-    order.removed = [...order.removed, n + ":" + id];
-    const di = days.findIndex((d) => d.n === n);
-    if (di !== -1) maybeSync(di);
+const durMin = (t?: string) => (t ? travelMin(t) : 0);
+const endOfViewItem = (it: { end?: string; time?: string; clear?: string }) => {
+    const end = it.end || it.time || "";
+    return it.clear && end ? addTimeMin(end, durMin(it.clear)) : end;
 };
+function addTimeMin(t: string, m: number): string {
+    const [h, min] = t.split(":").map(Number);
+    const total = h * 60 + min + m;
+    return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+}
+const queueOfTag = (tag: string) => Number((tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
 
-// 把行程拖到第 to 個位置（在同一天其他可以拖的行程之間）
-export const moveItem = (di: number) => (id: string, to: number) => placeAt(di, id, to);
-
-// 景點池（照拖移後的順序、去掉刪掉的）
-export function shownPlaces() {
-    const list = allPoolEntries()
-        .filter((e) => !S.removedPlaces.includes(e.id))
-        .map((e) => poolRow(e.id, e.place));
-    if (!S.placeOrder.length) return list;
-    const rank = (id: string) => (S.placeOrder.includes(id) ? S.placeOrder.indexOf(id) : S.placeOrder.length);
-    return [...list].sort((a, b) => rank(a.id) - rank(b.id));
+export function autoStartOf(di: number, id?: string): string {
+    const d = shownDays()[di];
+    if (!d) return "09:00";
+    const checkout = !!d.start && (!d.back || d.back.name !== d.start.name);
+    if (!id) {
+        const at = insertIndexBeforeDepart(di);
+        const prev = at > 0 ? d.items[at - 1] : null;
+        const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+        return prevEnd || "09:00";
+    }
+    const idx = d.items.findIndex((x) => x.id === id);
+    if (idx === -1) return "";
+    const it = d.items[idx];
+    const prev = idx > 0 ? d.items[idx - 1] : null;
+    const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+    if (!prevEnd) return idx === 0 && !d.start ? "09:00" : it.time || "09:00";
+    const tr = travelMin((it.travel || "").split("・")[0]);
+    const lead = durMin(it.lead) + queueOfTag(it.tag);
+    return addTimeMin(prevEnd, tr + lead);
 }
 
-export const removePlace = (id: string) => {
-    order.removedPlaces = [...order.removedPlaces, id];
-};
+export function draftForItem(di: number, id: string): ItemEditorDraft | null {
+    const d = shownDays()[di];
+    if (!d) return null;
+    const pDets = placeDetails();
+    if (id === "hotel-am" && d.start) {
+        const checkout = di === shownDays().length - 1 || !d.back || d.back.name !== d.start.name;
+        return hotelToDraft("hotel-am", di, d.start.name, d.start.time, checkout, pDets[d.start.name]);
+    }
+    if (id === "hotel-pm" && d.back) {
+        const backTime = ((d.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1] || "";
+        return hotelToDraft("hotel-pm", di, d.back.name, backTime, false, pDets[d.back.name]);
+    }
+    const it = d.items.find((x) => x.id === id);
+    if (!it) return null;
+    return itemToDraft(it, di, autoStartOf(di, id), it.detail || pDets[it.name]);
+}
 
-// 把景點拖到第 to 個位置（在其他景點之間）
-export const movePlace = (id: string, to: number) => {
-    const list = shownPlaces()
-        .map((c) => c.id)
-        .filter((x) => x !== id);
-    list.splice(to, 0, id);
-    order.placeOrder = list;
-};
+export function draftForCreate(di: number): ItemEditorDraft {
+    return emptyDraft(di, autoStartOf(di));
+}
+
+function upsertResolvedPlace(
+    store: TripStore,
+    resolved: ResolvedPlaceData,
+    extra?: { info?: SchemaInfoEntry[]; tips?: SchemaTip[] },
+): string {
+    const placesArr = list(rootMap(store.doc), "places");
+    const doc = readDoc(store.doc);
+    const existing =
+        doc.places.find((p) => p.googlePlaceId && p.googlePlaceId === resolved.googlePlaceId) ??
+        doc.places.find((p) => p.name === resolved.name);
+    const patch: Record<string, unknown> = {
+        name: resolved.name,
+        googlePlaceId: resolved.googlePlaceId,
+        ...(resolved.lat !== undefined ? { lat: resolved.lat } : {}),
+        ...(resolved.lng !== undefined ? { lng: resolved.lng } : {}),
+        ...(resolved.address ? { address: resolved.address } : {}),
+        ...(resolved.category ? { category: resolved.category } : {}),
+        ...(resolved.openHours ? { openHours: resolved.openHours } : {}),
+        ...(resolved.url ? { url: resolved.url } : {}),
+        ...(extra?.info ? { info: extra.info } : {}),
+        ...(extra?.tips ? { tips: extra.tips } : {}),
+    };
+    if (existing) {
+        const idx = indexIn(placesArr, existing.id);
+        if (idx >= 0) patchYMap(placesArr.get(idx), patch);
+        return existing.id;
+    }
+    const newPid = nextId("p_g");
+    placesArr.push([mapFrom({ id: newPid, ...patch })]);
+    return newPid;
+}
+
+export function updateItem(di: number, id: string, res: ItemEditorResult): string {
+    const ref = docRef();
+    if (!ref) return id;
+    const { store, doc } = ref;
+    const rawItem = doc.days[di]?.items.find((x) => x.id === id) ?? null;
+    if (!rawItem) return id;
+
+    const place = rawItem.place ? doc.places.find((p) => p.id === rawItem.place) : undefined;
+    const resolvedPlaceName = rawItem.title || place?.name || "";
+    const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
+    const patch = itemResultToDocPatch(rawItem, resolvedPlaceName, res, effStart);
+    const isDep = rawItem.flight === "depart" || res.flight === "depart";
+
+    store.transact(`修改「${res.name.trim() || resolvedPlaceName || id}」`, () => {
+        if (res.place) {
+            const pid = upsertResolvedPlace(store, res.place);
+            patch.place = pid;
+            patch.title = res.name.trim() === res.place.name ? null : res.name.trim();
+            if (rawItem.place !== pid && !rawItem.travel?.pinned) {
+                patch.travel = null;
+            }
+        }
+        const srcArr = dayItemsArr(store, di);
+        if (!srcArr) return;
+        const idx = indexIn(srcArr, id);
+        if (idx < 0) return;
+        const m = srcArr.get(idx);
+        patchYMap(m, patch);
+        if (res.dayIndex !== di) {
+            const dstArr = dayItemsArr(store, res.dayIndex);
+            if (!dstArr) return;
+            const data = m.toJSON();
+            srcArr.delete(idx, 1);
+            const at = insertIndexBeforeDepart(res.dayIndex, isDep);
+            dstArr.insert(Math.max(0, Math.min(at, dstArr.length)), [mapFrom(data)]);
+        }
+    });
+    syncTravels(di);
+    if (res.dayIndex !== di) syncTravels(res.dayIndex);
+    return id;
+}
+
+export function createItem(res: ItemEditorResult): string {
+    const ref = docRef();
+    const di = res.dayIndex;
+    const id = nextId("new");
+    if (!ref) return id;
+    const { store } = ref;
+    const effStart = autoStartOf(di);
+    const patch = stripNulls(itemResultToDocPatch(null, "", res, effStart));
+    const at = insertIndexBeforeDepart(di, res.flight === "depart");
+
+    store.transact(`新增行程「${res.name.trim()}」`, () => {
+        if (res.place) {
+            const pid = upsertResolvedPlace(store, res.place);
+            patch.place = pid;
+            if (res.name.trim() === res.place.name) delete patch.title;
+        }
+        const itemsArr = dayItemsArr(store, di);
+        if (!itemsArr) return;
+        const pos = Math.max(0, Math.min(at, itemsArr.length));
+        itemsArr.insert(pos, [mapFrom({ ...patch, id })]);
+    });
+    syncTravels(di);
+    return id;
+}
+
+function upsertHotelPlace(store: TripStore, targetName: string, curPlaceId: string | undefined, placePatch: { info: unknown[]; tips: unknown[] }): string {
+    const placesArr = list(rootMap(store.doc), "places");
+    const doc = readDoc(store.doc);
+    let placeId: string | undefined;
+    const byName = doc.places.find((p) => p.name === targetName);
+    if (byName) {
+        placeId = byName.id;
+    } else if (curPlaceId && doc.places.find((p) => p.id === curPlaceId)?.name === targetName) {
+        placeId = curPlaceId;
+    }
+    if (placeId) {
+        const idx = indexIn(placesArr, placeId);
+        if (idx >= 0) patchYMap(placesArr.get(idx), placePatch);
+        return placeId;
+    }
+    const newPid = nextId("p_hotel");
+    placesArr.push([mapFrom({ id: newPid, name: targetName, category: "hotel", ...placePatch })]);
+    return newPid;
+}
+
+export function updateHotel(di: number, kind: "hotel-am" | "hotel-pm", res: ItemEditorResult): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const vd = shownDays()[di];
+    if (!vd) return;
+    const cleanName = res.name.trim();
+    const placePatch = hotelResultToPlacePatch(res);
+
+    if (kind === "hotel-am" && vd.start) {
+        const targetName = cleanName || vd.start.name;
+        const nextTime = res.start && parseTimeMin(res.start) !== null ? res.start : vd.start.time;
+        store.transact(`修改出發飯店「${targetName}」`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const pid = res.place
+                ? upsertResolvedPlace(store, res.place, placePatch)
+                : upsertHotelPlace(store, targetName, doc.days[di]?.startPlace, placePatch);
+            dayMap.set("startTime", nextTime);
+            dayMap.set("startPlace", pid);
+            const placeName = res.place?.name || readDoc(store.doc).places.find((p) => p.id === pid)?.name;
+            if (targetName !== placeName) dayMap.set("startName", targetName);
+            else dayMap.delete("startName");
+        });
+        syncTravels(di);
+    } else if (kind === "hotel-pm" && vd.back) {
+        const targetName = cleanName || vd.back.name;
+        store.transact(`修改回程飯店「${targetName}」`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const curBack = (doc.days[di]?.back ?? {}) as Record<string, unknown>;
+            const pid = res.place
+                ? upsertResolvedPlace(store, res.place, placePatch)
+                : upsertHotelPlace(store, targetName, curBack.place as string | undefined, placePatch);
+            dayMap.set("back", { ...curBack, place: pid, name: targetName });
+        });
+        syncTravels(di);
+    }
+}
+
+export function draftForTravel(di: number, id: string): TravelEditorDraft | null {
+    const ref = docRef();
+    if (!ref) return null;
+    const { doc } = ref;
+    const viewDays = docToDesignView(doc, { travelCache, travelPending }).days;
+    const d = viewDays[di];
+    if (!d) return null;
+
+    if (id === "hotel-pm") {
+        if (!d.back || !d.items.length) return null;
+        const last = d.items[d.items.length - 1];
+        const from = last.place || last.name.replace(/^(入住|退房) /, "");
+        const to = d.back.name;
+        const backTime = ((d.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1] || "";
+        const lastEnd = endOfViewItem(last);
+        const diff = d.back.min !== undefined ? d.back.min : backTime && lastEnd ? Math.max(0, calcEndDiff(lastEnd, backTime)) : 0;
+        const curTravel = diff > 0 ? d.back.mode + " " + durText(diff) : "";
+        const edge = from && to && from !== to ? `${from}→${to}` : "";
+        const autoText = edge ? travelCache[edge] || estimateTravel(from, to) : "";
+        const pinned = !!d.back.travelPinned;
+        const fallbackMode = (TRAVEL_MODES.includes(d.back.mode as TravelMode) ? d.back.mode : "大眾運輸") as TravelMode;
+        return travelToDraft(from, to, curTravel, pinned, autoText, d.back.travelMeta, fallbackMode);
+    }
+
+    const idx = d.items.findIndex((x) => x.id === id);
+    if (idx === -1) return null;
+    const it = d.items[idx];
+    const prev = idx > 0 ? d.items[idx - 1] : null;
+    const from = prev ? prev.place || prev.name.replace(/^(入住|退房) /, "") : d.start?.name || "";
+    const to = it.place || it.name.replace(/^(入住|退房) /, "");
+    const edge = from && to && from !== to ? `${from}→${to}` : "";
+    const autoText = edge ? travelCache[edge] || estimateTravel(from, to) : "";
+    return travelToDraft(from, to, it.travel, !!it.travelPinned, autoText, it.travelMeta);
+}
+
+function calcEndDiff(start: string, end: string): number {
+    const [h1, m1] = start.split(":").map(Number);
+    const [h2, m2] = end.split(":").map(Number);
+    return h2 * 60 + m2 - (h1 * 60 + m1);
+}
+
+export function detailForTravel(di: number, id: string): TravelDetailData | null {
+    const draft = draftForTravel(di, id);
+    if (!draft) return null;
+    const d = shownDays()[di];
+    const legs = id === "hotel-pm" ? d?.back?.legs : d?.items.find((x) => x.id === id)?.legs;
+    return buildTravelDetail(draft, legs);
+}
+
+export function updateTravel(di: number, id: string, res: TravelEditorResult): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const vd = shownDays()[di];
+    if (!vd) return;
+
+    if (id === "hotel-pm" && vd.back) {
+        const last = vd.items[vd.items.length - 1];
+        const from = last ? last.place || last.name.replace(/^(入住|退房) /, "") : "";
+        const edge = from && vd.back.name && from !== vd.back.name ? `${from}→${vd.back.name}` : "";
+        const nextTravel = travelResultToDocTravel(res, edge);
+        store.transact(`修改第 ${di + 1} 天回飯店交通`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const curBack = (doc.days[di]?.back ?? { name: vd.back!.name }) as Record<string, unknown>;
+            dayMap.set("back", { ...curBack, name: vd.back!.name, travel: nextTravel });
+        });
+        return;
+    }
+
+    const idx = vd.items.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const it = vd.items[idx];
+    const prev = idx > 0 ? vd.items[idx - 1] : null;
+    const from = prev ? prev.place || prev.name.replace(/^(入住|退房) /, "") : vd.start?.name || "";
+    const to = it.place || it.name.replace(/^(入住|退房) /, "");
+    const edge = from && to && from !== to ? `${from}→${to}` : "";
+    const nextTravel = travelResultToDocTravel(res, edge);
+
+    store.transact(`修改前往「${it.name}」的交通`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (!itemsArr) return;
+        const pos = indexIn(itemsArr, id);
+        if (pos >= 0) itemsArr.get(pos).set("travel", nextTravel);
+    });
+}
+
+export function resetTravel(di: number, id: string): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const vd = shownDays()[di];
+    if (!vd) return;
+
+    if (id === "hotel-pm" && vd.back) {
+        store.transact(`恢復第 ${di + 1} 天回飯店交通自動計算`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const curBack = doc.days[di]?.back;
+            const { travel: _t, ...restBack } = (curBack ?? { name: vd.back!.name }) as Record<string, unknown>;
+            dayMap.set("back", { ...restBack, name: curBack?.name || vd.back!.name });
+        });
+        syncTravels(di);
+        return;
+    }
+
+    store.transact(`恢復「${vd.items.find((x) => x.id === id)?.name ?? id}」交通自動計算`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (!itemsArr) return;
+        const pos = indexIn(itemsArr, id);
+        if (pos >= 0) itemsArr.get(pos).delete("travel");
+    });
+    syncTravels(di);
+}

@@ -1,9 +1,46 @@
 // 新版面的範例資料（沒有功能的模板用），和畫布原型的內容一樣。
 // 之後接上真正的資料時，這個檔案會換成從 Yjs 文件轉出來的資料。
 
-import type { IconName } from "./icons";
+import type { IconName } from "@toolbox/shared/icons";
 
 export type Leg = [IconName, string];
+
+export type TransitStepMode = "電車" | "地鐵" | "新幹線" | "火車" | "公車" | "計程車" | "步行" | "飛機";
+
+export interface TravelLink {
+    kind: "transfer" | "direct";
+    station?: string;
+    minutes?: number;
+}
+
+export interface NextTrain {
+    depart?: string;
+    arrive?: string;
+    trainType?: string;
+    trainNo?: string;
+}
+
+export interface TravelStep {
+    mode: TransitStepMode;
+    minutes?: number;
+    depart?: string;
+    arrive?: string;
+    line?: string;
+    trainType?: string;
+    trainNo?: string;
+    from?: string;
+    to?: string;
+    nextTrains?: NextTrain[];
+    note?: string;
+    // 與前一段之間的銜接狀態（第 0 段不適用）
+    link?: TravelLink;
+}
+
+export interface TravelMeta {
+    depart?: string;
+    arrive?: string;
+    steps?: TravelStep[];
+}
 
 export interface Anchor {
     kind: "hotel" | "airport";
@@ -22,17 +59,16 @@ export interface Item {
     fixed: boolean;
     // 手動調整過時間：變成固定時間（和預定一樣不會跟著重新計算、顯示成藍色），但不是預定
     pinned?: boolean;
+    // 手動設定過結束時間：結束時間固定，由開始時間往回推算停留長度
+    endPinned?: boolean;
     // 手動調整過交通：改變行程時不重新計算（顯示成藍色）
     travelPinned?: boolean;
     // 交通是手動調整過的，但前一個地點換了（沒有跟著重新計算）：交通旁邊出現提示。值是這次改變的 key（按「保留」後記住，不再提示）
     travelKept?: string;
-    // 來不及銜接後面的固定行程時被砍掉（字變灰、不算時間）：cut 整個行程；leadCut、clearCut 只砍掉前面、後面的附屬行程
-    cut?: boolean;
-    leadCut?: boolean;
-    clearCut?: boolean;
     // 預定的保留時間（分鐘），沒寫就是 10 分鐘：晚到這麼多以內還來得及（顯示「勉強」）
     hold?: number;
     travel: string;
+    travelMeta?: TravelMeta;
     legs?: Leg[];
     warn?: string;
     anchor?: Anchor;
@@ -50,6 +86,8 @@ export interface Item {
     // 交通正在向地圖服務查詢中；timeLoading 表示這筆行程的時間受前面計算中的交通影響、等待更新
     travelLoading?: boolean;
     timeLoading?: boolean;
+    // 記憶體編輯後的行程詳細資訊覆寫（子行程、備案、資訊、備註與注意事項）
+    detail?: Detail;
 }
 
 export interface Day {
@@ -59,7 +97,7 @@ export interface Day {
     times: string;
     // 早上離開的飯店；time 是出發（退房那天是開始退房）的時間
     start?: { time: string; name: string };
-    back?: { name: string; mode: string };
+    back?: { name: string; mode: string; min?: number; travelPinned?: boolean; travelMeta?: TravelMeta; legs?: Leg[]; travelKept?: string };
     // 回飯店的交通正在計算中，或因前一個行程時間尚未確定而等待更新抵達時間
     backLoading?: boolean;
     backTimeLoading?: boolean;
@@ -69,14 +107,16 @@ export interface Day {
 // 子行程 [時間（可以空白）, 名稱, 停留, 說明, 預定（集合地點、預約方式，沒有就是 null）, 類別]；美食也是子行程，通常沒有時間
 export type Sub = [string, string, string, string, { meet: string; via: string } | null, string];
 
+// 備案：下雨、提早結束、沒開時可以改去的地方 [名稱, 說明, 類別（選填）, 停留（選填）]
+export type Backup = [string, string, string?, string?];
+
 export interface Detail {
     cat: string;
     subs: Sub[];
     info: [string, string][];
     tips: [keyof typeof tipTag, string][];
     more: [IconName, string, string][];
-    // 備案：下雨、提早結束、沒開時可以改去的地方 [名稱, 說明]
-    backups?: [string, string][];
+    backups?: Backup[];
 }
 
 export const trip = { title: "東京四日遊", range: "3/1–3/4" };
@@ -90,9 +130,41 @@ export const days: Day[] = [
         back: { name: "淺草站前飯店", mode: "大眾運輸" },
         items: [
             { id: "nrt", flight: "arrive", time: "12:00", end: "", name: "成田機場第 2 航廈", place: "成田機場第 2 航廈", clear: "入關 1 小時", tag: "", fixed: true, travel: "" },
-            { id: "in1", time: "14:00", end: "14:15", name: "入住 淺草站前飯店", tag: "", fixed: false, travel: "大眾運輸 1 小時・13:00 出發", legs: [["walk", "步行 5 分"], ["tram", "京成 Access 特急　成田機場第 2 航廈 → 淺草・13:05–13:55・50 分"], ["walk", "步行 5 分"]] },
+            {
+                id: "in1",
+                time: "14:00",
+                end: "14:15",
+                name: "入住 淺草站前飯店",
+                tag: "",
+                fixed: false,
+                travel: "大眾運輸 1 小時・13:00 出發",
+                travelMeta: {
+                    steps: [
+                        { mode: "步行", minutes: 5 },
+                        { mode: "電車", line: "成田 Sky Access 線", trainType: "Access 特急", from: "成田機場第 2 航廈", to: "淺草", depart: "13:05", arrive: "13:55", minutes: 50 },
+                        { mode: "步行", minutes: 5 },
+                    ],
+                },
+                legs: [["walk", "步行 5 分"], ["tram", "成田 Sky Access 線 Access 特急　成田機場第 2 航廈 → 淺草・13:05–13:55・50 分"], ["walk", "步行 5 分"]],
+            },
             { id: "sensoji", time: "14:23", end: "15:53", name: "淺草寺", tag: "停留 1 小時 30 分", fixed: false, travel: "步行 8 分" },
-            { id: "skytree", time: "16:38", end: "18:38", name: "東京晴空塔", tag: "排隊 30 分・停留 2 小時", fixed: false, travel: "大眾運輸 15 分", legs: [["walk", "步行 7 分"], ["tram", "東武晴空塔線　淺草 → とうきょうスカイツリー・1 站・3 分"], ["walk", "步行 5 分"]] },
+            {
+                id: "skytree",
+                time: "16:38",
+                end: "18:38",
+                name: "東京晴空塔",
+                tag: "排隊 30 分・停留 2 小時",
+                fixed: false,
+                travel: "大眾運輸 15 分",
+                travelMeta: {
+                    steps: [
+                        { mode: "步行", minutes: 7 },
+                        { mode: "電車", line: "東武晴空塔線", from: "淺草", to: "とうきょうスカイツリー", note: "1 站", minutes: 3 },
+                        { mode: "步行", minutes: 5 },
+                    ],
+                },
+                legs: [["walk", "步行 7 分"], ["tram", "東武晴空塔線　淺草 → とうきょうスカイツリー・1 站・3 分"], ["walk", "步行 5 分"]],
+            },
         ],
     },
     {
@@ -194,8 +266,6 @@ export const pool: [string, string, string, string, string][] = [
     ["上野公園", "景點", "", "1 小時", ""],
     ["墨田水族館", "景點", "", "1 小時", ""],
 ];
-
-export const poolFilters = ["全部", "景點 4", "美食 2", "購物 1", "交通 1", "住宿 2"];
 
 // 標籤顏色（白字）；住宿、交通沒有標籤
 export const catTag: Record<string, string> = { 景點: "var(--tag-sight)", 美食: "var(--tag-food)", 購物: "var(--tag-shop)", 其他: "var(--tag-other)" };

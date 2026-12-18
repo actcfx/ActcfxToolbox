@@ -42,6 +42,7 @@ await writeFile(join(dir, "package.json"), json({
 await writeFile(join(dir, "astro.config.mjs"), `import { defineConfig } from "astro/config";
 import svelte from "@astrojs/svelte";
 import toolboxDev from "@toolbox/shared/dev";
+import toolboxVersion from "@toolbox/shared/version-plugin";
 
 // This project is served at /${slug}/ inside the hub site.
 // Build output goes to ./dist; the hub's build script copies it to dist/${slug}/.
@@ -51,7 +52,7 @@ export default defineConfig({
     base: "/${slug}/",
     build: { format: "directory" },
     trailingSlash: "ignore",
-    integrations: [svelte(), ...toolboxDev({ slug: "${slug}" })],
+    integrations: [svelte(), ...toolboxDev({ slug: "${slug}" }), toolboxVersion()],
 });
 `);
 await writeFile(join(dir, "src", "pages", "index.astro"), `---

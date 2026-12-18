@@ -74,7 +74,7 @@ export function computeAlerts(doc: TripDoc, timeline: TimedDay[], settings: Aler
             }
 
             // 項目開始：顯示提醒事項和踩雷資訊
-            const tips = s.place?.tips ?? [];
+            const tips = [...(s.place?.tips ?? []), ...(s.item.tips ?? [])];
             if (tips.length) {
                 out.push({
                     id: id("start"), kind: "start", date: s.date, itemId: s.item.id,

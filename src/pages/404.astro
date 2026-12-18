@@ -1,9 +1,14 @@
 ---
 import Site from "../layouts/Site.astro";
+import { Button } from "@toolbox/shared/ui";
+import { ic } from "@toolbox/shared/icons";
 ---
 <Site title="找不到頁面">
     <section class="hero">
         <h1>找不到這個頁面</h1>
-        <p class="sub">網址可能打錯了，或頁面已經下架。<a href="/">回首頁 ›</a></p>
+        <p class="sub">網址可能打錯了，或頁面已經下架。</p>
+        <div class="notfound-act">
+            <Button href="/" label="回首頁" icon={ic.home} />
+        </div>
     </section>
 </Site>

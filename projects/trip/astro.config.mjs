@@ -1,6 +1,7 @@
 import { defineConfig } from "astro/config";
 import svelte from "@astrojs/svelte";
 import toolboxDev from "@toolbox/shared/dev";
+import toolboxVersion from "@toolbox/shared/version-plugin";
 
 // This project is served at /trip/ inside the hub site.
 // Build output goes to ./dist; the hub's build script copies it to dist/trip/.
@@ -21,7 +22,7 @@ export default defineConfig({
     trailingSlash: "ignore",
     // Astro 的開發工具列會蓋住手機版下方的分頁
     devToolbar: { enabled: false },
-    integrations: [svelte(), ...toolboxDev({ slug: "trip" })],
+    integrations: [svelte(), ...toolboxDev({ slug: "trip" }), toolboxVersion()],
     vite: {
         server: {
             // Astro 會先把網址開頭的 /trip 拿掉，所以一般請求比對 /api，再把 /trip 加回去；

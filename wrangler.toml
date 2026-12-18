@@ -44,7 +44,7 @@ tag = "v1"
 new_sqlite_classes = ["TripRoom"]
 
 # 祕密值（不要寫在這裡）：
-# npx wrangler secret put GOOGLE_MAPS_SERVER_KEY   ← Google Routes API 用的伺服器端 key
+# npx wrangler secret put GOOGLE_MAPS_SERVER_KEY   ← Google Routes API 與 Places API (New) 用的伺服器端 key
 # npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha   ← alpha 版要另外設定一次
 # 本機開發放在根目錄的 .dev.vars（不進 git），格式：GOOGLE_MAPS_SERVER_KEY=...
 

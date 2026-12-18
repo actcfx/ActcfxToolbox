@@ -65,7 +65,7 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
     const tz = dayTimezone(doc, day);
     const dayStart = parseTime(day.startTime) ?? parseTime(doc.trip.dayStart) ?? 9 * 60;
     const stay = morningStay(doc, day.date);
-    const startPlace = stay ? places.get(stay.place) : undefined;
+    const startPlace = (day.startPlace ? places.get(day.startPlace) : undefined) ?? (stay ? places.get(stay.place) : undefined);
     let cursor = dayStart;
     let prevPlace = startPlace;
     const slots: Slot[] = [];
@@ -143,7 +143,7 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
             item, index, place, label, fixed, skipped: false, from, travel, leadTime, queue, duration,
             depart, arrive, begin, end, gap, conflicts,
         });
-        cursor = end;
+        cursor = end + (item.clear?.minutes ?? 0);
         if (place) prevPlace = place;
     });
 
@@ -229,12 +229,17 @@ export function earlyOptions(
     const used = new Set<string>();
     for (const d of doc.days) for (const it of d.items) if (it.place) used.add(it.place);
 
-    let cands: { place: Place; duration?: number; fromPool: boolean }[] = (slot?.item.ifEarly ?? [])
-        .map((o) => ({ place: places.get(o.place)!, duration: o.duration, fromPool: false }))
+    let cands: { place: Place; duration?: number; fromPool: boolean }[] = (slot?.item.backups ?? [])
+        .filter((b) => !!b.place)
+        .map((b) => ({ place: places.get(b.place!)!, duration: b.duration, fromPool: false }))
         .filter((o) => o.place);
     if (!cands.length) {
-        cands = doc.places
-            .filter((p) => !used.has(p.id) && p.category !== "hotel" && p.category !== "transport")
+        const poolIds = doc.pool.length
+            ? [...new Set(doc.pool.map((e) => e.place).filter((id): id is string => !!id))]
+            : doc.places.filter((p) => !used.has(p.id)).map((p) => p.id);
+        cands = poolIds
+            .map((id) => places.get(id))
+            .filter((p): p is Place => !!p && !used.has(p.id) && p.category !== "hotel" && p.category !== "transport")
             .map((p) => ({ place: p, fromPool: true }))
             .sort((a, b) => (distanceKm(here, a.place) ?? 99) - (distanceKm(here, b.place) ?? 99))
             .slice(0, 5);

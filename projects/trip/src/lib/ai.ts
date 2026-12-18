@@ -2,13 +2,14 @@
 export const AI_GUIDE = `以下是一份旅行行程（YAML）。請依照我的要求修改，並回傳「完整的」YAML（不要只回傳修改的部分，也不要加說明文字）。
 
 格式規則：
-- 保留所有既有項目的 id，不要改動；新增項目時自己取一個不重複的新 id（例如 p_ueno、i_day2_lunch）。
+- schemaVersion 請維持 2，保留所有既有項目的 id，不要改動；新增項目時自己取一個不重複的新 id（例如 p_ueno、pool_ueno、i_day2_lunch）。
 - 日期用 "YYYY-MM-DD"，時間用 "HH:MM"（24 小時制），都加上雙引號。
-- places 是景點池（地點清單）；days[].items 是每天的行程，place 欄位填 places 的 id。
-- 有 start 的項目是固定時間；沒有 start 的項目會依前一項結束時間加上交通時間自動推算，不要隨便加 start。
-- duration、leadTime（提前抵達）、queue（排隊）、travel.minutes 的單位都是分鐘。
-- 交通（travel）放在「目的地」那個項目上，表示從上一站到這裡。
-- alternatives 是備案的 place id；ifEarly 是這一項提早結束時可以加碼去的地方。
+- places 是整份行程共用的地點主檔；pool 是尚未排進日程的景點池卡片清單（排入某日後請從 pool 移除）。
+- days[].items 是每天的行程，place 欄位填 places 的 id；morning 出發地點可用 startPlace 覆寫，晚上回飯店設定放在 back（{ stay, place, travel }）。
+- 有 start 的項目是固定或手動時間（搭配 booked: true 表示已預約與 hold 保留分鐘數）；沒有 start 的項目會依前一項結束時間加上 travel 交通時間自動推算，不要隨便加 start。
+- duration、leadTime（提前抵達）、queue（排隊）、clear.minutes（結束後行程）、travel.minutes 的單位都是分鐘。
+- 交通（travel）放在「目的地」那個項目上；手動設定的交通請加 pinned: true，多段大眾運輸明細放在 travel.steps[]（segment 間可用 link 設定 transfer 轉乘或 direct 直通運轉）。
+- 子行程放在 subs[]、備案或提早結束可去地點放在 backups[]、補充鍵值資訊放在 info[]、提醒／踩雷放在 tips[]。
 - stays 是住宿；入住、退房項目（kind: checkin / checkout）由程式自動產生，不要手動新增或刪除，改 stays 就好。
 - tips 的 kind：reminder（提醒）、food（美食）、pitfall（踩雷）、info（資訊）。有來源時填 source 網址。
 - 分帳（expenses）的 split.mode：all（全部均分）、some（部分均分）、aa（各付各的）、exact（指定金額）。

@@ -1,8 +1,8 @@
 // 把一天的範例資料整理成行程表的「列」和「卡片」，以及摘要、詳情和地圖的點。
 // 這裡只放邏輯，不放顏色：顏色由元件依列的種類決定。
 
-import { ic } from "./icons";
-import type { IconName } from "./icons";
+import { ic } from "@toolbox/shared/icons";
+import type { IconName } from "@toolbox/shared/icons";
 import { bookedTag, catTag, details, placeInfo, priorityTag, remindTag, tipTag } from "./sample";
 import type { Day, Detail, Item } from "./sample";
 
@@ -36,8 +36,6 @@ export interface Row {
     gap?: number;
     strike?: boolean;
     nameAfter?: string;
-    // 來不及銜接後面的固定行程，被砍掉了：字變灰、沒有時間
-    cut?: boolean;
     // 沒有時間也留著時間欄（同一個清單裡有的有時間、有的沒有時，名稱才對齊，例如子行程）
     keepTime?: boolean;
     // 小字下面再多幾行（例如子行程的集合地點、預約方式）：k 是灰字的標題，v 是內容，link 是連結
@@ -71,6 +69,7 @@ export interface Block {
     op: number;
     travelOp: number;
     travelLocked: boolean;
+    travelSel?: boolean;
     // 打開行程資訊時選中的行程；其他卡片是半啟用（可以點、可以拖，但不顯示編輯和刪除）
     selId?: string;
 }
@@ -88,7 +87,18 @@ export interface DayState {
     toggleLate: (key: string) => void;
 }
 
-const modeIcon: Record<string, IconName> = { 步行: "walk", 大眾運輸: "tram", 開車: "car", 飛機: "plane" };
+const modeIcon: Record<string, IconName> = {
+    步行: "walk",
+    大眾運輸: "tram",
+    電車: "tram",
+    地鐵: "tram",
+    新幹線: "tram",
+    火車: "tram",
+    公車: "tram",
+    計程車: "car",
+    開車: "car",
+    飛機: "plane",
+};
 
 export const toMin = (t: string) => {
     const [h, m] = t.split(":").map(Number);
@@ -119,25 +129,25 @@ const metaOf = (it: Item) => {
 };
 
 // 行程列的標籤：和詳情一樣，從類別（景點・必去…）取出有顏色的標籤
-const detailOfItem = (it: { id: string; origin?: string }) => details[it.id] || (it.origin ? details[it.origin] : undefined);
+const detailOfItem = (it: { id: string; origin?: string; detail?: Detail }) => it.detail || details[it.id] || (it.origin ? details[it.origin] : undefined);
 
 const tagsOf = (it: Item) => {
     const det = detailOfItem(it) || placeInfo[it.name];
-    const cat = det?.cat ?? it.cat;
+    const cat = it.cat !== undefined ? it.cat : det?.cat;
     const t = cat ? cat.split("・").filter((l) => catTag[l] || priorityTag[l]).map((label) => ({ label, bg: catTag[label] || priorityTag[label] })) : [];
-    return booked(it) ? [...t, { label: "預定", bg: bookedTag }] : t;
+    return booked(it) ? [...t, { label: "預約", bg: bookedTag }] : t;
 };
 
 const durMin = (t?: string) => travelMin(t || "");
 // 行程真正結束的時間：結束後還有附屬行程（clear）時，加上它的時間
-const endOf = (it: Item) => (it.clear && it.end && !it.clearCut ? addMin(it.end, durMin(it.clear)) : it.end);
+const endOf = (it: Item) => (it.clear && it.end ? addMin(it.end, durMin(it.clear)) : it.end);
 
-// 預定：行程本身有訂好的開始時間，或裡面有預定子行程
-const booked = (it: { id: string; origin?: string; fixed: boolean }) => !!it.fixed || ((detailOfItem(it) || {}).subs || []).some((x) => !!x[4]);
+// 預約：行程本身有訂好的開始時間，或裡面有預約子行程
+const booked = (it: { id: string; origin?: string; fixed: boolean; detail?: Detail }) => !!it.fixed || ((detailOfItem(it) || {}).subs || []).some((x) => !!x[4]);
 
 // 一天的行程表。pick(id) 決定點一列時做什麼（單日檢視、總覽、手機各自不同）
 // 規則和畫布一樣：飯店和出發／退房／抵達是一列；班機和機場是一列；排隊、入關、提前到機場、辦理退房是附屬行程
-// （放在主列前面的顯示開始時間，後面的顯示結束時間）；預定的前一個行程後面有彈性時間
+// （放在主列前面的顯示開始時間，後面的顯示結束時間）；預約的前一個行程後面有彈性時間
 export function buildDay(day: Day, pick: (id: string) => () => void, state: DayState, lastDay = false) {
     const rows: Row[] = [];
     // 飯店、班機的詳情要另外找（用名稱找 placeInfo）
@@ -151,7 +161,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     const waitRow = (id: string, place: string, time: string, label: string, travel = "", legs?: Item["legs"]): Row => ({
         id, kind: "wait", place, travel, legs, time, end: "", name: label, fixed: false, icon: ic.wait, meta: [], onPick: pick(id), op: 1,
     });
-    // 班機列：和飯店列一樣，飛機圖示；起飛、降落是預定時間；可以編輯和刪除
+    // 班機列：和飯店列一樣，飛機圖示；起飛、降落是預約時間；可以編輯和刪除
     const flightRow = (it: Item, label: string): Row => ({ ...hotelRow(it.name, it.time, label, it.id), icon: ic.plane, fixed: true, editOnly: false });
 
     // 早上離開飯店：最後一天、或當晚住另一間飯店時是退房（後面接「辦理退房 15 分」），其他天是出發
@@ -164,23 +174,26 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
 
     day.items.forEach((it, idx) => {
         if (it.flight === "depart") {
-            rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, -durMin(it.lead)), "提前 " + it.lead + "到機場", it.travel, it.legs), warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
-            rows.push(flightRow(it, "起飛"));
+            const leadMin = durMin(it.lead);
+            if (leadMin > 0) {
+                rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, -leadMin), "提前 " + it.lead + "到機場", it.travel, it.legs), warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
+                rows.push(flightRow(it, "起飛"));
+            } else {
+                rows.push({ ...flightRow(it, "起飛"), travel: it.travel, legs: it.legs, warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
+            }
             return;
         }
         if (it.flight === "arrive") {
-            rows.push(flightRow(it, "降落"));
-            rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, durMin(it.clear)), it.clear || "入關"), icon: ic.passport });
+            rows.push({ ...flightRow(it, "降落"), travel: it.travel, legs: it.legs, warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
+            if (it.clear) rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, durMin(it.clear)), it.clear), icon: ic.passport });
             return;
         }
         const place = it.place || placeOf(it.name);
         const q = Number((it.tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
-        // 砍掉的前面的附屬行程（提前到）：不算時間
-        const lead = it.leadCut ? 0 : durMin(it.lead);
-        // 彈性時間：預定行程的前一個行程結束（包括它結束後的附屬行程）到該出發去預定（要提前到、排隊的話再往前）之間空出來的時間，屬於前一個行程
-        // 前一個沒被砍掉的行程
-        const prev = day.items.slice(0, idx).filter((x) => !x.cut).pop() ?? null;
-        // 時間固定：預定，或手動調整過（pinned）
+        const lead = durMin(it.lead);
+        // 彈性時間：預約行程的前一個行程結束（包括它結束後的附屬行程）到該出發去預約（要提前到、排隊的話再往前）之間空出來的時間，屬於前一個行程
+        const prev = idx > 0 ? day.items[idx - 1] : null;
+        // 時間固定：預約，或手動調整過（pinned）
         const fx = it.fixed || !!it.pinned;
         const trv = { travel: it.travel, legs: it.legs, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading };
         if (fx && prev && prev.end && !prev.timeLoading && !it.travelLoading) {
@@ -191,42 +204,55 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
         }
         // 前面的附屬行程（顯示開始時間）：先提前到，再排隊；交通接在第一列
         const before: Row[] = [];
-        if (it.lead && (lead || it.leadCut)) before.push(it.leadCut || it.cut ? { ...waitRow(it.id, place, "", "提前 " + it.lead + "到"), cut: true } : { ...waitRow(it.id, place, it.time ? addMin(it.time, -lead - q) : "", "提前 " + it.lead + "到"), timeLoading: !!it.timeLoading });
-        if (q) before.push(it.cut ? { ...waitRow(it.id, place, "", "排隊等候"), cut: true } : { ...waitRow(it.id, place, it.time ? addMin(it.time, -q) : "", "排隊等候"), timeLoading: !!it.timeLoading });
+        if (lead) before.push({ ...waitRow(it.id, place, it.time ? addMin(it.time, -lead - q) : "", "提前 " + it.lead + "到"), timeLoading: !!it.timeLoading });
+        if (q) before.push({ ...waitRow(it.id, place, it.time ? addMin(it.time, -q) : "", "排隊等候"), timeLoading: !!it.timeLoading });
         if (before.length) Object.assign(before[0], trv);
         if (fx) before.forEach((r) => (r.pre = true));
         rows.push(...before);
         rows.push({
             id: it.id, kind: "plain", place, ...(before.length ? { travel: "" } : trv),
-            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, cut: !!it.cut, hold: it.hold, lead: lead + q, meta: metaOf(it), tags: tagsOf(it), warn: it.warn, actions: true, onPick: pick(it.id), op: 1,
+            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, hold: it.hold, lead: lead + q, meta: metaOf(it), tags: tagsOf(it), warn: it.warn, actions: true, onPick: pick(it.id), op: 1,
         });
         // 後面的附屬行程（顯示結束時間）
-        if (it.clear) rows.push(it.clearCut || it.cut ? { ...waitRow(it.id, place, "", it.clear), cut: true } : { ...waitRow(it.id, place, endOf(it), it.clear), timeLoading: !!it.timeLoading });
+        if (it.clear) rows.push({ ...waitRow(it.id, place, endOf(it), it.clear), timeLoading: !!it.timeLoading });
     });
 
     // 晚上：交通 + 飯店列（抵達）；最後一天不回飯店就沒有
     const backTime = ((day.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1];
     if (day.back && backTime) {
-        const last = day.items.filter((x) => !x.cut).pop() ?? day.items[day.items.length - 1];
+        const last = day.items[day.items.length - 1];
         const lastEnd = last ? endOf(last) : "";
         extra.push({ id: "hotel-pm", name: day.back.name, time: backTime, end: "", fixed: false });
         if (day.backLoading) {
             rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm"), travelLoading: true, timeLoading: true });
         } else if (lastEnd) {
-            const diff = toMin(backTime) - toMin(lastEnd);
+            const diff = day.back.min !== undefined ? day.back.min : toMin(backTime) - toMin(lastEnd);
             const travel = diff > 0 ? day.back.mode + " " + durText(diff) : "";
-            rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel), timeLoading: !!day.backTimeLoading });
+            rows.push({
+                ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel),
+                legs: day.back.legs,
+                travelPinned: !!day.back.travelPinned,
+                travelKept: day.back.travelKept || "",
+                timeLoading: !!day.backTimeLoading,
+            });
         } else {
-            rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm"), timeLoading: !!day.backTimeLoading });
+            const diff = day.back.min;
+            const travel = diff !== undefined && diff > 0 ? day.back.mode + " " + durText(diff) : "";
+            rows.push({
+                ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel),
+                legs: day.back.legs,
+                travelPinned: !!day.back.travelPinned,
+                travelKept: day.back.travelKept || "",
+                timeLoading: !!day.backTimeLoading,
+            });
         }
     }
 
-    // 晚到：點「+N」後，這一列和後面的時間都延後，遇到預定就停；預定趕不上就標「來不及」。
-    // 還沒按的「+N」：後面的行程也先標「+N」、彈性時間顯示剩多少、會趕不上的預定標「來不及」（點了一樣切換成延後）
-    // 預定會不會趕不上：晚到保留時間以內是「勉強」，超過才是「來不及」（點了一樣切換延後）
+    // 晚到：點「+N」後，這一列和後面的時間都延後，遇到預定就停；預定趕不上時只顯示「來不及」（或保留時間內的「勉強」），不顯示「+N」。
+    // 還沒按的「+N」：後面的行程也先標「+N」、彈性時間顯示剩多少、會趕不上的預定只標「來不及」（點了一樣切換成延後）
+    // 預定會不會趕不上：晚到保留時間以內是「勉強」，超過才是「來不及」（有前序「+N」時點了一樣切換延後）
     // 要提前到、排隊的行程，要在那之前到（r.lead 分鐘）
-    const judge = (r: Row, arrive: number, click?: () => void, key?: string) => {
-        const by = arrive - (toMin(r.time) - (r.lead ?? 0));
+    const judgeBy = (r: Row, by: number, click?: () => void, key?: string) => {
         if (by <= 0) return;
         r.missBy = by;
         if (by <= (r.hold ?? 10)) r.tight = true;
@@ -241,8 +267,12 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     let nowKey = "";
     let pendKey = "";
     let prevEnd = "";
+    let preTravel = 0;
     for (const r of rows) {
-        if (r.pre) continue;
+        if (r.pre) {
+            if (r.travel) preTravel = travelMin(r.travel.split("・")[0]);
+            continue;
+        }
         if (r.gap) {
             const d = shift || pend;
             if (d) {
@@ -255,36 +285,52 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             }
             continue;
         }
-        if (r.warn && /^\+\d+$/.test(r.warn)) {
-            const key = day.n + ":" + r.id;
-            const on = !!state.late[key];
-            r.onWarn = () => state.toggleLate(key);
-            r.lateKey = key;
-            shift = on ? Number(r.warn.slice(1)) : 0;
-            toggleNow = on ? r.onWarn : undefined;
-            nowKey = on ? key : "";
-            pend = on ? 0 : Number(r.warn.slice(1));
-            pendClick = on ? undefined : r.onWarn;
-            pendKey = on ? "" : key;
-        } else if (pend && r.fixed) {
-            const arrive = prevEnd ? toMin(prevEnd) + pend + travelMin(r.travel) : 0;
-            judge(r, arrive, pendClick, pendKey);
+        const tr = travelMin((r.travel || "").split("・")[0]) || preTravel;
+        preTravel = 0;
+        if (r.fixed) {
+            const baseBy = r.warn && /^\+\d+$/.test(r.warn) ? Number(r.warn.slice(1)) : 0;
+            r.warn = undefined;
+            if (pend > 0) {
+                const arrive = prevEnd ? toMin(prevEnd) + pend + tr : 0;
+                const by = arrive ? arrive - (toMin(r.time) - (r.lead ?? 0)) : baseBy + pend;
+                judgeBy(r, by, pendClick, pendKey);
+            } else if (shift > 0) {
+                const arrive = prevEnd ? toMin(prevEnd) + tr : 0;
+                const by = arrive ? arrive - (toMin(r.time) - (r.lead ?? 0)) : baseBy + shift;
+                judgeBy(r, by, toggleNow, nowKey);
+            } else if (baseBy > 0) {
+                judgeBy(r, baseBy);
+            }
             pend = 0;
-        } else if (pend && r.time) {
-            r.warn = "+" + pend;
-            r.onWarn = pendClick;
-            r.lateKey = pendKey;
-        } else if (shift && r.fixed) {
-            const arrive = prevEnd ? toMin(prevEnd) + travelMin(r.travel) : 0;
-            judge(r, arrive, toggleNow, nowKey);
             shift = 0;
-        }
-        if (shift && r.time) {
-            r.delayed = true;
-            r.newTime = addMin(r.time, shift);
-            r.newEnd = r.end ? addMin(r.end, shift) : "";
-            r.onWarn = r.onWarn || toggleNow;
-            r.lateKey = r.lateKey || nowKey;
+            toggleNow = undefined;
+            pendClick = undefined;
+            nowKey = "";
+            pendKey = "";
+        } else {
+            if (r.warn && /^\+\d+$/.test(r.warn)) {
+                const key = day.n + ":" + r.id;
+                const on = !!state.late[key];
+                r.onWarn = () => state.toggleLate(key);
+                r.lateKey = key;
+                shift = on ? Number(r.warn.slice(1)) : 0;
+                toggleNow = on ? r.onWarn : undefined;
+                nowKey = on ? key : "";
+                pend = on ? 0 : Number(r.warn.slice(1));
+                pendClick = on ? undefined : r.onWarn;
+                pendKey = on ? "" : key;
+            } else if (pend && r.time) {
+                r.warn = "+" + pend;
+                r.onWarn = pendClick;
+                r.lateKey = pendKey;
+            }
+            if (shift && r.time) {
+                r.delayed = true;
+                r.newTime = addMin(r.time, shift);
+                r.newEnd = r.end ? addMin(r.end, shift) : "";
+                r.onWarn = r.onWarn || toggleNow;
+                r.lateKey = r.lateKey || nowKey;
+            }
         }
         if (r.time) prevEnd = r.delayed ? r.newEnd || r.newTime || "" : r.end || r.time;
     }
@@ -304,7 +350,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             ? { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true }
             : r.travel
               ? { text: t.text, icon: t.icon, legs, pinned: !!r.travelPinned, kept: r.travelKept || "" }
-              : blocks.length > 0 && !r.cut
+              : blocks.length > 0
                 ? { text: "", icon: "", legs: [], pinned: false, kept: "" }
                 : null;
         blocks.push({ place: r.place, travel, rows: [r], ids: [r.id], op: 1, travelOp: 1, travelLocked: false });
@@ -365,16 +411,31 @@ export function slotted(blocks: Block[], slot: { index: number; height: number; 
     return views;
 }
 
-// 選了行程時：其他卡片、同一張卡片的其他列、所有交通都變淡，交通也不能點
+// 選了行程或交通時：其他卡片、同一張卡片的其他列都變淡，點交通可直接切過去看交通詳情
 // 回傳新的物件（不改原本的），Svelte 才知道畫面要更新
-export function applySelection(blocks: Block[], isOn: (b: Block) => boolean, selId: string): Block[] {
+export function applySelection(blocks: Block[], isOn: (b: Block) => boolean, selId: string, selTravelId = ""): Block[] {
+    if (selTravelId) {
+        return blocks.map((b) => {
+            const on = isOn(b);
+            return {
+                ...b,
+                op: on ? 1 : 0.45,
+                travelOp: 1,
+                travelSel: on,
+                travelLocked: false,
+                selId: "__travel__",
+                rows: b.rows.map((r) => ({ ...r, op: on ? 0.45 : 1 })),
+            };
+        });
+    }
     return blocks.map((b) => {
         const on = !selId || isOn(b);
         return {
             ...b,
             op: on ? 1 : 0.45,
             travelOp: on && selId ? 0.45 : 1,
-            travelLocked: !!selId,
+            travelSel: false,
+            travelLocked: false,
             selId,
             rows: b.rows.map((r) => ({ ...r, op: on && selId && r.id !== selId ? 0.45 : 1 })),
         };
@@ -385,8 +446,8 @@ export function applySelection(blocks: Block[], isOn: (b: Block) => boolean, sel
 const backShift = (day: Day, late: Record<string, boolean>) => {
     let shift = 0;
     for (const it of day.items) {
-        if (it.warn && /^\+\d+$/.test(it.warn)) shift = late[day.n + ":" + it.id] ? Number(it.warn.slice(1)) : 0;
-        else if (shift && it.fixed) shift = 0;
+        if (it.fixed || it.pinned) shift = 0;
+        else if (it.warn && /^\+\d+$/.test(it.warn)) shift = late[day.n + ":" + it.id] ? Number(it.warn.slice(1)) : 0;
     }
     return shift;
 };
@@ -414,8 +475,8 @@ export interface Sel {
     tags: { label: string; bg: string }[];
     // 住宿、交通沒有子行程和備案
     places: boolean;
-    subs: { time: string; name: string; note: string; tags: { label: string; bg: string }[]; booked: boolean; meet: string; via: string }[];
-    backups: { name: string; note: string }[];
+    subs: { time: string; name: string; stay: string; note: string; tags: { label: string; bg: string }[]; booked: boolean; meet: string; via: string }[];
+    backups: { name: string; note: string; stay: string; tags: { label: string; bg: string }[] }[];
     info: { k: string; v: string; icon: string }[];
     // 注意事項：踩雷、資訊和提醒放在同一個清單，用標籤區分
     notes: { kind: string; bg: string; text: string }[];
@@ -424,23 +485,24 @@ export interface Sel {
 const infoIcon: Record<string, IconName> = { 集合地點: "loc", 預約方式: "card", 營業時間: "clock", 交通: "tram", 地址: "loc", 門票: "cart", 入住: "bed", 退房: "out", 訂單: "card", 航班: "plane" };
 
 // 行程詳情：一般行程、飯店和班機
-export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], id: string): Sel | null {
+export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], id: string, placeOverrides?: Record<string, Detail>): Sel | null {
     const it = day.items.find((x) => x.id === id) || extra.find((x) => x.id === id);
     if (!it) return null;
     const isStay = /飯店$/.test(it.name);
-    const det: Detail = detailOfItem(it) || placeInfo[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
+    const det: Detail = detailOfItem(it) || placeOverrides?.[it.name] || placeInfo[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
     const tagOf = (label: string) => ({ label, bg: catTag[label] || priorityTag[label] || remindTag });
     // 有時間的子行程依時間排，沒有時間的放在最後
     const subs = [...det.subs.filter((x) => x[0]).sort((a, b) => a[0].localeCompare(b[0])), ...det.subs.filter((x) => !x[0])];
+    const catStr = "cat" in it && it.cat !== undefined ? it.cat : det.cat;
     return {
         name: it.name,
         start: it.time,
         end: it.end,
-        fixed: it.fixed,
-        tags: [...det.cat.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預定", bg: bookedTag }] : [])],
+        fixed: it.fixed || !!("pinned" in it && it.pinned),
+        tags: [...catStr.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預約", bg: bookedTag }] : [])],
         places: det.cat !== "住宿" && det.cat !== "交通",
-        subs: subs.map(([time, name, , note, bk, cat]) => ({ time, name, note, tags: cat ? [tagOf(cat)] : [], booked: !!bk, meet: bk?.meet || "", via: bk?.via || "" })),
-        backups: (det.backups || []).map(([name, note]) => ({ name, note })),
+        subs: subs.map(([time, name, stay, note, bk, cat]) => ({ time, name, stay, note, tags: cat ? [tagOf(cat)] : [], booked: !!bk, meet: bk?.meet || "", via: bk?.via || "" })),
+        backups: (det.backups || []).map(([name, note, cat, stay]) => ({ name, note, stay: stay || "", tags: cat && catTag[cat] ? [tagOf(cat)] : [] })),
         info: det.info.map(([k, v]) => ({ k, v, icon: ic[infoIcon[k] || "loc"] })),
         notes: [
             ...det.tips.map(([k, text]) => ({ kind: tipTag[k][0], bg: tipTag[k][1], text })),
@@ -525,7 +587,7 @@ export function detailRows(sel: Sel): { subs: Row[]; backups: Row[] } {
             name: sb.name,
             fixed: sb.booked,
             keepTime: anyTime,
-            meta: sb.note ? [sb.note] : [],
+            meta: [sb.stay && "停留 " + sb.stay, sb.note].filter(Boolean) as string[],
             tags: sb.tags,
             lines: [...(sb.meet ? [{ k: "集合地點", v: sb.meet }] : []), ...(sb.via ? [{ k: "預約方式", v: sb.via, link: true }] : [])],
             actions: true,
@@ -541,7 +603,8 @@ export function detailRows(sel: Sel): { subs: Row[]; backups: Row[] } {
             end: "",
             name: bk.name,
             fixed: false,
-            meta: bk.note ? [bk.note] : [],
+            meta: [bk.stay && "停留 " + bk.stay, bk.note].filter(Boolean) as string[],
+            tags: bk.tags,
             actions: true,
             onPick: () => {},
             op: 1,

@@ -72,7 +72,7 @@ const { chromium } = require('playwright');
     const detTitle = await dp.locator('.detail h2').innerText();
     const detTags = await dp.locator('.detail .head .tag').allInnerTexts();
     report('desktop: clicking copied card opens detail with origin tags', detTitle === '淺草寺' && detTags.includes('景點') && detTags.includes('必去'), JSON.stringify({ detTitle, detTags }));
-    await dp.locator('.detail .closebar button').click();
+    await dp.locator('.detail .closebar button[aria-label="關閉詳細資訊"]').click();
     await dp.waitForTimeout(300);
 
     // 景點池複製：複製 上野公園 後變成 2 張，拖走 1 張還留 1 張
@@ -129,7 +129,7 @@ const { chromium } = require('playwright');
     await moveTo(rp.x + rp.width / 2, rp.y + rp.height / 2);
     await page.waitForTimeout(250);
     const d1b = await page.locator('.dock.right [data-dock-day="0"]').boundingBox();
-    await moveTo(d1b.x + d1b.width / 2, d1b.y + d1b.height / 2);
+    await moveTo(d1b.x + d1b.width / 2, d1b.y + d1b.height / 2, 2);
     await page.waitForTimeout(1150);
     const ps = await page.locator('.daylist [data-drag-id="sensoji"]').boundingBox();
     await moveTo(200, ps.y + ps.height - 4);

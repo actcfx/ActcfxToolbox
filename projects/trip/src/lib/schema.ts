@@ -2,7 +2,7 @@
 // 改這裡的時候，記得同步更新 AI 說明（src/lib/ai.ts）。
 import { z } from "zod";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const id = z.string().min(1).describe("穩定的識別碼，匯入時用來合併資料；不要改動已經存在的 id");
 const ref = z.string().min(1);
@@ -30,6 +30,11 @@ export const Tip = z.object({
 export const Category = z.enum(["sight", "food", "shop", "hotel", "transport", "other"]);
 export const Priority = z.enum(["must", "want", "maybe"]);
 
+export const InfoEntry = z.object({
+    k: z.string().min(1),
+    v: z.string(),
+});
+
 export const Place = z.object({
     id,
     name: z.string().min(1),
@@ -37,15 +42,30 @@ export const Place = z.object({
     lat: z.number().min(-90).max(90).optional(),
     lng: z.number().min(-180).max(180).optional(),
     address: z.string().optional(),
-    category: Category.default("other"),
+    category: Category.optional(),
     priority: Priority.optional(),
     duration: minutes.optional().describe("預設停留分鐘數"),
     leadTime: minutes.optional().describe("預設要提前抵達幾分鐘，例如國際線機場 150"),
     queue: minutes.optional().describe("預設排隊或等候分鐘數"),
     openHours: z.string().optional().describe("營業時間，例如 09:00-17:00 或 11:00-14:00,17:00-22:00"),
+    info: z.array(InfoEntry).optional().describe("地點的補充資訊欄位（鍵值對）"),
     url: z.string().optional(),
     notes: z.string().optional(),
     tips: z.array(Tip).optional(),
+});
+
+export const PoolEntry = z.object({
+    id,
+    place: ref.optional().describe("對應的 place id；沒有 place 的純筆記卡片可省略"),
+    name: z.string().min(1).optional().describe("沒有 place 時顯示的名稱"),
+    category: Category.optional(),
+    priority: Priority.optional(),
+    duration: minutes.optional(),
+    leadTime: minutes.optional(),
+    queue: minutes.optional(),
+    info: z.array(InfoEntry).optional(),
+    tips: z.array(Tip).optional(),
+    notes: z.string().optional(),
 });
 
 export const Booking = z.object({
@@ -72,13 +92,47 @@ export const Stay = z.object({
 });
 
 export const TravelMode = z.enum(["walk", "transit", "drive", "bicycle", "flight", "other"]);
+export const StepMode = z.enum(["walk", "train", "subway", "shinkansen", "rail", "bus", "taxi", "flight"]);
+
+export const NextTrain = z.object({
+    depart: time.optional(),
+    arrive: time.optional(),
+    trainType: z.string().optional(),
+    trainNo: z.string().optional(),
+});
+
+export const StepLink = z.object({
+    kind: z.enum(["transfer", "direct"]),
+    station: z.string().optional(),
+    minutes: minutes.optional(),
+});
+
+export const TravelStep = z.object({
+    mode: StepMode,
+    minutes: minutes.optional(),
+    depart: time.optional(),
+    arrive: time.optional(),
+    line: z.string().optional(),
+    trainType: z.string().optional(),
+    trainNo: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    nextTrains: z.array(NextTrain).optional(),
+    note: z.string().optional(),
+    link: StepLink.optional().describe("與前一段之間的銜接方式（第 0 段不適用）"),
+});
+
 export const Travel = z.object({
     mode: TravelMode.default("transit"),
     minutes: minutes.optional(),
-    auto: z.boolean().optional().describe("true：由 Google Routes 自動計算；false：手動填寫"),
-    from: ref.optional().describe("出發的 place id；沒填就是前一個項目的地點"),
     distance: z.number().optional().describe("公尺"),
-    key: z.string().optional().describe("計算時的起點、終點和方式，用來判斷要不要重算"),
+    depart: time.optional(),
+    arrive: time.optional(),
+    pinned: z.boolean().optional().describe("true：手動設定，不隨順序變更自動重算"),
+    kept: z.string().optional().describe("使用者按保留時記錄當下的起訖 key，避免重複提示"),
+    from: ref.optional().describe("出發的 place id；沒填就是前一個項目的地點"),
+    key: z.string().optional().describe("自動計算時的起點、終點和方式，用來判斷要不要重算"),
+    steps: z.array(TravelStep).optional(),
 });
 
 export const Reminder = z.object({
@@ -86,7 +140,32 @@ export const Reminder = z.object({
     at: z.string().regex(/^-?\d+[mh]$/, "例如 -30m、-2h、10m").optional().describe("相對於項目開始的時間"),
 });
 
-export const IfEarly = z.object({ place: ref, duration: minutes.optional() });
+export const ClearActivity = z.object({
+    name: z.string().min(1),
+    minutes,
+});
+
+export const SubItem = z.object({
+    id,
+    name: z.string().min(1),
+    time: time.optional(),
+    duration: minutes.optional(),
+    category: Category.optional(),
+    meet: z.string().optional().describe("集合地點"),
+    via: z.string().optional().describe("預約方式"),
+    note: z.string().optional(),
+});
+
+export const BackupItem = z.object({
+    id,
+    name: z.string().min(1),
+    place: ref.optional(),
+    category: Category.optional(),
+    duration: minutes.optional(),
+    note: z.string().optional(),
+});
+
+export const FlightKind = z.enum(["arrive", "depart"]);
 
 export const ItemKind = z.enum(["checkin", "checkout"]);
 export const Item = z.object({
@@ -95,20 +174,38 @@ export const Item = z.object({
     title: z.string().optional().describe("沒有 place 的自由項目要填 title"),
     kind: ItemKind.optional().describe("由 stays 自動產生的入住、退房項目"),
     stay: ref.optional(),
-    start: time.optional().describe("有填就是固定時間；沒填就依前一項推算（彈性）"),
-    end: time.optional().describe("固定的結束時間，例如班機抵達（搭配 endTimezone）"),
+    origin: ref.optional().describe("複製來源的項目 id"),
+    category: Category.optional(),
+    priority: Priority.optional(),
+    start: time.optional().describe("有填就是固定或手動設定時間；沒填就依前一項推算（彈性）"),
+    end: time.optional().describe("固定的結束時間，例如班機抵達或手動結束時間（搭配 endTimezone）"),
+    endPinned: z.boolean().optional().describe("true：結束時間固定，由開始時間往回推算停留長度"),
+    booked: z.boolean().optional().describe("true：已預約時間（延遲時依保留時間顯示來不及或勉強）"),
+    hold: minutes.optional().describe("已預約項目的保留時間（分鐘），沒寫預設 10"),
+    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）"),
+    flight: FlightKind.optional(),
     window: z.object({ earliest: time.optional(), latest: time.optional() }).optional(),
     duration: minutes.optional(),
     leadTime: minutes.optional(),
     queue: minutes.optional(),
+    clear: ClearActivity.optional().describe("結束後的附屬行程，例如入關 60 分"),
     endTimezone: timezone.optional(),
     travel: Travel.optional().describe("從上一個地點到這裡的交通"),
-    alternatives: z.array(ref).optional().describe("備案的 place id"),
-    ifEarly: z.array(IfEarly).optional().describe("提早結束時可以加碼去的地方"),
+    subs: z.array(SubItem).optional().describe("子行程（例如主景點內的小點或餐廳）"),
+    backups: z.array(BackupItem).optional().describe("備案或提早結束時可去的地點"),
+    info: z.array(InfoEntry).optional(),
+    tips: z.array(Tip).optional(),
     reminders: z.array(Reminder).optional(),
     actualEnd: time.optional().describe("旅途中按「已完成」記下的實際結束時間"),
     skipped: z.boolean().optional(),
     notes: z.string().optional(),
+});
+
+export const DayReturn = z.object({
+    stay: ref.optional(),
+    place: ref.optional(),
+    name: z.string().optional(),
+    travel: Travel.optional(),
 });
 
 export const Day = z.object({
@@ -116,9 +213,11 @@ export const Day = z.object({
     timezone: timezone.optional(),
     title: z.string().optional(),
     startTime: time.optional().describe("這天出門的時間，預設用 trip.dayStart"),
+    startPlace: ref.optional().describe("早上出發地點覆寫；沒填時依前一晚住宿推算"),
+    startName: z.string().optional().describe("早上出發地點名稱覆寫"),
+    back: DayReturn.optional().describe("晚上回飯店的地點與交通設定"),
     notes: z.string().optional(),
     items: z.array(Item).default([]),
-    unscheduled: z.array(ref).optional().describe("這天想去但還沒排時間的 place id"),
 });
 
 export const Member = z.object({ id, name: z.string().min(1), color: z.string().optional() });
@@ -182,6 +281,7 @@ export const TripDoc = z.object({
     trip: TripInfo,
     members: z.array(Member).default([]),
     places: z.array(Place).default([]),
+    pool: z.array(PoolEntry).default([]),
     stays: z.array(Stay).default([]),
     bookings: z.array(Booking).default([]),
     days: z.array(Day).default([]),
@@ -189,14 +289,25 @@ export const TripDoc = z.object({
     settlement: Settlement,
 });
 
+export type InfoEntry = z.infer<typeof InfoEntry>;
 export type Tip = z.infer<typeof Tip>;
 export type Place = z.infer<typeof Place>;
+export type PoolEntry = z.infer<typeof PoolEntry>;
 export type Booking = z.infer<typeof Booking>;
 export type Stay = z.infer<typeof Stay>;
+export type StepMode = z.infer<typeof StepMode>;
+export type NextTrain = z.infer<typeof NextTrain>;
+export type StepLink = z.infer<typeof StepLink>;
+export type TravelStep = z.infer<typeof TravelStep>;
 export type Travel = z.infer<typeof Travel>;
 export type TravelMode = z.infer<typeof TravelMode>;
 export type Reminder = z.infer<typeof Reminder>;
+export type ClearActivity = z.infer<typeof ClearActivity>;
+export type SubItem = z.infer<typeof SubItem>;
+export type BackupItem = z.infer<typeof BackupItem>;
+export type FlightKind = z.infer<typeof FlightKind>;
 export type Item = z.infer<typeof Item>;
+export type DayReturn = z.infer<typeof DayReturn>;
 export type Day = z.infer<typeof Day>;
 export type Member = z.infer<typeof Member>;
 export type Split = z.infer<typeof Split>;
@@ -249,4 +360,14 @@ export const MODE_LABEL: Record<TravelMode, string> = {
     bicycle: "腳踏車",
     flight: "飛機",
     other: "其他",
+};
+export const STEP_MODE_LABEL: Record<StepMode, string> = {
+    walk: "步行",
+    train: "電車",
+    subway: "地鐵",
+    shinkansen: "新幹線",
+    rail: "火車",
+    bus: "公車",
+    taxi: "計程車",
+    flight: "飛機",
 };

@@ -1,4 +1,4 @@
-// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑整張卡片有橡皮筋、放開彈回、滑超過按鈕寬度或橡皮筋拉過頭時按鈕拉長不露出底色
+// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑整張卡片有橡皮筋、放開彈回、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
 const { chromium } = require('playwright');
 (async () => {
     const out = process.argv[3];
@@ -58,7 +58,7 @@ const { chromium } = require('playwright');
     const y3 = await page.evaluate(() => scrollY);
     report('horizontal swipe does not scroll the page', y3 === y2 && (await tx(g.locator('.slide'))) === -192, `scroll ${y2} -> ${y3}`);
 
-    // 深色模式、滑超過按鈕寬度（-192px）但還沒到全滑刪除前，按鈕拉長覆蓋露出的範圍，不能露出後面底色
+    // 深色模式、確認收起、部分滑動（不重疊於卡片背後）、超過按鈕寬度、全滑刪除與拉回都維持並排對齊且沒有空隙
     await page.getByRole('button', { name: 'D1 3/1（一）', exact: true }).tap();
     await page.waitForTimeout(700);
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
@@ -69,12 +69,23 @@ const { chromium } = require('playwright');
         const x = Math.round(new DOMMatrix(getComputedStyle(slideEl).transform).m41);
         const actsEl = el.querySelector('.acts');
         const acts = actsEl?.getBoundingClientRect();
-        const btns = [...el.querySelectorAll('.acts .sw')].map((btn) => ({ cls: btn.className, w: btn.getBoundingClientRect().width }));
-        return { x, sr, slide, acts, full: actsEl?.classList.contains('full') ?? false, btns };
+        const actsVisible = actsEl ? getComputedStyle(actsEl).visibility === 'visible' : false;
+        const btns = [...el.querySelectorAll('.acts .sw')].map((btn) => {
+            const r = btn.getBoundingClientRect();
+            return { cls: btn.className, left: r.left, right: r.right, w: r.width };
+        });
+        const tail = el.querySelector('.acts .tail')?.getBoundingClientRect() ?? null;
+        return { x, sr, slide, acts, actsVisible, full: actsEl?.classList.contains('full') ?? false, btns, tail };
     });
 
     const in1Sr = page.locator('.daylist .sr', { has: page.locator('[data-drag-id="in1"]') });
     await in1Sr.scrollIntoViewIfNeeded();
+    const mClosed = await measure(in1Sr);
+    report(
+        'closed card hides actions off-screen right',
+        !mClosed.actsVisible && Boolean(mClosed.acts) && mClosed.acts.left >= mClosed.sr.right - 0.5,
+        JSON.stringify({ actsVisible: mClosed.actsVisible, actsL: mClosed.acts?.left, srR: mClosed.sr.right }),
+    );
     const in1Box = await in1Sr.boundingBox();
     const sx = in1Box.x + in1Box.width - 20;
     const sy = in1Box.y + in1Box.height / 2;
@@ -86,28 +97,35 @@ const { chromium } = require('playwright');
     };
 
     await touch('touchStart', sx, sy);
-    await moveTouch(sx, sy, sx - 250, sy, 14);
+    await moveTouch(sx, sy, sx - 80, sy, 6);
+    await page.waitForTimeout(80);
+    const m0 = await measure(in1Sr);
+    report(
+        'partial swipe (-80px) keeps actions strictly right of card with zero overlap behind slide',
+        m0.x < -50 && m0.x > -150 && m0.actsVisible && Math.abs(m0.acts.left - m0.slide.right) <= 0.5 && Math.abs(m0.acts.top - m0.slide.top) <= 0.5 && Math.abs(m0.acts.bottom - m0.slide.bottom) <= 0.5 && Math.abs(m0.acts.width - 192) <= 0.5,
+        JSON.stringify({ x: m0.x, slideR: m0.slide.right, actsL: m0.acts?.left, slideT: m0.slide.top, actsT: m0.acts?.top, slideB: m0.slide.bottom, actsB: m0.acts?.bottom, actsW: m0.acts?.width }),
+    );
+
+    await moveTouch(sx - 80, sy, sx - 250, sy, 10);
     await page.waitForTimeout(80);
     const m1 = await measure(in1Sr);
-    const sum1 = m1.btns.reduce((a, btn) => a + btn.w, 0);
+    const del1 = m1.btns.find((b) => b.cls.includes('del'));
     report(
         'stretch swipe past -192px before full-delete leaves zero gap (dark mode)',
-        !m1.full && m1.acts && m1.acts.left <= m1.slide.right + 0.5 && Math.abs(m1.acts.right - m1.sr.right) <= 1 && Math.abs(sum1 - m1.acts.width) <= 1 && m1.btns.every((btn) => btn.w > 70),
-        JSON.stringify({ x: m1.x, slideR: m1.slide.right, actsL: m1.acts?.left, actsW: m1.acts?.width, sum1, full: m1.full }),
+        !m1.full && m1.actsVisible && Math.abs(m1.acts.left - m1.slide.right) <= 0.5 && Math.abs(m1.acts.width - 192) <= 0.5 && m1.btns.every((b) => Math.abs(b.w - 64) <= 0.5) && Boolean(del1) && Boolean(m1.tail) && m1.tail.left <= del1.right + 0.5 && m1.tail.right >= m1.sr.right - 0.5,
+        JSON.stringify({ x: m1.x, slideR: m1.slide.right, actsL: m1.acts?.left, actsW: m1.acts?.width, delR: del1?.right, tailL: m1.tail?.left, tailR: m1.tail?.right, srR: m1.sr.right, full: m1.full }),
     );
     if (out) await page.screenshot({ path: `${out}/swipe-stretch-dark.png` });
 
-    // 繼續往左滑超過刪除線：複製與編輯縮到 0，刪除撐滿整段且沒有露出底色
+    // 繼續往左滑超過刪除線：刪除按鈕（連同延伸底條）純靠 transform 滑到最左側蓋住複製與編輯，無縫隙覆蓋整段露出範圍
     await moveTouch(sx - 250, sy, sx - 290, sy, 6);
     await page.waitForTimeout(550);
     const m2 = await measure(in1Sr);
-    const copyW2 = m2.btns.find((btn) => btn.cls.includes('copy'))?.w ?? -1;
-    const editW2 = m2.btns.find((btn) => btn.cls.includes('edit'))?.w ?? -1;
-    const delW2 = m2.btns.find((btn) => btn.cls.includes('del'))?.w ?? 0;
+    const del2 = m2.btns.find((b) => b.cls.includes('del'));
     report(
-        'full-delete swipe fills exposed width with zero gap',
-        m2.full && m2.acts && m2.acts.left <= m2.slide.right + 0.5 && Math.abs(m2.acts.right - m2.sr.right) <= 1 && copyW2 <= 1 && editW2 <= 1 && Math.abs(delW2 - m2.acts.width) <= 1,
-        JSON.stringify({ x: m2.x, slideR: m2.slide.right, actsL: m2.acts?.left, copyW2, editW2, delW2, actsW: m2.acts?.width }),
+        'full-delete swipe covers exposed width via transform with zero gap',
+        m2.full && m2.actsVisible && Math.abs(m2.acts.left - m2.slide.right) <= 0.5 && Boolean(del2) && Math.abs(del2.left - m2.slide.right) <= 1 && Boolean(m2.tail) && m2.tail.left <= del2.right + 0.5 && m2.tail.right >= m2.sr.right - 0.5,
+        JSON.stringify({ x: m2.x, slideR: m2.slide.right, actsL: m2.acts?.left, delL: del2?.left, delR: del2?.right, tailL: m2.tail?.left, tailR: m2.tail?.right, srR: m2.sr.right }),
     );
     if (out) await page.screenshot({ path: `${out}/swipe-full-dark.png` });
 
@@ -115,11 +133,11 @@ const { chromium } = require('playwright');
     await moveTouch(sx - 290, sy, sx - 230, sy, 6);
     await page.waitForTimeout(180);
     const m3 = await measure(in1Sr);
-    const sum3 = m3.btns.reduce((a, btn) => a + btn.w, 0);
+    const del3 = m3.btns.find((b) => b.cls.includes('del'));
     report(
-        'pulling back from full-delete keeps buttons flush mid-transition',
-        !m3.full && m3.acts && m3.acts.left <= m3.slide.right + 0.5 && Math.abs(m3.acts.right - m3.sr.right) <= 1 && Math.abs(sum3 - m3.acts.width) <= 1,
-        JSON.stringify({ x: m3.x, slideR: m3.slide.right, actsL: m3.acts?.left, sum3, actsW: m3.acts?.width }),
+        'pulling back from full-delete keeps actions flush mid-transition',
+        !m3.full && m3.actsVisible && Math.abs(m3.acts.left - m3.slide.right) <= 0.5 && Boolean(del3) && Boolean(m3.tail) && m3.tail.left <= del3.right + 0.5 && m3.tail.right >= m3.sr.right - 0.5,
+        JSON.stringify({ x: m3.x, slideR: m3.slide.right, actsL: m3.acts?.left, delR: del3?.right, tailL: m3.tail?.left, tailR: m3.tail?.right, srR: m3.sr.right }),
     );
     await touch('touchEnd');
     await page.waitForTimeout(700);
@@ -137,15 +155,52 @@ const { chromium } = require('playwright');
     await moveTouch(hx, hy, hx - 160, hy, 12);
     await page.waitForTimeout(80);
     const mh = await measure(hotelSr);
-    const editWh = mh.btns.find((btn) => btn.cls.includes('edit'))?.w ?? 0;
+    const editH = mh.btns.find((b) => b.cls.includes('edit'));
     report(
         'hotel rubber-band overpull past -72px leaves zero gap',
-        mh.x < -90 && mh.acts && mh.acts.left <= mh.slide.right + 0.5 && Math.abs(mh.acts.right - mh.sr.right) <= 1 && Math.abs(editWh - mh.acts.width) <= 1,
-        JSON.stringify({ x: mh.x, slideR: mh.slide.right, actsL: mh.acts?.left, editWh, actsW: mh.acts?.width }),
+        mh.x < -90 && mh.actsVisible && Math.abs(mh.acts.left - mh.slide.right) <= 0.5 && Math.abs(mh.acts.width - 72) <= 0.5 && Boolean(editH) && Boolean(mh.tail) && mh.tail.left <= editH.right + 0.5 && mh.tail.right >= mh.sr.right - 0.5,
+        JSON.stringify({ x: mh.x, slideR: mh.slide.right, actsL: mh.acts?.left, actsW: mh.acts?.width, editR: editH?.right, tailL: mh.tail?.left, tailR: mh.tail?.right, srR: mh.sr.right }),
     );
     await touch('touchEnd');
     await page.waitForTimeout(700);
     report('hotel card springs back to -72px after overpull', (await tx(hotelSr.locator('.slide'))) === -72, await tx(hotelSr.locator('.slide')));
+
+    // 真實刪除：在景點池往左滑開並點擊刪除，確認卡片會被正常移除
+    await page.getByRole('button', { name: '景點', exact: true }).tap();
+    await page.waitForTimeout(700);
+    const poolSr = page.locator('.placelist .sr', { has: page.locator('[data-drag-id="墨田水族館"]') });
+    await poolSr.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    const pBox = await poolSr.boundingBox();
+    await drag(pBox.x + pBox.width - 20, pBox.y + pBox.height / 2, -150, 0);
+    await page.waitForTimeout(650);
+    const pDel = await poolSr.locator('.sw.del').boundingBox();
+    await drag(pDel.x + pDel.width / 2, pDel.y + pDel.height / 2, 0, 0, 1);
+    await page.waitForTimeout(1100);
+    const poolLeft = await page.locator('.placelist [data-drag-id="墨田水族館"]').count();
+    report('real pool swipe delete removes item cleanly', poolLeft === 0, `count=${poolLeft}`);
+
+    // 未傳 ondelete 時（例如 /trip/components/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
+    const compUrl = new URL('components/', process.argv[2]).toString();
+    await page.goto(compUrl);
+    await page.waitForTimeout(700);
+    const demoSr = page.locator('[data-comp="SwipeRow"] .sr').first();
+    await demoSr.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
+    const h0 = (await demoSr.boundingBox()).height;
+    const dBox = await demoSr.boundingBox();
+    await drag(dBox.x + dBox.width - 20, dBox.y + dBox.height / 2, -150, 0);
+    await page.waitForTimeout(650);
+    const dDel = await demoSr.locator('.sw.del').boundingBox();
+    await drag(dDel.x + dDel.width / 2, dDel.y + dDel.height / 2, 0, 0, 1);
+    await page.waitForTimeout(1500);
+    const afterBox = await demoSr.boundingBox();
+    const afterX = await tx(demoSr.locator('.slide'));
+    report(
+        'SwipeRow without ondelete restores height and position after collapse',
+        h0 > 40 && Boolean(afterBox) && Math.abs(afterBox.height - h0) <= 2 && afterX === 0,
+        JSON.stringify({ h0, h1: afterBox?.height, afterX }),
+    );
 
     console.log(errs.length ? errs : 'no page errors');
     await b.close();

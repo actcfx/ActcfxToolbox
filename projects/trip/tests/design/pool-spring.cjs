@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
         await page.waitForTimeout(600);
     };
 
-    // 1. 拖到右邊行程圖示展開成天數，停在 D3 上 1 秒 → 行程頁 D3
+    // 1. 拖到右邊行程圖示展開成天數，停在 D3 上 0.35 秒 → 行程頁 D3
     await page.locator('nav.tabbar button[aria-label="行程"]').dispatchEvent('click');
     await page.waitForTimeout(300);
     await page.locator('nav.dates button', { hasText: 'D1' }).dispatchEvent('click');
@@ -38,33 +38,36 @@ const { chromium } = require('playwright');
     await lift('墨田水族館');
     const rp = await page.locator('.dock.right .pill').boundingBox();
     await moveTo(rp.x + rp.width / 2, rp.y + rp.height / 2);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(180);
     const d3b = await page.locator('.dock.right [data-dock-day="2"]').boundingBox();
-    await moveTo(d3b.x + d3b.width / 2, d3b.y + d3b.height / 2);
-    await page.waitForTimeout(350);
-    const d3Hot = await page.locator('.dock.right [data-dock-day="2"]').evaluate((e) => e.classList.contains('on'));
-    report('hovering dock D3 highlights it before 1s switch', d3Hot && (await tab()) === '景點', String(d3Hot));
-    await page.waitForTimeout(850);
-    report('…then switches to trip D3 after 1s, still dragging', (await tab()) === '行程' && (await dayOn()).startsWith('D3'), (await tab()) + ' ' + (await dayOn()));
+    await moveTo(d3b.x + d3b.width / 2, d3b.y + d3b.height / 2, 2);
+    await page.waitForTimeout(50);
+    const d3Hot = await page.evaluate(() => ({
+        on: !!document.querySelector('.dock.right [data-dock-day="2"]')?.classList.contains('on'),
+        tab: document.querySelector('nav.tabbar [aria-current="page"]')?.getAttribute('aria-label'),
+    }));
+    report('hovering dock D3 highlights it before 0.35s switch', d3Hot.on && d3Hot.tab === '景點', JSON.stringify(d3Hot));
+    await page.waitForTimeout(500);
+    report('…then switches to trip D3 after 0.35s, still dragging', (await tab()) === '行程' && (await dayOn()).startsWith('D3'), (await tab()) + ' ' + (await dayOn()));
     await page.screenshot({ path: `${out}/spring-tab.png` });
     await moveTo(200, 500);
     await page.waitForTimeout(500);
     report('dashed box shown in D3', (await marker()) !== null);
-    // 2. 拖到左邊景點池圖示上停 1 秒 → 回到景點池（原本的列表還在）
+    // 2. 拖到左邊景點池圖示上停 0.35 秒 → 回到景點池（原本的列表還在）
     const lp = await page.locator('.dock.left .pill').boundingBox();
     await moveTo(lp.x + lp.width / 2, lp.y + lp.height / 2);
-    await page.waitForTimeout(1150);
-    report('dwelling 1s on left dock switches back to pool', (await tab()) === '景點', await tab());
+    await page.waitForTimeout(600);
+    report('dwelling 0.35s on left dock switches back to pool', (await tab()) === '景點', await tab());
     await moveTo(200, 500, 4);
     await page.waitForTimeout(300);
     report('back in the pool: the original list again (box shown)', (await marker()) !== null);
     // 3. 再從右邊捷徑跳到 D1，經由日期列切到「總覽」，放進手指下面的那一天（D2 的第一個行程前面）
     const rp2 = await page.locator('.dock.right .pill').boundingBox();
     await moveTo(rp2.x + rp2.width / 2, rp2.y + rp2.height / 2);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(180);
     const d1b = await page.locator('.dock.right [data-dock-day="0"]').boundingBox();
     await moveTo(d1b.x + d1b.width / 2, d1b.y + d1b.height / 2);
-    await page.waitForTimeout(1150);
+    await page.waitForTimeout(600);
     let [tx, ty] = await center('.page:not(.off) nav.dates button:has-text("總覽")');
     await moveTo(tx, ty);
     await page.waitForTimeout(800);

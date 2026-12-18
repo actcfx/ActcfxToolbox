@@ -13,15 +13,16 @@
 //     或拖到日期列的按鈕上停一下，就像按了那個按鈕（transfer.spring）；手指不用放開，接著拖選位置，放開就加進去
 //   - 所有的動畫都在 ui/motion.ts（這裡只呼叫）
 import { flushSync, mount, unmount } from "svelte";
-import { swipe } from "./swipe.svelte";
-import { cssVar, flyIntoDock, landInto, liftScale, returnHome, shrinkToPool } from "./motion";
+import { swipe } from "@toolbox/shared/ui/swipe.svelte";
+import { cancelGrowIn, cssVar, landAfterJump, landInto, liftScale, returnHome, shrinkToPool } from "./motion";
 import type { Row } from "../timeline";
 
 export type DockTarget = {
     key: string;
     rect: DOMRect;
     enter: () => void;
-    drop: (id: string) => void;
+    // 直接放開：加到最後；回傳新的卡片的 id（沒回傳就用原本的 id）
+    drop: (id: string) => string | void;
 };
 type Dock = {
     hit: (x: number, y: number, isInit: boolean) => { target: DockTarget | null; over: boolean };
@@ -42,9 +43,9 @@ type Transfer = {
     ghostRow?: (id: string) => Row | null;
     // 拖到這些按鈕上停一下，就像按了它（例如日期列）
     spring?: string;
-    // 手機側邊捷徑：拖到行程／景點池圖示上展開並切換分頁，或直接放開加入最後
+    // 手機側邊捷徑：拖到行程／景點池圖示上展開並切換分頁，或直接放開加入最後並跳到那一頁
     dock?: Dock;
-    // 放下去會怎樣（寫在放的位置裡，例如「會砍掉 上野公園」）；list 是現在要放進去的列表
+    // 放下去會怎樣（寫在放的位置裡，例如「午餐訂位 晚 30 分」）；list 是現在要放進去的列表
     preview?: (id: string, to: number, list: HTMLElement) => string;
 };
 
@@ -54,10 +55,10 @@ export function retargetDrag() {
     activeDrag?.retarget();
 }
 // 放的位置（給列表的）：第幾個（在其他可以拖的卡片之間）、高度、sort 排序（灰色、排序圖示）或 add 加入（黃色、「+」）、
-// 提示（會砍掉…）、要藏起來的卡片（被拖的那一張；藏起來但要留在頁面上，手機的觸控事件還要送到它）。null 是拿掉
+// 提示（晚到或重複提示）、要藏起來的卡片（被拖的那一張；藏起來但要留在頁面上，手機的觸控事件還要送到它）。null 是拿掉
 export type Slot = { index: number; height: number; mode: "sort" | "add"; label: string; hide: string } | null;
 const slotFns = new WeakMap<HTMLElement, (s: Slot) => void>();
-type Opts = { onMove: (id: string, to: number) => void; transfer?: Transfer; slot: (s: Slot) => void };
+type Opts = { onMove: (id: string, to: number) => void; transfer?: Transfer; slot: (s: Slot) => void; disabled?: boolean };
 
 const HOLD = 450;
 const SLOP = 8;
@@ -66,13 +67,13 @@ const MOUSE_SLOP = 4;
 const EDGE_TOP = 150;
 const EDGE_BOTTOM = 160;
 const EDGE_BOX = 60;
-// 拖進別的列表時，放的位置（「+」）的高度：比卡片小一點，下面有提示（會砍掉…）時再高一點
+// 拖進別的列表時，放的位置（「+」）的高度：比卡片小一點，下面有提示（晚到或重複提示）時再高一點
 const ADD_H = 56;
 const ADD_H_LABEL = 84;
 // 拖到按鈕上停多久按下去（transfer.spring）
 const SPRING = 500;
 // 拖到手機側邊捷徑停多久切換過去（transfer.dock）
-const DOCK_HOLD = 1000;
+export const DOCK_HOLD = 350;
 
 // 診斷用（網址加 ?debug=drag）：畫面最上面列出最近收到的觸控事件，用來查真的手機上為什麼不能拖
 const DEBUG = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "drag";
@@ -127,6 +128,8 @@ export function reorder(node: HTMLElement, opts: Opts) {
     // 景點池變種的浮起來的卡片（mount 的元件）、大小變化的動畫（拖動中保留）
     let ghostCard: ReturnType<typeof mount> | null = null;
     let ghostSizing = "none";
+    let opTr = "";
+    let ghostTr = "";
     // 電腦：拖起行程表裡的行程（lift）後，當作已經拿掉（後面的時間照拿掉的樣子算），原位先顯示放的位置；
     // 還沒移到別的位置前（pristine）放開就放回原位
     let lifted = false;
@@ -150,6 +153,10 @@ export function reorder(node: HTMLElement, opts: Opts) {
     let target = 0;
     let lastTarget = -1;
     let raf = 0;
+    let moveRaf = 0;
+    let hasPending = false;
+    let pendX = 0;
+    let pendY = 0;
     // 列表的間距、放的位置現在在第幾個（-1 是沒有）和它的高度：判斷位置時，放的位置後面的卡片在畫面上往下移了這麼多
     let listGap = 0;
     let slotIdx = -1;
@@ -187,6 +194,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
         // 拖動中不要選到字
         document.body.style.userSelect = "none";
         dragId = el.dataset.dragId ?? "";
+        cancelGrowIn(el);
         const r = el.getBoundingClientRect();
         cardH = r.height;
         // 浮起來的卡片：複製一份放在最上層（fixed）
@@ -215,8 +223,26 @@ export function reorder(node: HTMLElement, opts: Opts) {
             transition: `transform ${cssVar("--ease-time", "0.47s")} ${cssVar("--ease", "ease-out")}`,
             willChange: "transform",
         });
+        opTr = `opacity 0.2s ${cssVar("--ease", "ease-out")}`;
+        ghostTr = "";
         (node.closest(".phone") ?? document.body).appendChild(ghost);
-        if (poolRow) ghostSizing = shrinkToPool(ghost, r, start, poolRow, (c) => (ghostCard = c), phone());
+        if (poolRow) {
+            ghostSizing = shrinkToPool(
+                ghost,
+                r,
+                start,
+                poolRow,
+                (c) => {
+                    ghostCard = c;
+                    ghostSizing = "none";
+                    if (ghost) {
+                        ghostTr = opTr;
+                        ghost.style.transition = opTr;
+                    }
+                },
+                phone(),
+            );
+        }
         // 下一格再放大，才有浮起來的動畫
         requestAnimationFrame(() => ghost && (ghost.style.transform = `translate3d(0, 0, 0) scale(${liftScale(phone())})`));
         document.documentElement.dataset.dragging = "";
@@ -310,6 +336,15 @@ export function reorder(node: HTMLElement, opts: Opts) {
     // 換頁後重新對準（例如另一隻手指點了分頁、日期）：等下一次 update 重新量
     function retarget() {
         if (!active || !current.transfer) return;
+        if (moveRaf) {
+            cancelAnimationFrame(moveRaf);
+            moveRaf = 0;
+        }
+        if (hasPending) {
+            lastX = pendX;
+            lastY = pendY;
+            hasPending = false;
+        }
         forced = true;
         update(lastY, lastX);
     }
@@ -343,7 +378,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
         }, SPRING);
     }
 
-    // 手機側邊捷徑（transfer.dock）：在景點池拖到右邊圖示上展開成天數，在行程表拖到左邊圖示上；停 1 秒切換過去，馬上放開則加到最後
+    // 手機側邊捷徑（transfer.dock）：在景點池拖到右邊圖示上展開成天數，在行程表拖到左邊圖示上；停 DOCK_HOLD 切換過去，馬上放開則加到最後並跳到那一頁
     let dockTarget: DockTarget | null = null;
     let dockOver = false;
     let dockT = 0;
@@ -412,29 +447,60 @@ export function reorder(node: HTMLElement, opts: Opts) {
         return true;
     }
 
+    function flushMove() {
+        if (moveRaf) {
+            cancelAnimationFrame(moveRaf);
+            moveRaf = 0;
+        }
+        if (!hasPending) return;
+        hasPending = false;
+        if (active) update(pendY, pendX);
+    }
+
+    function scheduleMove(y: number, x: number) {
+        pendX = x;
+        pendY = y;
+        hasPending = true;
+        if (!moveRaf) {
+            moveRaf = requestAnimationFrame(() => {
+                moveRaf = 0;
+                if (!hasPending || !active) return;
+                hasPending = false;
+                update(pendY, pendX);
+            });
+        }
+    }
+
     function update(y: number, x = lastX, isInit = false) {
         lastY = y;
         lastX = x;
         if (!ghost || !start) return;
-        // 浮起來的卡片上下左右都跟著手指（滑鼠）；縮成景點池變種的大小變化還在進行時不要打斷（只停掉 transform 的動畫）
-        const opTr = `opacity 0.2s ${cssVar("--ease", "ease-out")}`;
-        ghost.style.transition = ghostSizing === "none" ? opTr : ghostSizing + ", " + opTr;
-        ghost.style.transform = `translate3d(${x - start.x}px, ${y - start.y}px, 0) scale(${liftScale(phone())})`;
-        if (dockAt(x, y, isInit)) return;
-        springAt(x, y);
-        // 手指（滑鼠）下面換了列表（或換頁後）：換過去
-        if (current.transfer) {
-            const t = pick(x, y);
-            if (forced || t !== (none ? null : list)) {
-                forced = false;
-                switchTo(t);
+        const onDock = dockAt(x, y, isInit);
+        if (!onDock) {
+            springAt(x, y);
+            // 手指（滑鼠）下面換了列表（或換頁後）：換過去
+            if (current.transfer) {
+                const t = pick(x, y);
+                if (forced || t !== (none ? null : list)) {
+                    forced = false;
+                    switchTo(t);
+                }
             }
-            if (none) return;
+            if (!none) {
+                const se = list.querySelector<HTMLElement>("[data-drop-slot]");
+                if (se) slotH = wrapIn(list, se).offsetHeight;
+            }
         }
+        // 浮起來的卡片上下左右都跟著手指（滑鼠）；縮成景點池變種的大小變化還在進行時不要打斷（只停掉 transform 的動畫）
+        const nextTr = ghostSizing === "none" ? opTr : ghostSizing + ", " + opTr;
+        if (ghostTr !== nextTr) {
+            ghostTr = nextTr;
+            ghost.style.transition = nextTr;
+        }
+        ghost.style.transform = `translate3d(${x - start.x}px, ${y - start.y}px, 0) scale(${liftScale(phone())})`;
+        if (onDock || none) return;
         // 用浮起來的卡片前進那一邊的點（往下拖：70% 的高度；往上拖：30%）和其他卡片在畫面上的中線比：反應比用正中間快，來回小幅移動也不會跳。
         // 放的位置後面的卡片在畫面上往下移了（放的位置的高度 + 間距）
-        const se = list.querySelector<HTMLElement>("[data-drop-slot]");
-        if (se) slotH = wrapIn(list, se).offsetHeight;
         const gr = ghost.getBoundingClientRect();
         if (y !== prevY) dirY = y > prevY ? 1 : -1;
         prevY = y;
@@ -481,7 +547,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
             else if (lastY > innerHeight - EDGE_BOTTOM) speed = Math.min(14, (lastY - (innerHeight - EDGE_BOTTOM)) / 8);
             if (speed) scrollBy(0, speed);
         }
-        if (speed) update(lastY, lastX);
+        if (speed && !hasPending) update(lastY, lastX);
         raf = requestAnimationFrame(autoScroll);
     }
 
@@ -504,13 +570,15 @@ export function reorder(node: HTMLElement, opts: Opts) {
     }
 
     function drop() {
+        flushMove();
         active = false;
         if (dead) setTimeout(teardown, 1000);
         cancelAnimationFrame(raf);
         document.body.style.userSelect = "";
         clearDragging();
         const docked = dockTarget;
-        dockClear(docked?.key);
+        // 直接放在捷徑上會換頁：捷徑馬上收起，不留在新的頁面上彈跳
+        dockClear();
         springOff();
         if (activeDrag?.retarget === retarget) activeDrag = null;
         const g = ghost;
@@ -529,7 +597,8 @@ export function reorder(node: HTMLElement, opts: Opts) {
         const gc = ghostCard;
         ghostCard = null;
         ghostSizing = "none";
-        if (gc) setTimeout(() => unmount(gc), 1500);
+        ghostTr = "";
+        if (gc) setTimeout(() => unmount(gc), docked ? 2500 : 1500);
         // 放開後的那一下點擊（會打開詳情）擋掉
         const stop = (e: Event) => {
             e.stopPropagation();
@@ -541,10 +610,16 @@ export function reorder(node: HTMLElement, opts: Opts) {
         lifted = false;
         pristine = false;
         if (docked) {
-            // 停在側邊捷徑還沒滿 1 秒就放開：直接加入那一天或景點池的最後，浮起來的卡片飛進捷徑裡
-            docked.drop(id);
+            // 停在側邊捷徑還沒滿 DOCK_HOLD 就放開：加到那一天或景點池的最後，換到那一頁，浮起來的卡片等新頁滑好再落進新的卡片
+            const newId = docked.drop(id) || id;
             current.transfer?.end?.();
-            if (g) flyIntoDock(g, docked.rect);
+            docked.enter();
+            try {
+                flushSync();
+            } catch {
+                // 頁面還在更新中：landAfterJump 會在新頁滑好後再找一次新的卡片
+            }
+            if (g) landAfterJump(g, newId, phone());
         } else if (wasPristine) {
             // 拖起來後沒有移到別的位置就放開：放回原位（拿掉的預覽已經結束，行程回來了）
             clearSlot(node);
@@ -582,7 +657,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
     let touchId = -1;
     const mine = (tl: TouchList) => [...tl].find((t) => t.identifier === touchId);
     const ts = (e: TouchEvent) => {
-        if (active) return;
+        if (current.disabled || active) return;
         if (e.touches.length !== 1) return cancel("touches=" + e.touches.length);
         const hit = hitOf(e.target);
         dbg("touchstart " + (hit ? hit.dataset.dragId : "not a card: " + (e.target as Element)?.className));
@@ -603,7 +678,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
         // 拖動中：擋掉頁面的捲動
         if (!e.cancelable) dbg("touchmove not cancelable (page scrolls)");
         if (e.cancelable) e.preventDefault();
-        update(p.clientY, p.clientX);
+        scheduleMove(p.clientY, p.clientX);
     };
     const te = (e: TouchEvent) => {
         // 另一隻手指放開（例如點了分頁）：不是放開卡片
@@ -621,7 +696,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
     // 電腦：滑鼠按住拖（pointer events，只處理滑鼠；手指交給上面的 touch events）
     let mouse = false;
     const pd = (e: PointerEvent) => {
-        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        if (current.disabled || e.pointerType !== "mouse" || e.button !== 0) return;
         const hit = hitOf(e.target);
         if (!hit) return;
         el = hit;
@@ -645,7 +720,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
             activate();
         }
         e.preventDefault();
-        update(e.clientY, e.clientX);
+        scheduleMove(e.clientY, e.clientX);
     };
     const pu = () => {
         window.removeEventListener("pointermove", pm);
@@ -664,10 +739,17 @@ export function reorder(node: HTMLElement, opts: Opts) {
         slotFns.delete(node);
         if (ghostCard) unmount(ghostCard);
         ghostCard = null;
-        dockClear();
+        if (dockOver || dockKey || dockTarget || dockT) dockClear();
         springOff();
         if (activeDrag?.retarget === retarget) activeDrag = null;
         cancelAnimationFrame(raf);
+        if (moveRaf) {
+            cancelAnimationFrame(moveRaf);
+            moveRaf = 0;
+        }
+        hasPending = false;
+        ghostSizing = "none";
+        ghostTr = "";
         ghost?.remove();
         document.body.style.userSelect = "";
         clearDragging();
