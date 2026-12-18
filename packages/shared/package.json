@@ -2,10 +2,23 @@
     "name": "@toolbox/shared",
     "private": true,
     "type": "module",
-    "description": "Shared parts for the hub and every project: <head> tags, site name, dev tools (feedback, links between dev servers)",
+    "svelte": "./ui/index.ts",
+    "description": "Shared UI primitives, tokens, icons, motion utilities, and dev tools for the hub and every project",
     "exports": {
         "./PageMeta.astro": "./PageMeta.astro",
         "./site.json": "./site.json",
-        "./dev": "./dev/index.mjs"
+        "./dev": "./dev/index.mjs",
+        "./tokens.css": "./tokens.css",
+        "./icons": "./icons.ts",
+        "./theme": "./theme.ts",
+        "./palette": "./palette.ts",
+        "./ui": "./ui/index.ts",
+        "./ui/desktop": "./ui/desktop/index.ts",
+        "./ui/phone": "./ui/phone/index.ts",
+        "./ui/motion": "./ui/motion.ts",
+        "./ui/spring": "./ui/spring.ts",
+        "./ui/glide": "./ui/glide.ts",
+        "./ui/swipe.svelte": "./ui/swipe.svelte.ts",
+        "./ui/timeInput": "./ui/timeInput.ts"
     }
 }

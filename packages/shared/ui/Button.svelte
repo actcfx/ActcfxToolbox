@@ -1,0 +1,155 @@
+<script lang="ts">
+    import Icon from "./Icon.svelte";
+
+    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字；提供 href 時以連結呈現
+    let {
+        label,
+        icon = "",
+        variant = "primary",
+        size = "md",
+        tone = "default",
+        href,
+        disabled = false,
+        onclick,
+    }: {
+        label: string;
+        icon?: string;
+        variant?: "primary" | "soft" | "link" | "floating" | "plain";
+        size?: "sm" | "md" | "lg";
+        tone?: "default" | "warn";
+        href?: string;
+        disabled?: boolean;
+        onclick?: () => void;
+    } = $props();
+
+    const fs = $derived({ sm: 13, md: 14, lg: 16 }[size]);
+    // plain 是一般粗細，其他都是粗體；圖示跟著粗體加描邊（700 時線條多約 0.7px）
+    const stroke = $derived(variant === "plain" ? 0 : (0.7 * 56) / (fs + 2));
+</script>
+
+{#if href}
+    <a {href} class="btn {variant} {size}" class:warn={tone === "warn"} {onclick}>
+        {#if icon}<Icon d={icon} size={fs + 2} {stroke} />{/if}
+        <span class="t">{label}</span>
+    </a>
+{:else}
+    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} {disabled} {onclick}>
+        {#if icon}<Icon d={icon} size={fs + 2} {stroke} />{/if}
+        <span class="t">{label}</span>
+    </button>
+{/if}
+
+<style>
+    .btn {
+        flex: none;
+        height: 34px;
+        padding: 0 12px;
+        border: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: var(--bold);
+        white-space: nowrap;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .btn:hover {
+        text-decoration: none;
+    }
+    .sm {
+        height: 30px;
+        font-size: 13px;
+    }
+    .lg {
+        height: 44px;
+        font-size: 16px;
+    }
+    .primary {
+        border-radius: 9px;
+        background: var(--accent);
+        color: var(--accent-ink);
+    }
+    .soft {
+        border-radius: 9px;
+        background: var(--sub);
+        color: var(--ink);
+    }
+    .link {
+        padding: 0 4px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--accent-text);
+    }
+    .floating {
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.2);
+    }
+    .plain {
+        padding: 0 10px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        font-weight: var(--regular);
+    }
+    /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
+    .btn {
+        transition: background-color 0.15s var(--ease);
+    }
+    @media (hover: hover) {
+        .primary:hover,
+        .floating:hover {
+            background: var(--accent-hover);
+        }
+    }
+    .primary:active,
+    .floating:active {
+        background: var(--accent-press);
+    }
+    @media (hover: hover) {
+        .soft:hover {
+            background: var(--sub-hover);
+        }
+    }
+    .soft:active {
+        background: var(--sub-press);
+    }
+    .soft.warn {
+        background: color-mix(in srgb, var(--warn) 14%, var(--sub));
+        color: var(--warn);
+    }
+    @media (hover: hover) {
+        .soft.warn:hover {
+            background: color-mix(in srgb, var(--warn) 20%, var(--sub));
+        }
+    }
+    .soft.warn:active {
+        background: color-mix(in srgb, var(--warn) 28%, var(--sub));
+    }
+    @media (hover: hover) {
+        .link:hover,
+        .plain:hover {
+            background: var(--sub);
+        }
+    }
+    .link:active,
+    .plain:active {
+        background: var(--sub-press);
+    }
+    .link.warn,
+    .plain.warn {
+        color: var(--warn);
+    }
+    .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+    .btn:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+</style>
