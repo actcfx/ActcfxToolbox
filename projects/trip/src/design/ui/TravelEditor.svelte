@@ -11,6 +11,7 @@
     } from "@toolbox/shared/ui";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
     import { ic } from "@toolbox/shared/icons";
+    import { buildGoogleMapsDirectionsUrl } from "../../lib/mapsApi";
     import type { TravelStep } from "../sample";
     import { durText } from "../timeline";
     import {
@@ -23,6 +24,7 @@
         stepToDraft,
         TRANSIT_STEP_MODES,
         TRAVEL_MODES,
+        travelSourceText,
         type NextTrainDraft,
         type TravelEditorDraft,
         type TravelEditorResult,
@@ -38,31 +40,35 @@
         onsave,
         oncancel,
         onreset,
+        onAutoCalc,
     }: {
         draft: TravelEditorDraft;
         phone?: boolean;
         onsave: (res: TravelEditorResult) => void;
         oncancel: () => void;
         onreset?: () => void;
+        onAutoCalc?: (mode: Exclude<TravelMode, "飛機">) => void;
     } = $props();
 
     let mode = $state<TravelMode>(draft.mode);
     let minutes = $state(draft.minutes);
     let depart = $state(draft.depart);
     let arrive = $state(draft.arrive);
+    let manualEdited = $state(draft.pinned);
 
     let stepUid = 0;
     let nextTrainUid = 0;
     type NextTrainRow = NextTrainDraft & { _id: number };
     type StepRow = Omit<TravelStepDraft, "nextTrains"> & { _id: number; nextTrains: NextTrainRow[] };
-    let steps = $state<StepRow[]>(
-        draft.steps.map((s) => ({
+    function cloneDraftSteps(): StepRow[] {
+        return draft.steps.map((s) => ({
             ...s,
             link: { ...s.link },
             nextTrains: s.nextTrains.map((nt) => ({ ...nt, _id: ++nextTrainUid })),
             _id: ++stepUid,
-        })),
-    );
+        }));
+    }
+    let steps = $state<StepRow[]>(cloneDraftSteps());
 
     function evalTimeFields(departRaw: string, arriveRaw: string, minutesRaw: string) {
         const effDepart = departRaw && parseTimeMin(departRaw) !== null ? departRaw : "";
@@ -116,6 +122,21 @@
         return computedLastArr ? `${firstDep}–${computedLastArr}` : `${firstDep} 出發`;
     });
 
+    const canAutoMode = $derived(mode !== "飛機");
+    const liveMapsUrl = $derived(
+        buildGoogleMapsDirectionsUrl(
+            draft.originPoint ?? (draft.from ? { name: draft.from } : undefined),
+            draft.destPoint ?? (draft.to ? { name: draft.to } : undefined),
+            mode,
+        ),
+    );
+    const sourceNote = $derived(!draft.pinned && mode === draft.mode ? travelSourceText(draft.source, mode) : "");
+    const unavailReason = $derived(!draft.pinned && mode === draft.mode ? draft.reason || "" : "");
+    const isAutoSubmit = $derived(
+        canAutoMode &&
+            !hasSteps &&
+            ((!manualEdited && mode !== draft.mode) || (minutes.trim() === "" && depart.trim() === "" && arrive.trim() === "")),
+    );
     const mainTime = $derived(evalTimeFields(depart, arrive, minutes));
     const canSave = $derived(
         hasSteps
@@ -128,23 +149,37 @@
                       (!isScheduledStepMode(steps[i].mode) ||
                           nextTrainTimes[i].every((nt) => nt.departValid && nt.arriveValid)),
               )
-            : mainTime.departValid && mainTime.arriveValid && mainTime.effMinutes !== null,
+            : mainTime.departValid && mainTime.arriveValid && (mainTime.effMinutes !== null || isAutoSubmit),
     );
 
     const stepModeOptions: SelectOption[] = TRANSIT_STEP_MODES.map((m) => ({ value: m, label: m }));
 
     function switchMode(next: TravelMode) {
-        if (next !== "大眾運輸" && hasSteps && !minutes.trim() && !arrive.trim() && stepsTotalMin > 0) {
+        if (!manualEdited && next !== "飛機") {
+            if (next !== draft.mode) {
+                minutes = "";
+                depart = "";
+                arrive = "";
+                steps = [];
+            } else {
+                minutes = draft.minutes;
+                depart = draft.depart;
+                arrive = draft.arrive;
+                steps = cloneDraftSteps();
+            }
+        } else if (next !== "大眾運輸" && hasSteps && !minutes.trim() && !arrive.trim() && stepsTotalMin > 0) {
             minutes = String(stepsTotalMin);
         }
         mode = next;
     }
 
     function addStep() {
+        manualEdited = true;
         steps = [...steps, { ...stepToDraft(null), nextTrains: [], _id: ++stepUid }];
     }
 
     function removeStep(id: number) {
+        manualEdited = true;
         steps = steps.filter((s) => s._id !== id);
     }
 
@@ -176,6 +211,17 @@
                 depart: "",
                 arrive: "",
                 steps: builtSteps,
+            });
+            return;
+        }
+        if (isAutoSubmit) {
+            onsave({
+                mode,
+                minutes: 0,
+                depart: "",
+                arrive: "",
+                steps: [],
+                auto: true,
             });
             return;
         }
@@ -251,6 +297,8 @@
                         clearable
                         tone={depart ? "accent" : "default"}
                         label="出發時間"
+                        oninput={() => (manualEdited = true)}
+                        onchange={() => (manualEdited = true)}
                     />
                 </div>
                 <div class="col">
@@ -266,9 +314,11 @@
                         hint={mainTime.arriveInvalid ? "不可早於出發時間" : ""}
                         label="抵達時間"
                         oninput={(v) => {
+                            manualEdited = true;
                             if (v) minutes = "";
                         }}
                         onchange={(v) => {
+                            manualEdited = true;
                             if (v) minutes = "";
                         }}
                     />
@@ -282,13 +332,15 @@
                         min={0}
                         unit="分"
                         align="right"
-                        placeholder={mainTime.minAuto || "0"}
+                        placeholder={mainTime.minAuto && mainTime.minAuto !== "0" ? mainTime.minAuto : canAutoMode ? "自動" : "0"}
                         tone={minutes ? "accent" : "default"}
                         label="交通時間"
                         oninput={(v) => {
+                            manualEdited = true;
                             if (v) arrive = "";
                         }}
                         onchange={(v) => {
+                            manualEdited = true;
                             if (v) arrive = "";
                         }}
                     />
@@ -612,9 +664,37 @@
         </section>
     {/if}
 
-    {#if draft.pinned && onreset}
+    {#if unavailReason}
+        <p class="unavailnote" role="status">{unavailReason}</p>
+    {/if}
+
+    {#if sourceNote}
+        <p class="sourcenote" role="status">{sourceNote}</p>
+    {/if}
+
+    {#if (draft.pinned && onreset) || (canAutoMode && onAutoCalc) || liveMapsUrl}
         <div class="footer">
-            <Button variant="soft" size={phone ? "md" : "sm"} label="恢復自動計算" onclick={onreset} />
+            {#if canAutoMode && onAutoCalc}
+                <Button
+                    variant="soft"
+                    size={phone ? "md" : "sm"}
+                    label={`依「${mode}」自動計算`}
+                    onclick={() => onAutoCalc(mode as Exclude<TravelMode, "飛機">)}
+                />
+            {/if}
+            {#if draft.pinned && onreset}
+                <Button variant="soft" size={phone ? "md" : "sm"} label="恢復自動計算" onclick={onreset} />
+            {/if}
+            {#if liveMapsUrl}
+                <Button
+                    variant="soft"
+                    size={phone ? "md" : "sm"}
+                    icon={ic.map}
+                    label="在 Google 地圖查看路線"
+                    href={liveMapsUrl}
+                    external
+                />
+            {/if}
         </div>
     {/if}
 </div>
@@ -904,11 +984,28 @@
     .phone .linkchipwrap {
         height: 44px;
     }
+    .unavailnote {
+        margin: 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--sub);
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink2);
+    }
+    .sourcenote {
+        margin: 0;
+        padding: 0 2px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--ink2);
+    }
     .footer {
         padding-top: 4px;
         display: flex;
         align-items: center;
         justify-content: flex-start;
-        gap: 10px;
+        gap: 8px;
+        flex-wrap: wrap;
     }
 </style>

@@ -31,17 +31,21 @@
     import {
         activeEntry,
         addTripMember,
+        autoCalcTravel,
         canRedo,
         canUndo,
         changeLog,
         createItem,
         createLocalTrip,
+        createPoolPlace,
         deleteExpense,
         deleteLocalTrip,
         deleteTransfer,
         detailForTravel,
         draftForCreate,
         draftForItem,
+        draftForPoolCreate,
+        draftForPoolEdit,
         draftForTravel,
         duplicateItem,
         duplicatePlace,
@@ -94,13 +98,15 @@
         undo,
         updateHotel,
         updateItem,
+        updatePoolPlace,
         updateTravel,
         updateTripRate,
         whoName,
     } from "./order.svelte";
     import { buildDayMapData, buildOverviewMapData } from "./mapData";
     import type { ItemEditorResult } from "./itemPatch";
-    import type { TravelEditorResult } from "./travelPatch";
+    import type { TravelEditorResult, TravelMode } from "./travelPatch";
+    import { ZH_TO_TRAVEL_MODE } from "./docAdapter";
     import { reorder, type Slot } from "./ui/reorder";
     import { deleteWithMerge, popIn, popOut, reflow } from "./ui/motion";
     import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "./timeline";
@@ -210,6 +216,8 @@
         | { kind: "create"; di: number }
         | { kind: "item"; di: number; id: string; returnDetail: boolean }
         | { kind: "travel"; di: number; id: string; returnDetail: boolean }
+        | { kind: "pool-create" }
+        | { kind: "pool-edit"; id: string }
         | null;
     let editing = $state<EditTarget>(null);
     const editDraft = $derived.by(() =>
@@ -219,7 +227,11 @@
               ? draftForCreate(editing.di)
               : editing.kind === "item"
                 ? draftForItem(editing.di, editing.id)
-                : null,
+                : editing.kind === "pool-create"
+                  ? draftForPoolCreate()
+                  : editing.kind === "pool-edit"
+                    ? draftForPoolEdit(editing.id)
+                    : null,
     );
     const travelDetail = $derived.by(() => (travelSel ? detailForTravel(travelSel.di, travelSel.id) : null));
     const travelDraft = $derived.by(() => (editing?.kind === "travel" ? draftForTravel(editing.di, editing.id) : null));
@@ -230,7 +242,11 @@
               ? "create:" + editing.di
               : editing.kind === "item"
                 ? "edit:" + editing.di + ":" + editing.id
-                : "travel:" + editing.di + ":" + editing.id,
+                : editing.kind === "pool-create"
+                  ? "pool-create"
+                  : editing.kind === "pool-edit"
+                    ? "pool-edit:" + editing.id
+                    : "travel:" + editing.di + ":" + editing.id,
     );
 
     const pickItem = (id: string) => () => {
@@ -282,10 +298,32 @@
         travelSel = { di, id };
         editing = { kind: "travel", di, id, returnDetail };
     }
+    function openPoolCreate() {
+        if (ro) return;
+        if (view === "overview" && ovMode === "map") ovMode = "list";
+        item = "";
+        travelSel = null;
+        editing = { kind: "pool-create" };
+    }
+    function openPoolEdit(id: string) {
+        if (ro) return;
+        if (view === "overview" && ovMode === "map") ovMode = "list";
+        item = "";
+        travelSel = null;
+        editing = { kind: "pool-edit", id };
+    }
     function saveEdit(res: ItemEditorResult) {
         if (!editing || editing.kind === "travel") return;
         const curEdit = editing;
         editing = null;
+        if (curEdit.kind === "pool-create") {
+            createPoolPlace(res);
+            return;
+        }
+        if (curEdit.kind === "pool-edit") {
+            updatePoolPlace(curEdit.id, res);
+            return;
+        }
         if (curEdit.kind === "create") {
             createItem(res);
             day = res.dayIndex;
@@ -309,6 +347,13 @@
         updateTravel(di, id, res);
         travelSel = returnDetail ? { di, id } : null;
     }
+    function autoCalcTravelEdit(mode: Exclude<TravelMode, "飛機">) {
+        if (!editing || editing.kind !== "travel") return;
+        const { di, id, returnDetail } = editing;
+        editing = null;
+        autoCalcTravel(di, id, ZH_TO_TRAVEL_MODE[mode] as "transit" | "walk" | "drive");
+        travelSel = returnDetail ? { di, id } : null;
+    }
     function resetTravelEdit() {
         if (!editing || editing.kind !== "travel") return;
         const { di, id, returnDetail } = editing;
@@ -327,7 +372,14 @@
         }
     }
     function deleteFromEdit() {
-        if (!editing || editing.kind !== "item") return;
+        if (!editing) return;
+        if (editing.kind === "pool-edit") {
+            const { id } = editing;
+            editing = null;
+            removePlace(id);
+            return;
+        }
+        if (editing.kind !== "item") return;
         const { di, id } = editing;
         editing = null;
         delItem(di, shown[di].n)(id);
@@ -542,7 +594,7 @@
             <aside class="pool" aria-label="景點池" style:width="{poolW}px">
                 <div class="poolhead">
                     <h2>景點池 <span class="count">{cards.length}</span></h2>
-                    {#if !ro}<Button size="sm" label="＋ 新增地點" />{/if}
+                    {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                 </div>
                 <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
                 <FilterGroup bind:selected={filter} options={poolFilterOptions} size="sm" label="篩選景點池" />
@@ -561,6 +613,7 @@
                                     shell
                                     row={p.row}
                                     oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
+                                    onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
                                     ondelete={ro ? undefined : () => removePlace(p.row!.id)}
                                 />
                             {/if}
@@ -620,7 +673,7 @@
                                 {#if travelDraft}
                                     <div class="detailscroll editorscroll">
                                         {#key editKey}
-                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} />
+                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
                                         {/key}
                                     </div>
                                 {:else if editDraft}
@@ -632,7 +685,7 @@
                                                 onsave={saveEdit}
                                                 oncancel={cancelEdit}
                                                 ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
-                                                ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" ? deleteFromEdit : undefined}
+                                                ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" || editDraft.mode === "pool-edit" ? deleteFromEdit : undefined}
                                                 onPlaceSearch={searchPlaces}
                                                 onPlaceResolve={resolvePlace}
                                             />
@@ -880,7 +933,7 @@
         {#if travelDraft}
             <div class="detailscroll editorscroll">
                 {#key editKey}
-                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} />
+                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
                 {/key}
             </div>
         {:else if editDraft}
@@ -892,7 +945,7 @@
                         onsave={saveEdit}
                         oncancel={cancelEdit}
                         ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
-                        ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" ? deleteFromEdit : undefined}
+                        ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" || editDraft.mode === "pool-edit" ? deleteFromEdit : undefined}
                         onPlaceSearch={searchPlaces}
                         onPlaceResolve={resolvePlace}
                     />

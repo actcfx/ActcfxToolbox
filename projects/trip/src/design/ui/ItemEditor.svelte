@@ -2,7 +2,7 @@
     import { Button, ChoiceChip, IconButton, Segmented, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
-    import { isGoogleMapsUrl, type PlaceCandidate } from "../../lib/mapsApi";
+    import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
     import { CAT_TO_ZH } from "../docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
     import TripCard from "./TripCard.svelte";
@@ -40,7 +40,7 @@
         oncancel: () => void;
         ondelete?: () => void;
         ontoPool?: () => void;
-        onPlaceSearch?: (query: string) => Promise<PlaceCandidate[]>;
+        onPlaceSearch?: (query: string) => Promise<PlaceCandidate[] | PlaceSearchResponse>;
         onPlaceResolve?: (input: { url?: string; placeId?: string }) => Promise<PlaceCandidate | null>;
     } = $props();
 
@@ -88,6 +88,8 @@
     let suggestions = $state<PlaceCandidate[]>([]);
     let placeBusy = $state(false);
     let placeHint = $state("");
+    let placeHintTone = $state<"muted" | "error">("muted");
+    let searchDisabled = $state(false);
     let searchTimer = 0;
     let placeReqSeq = 0;
 
@@ -97,10 +99,16 @@
     const isHotelAm = $derived(draft.mode === "hotel-am");
     const isHotelPm = $derived(draft.mode === "hotel-pm");
     const isRegular = $derived(draft.mode === "create" || draft.mode === "edit");
+    const isPool = $derived(draft.mode === "pool-create" || draft.mode === "pool-edit");
     const isSub = $derived(draft.mode === "sub-create" || draft.mode === "sub-edit");
     const isBackup = $derived(draft.mode === "backup-create" || draft.mode === "backup-edit");
     const isChild = $derived(isSub || isBackup);
-    const isCreate = $derived(draft.mode === "create" || draft.mode === "sub-create" || draft.mode === "backup-create");
+    const isCreate = $derived(
+        draft.mode === "create" ||
+            draft.mode === "sub-create" ||
+            draft.mode === "backup-create" ||
+            draft.mode === "pool-create",
+    );
 
     const effStart = $derived(start ? (parseTimeMin(start) !== null ? start : "") : draft.autoStart);
     const endAuto = $derived(end ? "" : calcEndTime(effStart, duration));
@@ -118,23 +126,27 @@
     const heading = $derived(
         draft.mode === "create"
             ? "新增行程"
-            : draft.mode === "sub-create"
-              ? "新增子行程"
-              : draft.mode === "sub-edit"
-                ? "編輯子行程"
-                : draft.mode === "backup-create"
-                  ? "新增備案"
-                  : draft.mode === "backup-edit"
-                    ? "編輯備案"
-                    : draft.mode === "flight"
-                      ? "編輯班機"
-                      : draft.mode === "hotel-am"
-                        ? draft.checkout
-                            ? "退房飯店"
-                            : "出發飯店"
-                        : draft.mode === "hotel-pm"
-                          ? "返回飯店"
-                          : "編輯行程",
+            : draft.mode === "pool-create"
+              ? "新增地點"
+              : draft.mode === "pool-edit"
+                ? "編輯地點"
+                : draft.mode === "sub-create"
+                  ? "新增子行程"
+                  : draft.mode === "sub-edit"
+                    ? "編輯子行程"
+                    : draft.mode === "backup-create"
+                      ? "新增備案"
+                      : draft.mode === "backup-edit"
+                        ? "編輯備案"
+                        : draft.mode === "flight"
+                          ? "編輯班機"
+                          : draft.mode === "hotel-am"
+                            ? draft.checkout
+                                ? "退房飯店"
+                                : "出發飯店"
+                            : draft.mode === "hotel-pm"
+                              ? "返回飯店"
+                              : "編輯行程",
     );
 
     const categoryOptions: SelectOption[] = [
@@ -327,12 +339,14 @@
         if (!q) {
             placeBusy = false;
             placeHint = "";
+            placeHintTone = "muted";
             return;
         }
         if (isGoogleMapsUrl(q)) {
             if (!onPlaceResolve) return;
             const seq = ++placeReqSeq;
             placeBusy = true;
+            placeHintTone = "muted";
             placeHint = "正在解析 Google 地圖連結…";
             searchTimer = window.setTimeout(() => {
                 onPlaceResolve({ url: q })
@@ -341,14 +355,17 @@
                         placeBusy = false;
                         if (cand) {
                             applyResolvedPlace(cand);
+                            placeHintTone = "muted";
                             placeHint = "已從 Google 地圖帶入地點資訊";
                         } else {
+                            placeHintTone = "error";
                             placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
                         }
                     })
                     .catch(() => {
                         if (seq !== placeReqSeq) return;
                         placeBusy = false;
+                        placeHintTone = "error";
                         placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
                     });
             }, 180);
@@ -357,16 +374,45 @@
 
         placeBusy = false;
         placeHint = "";
-        if (q.length < 2 || !onPlaceSearch) return;
+        placeHintTone = "muted";
+        if (q.length < 2 || !onPlaceSearch || searchDisabled) return;
         const seq = ++placeReqSeq;
         searchTimer = window.setTimeout(() => {
+            if (seq !== placeReqSeq || name.trim() !== q) return;
+            placeHintTone = "muted";
+            placeHint = "正在搜尋 Google 地圖…";
             onPlaceSearch(q)
-                .then((list) => {
+                .then((raw) => {
                     if (seq !== placeReqSeq || name.trim() !== q) return;
-                    suggestions = list;
+                    const res: PlaceSearchResponse = Array.isArray(raw) ? { status: "ok", places: raw } : raw;
+                    if (res.status === "disabled") {
+                        searchDisabled = true;
+                        suggestions = [];
+                        placeHint = "";
+                        placeHintTone = "muted";
+                        return;
+                    }
+                    if (res.status === "error") {
+                        suggestions = [];
+                        placeHintTone = "error";
+                        placeHint = res.message || "搜尋失敗，請稍後再試或直接手動輸入";
+                        return;
+                    }
+                    if (res.places.length > 0) {
+                        suggestions = res.places;
+                        placeHint = "";
+                        placeHintTone = "muted";
+                    } else {
+                        suggestions = [];
+                        placeHintTone = "muted";
+                        placeHint = "Google 地圖查無相符地點，可直接手動輸入";
+                    }
                 })
                 .catch(() => {
-                    if (seq === placeReqSeq) suggestions = [];
+                    if (seq !== placeReqSeq) return;
+                    suggestions = [];
+                    placeHintTone = "error";
+                    placeHint = "搜尋失敗，請稍後再試或直接手動輸入";
                 });
         }, 350);
     }
@@ -374,6 +420,7 @@
     async function pickSuggestion(cand: PlaceCandidate) {
         suggestions = [];
         applyResolvedPlace(cand);
+        placeHintTone = "muted";
         if (!onPlaceResolve) {
             placeHint = "已從 Google 地圖帶入地點資訊";
             return;
@@ -413,11 +460,11 @@
         onsave({
             dayIndex,
             name: name.trim(),
-            start,
-            booked: isSub ? !!(meet.trim() || via.trim()) : start ? booked : false,
+            start: isPool ? "" : start,
+            booked: isPool ? false : isSub ? !!(meet.trim() || via.trim()) : start ? booked : false,
             hold: start && booked && isRegular ? (posInt(hold) ?? 10) : undefined,
-            end,
-            duration: end ? undefined : posInt(duration),
+            end: isPool ? "" : end,
+            duration: !isPool && end ? undefined : posInt(duration),
             queue: posInt(queue),
             lead: posInt(lead),
             clearName: clearName.trim(),
@@ -501,7 +548,7 @@
             oninput={handleNameInput}
         />
         {#if placeHint}
-            <p class="placehint" role="status">{placeHint}</p>
+            <p class="placehint" class:err={placeHintTone === "error"} role={placeHintTone === "error" ? "alert" : "status"}>{placeHint}</p>
         {/if}
         {#if suggestions.length > 0 && !placeBusy}
             <div class="suglist" role="listbox" aria-label="地點搜尋建議">
@@ -691,6 +738,33 @@
                     {/each}
                 </div>
             {/if}
+        </section>
+    {:else if isPool}
+        <section>
+            <div class="row3">
+                <div class="col">
+                    <span class="lbl">停留時間</span>
+                    <TextField {phone} bind:value={duration} type="number" min={0} unit="分" align="right" placeholder="0" label="停留時間" />
+                </div>
+                <div class="col">
+                    <span class="lbl">排隊時間</span>
+                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="排隊時間" />
+                </div>
+                <div class="col">
+                    <span class="lbl">提前抵達</span>
+                    <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
+                </div>
+            </div>
+            <div class="row2">
+                <div class="col">
+                    <span class="lbl">分類</span>
+                    <SelectField {phone} bind:value={category} options={categoryOptions} label="分類" />
+                </div>
+                <div class="col">
+                    <span class="lbl">優先度</span>
+                    <SelectField {phone} bind:value={priority} options={priorityOptions} label="優先度" />
+                </div>
+            </div>
         </section>
     {:else if isSub}
         <section>
@@ -910,7 +984,7 @@
         </section>
     {/if}
 
-    {#if (draft.mode === "edit" || isFlight || draft.mode === "sub-edit" || draft.mode === "backup-edit") && (ontoPool || ondelete)}
+    {#if (draft.mode === "edit" || draft.mode === "pool-edit" || isFlight || draft.mode === "sub-edit" || draft.mode === "backup-edit") && (ontoPool || ondelete)}
         <div class="footer" class:end={!ontoPool}>
             {#if ontoPool}
                 <Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />
@@ -920,7 +994,13 @@
                     variant="soft"
                     tone="warn"
                     size={phone ? "md" : "sm"}
-                    label={draft.mode === "sub-edit" ? "刪除子行程" : draft.mode === "backup-edit" ? "刪除備案" : "刪除行程"}
+                    label={draft.mode === "pool-edit"
+                        ? "刪除地點"
+                        : draft.mode === "sub-edit"
+                          ? "刪除子行程"
+                          : draft.mode === "backup-edit"
+                            ? "刪除備案"
+                            : "刪除行程"}
                     onclick={ondelete}
                 />
             {/if}
@@ -1105,6 +1185,9 @@
         margin: 0;
         font-size: 12px;
         color: var(--ink2);
+    }
+    .placehint.err {
+        color: var(--warn);
     }
     .suglist {
         display: flex;

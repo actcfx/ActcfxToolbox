@@ -290,4 +290,51 @@ describe("travelPatch", () => {
             legs: undefined,
         });
     });
+
+    it("preserves auto travel source, clears source when pinned, and builds directions mapsUrl", () => {
+        for (const src of ["google", "navitime", "estimate"] as const) {
+            const draft = travelToDraft("淺草寺", "東京晴空塔", "大眾運輸 18 分", false, "大眾運輸 18 分", { source: src });
+            expect(draft.source).toBe(src);
+            const detail = buildTravelDetail({
+                ...draft,
+                originPoint: { name: "淺草寺", placeId: "ChIJasakusa" },
+                destPoint: { name: "東京晴空塔", lat: 35.7101, lng: 139.8107 },
+            });
+            expect(detail.source).toBe(src);
+            expect(detail.mapsUrl).toBe(
+                "https://www.google.com/maps/dir/?api=1&origin=%E6%B7%BA%E8%8D%89%E5%AF%BA&origin_place_id=ChIJasakusa&destination=35.7101%2C139.8107&travelmode=transit",
+            );
+        }
+
+        const pinnedDraft = travelToDraft("淺草寺", "東京晴空塔", "大眾運輸 18 分", true, "大眾運輸 18 分", {
+            source: "navitime",
+        });
+        expect(pinnedDraft.source).toBeUndefined();
+        const pinnedDetail = buildTravelDetail(pinnedDraft);
+        expect(pinnedDetail.source).toBeUndefined();
+        expect(pinnedDetail.mapsUrl).toContain("https://www.google.com/maps/dir/?api=1");
+
+        const flightDetail = buildTravelDetail(travelToDraft("桃園機場", "成田機場", "飛機 3 小時", false, ""));
+        expect(flightDetail.mapsUrl).toBeUndefined();
+
+        const unavailDraft = travelToDraft("淺草寺", "秘密景點", "大眾運輸 ？", false, "", {
+            source: "unavailable",
+            reason: "終點缺少地址或座標，無法計算路線",
+        });
+        expect(unavailDraft.source).toBe("unavailable");
+        expect(unavailDraft.reason).toBe("終點缺少地址或座標，無法計算路線");
+        const unavailDetail = buildTravelDetail(unavailDraft);
+        expect(unavailDetail.unavailable).toBe(true);
+        expect(unavailDetail.reason).toBe("終點缺少地址或座標，無法計算路線");
+
+        const pinnedUnavailDraft = travelToDraft("淺草寺", "秘密景點", "大眾運輸 15 分", true, "", {
+            source: "unavailable",
+            reason: "終點缺少地址或座標，無法計算路線",
+        });
+        expect(pinnedUnavailDraft.source).toBeUndefined();
+        expect(pinnedUnavailDraft.reason).toBeUndefined();
+        const pinnedUnavailDetail = buildTravelDetail(pinnedUnavailDraft);
+        expect(pinnedUnavailDetail.unavailable).toBeUndefined();
+        expect(pinnedUnavailDetail.reason).toBeUndefined();
+    });
 });

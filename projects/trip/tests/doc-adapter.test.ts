@@ -7,10 +7,11 @@ import {
     designSampleDoc,
     docToDesignView,
     itemResultToDocPatch,
+    poolResultToSchema,
     seedTravelCacheFromDoc,
     travelResultToDocTravel,
 } from "../src/design/docAdapter";
-import { travelKey } from "../src/design/travel";
+import { modeTravelKey, travelKey } from "../src/design/travel";
 import type { ItemEditorResult } from "../src/design/itemPatch";
 import type { TravelEditorResult } from "../src/design/travelPatch";
 
@@ -185,5 +186,99 @@ describe("docAdapter", () => {
         expect(readDoc(ydoc).pool.length).toBe(9);
         expect(readDoc(ydoc).days[0].items.length).toBe(5);
         undo.destroy();
+    });
+
+    it("supports mode-aware travel keys, unavailable travel display without fake estimates, PendingEdge item ids, and poolResultToSchema", () => {
+        expect(modeTravelKey("A", "B", "transit")).toBe("A→B");
+        expect(modeTravelKey("A", "B", "walk")).toBe("A→B|walk");
+        expect(modeTravelKey("A", "B", "drive")).toBe("A→B|drive");
+
+        const doc = designSampleDoc();
+        doc.days[0].items.push({
+            id: "addr_stop",
+            title: "代官山咖啡館",
+            info: [{ k: "地址", v: "東京都澀谷區猿樂町 17-5" }],
+            travel: { mode: "walk" },
+        });
+        doc.days[0].items.push({
+            id: "missing_addr",
+            title: "無地址測試點",
+            travel: {
+                mode: "transit",
+                source: "unavailable",
+                reason: "終點缺少地址",
+                key: travelKey("代官山咖啡館", "無地址測試點"),
+            },
+        });
+        const view = docToDesignView(doc);
+        const edge = view.pendingEdges.find((e) => e.id === "addr_stop");
+        expect(edge).toMatchObject({
+            di: 0,
+            fromItemId: "skytree",
+            toItemId: "addr_stop",
+            mode: "walk",
+            key: modeTravelKey("東京晴空塔", "代官山咖啡館", "walk"),
+        });
+        const addrStopView = view.days[0].items.find((x) => x.id === "addr_stop");
+        expect(addrStopView?.travel).toBe("步行 ？");
+        const missingView = view.days[0].items.find((x) => x.id === "missing_addr");
+        expect(missingView?.travel).toBe("大眾運輸 ？");
+        expect(missingView?.travelMeta).toEqual({ source: "unavailable", reason: "終點缺少地址" });
+        expect(view.pendingEdges.find((e) => e.id === "missing_addr")).toBeUndefined();
+
+        expect(
+            poolResultToSchema(
+                {
+                    dayIndex: 0,
+                    name: "新宿御苑",
+                    start: "",
+                    booked: false,
+                    end: "",
+                    duration: 90,
+                    queue: 15,
+                    lead: 10,
+                    category: "景點",
+                    priority: "必去",
+                    info: [{ k: "地址", v: "東京都新宿區內藤町 11" }],
+                    notes: [{ kind: "remind", text: "早上去" }],
+                    place: {
+                        googlePlaceId: "ChIJgyoen456",
+                        name: "新宿御苑",
+                        address: "東京都新宿區內藤町 11",
+                        lat: 35.6852,
+                        lng: 139.7101,
+                    },
+                },
+                "p_g1",
+            ),
+        ).toEqual({
+            place: "p_g1",
+            category: "sight",
+            priority: "must",
+            duration: 90,
+            queue: 15,
+            leadTime: 10,
+            info: [{ k: "地址", v: "東京都新宿區內藤町 11" }],
+            tips: [{ kind: "reminder", text: "早上去" }],
+        });
+
+        expect(
+            poolResultToSchema({
+                dayIndex: 0,
+                name: "自訂筆記地點",
+                start: "",
+                booked: false,
+                end: "",
+                duration: 45,
+                category: "美食",
+                priority: "",
+                info: [],
+                notes: [],
+            }),
+        ).toEqual({
+            name: "自訂筆記地點",
+            category: "food",
+            duration: 45,
+        });
     });
 });

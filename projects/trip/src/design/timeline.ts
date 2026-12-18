@@ -223,11 +223,12 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
         const last = day.items[day.items.length - 1];
         const lastEnd = last ? endOf(last) : "";
         extra.push({ id: "hotel-pm", name: day.back.name, time: backTime, end: "", fixed: false });
+        const backUnknown = !day.back.travelPinned && (day.back.travelMeta?.source === "unavailable" || !!day.back.travelMeta?.reason);
         if (day.backLoading) {
             rows.push({ ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm"), travelLoading: true, timeLoading: true });
         } else if (lastEnd) {
             const diff = day.back.min !== undefined ? day.back.min : toMin(backTime) - toMin(lastEnd);
-            const travel = diff > 0 ? day.back.mode + " " + durText(diff) : "";
+            const travel = backUnknown ? `${day.back.mode} ？` : diff > 0 ? day.back.mode + " " + durText(diff) : "";
             rows.push({
                 ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel),
                 legs: day.back.legs,
@@ -237,7 +238,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             });
         } else {
             const diff = day.back.min;
-            const travel = diff !== undefined && diff > 0 ? day.back.mode + " " + durText(diff) : "";
+            const travel = backUnknown ? `${day.back.mode} ？` : diff !== undefined && diff > 0 ? day.back.mode + " " + durText(diff) : "";
             rows.push({
                 ...hotelRow(day.back.name, backTime, "抵達", "hotel-pm", travel),
                 legs: day.back.legs,

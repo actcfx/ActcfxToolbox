@@ -6,9 +6,51 @@ const { chromium } = require('playwright');
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const errs = [];
 
+    const installMockRoutes = async (target, roomId) => {
+        await target.route('**/trip/api/**', async (route) => {
+            const req = route.request();
+            const url = new URL(req.url());
+            if (url.pathname === '/trip/api/config') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ routes: true, places: true }),
+                });
+            }
+            if (url.pathname === '/trip/api/trips' && req.method() === 'POST') {
+                return route.fulfill({
+                    status: 201,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: roomId,
+                        edit: `${roomId}.editkey123456789012`,
+                        view: `${roomId}.viewkey123456789012`,
+                    }),
+                });
+            }
+            if (url.pathname === `/trip/api/room/${roomId}`) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ role: 'edit' }),
+                });
+            }
+            if (url.pathname === '/trip/api/route' && req.method() === 'POST') {
+                await new Promise((r) => setTimeout(r, 700));
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ minutes: 20, distance: 12000, source: 'google' }),
+                });
+            }
+            return route.fulfill({ status: 404, body: 'not found' });
+        });
+    };
+
     // 1. 電腦：D1 刪除中間行程（in1）、檢查融合進行中 -> 計算中 -> 計算完成後的更新狀態
     const dp = await b.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
     dp.on('pageerror', (e) => errs.push(e.message));
+    await installMockRoutes(dp, 'mergedesk001');
     await dp.goto(process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
 
@@ -189,6 +231,7 @@ const { chromium } = require('playwright');
 
     // 4. 手機（深色模式）：全滑刪除接續融合動畫 -> 計算中 -> 計算完成；景點池卡片仍正常刪除
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    await installMockRoutes(ctx, 'mergephone01');
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(process.argv[2] + '?layout=phone');

@@ -13,17 +13,39 @@ export interface PlaceCandidate {
     url?: string;
 }
 
+export type RouteSource = "google" | "navitime";
+
 export interface RouteApiResult {
     minutes: number;
     distance?: number;
     depart?: string;
     arrive?: string;
     steps?: TravelStep[];
+    source?: RouteSource;
 }
+
+export type RouteApiResponse =
+    | { ok: true; route: RouteApiResult }
+    | { ok: false; status: number; code?: string; error?: string };
 
 export interface MapsConfig {
     routes: boolean;
     places: boolean;
+    jpTransit?: boolean;
+}
+
+export interface PlaceSearchResponse {
+    status: "ok" | "disabled" | "error";
+    places: PlaceCandidate[];
+    message?: string;
+}
+
+export interface DirectionsPoint {
+    name?: string;
+    address?: string;
+    lat?: number;
+    lng?: number;
+    placeId?: string;
 }
 
 const API = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/").replace(/\/$/, "")}/api`;
@@ -43,44 +65,70 @@ export function getMapsConfig(): Promise<MapsConfig> {
         configPromise = fetch(`${API}/config`)
             .then(async (r) => {
                 if (!r.ok) return { routes: false, places: false };
-                const data = (await r.json()) as { routes?: boolean; places?: boolean };
-                return { routes: !!data.routes, places: !!data.places };
+                const data = (await r.json()) as { routes?: boolean; places?: boolean; jpTransit?: boolean };
+                return {
+                    routes: !!data.routes,
+                    places: !!data.places,
+                    ...(data.jpTransit ? { jpTransit: true } : {}),
+                };
             })
             .catch(() => ({ routes: false, places: false }));
     }
     return configPromise;
 }
 
-export async function fetchRouteApi(
+export async function fetchRouteApiWithStatus(
     tripKey: string,
     body: {
-        origin: { lat?: number; lng?: number; placeId?: string };
-        destination: { lat?: number; lng?: number; placeId?: string };
+        origin: { lat?: number; lng?: number; placeId?: string; address?: string };
+        destination: { lat?: number; lng?: number; placeId?: string; address?: string };
         mode: Exclude<TravelMode, "flight" | "other">;
         departure?: number;
         timezone?: string;
     },
-): Promise<RouteApiResult | null> {
-    if (!tripKey) return null;
+): Promise<RouteApiResponse> {
+    if (!tripKey) return { ok: false, status: 0, error: "missing key" };
     try {
         const r = await fetch(`${API}/route`, {
             method: "POST",
             headers: { "content-type": "application/json", "x-trip-key": tripKey },
             body: JSON.stringify(body),
         });
-        if (!r.ok) return null;
-        return (await r.json()) as RouteApiResult;
+        if (!r.ok) {
+            const data = (await r.json().catch(() => null)) as { code?: string; error?: string } | null;
+            return {
+                ok: false,
+                status: r.status,
+                ...(data?.code ? { code: data.code } : {}),
+                ...(data?.error ? { error: data.error } : {}),
+            };
+        }
+        return { ok: true, route: (await r.json()) as RouteApiResult };
     } catch {
-        return null;
+        return { ok: false, status: 0, error: "network" };
     }
 }
 
-export async function searchPlacesApi(
+export async function fetchRouteApi(
+    tripKey: string,
+    body: {
+        origin: { lat?: number; lng?: number; placeId?: string; address?: string };
+        destination: { lat?: number; lng?: number; placeId?: string; address?: string };
+        mode: Exclude<TravelMode, "flight" | "other">;
+        departure?: number;
+        timezone?: string;
+    },
+): Promise<RouteApiResult | null> {
+    const res = await fetchRouteApiWithStatus(tripKey, body);
+    return res.ok ? res.route : null;
+}
+
+export async function searchPlacesWithStatus(
     tripKey: string,
     query: string,
     opts?: { lat?: number; lng?: number; language?: string },
-): Promise<PlaceCandidate[]> {
-    if (!tripKey || !query.trim()) return [];
+): Promise<PlaceSearchResponse> {
+    if (!tripKey || !query.trim()) return { status: "disabled", places: [] };
     try {
         const r = await fetch(`${API}/place/search`, {
             method: "POST",
@@ -91,12 +139,80 @@ export async function searchPlacesApi(
                 ...(opts?.language ? { language: opts.language } : {}),
             }),
         });
-        if (!r.ok) return [];
+        if (!r.ok) {
+            const message =
+                r.status === 429
+                    ? "搜尋請求過於頻繁或已達配額上限，請稍後再試或直接手動輸入"
+                    : "搜尋失敗，請稍後再試或直接手動輸入";
+            return { status: "error", places: [], message };
+        }
         const data = (await r.json()) as { places?: PlaceCandidate[] };
-        return Array.isArray(data.places) ? data.places : [];
+        return { status: "ok", places: Array.isArray(data.places) ? data.places : [] };
     } catch {
-        return [];
+        return { status: "error", places: [], message: "搜尋失敗，請稍後再試或直接手動輸入" };
     }
+}
+
+export async function searchPlacesApi(
+    tripKey: string,
+    query: string,
+    opts?: { lat?: number; lng?: number; language?: string },
+): Promise<PlaceCandidate[]> {
+    const res = await searchPlacesWithStatus(tripKey, query, opts);
+    return res.places;
+}
+
+function formatDirectionsParam(
+    point: DirectionsPoint | undefined,
+    labelKey: "origin" | "destination",
+    placeIdKey: "origin_place_id" | "destination_place_id",
+): [string, string][] {
+    if (!point) return [];
+    const name = point.name?.trim();
+    const address = point.address?.trim();
+    const placeId = point.placeId?.trim();
+    const hasCoords =
+        typeof point.lat === "number" &&
+        Number.isFinite(point.lat) &&
+        typeof point.lng === "number" &&
+        Number.isFinite(point.lng);
+    if (placeId && (name || address)) {
+        return [
+            [labelKey, (name || address)!],
+            [placeIdKey, placeId],
+        ];
+    }
+    if (hasCoords) {
+        return [[labelKey, `${point.lat},${point.lng}`]];
+    }
+    if (address || name) {
+        return [[labelKey, (address || name)!]];
+    }
+    return [];
+}
+
+export function buildGoogleMapsDirectionsUrl(
+    origin?: DirectionsPoint,
+    destination?: DirectionsPoint,
+    mode?: string,
+): string {
+    if (mode === "飛機" || mode === "flight") return "";
+    const originPairs = formatDirectionsParam(origin, "origin", "origin_place_id");
+    const destPairs = formatDirectionsParam(destination, "destination", "destination_place_id");
+    if (!originPairs.length || !destPairs.length) return "";
+    const params = new URLSearchParams([["api", "1"], ...originPairs, ...destPairs]);
+    const gmode =
+        mode === "步行" || mode === "walk"
+            ? "walking"
+            : mode === "開車" || mode === "drive"
+              ? "driving"
+              : mode === "bicycle"
+                ? "bicycling"
+                : mode === "大眾運輸" || mode === "transit"
+                  ? "transit"
+                  : "";
+    if (gmode) params.set("travelmode", gmode);
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
 export async function resolvePlaceApi(

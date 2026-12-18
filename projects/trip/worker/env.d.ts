@@ -7,12 +7,14 @@ declare global {
         TripRoom: DurableObjectNamespace<TripRoom>;
         ASSETS: Fetcher;
         GOOGLE_MAPS_SERVER_KEY?: string;
+        NAVITIME_RAPIDAPI_KEY?: string;
     }
     namespace Cloudflare {
         interface Env {
             TripRoom: DurableObjectNamespace<TripRoom>;
             ASSETS: Fetcher;
             GOOGLE_MAPS_SERVER_KEY?: string;
+            NAVITIME_RAPIDAPI_KEY?: string;
         }
     }
 }

@@ -12,12 +12,56 @@ export interface PlaceCandidate {
     url?: string;
 }
 
+export type RouteSource = "google" | "navitime";
+
 export interface ComputedRoute {
     minutes: number;
     distance?: number;
     depart?: string;
     arrive?: string;
     steps?: TravelStep[];
+    source?: RouteSource;
+}
+
+export interface RawNavitimePoint {
+    type: "point";
+    name?: string;
+    node_id?: string;
+    node_types?: string[];
+    coord?: { lat?: number; lon?: number };
+}
+
+export interface RawNavitimeMove {
+    type: "move" | "transport";
+    move?: string;
+    line_name?: string;
+    from_time?: string;
+    to_time?: string;
+    time?: number;
+    distance?: number;
+    transport?: {
+        type?: string;
+        name?: string;
+        destination?: { name?: string; id?: string };
+        fare?: { unit_0?: number; ticket?: number };
+    };
+}
+
+export type RawNavitimeSection = RawNavitimePoint | RawNavitimeMove | { type?: string };
+
+export interface RawNavitimeResponse {
+    items?: {
+        summary?: {
+            time?: number;
+            distance?: number;
+            move?: {
+                time?: number;
+                distance?: number;
+                fare?: { unit_0?: number; ticket?: number };
+            };
+        };
+        sections?: RawNavitimeSection[];
+    }[];
 }
 
 export interface RawRouteStep {
@@ -43,8 +87,9 @@ export interface RawRouteStep {
 
 export interface RawGooglePlace {
     id?: string;
-    displayName?: { text?: string };
+    displayName?: { text?: string; languageCode?: string };
     formattedAddress?: string;
+    postalAddress?: { regionCode?: string };
     location?: { latitude?: number; longitude?: number };
     primaryType?: string;
     googleMapsUri?: string;
@@ -65,11 +110,12 @@ export const TRANSIT_ROUTE_FIELD_MASK = [
     "routes.legs.steps.transitDetails.stopCount",
 ].join(",");
 
-// Text Search 僅請求 Pro Tier 欄位（不請求 regularOpeningHours，避免觸發 Enterprise 計費）
+// Text Search 僅請求 Pro Tier 欄位（places.postalAddress 同屬 Pro Tier，不請求 regularOpeningHours 避免觸發 Enterprise 計費）
 export const PLACES_SEARCH_FIELD_MASK = [
     "places.id",
     "places.displayName",
     "places.formattedAddress",
+    "places.postalAddress",
     "places.location",
     "places.primaryType",
     "places.googleMapsUri",
@@ -79,6 +125,7 @@ export const PLACE_DETAIL_FIELD_MASK = [
     "id",
     "displayName",
     "formattedAddress",
+    "postalAddress",
     "location",
     "primaryType",
     "googleMapsUri",
@@ -89,11 +136,14 @@ export const PLACE_TEXT_DETAIL_FIELD_MASK = [
     "places.id",
     "places.displayName",
     "places.formattedAddress",
+    "places.postalAddress",
     "places.location",
     "places.primaryType",
     "places.googleMapsUri",
     "places.regularOpeningHours.weekdayDescriptions",
 ].join(",");
+
+export const PLACE_LOCAL_NAME_FIELD_MASK = "displayName,formattedAddress";
 
 export function mapVehicleTypeToStepMode(vehicleType?: string): StepMode {
     switch (vehicleType) {
@@ -290,6 +340,206 @@ export function parseRoutesSteps(
     };
 }
 
+// ── 日本範圍判斷與 NAVITIME RapidAPI（route_transit）備援解析 ──
+
+export function isInJapan(lat: number, lng: number): boolean {
+    return (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= 24.0 &&
+        lat <= 46.0 &&
+        lng >= 122.5 &&
+        lng <= 154.0
+    );
+}
+
+/** 將 epoch 毫秒格式化成 JST 本地時間字串 YYYY-MM-DDTHH:mm:ss（不含時區位移） */
+export function formatJstLocalTime(epochMs: number): string {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+    }).formatToParts(new Date(epochMs));
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+    const hh = get("hour") === "24" ? "00" : get("hour");
+    return `${get("year")}-${get("month")}-${get("day")}T${hh}:${get("minute")}:${get("second")}`;
+}
+
+const SUBWAY_LINE_RE = /地下鉄|メトロ|都営|市営地下鉄|Osaka\s*Metro/i;
+const NAVITIME_TRAIN_TYPE_MAP: Record<string, string> = {
+    rapid_train: "快速",
+    express_train: "急行",
+    limited_express: "特急",
+    liner: "ライナー",
+};
+
+function cleanNavitimeStopName(raw?: string): string | undefined {
+    const name = raw?.trim();
+    if (!name) return undefined;
+    const low = name.toLowerCase();
+    if (low === "start" || low === "goal") return undefined;
+    return name;
+}
+
+function mapNavitimeStepMode(moveKind: string, line?: string): StepMode {
+    if (moveKind === "walk") return "walk";
+    if (moveKind === "superexpress_train" || (line && line.includes("新幹線"))) return "shinkansen";
+    if (moveKind === "subway" || (line && SUBWAY_LINE_RE.test(line))) return "subway";
+    if (moveKind === "bus" || moveKind === "local_bus" || moveKind === "highway_bus" || moveKind === "shuttle_bus") {
+        return "bus";
+    }
+    if (moveKind === "taxi") return "taxi";
+    if (moveKind === "domestic_flight" || moveKind === "flight") return "flight";
+    return "train";
+}
+
+interface NavitimeParsedEntry {
+    step: TravelStep;
+    fromTime?: string;
+    toTime?: string;
+}
+
+/** 將 NAVITIME RapidAPI /route_transit 回應轉為行程用的 ComputedRoute（不含時刻表 depart/arrive） */
+export function parseNavitimeRoute(raw: RawNavitimeResponse | null | undefined): ComputedRoute | null {
+    const item = raw?.items?.[0];
+    if (!item) return null;
+
+    const sections = item.sections ?? [];
+    const rawParsed: NavitimeParsedEntry[] = [];
+
+    for (let i = 0; i < sections.length; i++) {
+        const sec = sections[i];
+        if (!sec || (sec.type !== "move" && sec.type !== "transport")) continue;
+        const s = sec as RawNavitimeMove;
+        const moveKind = (s.move || s.transport?.type || "").toLowerCase();
+        const line = (s.line_name || s.transport?.name || "").trim() || undefined;
+        const mode = mapNavitimeStepMode(moveKind, line);
+
+        let minutes: number | undefined;
+        if (typeof s.time === "number" && Number.isFinite(s.time) && s.time > 0) {
+            minutes = Math.round(s.time);
+        } else if (s.from_time && s.to_time) {
+            const diff = Math.round((Date.parse(s.to_time) - Date.parse(s.from_time)) / 60_000);
+            if (Number.isFinite(diff) && diff > 0) minutes = diff;
+        }
+        if (mode === "walk" && (!minutes || minutes <= 0)) continue;
+
+        const mappedType = NAVITIME_TRAIN_TYPE_MAP[moveKind];
+        const trainType = mappedType && (!line || !line.includes(mappedType)) ? mappedType : undefined;
+
+        let from: string | undefined;
+        let to: string | undefined;
+        if (mode !== "walk") {
+            const prevSec = sections[i - 1];
+            const nextSec = sections[i + 1];
+            if (prevSec?.type === "point") from = cleanNavitimeStopName((prevSec as RawNavitimePoint).name);
+            if (nextSec?.type === "point") to = cleanNavitimeStopName((nextSec as RawNavitimePoint).name);
+        }
+
+        const destName = s.transport?.destination?.name?.trim();
+        const fareRaw = s.transport?.fare?.unit_0 ?? s.transport?.fare?.ticket;
+        const fare = typeof fareRaw === "number" && Number.isFinite(fareRaw) && fareRaw > 0 ? Math.round(fareRaw) : undefined;
+        const noteParts = [
+            destName ? `往 ${destName}` : "",
+            fare !== undefined ? `約 ¥${fare}` : "",
+        ].filter(Boolean);
+
+        const step: TravelStep = {
+            mode,
+            ...(minutes !== undefined ? { minutes } : {}),
+            ...(line && mode !== "walk" ? { line } : {}),
+            ...(trainType && mode !== "walk" ? { trainType } : {}),
+            ...(from ? { from } : {}),
+            ...(to ? { to } : {}),
+            ...(noteParts.length && mode !== "walk" ? { note: noteParts.join("・") } : {}),
+        };
+        rawParsed.push({ step, fromTime: s.from_time, toTime: s.to_time });
+    }
+
+    // 合併兩段乘車之間 10 分鐘以內的轉乘步行
+    const entries: NavitimeParsedEntry[] = [];
+    for (let i = 0; i < rawParsed.length; i++) {
+        const cur = rawParsed[i];
+        const prev = entries[entries.length - 1];
+        const next = rawParsed[i + 1];
+        if (
+            cur.step.mode === "walk" &&
+            (cur.step.minutes ?? 0) <= 10 &&
+            prev &&
+            prev.step.mode !== "walk" &&
+            next &&
+            next.step.mode !== "walk"
+        ) {
+            const station = prev.step.to || next.step.from;
+            next.step.link = {
+                kind: "transfer",
+                ...(station ? { station } : {}),
+                ...(cur.step.minutes ? { minutes: cur.step.minutes } : {}),
+            };
+            continue;
+        }
+        entries.push(cur);
+    }
+
+    // 相鄰兩段皆為乘車且尚未指定銜接時，判斷為直通運轉或轉乘
+    for (let i = 1; i < entries.length; i++) {
+        const prev = entries[i - 1];
+        const cur = entries[i];
+        if (prev.step.mode === "walk" || cur.step.mode === "walk") continue;
+        if (cur.step.link) continue;
+        const station = prev.step.to || cur.step.from;
+        const sameStation = !!(prev.step.to && cur.step.from && prev.step.to === cur.step.from);
+        let gapMin: number | undefined;
+        if (prev.toTime && cur.fromTime) {
+            const pMs = Date.parse(prev.toTime);
+            const cMs = Date.parse(cur.fromTime);
+            if (Number.isFinite(pMs) && Number.isFinite(cMs)) {
+                gapMin = Math.round((cMs - pMs) / 60_000);
+            }
+        }
+        const sameTime = !!(prev.toTime && cur.fromTime && prev.toTime === cur.fromTime) || gapMin === 0;
+        if (RAIL_DIRECT_SET.has(prev.step.mode) && RAIL_DIRECT_SET.has(cur.step.mode) && sameStation && sameTime) {
+            cur.step.link = { kind: "direct", ...(station ? { station } : {}) };
+            continue;
+        }
+        cur.step.link = {
+            kind: "transfer",
+            ...(station ? { station } : {}),
+            ...(gapMin !== undefined && gapMin > 0 ? { minutes: gapMin } : {}),
+        };
+    }
+
+    const steps = entries.map((e) => e.step);
+    let minutes = 0;
+    if (steps.length > 0) {
+        minutes = steps.reduce((sum, st) => {
+            const linkMin = st.link?.kind === "transfer" && st.link.minutes && st.link.minutes > 0 ? st.link.minutes : 0;
+            return sum + (st.minutes ?? 0) + linkMin;
+        }, 0);
+    } else {
+        const summaryMin = item.summary?.move?.time ?? item.summary?.time;
+        if (typeof summaryMin === "number" && Number.isFinite(summaryMin) && summaryMin > 0) {
+            minutes = Math.round(summaryMin);
+        }
+    }
+    if (!(minutes > 0)) return null;
+
+    const rawDist = item.summary?.move?.distance ?? item.summary?.distance;
+    const distance = typeof rawDist === "number" && Number.isFinite(rawDist) && rawDist > 0 ? Math.round(rawDist) : undefined;
+
+    return {
+        minutes,
+        ...(distance !== undefined ? { distance } : {}),
+        ...(steps.length ? { steps } : {}),
+        source: "navitime",
+    };
+}
+
 // ── Google Maps 網址安全驗證與解析 ──
 
 const SHORT_MAPS_HOSTS = new Set(["maps.app.goo.gl", "goo.gl"]);
@@ -440,7 +690,68 @@ export function parseGoogleMapsUrl(u: URL): {
     return out;
 }
 
-// ── Google Places API (New) 正規化 ──
+// ── Google Places API (New) 正規化與當地語言判斷 ──
+
+const REGION_LOCAL_LANGUAGE: Record<string, string> = {
+    JP: "ja",
+    TW: "zh-TW",
+    HK: "zh-HK",
+    MO: "zh-HK",
+    CN: "zh-CN",
+    KR: "ko",
+    TH: "th",
+    VN: "vi",
+    ID: "id",
+    MY: "ms",
+    FR: "fr",
+    DE: "de",
+    AT: "de",
+    CH: "de",
+    IT: "it",
+    ES: "es",
+    PT: "pt",
+    NL: "nl",
+    SE: "sv",
+    NO: "no",
+    DK: "da",
+    FI: "fi",
+    PL: "pl",
+    CZ: "cs",
+    HU: "hu",
+    GR: "el",
+    TR: "tr",
+    RU: "ru",
+    US: "en",
+    GB: "en",
+    CA: "en",
+    AU: "en",
+    NZ: "en",
+    SG: "en",
+    IE: "en",
+    PH: "en",
+};
+
+export function localLanguageForRegion(regionCode?: string): string | undefined {
+    const code = regionCode?.trim().toUpperCase();
+    if (!code) return undefined;
+    return REGION_LOCAL_LANGUAGE[code];
+}
+
+export function inferLocalLanguageFromCoords(lat?: number, lng?: number): string | undefined {
+    if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return undefined;
+    }
+    if ((lat >= 30.0 && lat <= 46.0 && lng >= 130.0 && lng <= 154.0) || (lat >= 24.0 && lat < 33.0 && lng >= 122.5 && lng <= 132.0)) {
+        return "ja";
+    }
+    if (lat >= 21.8 && lat <= 25.4 && lng >= 119.3 && lng <= 122.1) {
+        return "zh-TW";
+    }
+    if (lat >= 33.1 && lat <= 38.7 && lng >= 124.5 && lng < 129.8) {
+        return "ko";
+    }
+    return undefined;
+}
 
 const TYPE_MAP: [string, Category][] = [
     ["restaurant", "food"],

@@ -40,6 +40,8 @@ export interface TravelMeta {
     depart?: string;
     arrive?: string;
     steps?: TravelStep[];
+    source?: "google" | "navitime" | "estimate" | "unavailable";
+    reason?: string;
 }
 
 export interface Anchor {

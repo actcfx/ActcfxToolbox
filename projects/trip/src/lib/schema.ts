@@ -92,6 +92,8 @@ export const Stay = z.object({
 });
 
 export const TravelMode = z.enum(["walk", "transit", "drive", "bicycle", "flight", "other"]);
+export const TravelSource = z.enum(["google", "navitime", "estimate", "unavailable"]);
+export type TravelSource = z.infer<typeof TravelSource>;
 export const StepMode = z.enum(["walk", "train", "subway", "shinkansen", "rail", "bus", "taxi", "flight"]);
 
 export const NextTrain = z.object({
@@ -132,6 +134,8 @@ export const Travel = z.object({
     kept: z.string().optional().describe("使用者按保留時記錄當下的起訖 key，避免重複提示"),
     from: ref.optional().describe("出發的 place id；沒填就是前一個項目的地點"),
     key: z.string().optional().describe("自動計算時的起點、終點和方式，用來判斷要不要重算"),
+    source: TravelSource.optional().describe("自動計算資料來源：google、navitime、estimate 或 unavailable"),
+    reason: z.string().optional().describe("無法自動計算路線時的原因說明"),
     steps: z.array(TravelStep).optional(),
 });
 

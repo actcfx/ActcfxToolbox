@@ -3,7 +3,18 @@ import type { Backup, Detail, Item, Sub } from "./sample";
 import { durText, toMin, travelMin } from "./timeline";
 import { calcDurationMin, calcEndTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
 
-export type ItemEditorMode = "create" | "edit" | "hotel-am" | "hotel-pm" | "flight" | "sub-create" | "sub-edit" | "backup-create" | "backup-edit";
+export type ItemEditorMode =
+    | "create"
+    | "edit"
+    | "hotel-am"
+    | "hotel-pm"
+    | "flight"
+    | "sub-create"
+    | "sub-edit"
+    | "backup-create"
+    | "backup-edit"
+    | "pool-create"
+    | "pool-edit";
 export type NoteKind = "info" | "pitfall" | "food" | "remind";
 
 export interface SubDraft {
@@ -484,5 +495,68 @@ export function resultToBackupDraft(res: ItemEditorResult): BackupDraft {
         note: (res.note || "").trim(),
         ...(category ? { category } : {}),
         ...(stay ? { stay } : {}),
+    };
+}
+
+/**
+ * 建立空白景點池新增表單。
+ */
+export function poolEmptyDraft(): ItemEditorDraft {
+    return {
+        mode: "pool-create",
+        dayIndex: 0,
+        name: "",
+        autoStart: "",
+        start: "",
+        booked: false,
+        hold: "10",
+        end: "",
+        duration: "",
+        queue: "",
+        lead: "",
+        clearName: "",
+        clearMin: "",
+        category: "",
+        priority: "",
+        subs: [],
+        backups: [],
+        info: [],
+        notes: [],
+    };
+}
+
+/**
+ * 將景點池項目與地點資訊轉成編輯表單初始值。
+ */
+export function poolEntryToDraft(input: {
+    name: string;
+    duration?: number;
+    queue?: number;
+    leadTime?: number;
+    category?: string;
+    priority?: string;
+    info?: InfoDraft[];
+    notes?: NoteDraft[];
+}): ItemEditorDraft {
+    return {
+        mode: "pool-edit",
+        dayIndex: 0,
+        name: input.name,
+        autoStart: "",
+        start: "",
+        booked: false,
+        hold: "10",
+        end: "",
+        duration: input.duration !== undefined && input.duration > 0 ? String(Math.round(input.duration)) : "",
+        queue: input.queue !== undefined && input.queue > 0 ? String(Math.round(input.queue)) : "",
+        lead: input.leadTime !== undefined && input.leadTime > 0 ? String(Math.round(input.leadTime)) : "",
+        clearName: "",
+        clearMin: "",
+        category: input.category || "",
+        priority: input.priority || "",
+        subs: [],
+        backups: [],
+        info: (input.info || []).map((f) => ({ k: f.k, v: f.v })),
+        notes: (input.notes || []).map((n) => ({ kind: n.kind, text: n.text })),
     };
 }

@@ -46,7 +46,9 @@ new_sqlite_classes = ["TripRoom"]
 # 祕密值（不要寫在這裡）：
 # npx wrangler secret put GOOGLE_MAPS_SERVER_KEY   ← Google Routes API 與 Places API (New) 用的伺服器端 key
 # npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha   ← alpha 版要另外設定一次
-# 本機開發放在根目錄的 .dev.vars（不進 git），格式：GOOGLE_MAPS_SERVER_KEY=...
+# npx wrangler secret put NAVITIME_RAPIDAPI_KEY   ← 日本大眾運輸備援（NAVITIME Route totalnavi RapidAPI key）
+# npx wrangler secret put NAVITIME_RAPIDAPI_KEY --env alpha   ← alpha 版要另外設定一次
+# 本機開發放在根目錄的 .dev.vars（不進 git），格式：GOOGLE_MAPS_SERVER_KEY=...、NAVITIME_RAPIDAPI_KEY=...
 
 # ── 其他專案需要儲存資料時再打開（見 docs/USAGE.md）──
 # [[kv_namespaces]]

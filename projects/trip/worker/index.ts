@@ -5,23 +5,31 @@
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
-//   POST /trip/api/route                      代理 Google Routes API（需要可編輯 key，header x-trip-key）
+//   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）
 //   GET  /trip/api/rates?base=TWD             匯率（open.er-api.com，快取 12 小時）
-//   GET  /trip/api/config                     伺服器功能旗標（routes、places）
+//   GET  /trip/api/config                     伺服器功能旗標（routes、places、jpTransit）
 //   POST /trip/api/place/search               搜尋 Google Places 名稱（需要可編輯 key）
 //   POST /trip/api/place/resolve              解析 Google Maps 網址或 placeId（需要可編輯 key）
 import { getServerByName } from "partyserver";
 import { sha256 } from "./room";
 import {
     expandGoogleMapsUrl,
+    formatJstLocalTime,
+    inferLocalLanguageFromCoords,
+    isInJapan,
+    localLanguageForRegion,
     normalizeGooglePlace,
     parseGoogleMapsUrl,
+    parseNavitimeRoute,
     parseRoutesSteps,
     PLACE_DETAIL_FIELD_MASK,
+    PLACE_LOCAL_NAME_FIELD_MASK,
     PLACE_TEXT_DETAIL_FIELD_MASK,
     PLACES_SEARCH_FIELD_MASK,
     TRANSIT_ROUTE_FIELD_MASK,
+    type ComputedRoute,
     type RawGooglePlace,
+    type RawNavitimeResponse,
     type RawRouteStep,
 } from "./maps";
 
@@ -137,7 +145,11 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
         }
 
         if (kind === "config" && request.method === "GET") {
-            return json({ routes: !!env.GOOGLE_MAPS_SERVER_KEY, places: !!env.GOOGLE_MAPS_SERVER_KEY });
+            return json({
+                routes: !!env.GOOGLE_MAPS_SERVER_KEY || !!env.NAVITIME_RAPIDAPI_KEY,
+                places: !!env.GOOGLE_MAPS_SERVER_KEY,
+                jpTransit: !!env.NAVITIME_RAPIDAPI_KEY,
+            });
         }
     } catch (err) {
         console.error(err);
@@ -149,9 +161,16 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
 // ── Google Routes API ──
 // https://developers.google.com/maps/documentation/routes/compute_route_directions
 
+interface RoutePoint {
+    lat?: number;
+    lng?: number;
+    placeId?: string;
+    address?: string;
+}
+
 interface RouteBody {
-    origin: { lat?: number; lng?: number; placeId?: string };
-    destination: { lat?: number; lng?: number; placeId?: string };
+    origin: RoutePoint;
+    destination: RoutePoint;
     mode: "walk" | "transit" | "drive" | "bicycle";
     /** 預定出發時間（epoch 毫秒）；大眾運輸會用來查班次 */
     departure?: number;
@@ -160,15 +179,20 @@ interface RouteBody {
 
 const GMODE = { walk: "WALK", transit: "TRANSIT", drive: "DRIVE", bicycle: "BICYCLE" } as const;
 
-function waypoint(p: RouteBody["origin"]) {
-    if (p.placeId) return { placeId: p.placeId };
-    return { location: { latLng: { latitude: p.lat, longitude: p.lng } } };
+function waypoint(p: RoutePoint) {
+    if (p.placeId?.trim()) return { placeId: p.placeId.trim() };
+    if (typeof p.lat === "number" && typeof p.lng === "number" && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+        return { location: { latLng: { latitude: p.lat, longitude: p.lng } } };
+    }
+    return { address: p.address!.trim() };
 }
 
-function validWaypoint(p?: RouteBody["origin"]): boolean {
+function validWaypoint(p?: RoutePoint): boolean {
     if (!p) return false;
     if (p.placeId?.trim()) return true;
-    return typeof p.lat === "number" && typeof p.lng === "number" && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+    if (typeof p.lat === "number" && typeof p.lng === "number" && Number.isFinite(p.lat) && Number.isFinite(p.lng)) return true;
+    const addr = p.address?.trim();
+    return !!addr && addr.length >= 2 && addr.length <= 300;
 }
 
 /** 大眾運輸的時刻表只能查近期：太遠或已經過去的時間，改成未來 7 天內同一個星期幾的同一時間 */
@@ -183,11 +207,118 @@ export function nearDeparture(departure: number | undefined, now = Date.now()): 
     return new Date(t).toISOString();
 }
 
+async function resolvePointCoords(
+    p: RoutePoint,
+    env: Env,
+    ctx: ExecutionContext,
+): Promise<{ lat: number; lng: number } | null> {
+    if (typeof p.lat === "number" && typeof p.lng === "number" && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+        return { lat: p.lat, lng: p.lng };
+    }
+    if (!env.GOOGLE_MAPS_SERVER_KEY) return null;
+
+    const placeId = p.placeId?.trim();
+    const address = p.address?.trim();
+    if (!placeId && (!address || address.length < 2)) return null;
+
+    const cache = caches.default;
+    const keyPart = placeId ? `id:${placeId}` : `addr:${address}`;
+    const cacheKey = new Request(`https://cache.trip/point-coord/v1?${encodeURIComponent(keyPart)}`);
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+        const cached = (await hit.json().catch(() => null)) as { lat?: number; lng?: number } | null;
+        if (cached && typeof cached.lat === "number" && typeof cached.lng === "number") {
+            return { lat: cached.lat, lng: cached.lng };
+        }
+    }
+
+    let loc: { latitude?: number; longitude?: number } | undefined;
+    if (placeId) {
+        const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+            method: "GET",
+            headers: {
+                "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
+                "X-Goog-FieldMask": "location",
+            },
+        });
+        if (!r.ok) return null;
+        const data = (await r.json().catch(() => null)) as { location?: { latitude?: number; longitude?: number } } | null;
+        loc = data?.location;
+    } else if (address) {
+        const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
+                "X-Goog-FieldMask": "places.location",
+            },
+            body: JSON.stringify({ textQuery: address, pageSize: 1 }),
+        });
+        if (!r.ok) return null;
+        const data = (await r.json().catch(() => null)) as {
+            places?: { location?: { latitude?: number; longitude?: number } }[];
+        } | null;
+        loc = data?.places?.[0]?.location;
+    }
+
+    if (
+        loc &&
+        typeof loc.latitude === "number" &&
+        Number.isFinite(loc.latitude) &&
+        typeof loc.longitude === "number" &&
+        Number.isFinite(loc.longitude)
+    ) {
+        const coord = { lat: loc.latitude, lng: loc.longitude };
+        const res = Response.json(coord, { headers: { "cache-control": "max-age=2592000" } });
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        return coord;
+    }
+    return null;
+}
+
+async function computeNavitimeRoute(
+    origin: RoutePoint,
+    destination: RoutePoint,
+    departureMs: number | undefined,
+    env: Env,
+    ctx: ExecutionContext,
+): Promise<ComputedRoute | null> {
+    if (!env.NAVITIME_RAPIDAPI_KEY) return null;
+    const [o, d] = await Promise.all([
+        resolvePointCoords(origin, env, ctx),
+        resolvePointCoords(destination, env, ctx),
+    ]);
+    if (!o || !d || !isInJapan(o.lat, o.lng) || !isInJapan(d.lat, d.lng)) return null;
+
+    const depIso = nearDeparture(departureMs) ?? new Date(Date.now() + 3600_000).toISOString();
+    const depEpoch = Date.parse(depIso);
+    const navUrl = new URL("https://navitime-route-totalnavi.p.rapidapi.com/route_transit");
+    navUrl.searchParams.set("start", `${o.lat},${o.lng}`);
+    navUrl.searchParams.set("goal", `${d.lat},${d.lng}`);
+    navUrl.searchParams.set("start_time", formatJstLocalTime(Number.isFinite(depEpoch) ? depEpoch : Date.now() + 3600_000));
+    navUrl.searchParams.set("datum", "wgs84");
+    navUrl.searchParams.set("coord_unit", "degree");
+    navUrl.searchParams.set("limit", "1");
+
+    const r = await fetch(navUrl.toString(), {
+        method: "GET",
+        headers: {
+            "X-RapidAPI-Key": env.NAVITIME_RAPIDAPI_KEY,
+            "X-RapidAPI-Host": "navitime-route-totalnavi.p.rapidapi.com",
+        },
+    });
+    if (!r.ok) return null;
+    const data = (await r.json().catch(() => null)) as RawNavitimeResponse | null;
+    return parseNavitimeRoute(data);
+}
+
 async function computeRoute(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    if (!env.GOOGLE_MAPS_SERVER_KEY) return json({ error: "GOOGLE_MAPS_SERVER_KEY is not set" }, 501);
     const body = (await request.json().catch(() => null)) as RouteBody | null;
     if (!body || !validWaypoint(body.origin) || !validWaypoint(body.destination) || !(body.mode in GMODE)) {
         return json({ error: "bad request" }, 400);
+    }
+    if (!env.GOOGLE_MAPS_SERVER_KEY && !(body.mode === "transit" && env.NAVITIME_RAPIDAPI_KEY)) {
+        return json({ error: "GOOGLE_MAPS_SERVER_KEY is not set" }, 501);
     }
 
     const departureTime = body.mode === "transit" ? nearDeparture(body.departure) : undefined;
@@ -204,41 +335,77 @@ async function computeRoute(request: Request, env: Env, ctx: ExecutionContext): 
     // 同樣的起訖點和方式快取 7 天（以出發時間的星期幾和小時為準），減少 API 用量
     const hourKey = departureTime ? new Date(departureTime).toISOString().slice(0, 13) : "";
     const cacheKey = new Request(
-        `https://cache.trip/route/v2?${encodeURIComponent(JSON.stringify([payload.origin, payload.destination, payload.travelMode, hourKey, body.mode === "transit" ? timezone : ""]))}`,
+        `https://cache.trip/route/v3?${encodeURIComponent(JSON.stringify([payload.origin, payload.destination, payload.travelMode, hourKey, body.mode === "transit" ? timezone : ""]))}`,
     );
     const cache = caches.default;
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
 
-    const fieldMask = body.mode === "transit" ? TRANSIT_ROUTE_FIELD_MASK : "routes.duration,routes.distanceMeters";
-    const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-        method: "POST",
-        headers: {
-            "content-type": "application/json",
-            "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
-            "X-Goog-FieldMask": fieldMask,
-        },
-        body: JSON.stringify(payload),
-    });
-    const data = (await r.json()) as {
-        routes?: { duration?: string; distanceMeters?: number; legs?: { steps?: RawRouteStep[] }[] }[];
-        error?: { message: string };
-    };
-    if (!r.ok) return json({ error: data.error?.message ?? `routes ${r.status}` }, 502);
-    const route = data.routes?.[0];
-    if (!route?.duration) return json({ error: "no route" }, 404);
-    const minutes = Math.max(1, Math.round(parseInt(route.duration, 10) / 60));
-    const parsedTransit = body.mode === "transit" ? parseRoutesSteps(route.legs?.[0]?.steps, timezone) : undefined;
-    const result = {
-        minutes,
-        ...(route.distanceMeters !== undefined ? { distance: route.distanceMeters } : {}),
-        ...(parsedTransit?.depart ? { depart: parsedTransit.depart } : {}),
-        ...(parsedTransit?.arrive ? { arrive: parsedTransit.arrive } : {}),
-        ...(parsedTransit?.steps.length ? { steps: parsedTransit.steps } : {}),
-    };
-    const res = Response.json(result, { headers: { "cache-control": "max-age=604800" } });
-    ctx.waitUntil(cache.put(cacheKey, res.clone()));
-    return res;
+    if (env.GOOGLE_MAPS_SERVER_KEY) {
+        const fieldMask = body.mode === "transit" ? TRANSIT_ROUTE_FIELD_MASK : "routes.duration,routes.distanceMeters";
+        const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
+                "X-Goog-FieldMask": fieldMask,
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = (await r.json()) as {
+            routes?: { duration?: string; distanceMeters?: number; legs?: { steps?: RawRouteStep[] }[] }[];
+            error?: { message: string };
+        };
+        if (!r.ok) return json({ error: data.error?.message ?? `routes ${r.status}` }, 502);
+        const route = data.routes?.[0];
+        if (route?.duration) {
+            const minutes = Math.max(1, Math.round(parseInt(route.duration, 10) / 60));
+            const parsedTransit = body.mode === "transit" ? parseRoutesSteps(route.legs?.[0]?.steps, timezone) : undefined;
+            const result: ComputedRoute = {
+                minutes,
+                ...(route.distanceMeters !== undefined ? { distance: route.distanceMeters } : {}),
+                ...(parsedTransit?.depart ? { depart: parsedTransit.depart } : {}),
+                ...(parsedTransit?.arrive ? { arrive: parsedTransit.arrive } : {}),
+                ...(parsedTransit?.steps.length ? { steps: parsedTransit.steps } : {}),
+                source: "google",
+            };
+            const res = Response.json(result, { headers: { "cache-control": "max-age=604800" } });
+            ctx.waitUntil(cache.put(cacheKey, res.clone()));
+            return res;
+        }
+    }
+
+    if (body.mode === "transit" && env.NAVITIME_RAPIDAPI_KEY) {
+        const jpResult = await computeNavitimeRoute(body.origin, body.destination, body.departure, env, ctx);
+        if (jpResult) {
+            const res = Response.json(jpResult, { headers: { "cache-control": "max-age=604800" } });
+            ctx.waitUntil(cache.put(cacheKey, res.clone()));
+            return res;
+        }
+    }
+
+    if (body.mode === "transit" && !env.NAVITIME_RAPIDAPI_KEY) {
+        const hasOriginCoord =
+            typeof body.origin.lat === "number" &&
+            typeof body.origin.lng === "number" &&
+            Number.isFinite(body.origin.lat) &&
+            Number.isFinite(body.origin.lng);
+        const hasDestCoord =
+            typeof body.destination.lat === "number" &&
+            typeof body.destination.lng === "number" &&
+            Number.isFinite(body.destination.lat) &&
+            Number.isFinite(body.destination.lng);
+        const originJp = hasOriginCoord ? isInJapan(body.origin.lat!, body.origin.lng!) : false;
+        const destJp = hasDestCoord ? isInJapan(body.destination.lat!, body.destination.lng!) : false;
+        const maybeJapan =
+            (hasOriginCoord && hasDestCoord && originJp && destJp) ||
+            ((!hasOriginCoord || !hasDestCoord) && body.timezone === "Asia/Tokyo");
+        if (maybeJapan) {
+            return json({ error: "no route", code: "jp_transit_unconfigured" }, 404);
+        }
+    }
+
+    return json({ error: "no route", code: "no_route" }, 404);
 }
 
 // ── Google Places API (New) ──
@@ -256,47 +423,70 @@ async function searchPlaces(request: Request, env: Env, ctx: ExecutionContext): 
     const query = body?.query?.trim() ?? "";
     if (query.length < 1 || query.length > 200) return json({ error: "bad query" }, 400);
 
-    const languageCode = body?.language || "zh-TW";
+    const explicitLang = body?.language?.trim() || undefined;
     const hasBias =
         typeof body?.lat === "number" &&
         typeof body?.lng === "number" &&
         Number.isFinite(body.lat) &&
         Number.isFinite(body.lng);
+    const initialLang = explicitLang || (hasBias ? inferLocalLanguageFromCoords(body!.lat, body!.lng) : undefined) || "zh-TW";
     const biasKey = hasBias ? `${body!.lat!.toFixed(2)},${body!.lng!.toFixed(2)}` : "";
     const cacheKey = new Request(
-        `https://cache.trip/place-search/v1?${encodeURIComponent(JSON.stringify([query.toLowerCase(), biasKey, languageCode]))}`,
+        `https://cache.trip/place-search/v2?${encodeURIComponent(JSON.stringify([query.toLowerCase(), biasKey, explicitLang || "auto"]))}`,
     );
     const cache = caches.default;
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
 
-    const payload: Record<string, unknown> = {
-        textQuery: query,
-        pageSize: 5,
-        languageCode,
-    };
-    if (hasBias) {
-        payload.locationBias = {
-            circle: {
-                center: { latitude: body!.lat, longitude: body!.lng },
-                radius: 50_000,
-            },
+    const queryPlacesText = async (lang: string) => {
+        const payload: Record<string, unknown> = {
+            textQuery: query,
+            pageSize: 5,
+            languageCode: lang,
         };
-    }
+        if (hasBias) {
+            payload.locationBias = {
+                circle: {
+                    center: { latitude: body!.lat, longitude: body!.lng },
+                    radius: 50_000,
+                },
+            };
+        }
+        return fetch("https://places.googleapis.com/v1/places:searchText", {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY!,
+                "X-Goog-FieldMask": PLACES_SEARCH_FIELD_MASK,
+            },
+            body: JSON.stringify(payload),
+        });
+    };
 
-    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
-        method: "POST",
-        headers: {
-            "content-type": "application/json",
-            "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
-            "X-Goog-FieldMask": PLACES_SEARCH_FIELD_MASK,
-        },
-        body: JSON.stringify(payload),
-    });
+    const r = await queryPlacesText(initialLang);
     const data = (await r.json()) as { places?: RawGooglePlace[]; error?: { message: string } };
     if (!r.ok) return json({ error: data.error?.message ?? `places ${r.status}` }, 502);
 
-    const places = (data.places ?? []).map(normalizeGooglePlace).filter((x): x is NonNullable<typeof x> => !!x);
+    let rawPlaces = data.places ?? [];
+    if (!explicitLang && rawPlaces.length > 0) {
+        const first = rawPlaces[0];
+        const localLang =
+            localLanguageForRegion(first.postalAddress?.regionCode) ??
+            inferLocalLanguageFromCoords(first.location?.latitude, first.location?.longitude);
+        if (localLang && localLang.toLowerCase() !== initialLang.toLowerCase()) {
+            try {
+                const rLocal = await queryPlacesText(localLang);
+                if (rLocal.ok) {
+                    const localData = (await rLocal.json()) as { places?: RawGooglePlace[] };
+                    if (localData.places?.length) rawPlaces = localData.places;
+                }
+            } catch {
+                // 當地語言重查失敗時沿用首次結果
+            }
+        }
+    }
+
+    const places = rawPlaces.map(normalizeGooglePlace).filter((x): x is NonNullable<typeof x> => !!x);
     const res = Response.json({ places }, { headers: { "cache-control": "max-age=604800" } });
     ctx.waitUntil(cache.put(cacheKey, res.clone()));
     return res;
@@ -311,7 +501,8 @@ interface PlaceResolveBody {
 async function resolvePlace(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.GOOGLE_MAPS_SERVER_KEY) return json({ error: "GOOGLE_MAPS_SERVER_KEY is not set" }, 501);
     const body = (await request.json().catch(() => null)) as PlaceResolveBody | null;
-    const languageCode = body?.language || "zh-TW";
+    const explicitLang = body?.language?.trim() || undefined;
+    const languageCode = explicitLang || "zh-TW";
     let placeId = body?.placeId?.trim();
     let query: string | undefined;
     let lat: number | undefined;
@@ -333,7 +524,7 @@ async function resolvePlace(request: Request, env: Env, ctx: ExecutionContext): 
 
     const cache = caches.default;
     const cacheId = placeId ? `id:${placeId}` : `url:${normalizedUrlKey}`;
-    const cacheKey = new Request(`https://cache.trip/place-resolve/v1?${encodeURIComponent(cacheId)}&lang=${encodeURIComponent(languageCode)}`);
+    const cacheKey = new Request(`https://cache.trip/place-resolve/v2?${encodeURIComponent(cacheId)}&lang=${encodeURIComponent(explicitLang || "local")}`);
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
 
@@ -377,6 +568,39 @@ async function resolvePlace(request: Request, env: Env, ctx: ExecutionContext): 
         const data = (await r.json()) as { places?: RawGooglePlace[]; error?: { message: string } };
         if (!r.ok) return json({ error: data.error?.message ?? `places ${r.status}` }, 502);
         rawPlace = data.places?.[0];
+    }
+
+    if (!explicitLang && rawPlace?.id) {
+        const localLang =
+            localLanguageForRegion(rawPlace.postalAddress?.regionCode) ??
+            inferLocalLanguageFromCoords(rawPlace.location?.latitude, rawPlace.location?.longitude);
+        if (localLang && localLang.toLowerCase() !== languageCode.toLowerCase()) {
+            try {
+                const rLocal = await fetch(
+                    `https://places.googleapis.com/v1/places/${encodeURIComponent(rawPlace.id)}?languageCode=${encodeURIComponent(localLang)}`,
+                    {
+                        method: "GET",
+                        headers: {
+                            "X-Goog-Api-Key": env.GOOGLE_MAPS_SERVER_KEY,
+                            "X-Goog-FieldMask": PLACE_LOCAL_NAME_FIELD_MASK,
+                        },
+                    },
+                );
+                if (rLocal.ok) {
+                    const localData = (await rLocal.json()) as {
+                        displayName?: { text?: string; languageCode?: string };
+                        formattedAddress?: string;
+                    };
+                    rawPlace = {
+                        ...rawPlace,
+                        ...(localData.displayName?.text?.trim() ? { displayName: localData.displayName } : {}),
+                        ...(localData.formattedAddress?.trim() ? { formattedAddress: localData.formattedAddress } : {}),
+                    };
+                }
+            } catch {
+                // 當地語言補強失敗時沿用首次結果
+            }
+        }
     }
 
     const place = rawPlace ? normalizeGooglePlace(rawPlace) : undefined;

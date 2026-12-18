@@ -1,6 +1,7 @@
 // 交通編輯表單的資料轉換與純邏輯：頂層交通分類、大眾運輸多段路線、轉乘／直通運轉限制與自動加總。
 import type { IconName } from "@toolbox/shared/icons";
 import { calcDurationMin, calcEndTime, normalizeTime } from "@toolbox/shared/ui/timeInput";
+import { buildGoogleMapsDirectionsUrl, type DirectionsPoint } from "../lib/mapsApi";
 import type { Leg, NextTrain, TransitStepMode, TravelLink, TravelMeta, TravelStep } from "./sample";
 import { durText, travelMin } from "./timeline";
 
@@ -114,6 +115,10 @@ export interface TravelEditorDraft {
     steps: TravelStepDraft[];
     autoText: string;
     pinned: boolean;
+    source?: "google" | "navitime" | "estimate" | "unavailable";
+    reason?: string;
+    originPoint?: DirectionsPoint;
+    destPoint?: DirectionsPoint;
 }
 
 export interface TravelEditorResult {
@@ -122,6 +127,7 @@ export interface TravelEditorResult {
     depart: string;
     arrive: string;
     steps: TravelStep[];
+    auto?: boolean;
 }
 
 function cleanTimeStr(raw?: string): string {
@@ -436,6 +442,8 @@ export function travelToDraft(
         steps,
         autoText,
         pinned,
+        ...(!pinned && meta?.source ? { source: meta.source } : {}),
+        ...(!pinned && meta?.reason ? { reason: meta.reason } : {}),
     };
 }
 
@@ -509,14 +517,38 @@ export interface TravelDetailData {
     timeSpan: string;
     pinned: boolean;
     autoText: string;
+    source?: "google" | "navitime" | "estimate" | "unavailable";
+    reason?: string;
+    unavailable?: boolean;
+    mapsUrl?: string;
     steps: TravelDetailStep[];
     legs: Leg[];
+}
+
+export function travelSourceText(
+    source?: "google" | "navitime" | "estimate" | "unavailable",
+    mode?: TravelMode,
+): string {
+    if (source === "google") return "Google 地圖路線計算";
+    if (source === "navitime") return "NAVITIME 平均時間估算（不含時刻表與公車）";
+    if (source === "estimate") {
+        return mode === "大眾運輸" ? "本機估算時間（未取得大眾運輸路線）" : "本機估算時間（未取得地圖路線）";
+    }
+    return "";
 }
 
 /**
  * 將交通編輯草稿與時間軸分段資訊整理為詳細資訊檢視用資料。
  */
 export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): TravelDetailData {
+    const source = draft.pinned ? undefined : draft.source;
+    const reason = draft.pinned ? undefined : draft.reason;
+    const unavailable = !draft.pinned && (draft.source === "unavailable" || !!draft.reason);
+    const mapsUrl = buildGoogleMapsDirectionsUrl(
+        draft.originPoint ?? (draft.from ? { name: draft.from } : undefined),
+        draft.destPoint ?? (draft.to ? { name: draft.to } : undefined),
+        draft.mode,
+    );
     const hasSteps = draft.mode === "大眾運輸" && draft.steps.length > 0;
     if (hasSteps) {
         const steps: TravelDetailStep[] = draft.steps.map((s, i) => {
@@ -586,6 +618,10 @@ export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): Trave
             timeSpan,
             pinned: draft.pinned,
             autoText: draft.autoText,
+            ...(source ? { source } : {}),
+            ...(reason ? { reason } : {}),
+            ...(unavailable ? { unavailable: true } : {}),
+            ...(mapsUrl ? { mapsUrl } : {}),
             steps,
             legs: legs ?? [],
         };
@@ -603,6 +639,10 @@ export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): Trave
         timeSpan: formatTimeSpan(dep, arr, totalMin),
         pinned: draft.pinned,
         autoText: draft.autoText,
+        ...(source ? { source } : {}),
+        ...(reason ? { reason } : {}),
+        ...(unavailable ? { unavailable: true } : {}),
+        ...(mapsUrl ? { mapsUrl } : {}),
         steps: [],
         legs: legs ?? [],
     };

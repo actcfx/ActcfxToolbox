@@ -12,6 +12,8 @@ import {
     parseCategoryPair,
     parseClear,
     patchToItemUpdate,
+    poolEmptyDraft,
+    poolEntryToDraft,
     resultToBackupDraft,
     resultToSubDraft,
     subToDraft,
@@ -332,5 +334,36 @@ describe("itemPatch", () => {
         const roundTrip = draftPartsToDetail("景點", { backups: [bRes] });
         expect(roundTrip.backups).toEqual([["東武博物館", "雨天方案", "景點", "45 分"]]);
         expect(detailToDraftParts(roundTrip).backups).toEqual([bRes]);
+    });
+
+    it("creates blank and prefilled drafts for pool place create and edit modes", () => {
+        const blank = poolEmptyDraft();
+        expect(blank.mode).toBe("pool-create");
+        expect(blank.name).toBe("");
+        expect(blank.start).toBe("");
+        expect(blank.end).toBe("");
+        expect(blank.booked).toBe(false);
+        expect(blank.info).toEqual([]);
+        expect(blank.notes).toEqual([]);
+
+        const edited = poolEntryToDraft({
+            name: "新宿御苑",
+            duration: 90,
+            queue: 15,
+            leadTime: 10,
+            category: "景點",
+            priority: "必去",
+            info: [{ k: "地址", v: "東京都新宿區內藤町 11" }],
+            notes: [{ kind: "remind", text: "記得帶學生證" }],
+        });
+        expect(edited.mode).toBe("pool-edit");
+        expect(edited.name).toBe("新宿御苑");
+        expect(edited.duration).toBe("90");
+        expect(edited.queue).toBe("15");
+        expect(edited.lead).toBe("10");
+        expect(edited.category).toBe("景點");
+        expect(edited.priority).toBe("必去");
+        expect(edited.info).toEqual([{ k: "地址", v: "東京都新宿區內藤町 11" }]);
+        expect(edited.notes).toEqual([{ kind: "remind", text: "記得帶學生證" }]);
     });
 });

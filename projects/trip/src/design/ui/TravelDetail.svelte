@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { Icon, IconButton, Tag } from "@toolbox/shared/ui";
+    import { Button, Icon, IconButton, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import type { TravelDetailData } from "../travelPatch";
+    import { travelSourceText, type TravelDetailData } from "../travelPatch";
 
     // 交通詳細資訊（與 ItemDetail 同版型語彙）：顯示分類、總時間、路線段落、段間轉乘／直通運轉與下班車，並從頂部進入編輯。
     let {
@@ -17,6 +17,8 @@
         onclose?: () => void;
         onedit?: () => void;
     } = $props();
+
+    const sourceNote = $derived(!detail.pinned ? travelSourceText(detail.source, detail.mode) : "");
 </script>
 
 <div class="detail" class:phone class:closable class:editable={!!onedit}>
@@ -34,7 +36,7 @@
             {/if}
             <h2>
                 <span class="h2ic" aria-hidden="true"><Icon d={ic[detail.iconName]} size={phone ? 22 : 18} /></span>
-                <span>{detail.mode}{detail.duration ? ` ${detail.duration}` : ""}</span>
+                <span>{detail.mode}{detail.duration ? ` ${detail.duration}` : detail.unavailable ? " ？" : ""}</span>
             </h2>
             {#if detail.from || detail.to}
                 <div class="route">
@@ -56,7 +58,15 @@
 
     <section>
         <h3>路線</h3>
-        {#if detail.steps.length > 0}
+        {#if detail.unavailable}
+            <div class="unavail" role="status">
+                <span class="ico warnico"><Icon d={ic.warn} size={16} label="無法計算" /></span>
+                <div class="unavailbody">
+                    <div class="unavailtitle">無法自動計算交通時間</div>
+                    <div class="unavailreason">{detail.reason || "缺少地址或路線查詢沒有結果"}</div>
+                </div>
+            </div>
+        {:else if detail.steps.length > 0}
             <div class="steplist">
                 {#each detail.steps as s, i (i)}
                     {@const hasNext = i < detail.steps.length - 1}
@@ -152,6 +162,23 @@
             </div>
         {/if}
     </section>
+
+    {#if sourceNote}
+        <p class="sourcenote" role="status">{sourceNote}</p>
+    {/if}
+
+    {#if detail.mapsUrl}
+        <div class="actions">
+            <Button
+                variant="soft"
+                size={phone ? "md" : "sm"}
+                icon={ic.map}
+                label="在 Google 地圖查看路線"
+                href={detail.mapsUrl}
+                external
+            />
+        </div>
+    {/if}
 
     {#if detail.pinned && detail.autoText}
         <span class="autonote">自動估算：{detail.autoText}</span>
@@ -425,6 +452,46 @@
     }
     .num {
         font-variant-numeric: tabular-nums;
+    }
+    .unavail {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr);
+        column-gap: 10px;
+        align-items: start;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--sub);
+    }
+    .warnico {
+        color: var(--warn);
+    }
+    .unavailbody {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .unavailtitle {
+        font-size: 14px;
+        font-weight: var(--bold);
+    }
+    .unavailreason {
+        font-size: 13px;
+        color: var(--ink2);
+        overflow-wrap: anywhere;
+    }
+    .sourcenote {
+        margin: 0;
+        padding: 0 2px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--ink2);
+    }
+    .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
     }
     .autonote {
         padding: 0 2px;
