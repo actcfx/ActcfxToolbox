@@ -5,6 +5,7 @@ import { calcDurationMin, calcEndTime, parseTimeMin } from "@toolbox/shared/ui/t
 
 export type ItemEditorMode =
     | "create"
+    | "flight-create"
     | "edit"
     | "hotel-am"
     | "hotel-pm"
@@ -396,6 +397,34 @@ export function emptyDraft(di: number, autoStart: string): ItemEditorDraft {
         backups: [],
         info: [],
         notes: [],
+    };
+}
+
+/**
+ * 產生新增班機表單的預設初始值。
+ */
+export function flightEmptyDraft(dayIndex: number, flight: "arrive" | "depart" = "arrive"): ItemEditorDraft {
+    return {
+        mode: "flight-create",
+        dayIndex,
+        name: "",
+        autoStart: "",
+        start: flight === "arrive" ? "12:00" : "18:00",
+        booked: flight === "arrive",
+        hold: "",
+        end: "",
+        duration: "",
+        queue: "",
+        lead: "150",
+        clearName: "入關",
+        clearMin: "60",
+        category: "",
+        priority: "",
+        subs: [],
+        backups: [],
+        info: [],
+        notes: [],
+        flight,
     };
 }
 

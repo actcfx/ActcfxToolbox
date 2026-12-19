@@ -1,6 +1,7 @@
 <script lang="ts">
     // 元件從入口檔引入：共用／變體在 ./ui，手機專屬的在 ./ui/phone
     import {
+        AddMenuButton,
         Button,
         DataSheet,
         DateStrip,
@@ -14,6 +15,8 @@
         Segmented,
         ShareSheet,
         SplitPanel,
+        StayEditor,
+        StaySheet,
         TextField,
         TimelineBlock,
         TopBar,
@@ -40,14 +43,18 @@
         createItem,
         createLocalTrip,
         createPoolPlace,
+        createStay,
         deleteExpense,
         deleteLocalTrip,
+        deleteStay,
         deleteTransfer,
         detailForTravel,
         draftForCreate,
+        draftForFlightCreate,
         draftForItem,
         draftForPoolCreate,
         draftForPoolEdit,
+        draftForStayCreate,
         draftForTravel,
         dragging,
         duplicateItem,
@@ -100,6 +107,7 @@
         updateHotel,
         updateItem,
         updatePoolPlace,
+        updateStay,
         updateTravel,
         updateTripRate,
         whoName,
@@ -107,6 +115,7 @@
     } from "./order.svelte";
     import { buildDayMapData, buildOverviewMapData } from "./mapData";
     import type { ItemEditorResult } from "./itemPatch";
+    import type { StayEditorResult } from "./stayPatch";
     import type { TravelEditorResult, TravelMode } from "./travelPatch";
     import { ZH_TO_TRAVEL_MODE } from "./docAdapter";
     import { buildPoolFilterOptions, filterPoolRows, mapFilteredPoolIndex } from "./poolFilter";
@@ -135,6 +144,8 @@
 
     type EditTarget =
         | { kind: "create"; di: number }
+        | { kind: "flight-create"; di: number }
+        | { kind: "stay-create"; di: number }
         | { kind: "item"; di: number; id: string; returnDetail: boolean }
         | { kind: "travel"; di: number; id: string; returnDetail: boolean }
         | { kind: "pool-create" }
@@ -147,14 +158,17 @@
             ? null
             : editing.kind === "create"
               ? draftForCreate(editing.di)
-              : editing.kind === "item"
-                ? draftForItem(editing.di, editing.id)
-                : editing.kind === "pool-create"
-                  ? draftForPoolCreate()
-                  : editing.kind === "pool-edit"
-                    ? draftForPoolEdit(editing.id)
-                    : null,
+              : editing.kind === "flight-create"
+                ? draftForFlightCreate(editing.di)
+                : editing.kind === "item"
+                  ? draftForItem(editing.di, editing.id)
+                  : editing.kind === "pool-create"
+                    ? draftForPoolCreate()
+                    : editing.kind === "pool-edit"
+                      ? draftForPoolEdit(editing.id)
+                      : null,
     );
+    const stayDraft = $derived.by(() => (editing?.kind === "stay-create" ? draftForStayCreate(editing.di) : null));
     const travelDetail = $derived.by(() => (travelSheet ? detailForTravel(travelSheet.di, travelSheet.id) : null));
     const travelDraft = $derived.by(() => (editing?.kind === "travel" ? draftForTravel(editing.di, editing.id) : null));
     const editKey = $derived(
@@ -162,13 +176,17 @@
             ? ""
             : editing.kind === "create"
               ? "create:" + editing.di
-              : editing.kind === "item"
-                ? "edit:" + editing.di + ":" + editing.id
-                : editing.kind === "pool-create"
-                  ? "pool-create"
-                  : editing.kind === "pool-edit"
-                    ? "pool-edit:" + editing.id
-                    : "travel:" + editing.di + ":" + editing.id,
+              : editing.kind === "flight-create"
+                ? "flight-create:" + editing.di
+                : editing.kind === "stay-create"
+                  ? "stay-create:" + editing.di
+                  : editing.kind === "item"
+                    ? "edit:" + editing.di + ":" + editing.id
+                    : editing.kind === "pool-create"
+                      ? "pool-create"
+                      : editing.kind === "pool-edit"
+                        ? "pool-edit:" + editing.id
+                        : "travel:" + editing.di + ":" + editing.id,
     );
 
     const trip = $derived(tripInfo());
@@ -191,7 +209,8 @@
     );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
-    let activeModal = $state<"share" | "trips" | "history" | "data" | null>(null);
+    const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
+    let activeModal = $state<"stays" | "share" | "trips" | "history" | "data" | null>(null);
     let mapDay = $state(-1);
     let mapFocus = $state<{ di: number; id: string } | null>(null);
 
@@ -204,7 +223,7 @@
         setActiveItemPresence(sheet || undefined);
     });
 
-    function openModal(kind: "share" | "trips" | "history" | "data") {
+    function openModal(kind: "stays" | "share" | "trips" | "history" | "data") {
         editing = null;
         sheet = "";
         travelSheet = null;
@@ -250,6 +269,22 @@
         swipe.key = "";
         editing = { kind: "create", di };
     }
+    function openFlightCreate(di: number) {
+        if (ro) return;
+        day = di;
+        sheet = "";
+        travelSheet = null;
+        swipe.key = "";
+        editing = { kind: "flight-create", di };
+    }
+    function openStayCreate(di: number) {
+        if (ro) return;
+        day = di;
+        sheet = "";
+        travelSheet = null;
+        swipe.key = "";
+        editing = { kind: "stay-create", di };
+    }
     function openEdit(di: number, id: string, returnDetail: boolean) {
         if (ro) return;
         day = di;
@@ -292,12 +327,13 @@
             updatePoolPlace(curEdit.id, res);
             return;
         }
-        if (curEdit.kind === "create") {
+        if (curEdit.kind === "create" || curEdit.kind === "flight-create") {
             createItem(res);
             day = res.dayIndex;
             sheet = "";
             return;
         }
+        if (curEdit.kind === "stay-create") return;
         const { di, id, returnDetail } = curEdit;
         if (id === "hotel-am" || id === "hotel-pm") {
             updateHotel(di, id, res);
@@ -307,6 +343,15 @@
         updateItem(di, id, res);
         day = res.dayIndex;
         sheet = returnDetail ? id : "";
+    }
+    function saveStayCreate(res: StayEditorResult) {
+        editing = null;
+        createStay(res);
+        const ciDi = rawDoc?.days.findIndex((d) => d.date === res.checkInDate) ?? -1;
+        if (ciDi >= 0) day = ciDi;
+        sheet = "";
+        travelSheet = null;
+        swipe.key = "";
     }
     function saveTravelEdit(res: TravelEditorResult) {
         if (!editing || editing.kind !== "travel") return;
@@ -408,7 +453,7 @@
     const sheetOpen = $derived(
         !!activeModal ||
             (isPoolEdit && tab === "pool") ||
-            ((!!sel || !!travelDetail || !!editDraft || !!travelDraft) && tab === "trip"),
+            ((!!sel || !!travelDetail || !!editDraft || !!stayDraft || !!travelDraft) && tab === "trip"),
     );
     let sheetBehind = $state(false);
     $effect(() => {
@@ -865,7 +910,14 @@
                                                     <MetaLine items={o.stats} gap={12} />
                                                 </div>
                                                 <!-- 總覽也可以加入行程（加到這一天） -->
-                                                {#if !ro}<Button size="md" label="＋ 加入行程" onclick={() => openCreate(di)} />{/if}
+                                                {#if !ro}
+                                                    <AddMenuButton
+                                                        phone
+                                                        onAddItem={() => openCreate(di)}
+                                                        onAddFlight={() => openFlightCreate(di)}
+                                                        onAddStay={() => openStayCreate(di)}
+                                                    />
+                                                {/if}
                                             </div>
                                             {#each phoneSlotted(di, o.blocks, activeSlot) as v (v.key)}
                                                 <div animate:reflow>
@@ -894,7 +946,14 @@
                                             <div class="title"><span class="dx">{curShown.n}</span><h2>{curShown.label}</h2></div>
                                             <MetaLine items={statsOf(curShown, late)} gap={12} />
                                         </div>
-                                        {#if !ro}<Button size="md" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
+                                        {#if !ro}
+                                            <AddMenuButton
+                                                phone
+                                                onAddItem={() => openCreate(safeDay)}
+                                                onAddFlight={() => openFlightCreate(safeDay)}
+                                                onAddStay={() => openStayCreate(safeDay)}
+                                            />
+                                        {/if}
                                     </div>
                                     <!-- 長按拖移改變順序；從景點池拖進來時也放進這裡（daylist） -->
                                     <div class="daylist" data-day={safeDay} use:reorder={{ disabled: ro, onMove: (id, to) => keepItem(() => move(safeDay)(id, to), id), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
@@ -1017,6 +1076,13 @@
                             </span>
                             <span class="mchint">{tripEntries().length} 份</span>
                         </button>
+                        <button type="button" class="morecard" onclick={() => openModal("stays")}>
+                            <span class="mcmain">
+                                <strong>住宿管理</strong>
+                                <span>查看所有飯店、檢查缺漏或重疊日期，並新增或修改住宿</span>
+                            </span>
+                            <span class="mchint">{rawDoc?.stays.length ?? 0} 間</span>
+                        </button>
                         <button type="button" class="morecard" onclick={() => openModal("share")}>
                             <span class="mcmain">
                                 <strong>雲端同步與共用</strong>
@@ -1082,10 +1148,10 @@
     {/if}
 
     <!-- 詳細資訊與編輯：同一個底部面板內原地切換。往下拉或點暗處關閉 -->
-    {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || travelDraft) && tab === "trip"))}
+    {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || stayDraft || travelDraft) && tab === "trip"))}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
         <BottomSheet
-            label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
+            label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : stayDraft ? "新增飯店" : editDraft ? (editDraft.mode === "flight-create" ? "新增班機" : "編輯行程") : travelDetail ? "交通詳細資訊" : "行程資訊"}
             onclose={() => {
                 editing = null;
                 sheet = "";
@@ -1101,6 +1167,18 @@
                         oncancel={cancelEdit}
                         onreset={resetTravelEdit}
                         onAutoCalc={autoCalcTravelEdit}
+                    />
+                {/key}
+            {:else if stayDraft}
+                {#key editKey}
+                    <StayEditor
+                        phone
+                        draft={stayDraft}
+                        days={stayDays}
+                        onsave={saveStayCreate}
+                        oncancel={cancelEdit}
+                        onPlaceSearch={searchPlaces}
+                        onPlaceResolve={resolvePlace}
                     />
                 {/key}
             {:else if editDraft}
@@ -1140,14 +1218,26 @@
         </BottomSheet>
     {:else if activeModal}
         <BottomSheet
-            label={activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+            label={activeModal === "stays" ? "住宿管理" : activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
             onclose={() => (activeModal = null)}
         >
             <div class="sheetwrap" data-modal="true">
                 <h2 class="sheettitle">
-                    {activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+                    {activeModal === "stays" ? "住宿管理" : activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
                 </h2>
-                {#if activeModal === "share"}
+                {#if activeModal === "stays" && rawDoc}
+                    <StaySheet
+                        phone
+                        doc={rawDoc}
+                        days={stayDays}
+                        readonly={ro}
+                        onCreate={createStay}
+                        onUpdate={updateStay}
+                        onDelete={deleteStay}
+                        onPlaceSearch={searchPlaces}
+                        onPlaceResolve={resolvePlace}
+                    />
+                {:else if activeModal === "share"}
                     <ShareSheet
                         phone
                         status={curSync}

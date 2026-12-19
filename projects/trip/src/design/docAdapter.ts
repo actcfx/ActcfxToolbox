@@ -986,7 +986,7 @@ function resolveDayStart(doc: TripDoc, day: SchemaDay, di: number, placeById: Ma
     const time =
         day.startTime ||
         (stay && stay.checkOut.date === day.date ? stay.plannedCheckOut || stay.checkOut.time : undefined) ||
-        (di > 0 ? doc.trip.dayStart : "");
+        (di > 0 || stay ? doc.trip.dayStart || "09:00" : "");
     if (!name || !time) return undefined;
     return { time, name, ...(startPlace?.id ? { placeId: startPlace.id } : {}) };
 }

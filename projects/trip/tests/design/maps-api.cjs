@@ -233,6 +233,8 @@ const { chromium } = require('playwright');
 
         // 1. 純本機行程在「加入行程」貼上 Google Maps 網址：自動建房（ensureRoom）+ 解析 + 自動填入表單與儲存至 Yjs
         await page.locator('.dayhead button', { hasText: '＋ 加入行程' }).click();
+        await page.waitForTimeout(100);
+        await page.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await page.waitForTimeout(200);
         const nameInput = page.locator('.editor textarea[aria-label="行程名稱"]');
         await nameInput.fill('https://maps.app.goo.gl/testMeiji');
@@ -284,6 +286,8 @@ const { chromium } = require('playwright');
 
         // 3. 輸入關鍵字搜尋建議與點選套用（不重複建房）
         await page.locator('.dayhead button', { hasText: '＋ 加入行程' }).click();
+        await page.waitForTimeout(100);
+        await page.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await page.waitForTimeout(200);
         const nameIn2 = page.locator('.editor textarea[aria-label="行程名稱"]');
         await nameIn2.fill('新宿御苑');
@@ -391,6 +395,8 @@ const { chromium } = require('playwright');
         // 6. 僅填地址（無座標與 googlePlaceId）也能透過 Routes API 計算路線
         const routesBeforeAddr = routeCalls.length;
         await page.locator('.dayhead button', { hasText: '＋ 加入行程' }).click();
+        await page.waitForTimeout(100);
+        await page.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await page.waitForTimeout(200);
         await page.locator('.pane .editor textarea[aria-label="行程名稱"]').fill('代官山咖啡館');
         await page.locator('.pane .editor section', { has: page.locator('h3', { hasText: /^資訊$/ }) }).locator('button', { hasText: '＋ 新增' }).click();
@@ -471,6 +477,8 @@ const { chromium } = require('playwright');
 
         // 6e. 新增無地址地點 → 前後兩段交通皆顯示「？」並寫明缺少地址；補上地址後自動重算前後兩段交通
         await page.locator('.dayhead button', { hasText: '＋ 加入行程' }).click();
+        await page.waitForTimeout(100);
+        await page.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await page.waitForTimeout(200);
         await page.locator('.pane .editor textarea[aria-label="行程名稱"]').fill('無地址秘密景點');
         await page.locator('.pane .editor input[aria-label="停留時間"]').fill('30');

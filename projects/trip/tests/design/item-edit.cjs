@@ -207,8 +207,10 @@ const { chromium } = require('playwright');
         const ameyokoTitle = await dp.locator('.col [data-drag-id="ameyoko"] .name').first().innerText();
         report('desktop: cancel edit preserves original item name', ameyokoTitle.includes('阿美橫町'), ameyokoTitle);
 
-        // 點「＋ 加入行程」，檢查無景點池快選、名稱含 Google 地圖網址提示，改以下拉選單挑彩色標籤並加入
+        // 點「＋ 加入行程」→「行程」，檢查無景點池快選、名稱含 Google 地圖網址提示，改以下拉選單挑彩色標籤並加入
         await dp.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await dp.waitForTimeout(100);
+        await dp.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await dp.waitForTimeout(200);
         report('desktop: create editor opens without pool picker', (await dp.locator('.pane .editor h2').innerText()) === '新增行程' && (await dp.locator('.editor h3', { hasText: '從景點池挑選' }).count()) === 0);
         const namePh = (await dp.locator('.editor textarea[aria-label="行程名稱"]').getAttribute('placeholder')) || '';
@@ -898,6 +900,8 @@ const { chromium } = require('playwright');
         await mp.waitForTimeout(550);
 
         await mp.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await mp.waitForTimeout(100);
+        await mp.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await mp.waitForTimeout(450);
         await mp.locator('.sheet .editor textarea[aria-label="行程名稱"]').fill('表參道');
         await mp.locator('.sheet .editor button', { hasText: '加入' }).click();

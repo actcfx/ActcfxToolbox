@@ -95,7 +95,7 @@
 
     $effect(() => () => clearTimeout(searchTimer));
 
-    const isFlight = $derived(draft.mode === "flight");
+    const isFlight = $derived(draft.mode === "flight" || draft.mode === "flight-create");
     const isHotelAm = $derived(draft.mode === "hotel-am");
     const isHotelPm = $derived(draft.mode === "hotel-pm");
     const isRegular = $derived(draft.mode === "create" || draft.mode === "edit");
@@ -105,6 +105,7 @@
     const isChild = $derived(isSub || isBackup);
     const isCreate = $derived(
         draft.mode === "create" ||
+            draft.mode === "flight-create" ||
             draft.mode === "sub-create" ||
             draft.mode === "backup-create" ||
             draft.mode === "pool-create",
@@ -126,27 +127,29 @@
     const heading = $derived(
         draft.mode === "create"
             ? "新增行程"
-            : draft.mode === "pool-create"
-              ? "新增地點"
-              : draft.mode === "pool-edit"
-                ? "編輯地點"
-                : draft.mode === "sub-create"
-                  ? "新增子行程"
-                  : draft.mode === "sub-edit"
-                    ? "編輯子行程"
-                    : draft.mode === "backup-create"
-                      ? "新增備案"
-                      : draft.mode === "backup-edit"
-                        ? "編輯備案"
-                        : draft.mode === "flight"
-                          ? "編輯班機"
-                          : draft.mode === "hotel-am"
-                            ? draft.checkout
-                                ? "退房飯店"
-                                : "出發飯店"
-                            : draft.mode === "hotel-pm"
-                              ? "返回飯店"
-                              : "編輯行程",
+            : draft.mode === "flight-create"
+              ? "新增班機"
+              : draft.mode === "pool-create"
+                ? "新增地點"
+                : draft.mode === "pool-edit"
+                  ? "編輯地點"
+                  : draft.mode === "sub-create"
+                    ? "新增子行程"
+                    : draft.mode === "sub-edit"
+                      ? "編輯子行程"
+                      : draft.mode === "backup-create"
+                        ? "新增備案"
+                        : draft.mode === "backup-edit"
+                          ? "編輯備案"
+                          : draft.mode === "flight"
+                            ? "編輯班機"
+                            : draft.mode === "hotel-am"
+                              ? draft.checkout
+                                  ? "退房飯店"
+                                  : "出發飯店"
+                              : draft.mode === "hotel-pm"
+                                ? "返回飯店"
+                                : "編輯行程",
     );
 
     const categoryOptions: SelectOption[] = [
@@ -317,7 +320,7 @@
     function applyResolvedPlace(cand: PlaceCandidate) {
         resolvedPlace = cand;
         name = cand.name;
-        if (cand.category && !isHotelAm && !isHotelPm) {
+        if (cand.category && !isHotelAm && !isHotelPm && !isFlight) {
             const zh = CAT_TO_ZH[cand.category];
             if ((zh === "景點" || zh === "美食" || zh === "購物" || zh === "其他") && (isCreate || !category)) {
                 category = zh;
@@ -333,7 +336,7 @@
             resolvedPlace = null;
         }
         suggestions = [];
-        if (isFlight || isChild) return;
+        if (isChild) return;
 
         const q = v.trim();
         if (!q) {
@@ -442,7 +445,8 @@
     }
 
     function addInfo() {
-        infoItems = [...infoItems, { _id: ++rowUid, k: "營業時間", v: "" }];
+        const defaultKey = isFlight ? (infoItems.some((f) => f.k === "航班") ? "訂單" : "航班") : "營業時間";
+        infoItems = [...infoItems, { _id: ++rowUid, k: defaultKey, v: "" }];
     }
     function removeInfo(id: number) {
         infoItems = infoItems.filter((f) => f._id !== id);
@@ -489,7 +493,7 @@
             meet: isSub ? meet.trim() : undefined,
             via: isSub ? via.trim() : undefined,
             flight,
-            ...(resolvedPlace && !isFlight && !isChild ? { place: resolvedPlace } : {}),
+            ...(resolvedPlace && !isChild ? { place: resolvedPlace } : {}),
         });
     }
     function backOrSave() {
@@ -542,7 +546,7 @@
             wrap
             bind:value={name}
             label={isFlight ? "機場名稱" : isHotelAm || isHotelPm ? "飯店名稱" : "行程名稱"}
-            placeholder={isFlight ? "例如：成田機場第 2 航廈" : isHotelAm || isHotelPm ? "輸入飯店名稱" : "輸入地點名稱或貼上 Google 地圖網址"}
+            placeholder={isFlight ? "例如：成田機場第 2 航廈（可搜尋或貼上地圖網址）" : isHotelAm || isHotelPm ? "輸入飯店名稱" : "輸入地點名稱或貼上 Google 地圖網址"}
             invalid={nameInvalid}
             clearable
             oninput={handleNameInput}
@@ -890,8 +894,26 @@
                 tone="chip"
                 size={phone ? "md" : "sm"}
                 options={[
-                    { label: "降落", on: flight === "arrive", pick: () => (flight = "arrive") },
-                    { label: "起飛", on: flight === "depart", pick: () => (flight = "depart") },
+                    {
+                        label: "降落",
+                        on: flight === "arrive",
+                        pick: () => {
+                            if (draft.mode === "flight-create" && flight !== "arrive" && start === "18:00") {
+                                start = "12:00";
+                            }
+                            flight = "arrive";
+                        },
+                    },
+                    {
+                        label: "起飛",
+                        on: flight === "depart",
+                        pick: () => {
+                            if (draft.mode === "flight-create" && flight !== "depart" && start === "12:00") {
+                                start = "18:00";
+                            }
+                            flight = "depart";
+                        },
+                    },
                 ]}
             />
             <div class="row2">

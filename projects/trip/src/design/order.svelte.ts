@@ -48,6 +48,7 @@ import { durText, poolRows, travelMin, type Row } from "./timeline";
 import { modeTravelKey, travelKey } from "./travel";
 import {
     emptyDraft,
+    flightEmptyDraft,
     hotelToDraft,
     itemToDraft,
     poolEmptyDraft,
@@ -57,6 +58,18 @@ import {
     type NoteDraft,
     type ResolvedPlaceData,
 } from "./itemPatch";
+import {
+    stayEmptyDraft,
+    stayToDraft,
+    type StayEditorDraft,
+    type StayEditorResult,
+} from "./stayPatch";
+import {
+    applyCreateStayInDoc,
+    applyDeleteStayInDoc,
+    applyUpdateStayInDoc,
+    type StayMutationResult,
+} from "./stayOps";
 import {
     buildTravelDetail,
     travelToDraft,
@@ -1257,6 +1270,17 @@ function insertIndexBeforeDepart(di: number, isDepart = false): number {
     return dep === -1 ? items.length : dep;
 }
 
+function insertIndexForCreate(di: number, flight?: "arrive" | "depart"): number {
+    const items = shownDays()[di]?.items ?? [];
+    if (flight === "arrive") {
+        let i = 0;
+        while (i < items.length && items[i].flight === "arrive") i++;
+        return i;
+    }
+    if (flight === "depart") return items.length;
+    return insertIndexBeforeDepart(di, false);
+}
+
 const durMin = (t?: string) => (t ? travelMin(t) : 0);
 const endOfViewItem = (it: { end?: string; time?: string; clear?: string }) => {
     const end = it.end || it.time || "";
@@ -1309,6 +1333,24 @@ export function draftForItem(di: number, id: string): ItemEditorDraft | null {
 
 export function draftForCreate(di: number): ItemEditorDraft {
     return emptyDraft(di, autoStartOf(di));
+}
+
+export function draftForFlightCreate(di: number): ItemEditorDraft {
+    return flightEmptyDraft(di);
+}
+
+export function draftForStayCreate(di: number): StayEditorDraft {
+    const days = activeStore?.data?.days ?? [];
+    return stayEmptyDraft(days, di);
+}
+
+export function draftForStayEdit(stayId: string): StayEditorDraft | null {
+    const doc = activeStore?.data;
+    if (!doc) return null;
+    const stay = doc.stays.find((s) => s.id === stayId);
+    if (!stay) return null;
+    const place = doc.places.find((p) => p.id === stay.place);
+    return stayToDraft(stay, place);
 }
 
 export function draftForPoolCreate(): ItemEditorDraft {
@@ -1671,12 +1713,13 @@ export function createItem(res: ItemEditorResult): string {
     const { store } = ref;
     const effStart = autoStartOf(di);
     const patch = stripNulls(itemResultToDocPatch(null, "", res, effStart));
-    const at = insertIndexBeforeDepart(di, res.flight === "depart");
+    const at = insertIndexForCreate(di, res.flight);
     const pairsToClear: [string, string][] = [];
+    const txLabel = res.flight ? `新增班機「${res.name.trim()}」` : `新增行程「${res.name.trim()}」`;
 
-    store.transact(`新增行程「${res.name.trim()}」`, () => {
+    store.transact(txLabel, () => {
         if (res.place) {
-            const pid = upsertResolvedPlace(store, res.place);
+            const pid = upsertResolvedPlace(store, res.place, res.flight ? { category: "transport" } : undefined);
             patch.place = pid;
             if (res.name.trim() === res.place.name) delete patch.title;
         }
@@ -1701,6 +1744,50 @@ export function createItem(res: ItemEditorResult): string {
     for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
     syncTravels(di);
     return id;
+}
+
+function finalizeStayMutation(res: StayMutationResult | null): void {
+    if (!res) return;
+    for (const name of res.hotelNamesToClear) clearEdgesForPlace(name);
+    for (const [from, to] of res.pairsToClear) clearEdgeCache(from, to);
+    for (const di of res.touchedDays) syncTravels(di);
+}
+
+export function createStay(res: StayEditorResult): string {
+    const ref = docRef();
+    if (!ref) return "";
+    const { store } = ref;
+    let out: StayMutationResult | null = null;
+    store.transact(`新增飯店「${res.name.trim()}」`, () => {
+        out = applyCreateStayInDoc(store.doc, res, nextId);
+    });
+    finalizeStayMutation(out);
+    return (out as StayMutationResult | null)?.stayId ?? "";
+}
+
+export function updateStay(stayId: string, res: StayEditorResult): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store } = ref;
+    let out: StayMutationResult | null = null;
+    store.transact(`修改飯店「${res.name.trim()}」`, () => {
+        out = applyUpdateStayInDoc(store.doc, stayId, res, nextId);
+    });
+    finalizeStayMutation(out);
+}
+
+export function deleteStay(stayId: string): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const stay = doc.stays.find((s) => s.id === stayId);
+    if (!stay) return;
+    const placeName = doc.places.find((p) => p.id === stay.place)?.name || "飯店";
+    let out: StayMutationResult | null = null;
+    store.transact(`刪除飯店「${placeName}」`, () => {
+        out = applyDeleteStayInDoc(store.doc, stayId);
+    });
+    finalizeStayMutation(out);
 }
 
 function upsertHotelPlace(
@@ -1933,6 +2020,27 @@ function clearEdgeCache(from: string, to: string, modes?: ("transit" | "walk" | 
         delete travelPending[k];
         inflight.delete(k);
         edgeSeq.set(k, (edgeSeq.get(k) ?? 0) + 1);
+    }
+}
+
+function clearEdgesForPlace(name: string): void {
+    if (!name) return;
+    const keys = new Set<string>([
+        ...Object.keys(travelCache),
+        ...travelDetailCache.keys(),
+        ...Object.keys(travelPending),
+        ...inflight,
+    ]);
+    for (const k of keys) {
+        const base = k.split("|")[0];
+        const parts = base.split("→");
+        if (parts[0] === name || parts[1] === name) {
+            delete travelCache[k];
+            travelDetailCache.delete(k);
+            delete travelPending[k];
+            inflight.delete(k);
+            edgeSeq.set(k, (edgeSeq.get(k) ?? 0) + 1);
+        }
     }
 }
 
