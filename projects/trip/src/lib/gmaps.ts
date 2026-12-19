@@ -5,6 +5,12 @@
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import type { Category, Place } from "./schema";
 
+declare global {
+    interface Window {
+        gm_authFailure?: () => void;
+    }
+}
+
 const KEY: string | undefined = import.meta.env.PUBLIC_GOOGLE_MAPS_KEY;
 export const hasMapsKey = !!KEY;
 
@@ -58,6 +64,210 @@ export function loadMapLibraries(): Promise<LoadedMapLibs> {
         throw err;
     });
     return mapLibsReady;
+}
+
+export interface SharedMapHost {
+    replaceChildren: (...nodes: Node[]) => void;
+    isConnected?: boolean;
+}
+
+export interface SharedMapHandle {
+    libs: LoadedMapLibs;
+    map: google.maps.Map;
+    el: HTMLDivElement;
+    release: () => void;
+}
+
+export interface SharedMapAcquireOptions {
+    center: { lat: number; lng: number };
+    zoom?: number;
+    compact?: boolean;
+    dark?: boolean;
+    isCancelled?: () => boolean;
+}
+
+export interface SharedMapManagerDeps {
+    loadLibraries?: () => Promise<LoadedMapLibs>;
+    createElement?: () => HTMLDivElement;
+    triggerResize?: (map: google.maps.Map) => void;
+    observeError?: (el: HTMLDivElement, onError: () => void) => () => void;
+    installAuthHook?: (onFail: () => void) => void;
+}
+
+function defaultTriggerResize(map: google.maps.Map): void {
+    globalThis.google?.maps?.event?.trigger?.(map, "resize");
+}
+
+function defaultObserveError(el: HTMLDivElement, onError: () => void): () => void {
+    if (typeof MutationObserver === "undefined") return () => {};
+    const check = () => {
+        if (el.querySelector(".gm-err-container")) {
+            onError();
+        }
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(el, { childList: true, subtree: true });
+    check();
+    return () => observer.disconnect();
+}
+
+function defaultInstallAuthHook(onFail: () => void): void {
+    if (typeof window === "undefined") return;
+    const prev = window.gm_authFailure;
+    window.gm_authFailure = () => {
+        onFail();
+        prev?.();
+    };
+}
+
+/**
+ * 管理單一共用的 Google Maps 實例，避免切換天數、點擊詳情或開啟小地圖時重複呼叫 new Map() 消耗配額。
+ */
+export function createSharedMapManager(deps: SharedMapManagerDeps = {}) {
+    const loadLibraries = deps.loadLibraries ?? loadMapLibraries;
+    const createElement = deps.createElement ?? (() => document.createElement("div"));
+    const triggerResize = deps.triggerResize ?? defaultTriggerResize;
+    const observeError = deps.observeError ?? defaultObserveError;
+    const installAuthHook = deps.installAuthHook ?? defaultInstallAuthHook;
+
+    let hookInstalled = false;
+    let authFailed = false;
+    const authListeners = new Set<() => void>();
+    let sharedEl: HTMLDivElement | null = null;
+    let sharedMap: google.maps.Map | null = null;
+    let sharedLibs: LoadedMapLibs | null = null;
+    let activeOwner: symbol | null = null;
+    let acquireSeq = 0;
+    let stopErrObserver: (() => void) | null = null;
+
+    const notifyAuthFailure = () => {
+        if (authFailed) return;
+        authFailed = true;
+        stopErrObserver?.();
+        stopErrObserver = null;
+        if (sharedEl?.parentElement) {
+            sharedEl.remove();
+        }
+        activeOwner = null;
+        for (const fn of [...authListeners]) {
+            try {
+                fn();
+            } catch {
+                // 避免單一監聽器錯誤阻斷其他元件退回投影地圖
+            }
+        }
+    };
+
+    const isAuthFailed = () => authFailed;
+
+    const onAuthFailure = (fn: () => void): (() => void) => {
+        if (authFailed) {
+            fn();
+            return () => {};
+        }
+        authListeners.add(fn);
+        return () => {
+            authListeners.delete(fn);
+        };
+    };
+
+    const acquire = (host: SharedMapHost, opts: SharedMapAcquireOptions): Promise<SharedMapHandle | null> => {
+        if (!hookInstalled) {
+            hookInstalled = true;
+            installAuthHook(notifyAuthFailure);
+        }
+        if (authFailed) {
+            return Promise.reject(new Error("Google Maps unavailable"));
+        }
+        if (opts.isCancelled?.() || host.isConnected === false) {
+            return Promise.resolve(null);
+        }
+
+        const seq = ++acquireSeq;
+        const attachAndMakeHandle = (libs: LoadedMapLibs): SharedMapHandle | null => {
+            if (authFailed) {
+                throw new Error("Google Maps unavailable");
+            }
+            if (seq !== acquireSeq || opts.isCancelled?.() || host.isConnected === false) {
+                return null;
+            }
+            if (!sharedMap || !sharedEl) {
+                const el = createElement();
+                if (el.style) {
+                    el.style.width = "100%";
+                    el.style.height = "100%";
+                }
+                host.replaceChildren(el);
+                const map = new libs.Map(el, {
+                    center: opts.center,
+                    zoom: opts.zoom ?? 14,
+                    disableDefaultUI: !!opts.compact,
+                    mapTypeControl: false,
+                    streetViewControl: false,
+                    fullscreenControl: false,
+                    colorScheme: opts.dark ? libs.ColorScheme.DARK : libs.ColorScheme.LIGHT,
+                });
+                sharedEl = el;
+                sharedMap = map;
+                sharedLibs = libs;
+                stopErrObserver = observeError(el, notifyAuthFailure);
+            } else {
+                if (sharedEl.parentElement !== (host as unknown as Element)) {
+                    host.replaceChildren(sharedEl);
+                }
+                sharedMap.setOptions({
+                    disableDefaultUI: !!opts.compact,
+                    mapTypeControl: false,
+                    streetViewControl: false,
+                    fullscreenControl: false,
+                });
+                triggerResize(sharedMap);
+            }
+
+            const owner = Symbol("map-owner");
+            activeOwner = owner;
+            const mapRef = sharedMap;
+            const elRef = sharedEl;
+            const libsRef = sharedLibs!;
+            return {
+                libs: libsRef,
+                map: mapRef,
+                el: elRef,
+                release: () => {
+                    if (activeOwner !== owner) return;
+                    activeOwner = null;
+                    if (sharedEl && sharedEl.parentElement === (host as unknown as Element)) {
+                        sharedEl.remove();
+                    }
+                },
+            };
+        };
+
+        if (sharedMap && sharedEl && sharedLibs) {
+            try {
+                return Promise.resolve(attachAndMakeHandle(sharedLibs));
+            } catch (err) {
+                return Promise.reject(err);
+            }
+        }
+        return loadLibraries().then(attachAndMakeHandle);
+    };
+
+    return { acquire, isAuthFailed, onAuthFailure };
+}
+
+const defaultManager = createSharedMapManager();
+
+export function acquireSharedMap(host: SharedMapHost, opts: SharedMapAcquireOptions): Promise<SharedMapHandle | null> {
+    return defaultManager.acquire(host, opts);
+}
+
+export function isMapsAuthFailed(): boolean {
+    return defaultManager.isAuthFailed();
+}
+
+export function onMapsAuthFailure(fn: () => void): () => void {
+    return defaultManager.onAuthFailure(fn);
 }
 
 const FIELDS = ["id", "displayName", "formattedAddress", "location", "primaryType", "types", "googleMapsURI"];

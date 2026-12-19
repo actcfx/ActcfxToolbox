@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { Button, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { hasMapsKey, loadMapLibraries, type LoadedMapLibs } from "../../lib/gmaps";
+    import { acquireSharedMap, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type SharedMapHandle } from "../../lib/gmaps";
     import { layoutMapPins, type MapDataset, type MapStop } from "../mapData";
     import type { Pin } from "../timeline";
 
@@ -30,9 +31,8 @@
     let listOpen = $state(false);
     let expandedCluster = $state<string | null>(null);
     let mapHost = $state<HTMLDivElement | undefined>();
-    let gmapLibs = $state.raw<LoadedMapLibs | null>(null);
-    let gmap = $state.raw<google.maps.Map | null>(null);
-    let gmapFailed = $state(false);
+    let sharedHandle = $state.raw<SharedMapHandle | null>(null);
+    let gmapFailed = $state(isMapsAuthFailed());
     let overlays: (google.maps.Marker | google.maps.Polyline)[] = [];
 
     const coordStops = $derived(
@@ -91,43 +91,77 @@
         return typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
     }
 
+    $effect(() =>
+        onMapsAuthFailure(() => {
+            gmapFailed = true;
+        }),
+    );
+
     $effect(() => {
-        if (!useGmap || !mapHost) {
-            if (gmap) {
-                clearOverlays();
-                gmap = null;
-            }
+        const active = useGmap;
+        const host = mapHost;
+        if (!active || !host) {
+            clearOverlays();
+            sharedHandle?.release();
+            sharedHandle = null;
             return;
         }
+        const first = untrack(() => coordStops[0]);
+        if (!first) return;
+        const isCompact = untrack(() => compact);
         let cancelled = false;
-        loadMapLibraries()
-            .then((libs) => {
-                if (cancelled || !mapHost) return;
-                gmapLibs = libs;
-                if (!gmap) {
-                    const first = coordStops[0];
-                    gmap = new libs.Map(mapHost, {
-                        center: { lat: first.lat!, lng: first.lng! },
-                        zoom: 14,
-                        disableDefaultUI: compact,
-                        mapTypeControl: false,
-                        streetViewControl: false,
-                        fullscreenControl: false,
-                        colorScheme: isDarkTheme() ? libs.ColorScheme.DARK : libs.ColorScheme.LIGHT,
-                    });
+        let acquired: SharedMapHandle | null = null;
+        acquireSharedMap(host, {
+            center: { lat: first.lat!, lng: first.lng! },
+            zoom: 14,
+            compact: isCompact,
+            dark: isDarkTheme(),
+            isCancelled: () => cancelled || !host.isConnected,
+        })
+            .then((handle) => {
+                if (cancelled || !handle) {
+                    handle?.release();
+                    return;
                 }
+                acquired = handle;
+                sharedHandle = handle;
             })
             .catch(() => {
                 if (!cancelled) gmapFailed = true;
             });
         return () => {
             cancelled = true;
+            clearOverlays();
+            const handle = acquired ?? sharedHandle;
+            handle?.release();
+            if (sharedHandle === handle) sharedHandle = null;
         };
     });
 
     $effect(() => {
-        const libs = gmapLibs;
-        const map = gmap;
+        const map = sharedHandle?.map;
+        const isCompact = compact;
+        if (!map) return;
+        map.setOptions({
+            disableDefaultUI: isCompact,
+            mapTypeControl: false,
+            streetViewControl: false,
+            fullscreenControl: false,
+        });
+    });
+
+    $effect(() => {
+        const map = sharedHandle?.map;
+        const w = mapW;
+        const h = mapH;
+        if (!map || !(w > 0 && h > 0)) return;
+        globalThis.google?.maps?.event?.trigger?.(map, "resize");
+    });
+
+    $effect(() => {
+        const handle = sharedHandle;
+        const libs = handle?.libs;
+        const map = handle?.map;
         const data = dataset;
         const stops = coordStops;
         if (!libs || !map || !data || !useGmap) {
@@ -188,6 +222,7 @@
         }
         overlays = next;
 
+        globalThis.google?.maps?.event?.trigger?.(map, "resize");
         const focused = stops.find((s) => s.selected);
         if (compact && focused) {
             map.setCenter({ lat: focused.lat!, lng: focused.lng! });
