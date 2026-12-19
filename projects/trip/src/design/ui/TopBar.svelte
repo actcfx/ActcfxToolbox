@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Avatar, Button, IconButton, NavBar, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
+    import { channelBadge, type AppVersionInfo } from "@toolbox/shared/appVersion";
     import type { SyncStatus } from "../../lib/store.svelte";
 
     // 頂欄：左邊返回、行程名稱、同步點和頭像（唯讀模式另顯示「唯讀」標籤）；右邊復原、重做、共用。
@@ -19,6 +20,8 @@
         readonly = false,
         onBack,
         onShare,
+        channel,
+        versionTag,
         phone = false,
     }: {
         title: string;
@@ -33,9 +36,12 @@
         readonly?: boolean;
         onBack?: () => void;
         onShare?: () => void;
+        channel?: AppVersionInfo["channel"];
+        versionTag?: string;
         phone?: boolean;
     } = $props();
     let themeTurn = $state(0);
+    const chBadge = $derived(channel ? channelBadge(channel) : "");
 </script>
 
 {#if phone}
@@ -62,6 +68,9 @@
         <div class="left">
             <IconButton icon={ic.back} label="回到行程清單" onclick={onBack} />
             <h1>{title}</h1>
+            {#if chBadge}
+                <span class="chmark" title={versionTag} aria-label={versionTag}>{chBadge}</span>
+            {/if}
             {#if onShare}
                 <button type="button" class="presencebtn" aria-label="同步狀態與共用設定" onclick={onShare}>
                     <Avatar {members} status={syncStatus} synced={syncStatus === undefined} />
@@ -146,6 +155,15 @@
         line-height: 1.3;
     }
     .top h1 {
+        margin: 0 4px 0 0;
+    }
+    .chmark {
+        flex: none;
+        font-size: 17px;
+        font-weight: var(--bold);
+        line-height: 1;
+        color: var(--ink2);
+        user-select: none;
         margin: 0 4px 0 0;
     }
     .bar h1 {

@@ -3,6 +3,7 @@
 import site from "@toolbox/shared/site.json";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
 import ThemeToggle from "../components/ThemeToggle.svelte";
+import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
 import "../styles/home.css";
@@ -15,6 +16,7 @@ interface Props {
 
 const { title, description, image } = Astro.props;
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
+const chBadge = channelBadge();
 ---
 <!doctype html>
 <html lang={site.lang || "zh-Hant"}>
@@ -30,7 +32,14 @@ const pageTitle = title ? `${title} · ${site.title}` : site.title;
     <body>
         <header class="bar">
             <div class="bar-in">
-                <a class="bar-title" href="/">{site.title}</a>
+                <div class="bar-brand">
+                    <a class="bar-title" href="/">{site.title}</a>
+                    {chBadge && (
+                        <span class="ch-mark" title={appVersion.tag} aria-label={appVersion.tag}>
+                            {chBadge}
+                        </span>
+                    )}
+                </div>
                 <span class="grow"></span>
                 <div class="bar-right">
                     <slot name="bar" />

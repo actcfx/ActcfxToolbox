@@ -1048,7 +1048,7 @@
                             </button>
                         {/if}
                     </div>
-                    <p class="appver">版本 {appVersion.tag}</p>
+                    <p class="appver">{appVersion.tag}</p>
                 </div>
             </div>
         {/if}

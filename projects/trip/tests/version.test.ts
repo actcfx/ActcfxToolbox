@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeVersion, nextReleaseVersion, parseBumpCommitTag } from "@toolbox/shared/version";
+import { channelBadge } from "@toolbox/shared/appVersion";
 
 describe("versioning", () => {
     it("computes initial main, alpha, and feature branch versions", () => {
@@ -41,15 +42,14 @@ describe("versioning", () => {
                 tags: [],
                 aheadCount: 1,
                 fallback: { major: 0, minor: 0 },
-                targetChannel: "alpha",
             }),
         ).toMatchObject({
             major: 0,
             minor: 0,
             patch: 1,
-            channel: "alpha",
-            version: "0.0.1-alpha",
-            tag: "v0.0.1-alpha",
+            channel: "dev",
+            version: "0.0.1-dev",
+            tag: "v0.0.1-dev",
         });
     });
 
@@ -69,9 +69,9 @@ describe("versioning", () => {
                 tags: ["v0.1.0-alpha", "v0.2.0-alpha"],
                 aheadCount: 3,
                 fallback: { major: 0, minor: 2 },
-                targetChannel: "alpha",
+                exactTags: [],
             }).tag,
-        ).toBe("v0.2.3-alpha");
+        ).toBe("v0.2.3-dev");
 
         expect(
             computeVersion({
@@ -88,9 +88,9 @@ describe("versioning", () => {
                 tags: ["v0.1.0-alpha", "v0.2.0-alpha", "v0.3.0-beta"],
                 aheadCount: 2,
                 fallback: { major: 0, minor: 3 },
-                targetChannel: "beta",
+                exactTags: [],
             }).tag,
-        ).toBe("v0.3.2-beta");
+        ).toBe("v0.3.2-dev");
     });
 
     it("resets minor and patch on main releases and advances prereleases cleanly", () => {
@@ -241,6 +241,101 @@ describe("versioning", () => {
                 isBumpCommit: true,
             }).tag,
         ).toBe("v0.1.0-alpha");
+    });
+
+    it("keeps exact release, alpha, or beta tags on non-env branches and uses dev otherwise", () => {
+        expect(
+            computeVersion({
+                branch: "feat/trip-planner",
+                tags: ["v0.1.0-alpha", "v0.2.0-alpha"],
+                allTags: ["v0.1.0-alpha", "v0.2.0-alpha", "v0.3.0-beta"],
+                exactTags: ["v0.2.0-alpha"],
+                aheadCount: 4,
+                fallback: { major: 0, minor: 2 },
+            }),
+        ).toMatchObject({
+            major: 0,
+            minor: 2,
+            patch: 0,
+            channel: "alpha",
+            version: "0.2.0-alpha",
+            tag: "v0.2.0-alpha",
+        });
+
+        expect(
+            computeVersion({
+                branch: "feat/hotfix",
+                tags: ["v0.1.0-alpha", "v1.0.0"],
+                exactTags: ["v1.0.0"],
+                aheadCount: 2,
+                fallback: { major: 1, minor: 0 },
+            }),
+        ).toMatchObject({
+            major: 1,
+            minor: 0,
+            patch: 0,
+            channel: "release",
+            version: "1.0.0",
+            tag: "v1.0.0",
+        });
+
+        expect(
+            computeVersion({
+                branch: "feat/next",
+                tags: ["v0.1.0-alpha", "v1.0.0"],
+                allTags: ["v0.1.0-alpha", "v1.0.0", "v1.1.0-alpha"],
+                exactTags: [],
+                aheadCount: 2,
+                fallback: { major: 1, minor: 0 },
+            }).tag,
+        ).toBe("v1.0.2-dev");
+
+        expect(
+            computeVersion({
+                branch: "HEAD",
+                tags: ["v0.1.0-alpha", "v0.2.0-alpha"],
+                exactTags: [],
+                aheadCount: 1,
+                fallback: { major: 0, minor: 2 },
+            }),
+        ).toMatchObject({
+            channel: "dev",
+            tag: "v0.2.1-dev",
+        });
+
+        expect(
+            computeVersion({
+                branch: "alpha/experiment",
+                tags: ["v0.1.0-alpha"],
+                exactTags: [],
+                aheadCount: 1,
+                fallback: { major: 0, minor: 1 },
+            }),
+        ).toMatchObject({
+            channel: "dev",
+            tag: "v0.1.1-dev",
+        });
+
+        expect(
+            computeVersion({
+                branch: "alpha",
+                tags: ["v0.1.0-alpha"],
+                exactTags: ["v0.1.0-alpha"],
+                aheadCount: 1,
+                channelOverride: "dev",
+                fallback: { major: 0, minor: 1 },
+            }),
+        ).toMatchObject({
+            channel: "dev",
+            tag: "v0.1.0-dev",
+        });
+    });
+
+    it("maps version channels to compact greek badges and hides release", () => {
+        expect(channelBadge("dev")).toBe("δ");
+        expect(channelBadge("alpha")).toBe("α");
+        expect(channelBadge("beta")).toBe("β");
+        expect(channelBadge("release")).toBe("");
     });
 
     it("parses release bump commit subjects accurately", () => {

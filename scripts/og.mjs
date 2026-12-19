@@ -1020,7 +1020,7 @@ try {
         }
         await page.goto(`http://localhost:${port}${s.path}`, { waitUntil: "networkidle" });
         await page.addStyleTag({
-            content: `:root { --font: ${OG_FONT} !important; } body, h1 { font-family: var(--font) !important; } [lang="ja"] { font-family: ${OG_JA_FONT} !important; }`,
+            content: `:root { --font: ${OG_FONT} !important; } body, h1 { font-family: var(--font) !important; } [lang="ja"] { font-family: ${OG_JA_FONT} !important; } .ch-mark { display: none !important; }`,
         });
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(500); // let entrance animations finish

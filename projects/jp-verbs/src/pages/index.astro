@@ -3,6 +3,7 @@
 // Served at /jp-verbs/ (base in astro.config.mjs); "/" and /og/ belong to the hub.
 import Icon from "./_components/Icon.astro";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
+import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
 import Lesson from "./_components/Lesson.astro";
 import meta from "../../project.json";
 import raw from "../data/jp-verbs.json";
@@ -15,6 +16,7 @@ import "./_jp-verbs.css";
 const data = raw as VerbData;
 const verbs = data.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l.rows.filter((r) => r.type === "original").length, 0), 0);
 const lessonCount = new Set(data.sections.flatMap((s) => s.lessons.map((l) => l.n))).size;
+const chBadge = channelBadge();
 ---
 <!doctype html>
 <html lang="zh-Hant">
@@ -32,6 +34,11 @@ const lessonCount = new Set(data.sections.flatMap((s) => s.lessons.map((l) => l.
             <div class="bar-in">
                 <a class="home" href="/" aria-label="回到首頁"><Icon name="home" /></a>
                 <a class="bar-title" href="#top">{meta.title}</a>
+                {chBadge && (
+                    <span class="ch-mark" title={appVersion.tag} aria-label={appVersion.tag}>
+                        {chBadge}
+                    </span>
+                )}
                 <span class="ctx" aria-live="polite"><span class="ctx-sec"></span><span class="ctx-les"></span></span>
                 <span class="grow"></span>
                 <button class="foldall" type="button" aria-checked="true" title="顯示或收起每個詞底下的對照詞"><Icon name="fold" /><span class="fl">收起全部對照</span></button>

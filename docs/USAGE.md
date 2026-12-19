@@ -127,11 +127,11 @@
 
 ## 版本號與發布（Git tag）
 
-全站共用同一套版本號，格式為 `v<major>.<minor>.<patch>`（正式版 `main`）與 `v<major>.<minor>.<patch>-<alpha|beta>`（測試與開發分支）。
+全站共用同一套版本號，格式為 `v<major>.<minor>.<patch>`（正式版 `main`）、`v<major>.<minor>.<patch>-<alpha|beta>`（測試分支 `alpha`／`beta`）與 `v<major>.<minor>.<patch>-dev`（尚未推上 `main`、`alpha` 或 `beta` 且沒有對應標籤的開發分支）。
 
 - `major`（大版本）：累積的正式發布次數（從 `v1.0.0` 起算，目前尚未正式發布，維持 `0`）。
 - `minor`（預發布次數）：該大版本週期內發布到 `alpha` 或 `beta` 的累積次數。從 `alpha` 進入 `beta` 時共用這一個計數並繼續遞增；發布新的 `main` 正式版後，下一輪預發布的 `minor` 會重新從 `1` 起算（在 `main` 上固定為 `0`）。
-- `patch`（功能分支提交數）：開發分支目前領先目標環境分支（`alpha` 或 `beta`）的 commit 數。合併進 `alpha`、`beta` 或 `main` 後，這個位數會歸零。
+- `patch`（功能分支提交數）：尚未取得 `main`、`alpha` 或 `beta` 標籤的開發分支，領先最近基準分支（`beta`、`alpha` 或 `main`）的 commit 數，並加上 `-dev` 後綴。若該 commit 已存在正式或 `alpha`／`beta` 標籤，則顯示該標籤版本且 `patch` 為 `0`。
 
 版本計算與顯示方式：
 

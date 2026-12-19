@@ -1,12 +1,60 @@
-// 版本號計算模組：依循 v<major>.<minor>.<patch>[-alpha|-beta] 規則整合 version.json 與 Git 分支、tag 狀態。
+// 版本號計算模組：依循 v<major>.<minor>.<patch>[-dev|-alpha|-beta] 規則整合 version.json 與 Git 分支、tag 狀態。
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const VALID_CHANNELS = new Set(["release", "alpha", "beta"]);
+const VALID_CHANNELS = new Set(["release", "alpha", "beta", "dev"]);
+const RELEASE_TAG_RE = /^v(\d+)\.0\.0$/;
+const BETA_TAG_RE = /^v(\d+)\.(\d+)\.0-beta$/;
+const ALPHA_TAG_RE = /^v(\d+)\.(\d+)\.0-alpha$/;
 const BUMP_COMMIT_RE = /^Chore: Bump version to (v\d+\.\d+\.0(?:-(?:alpha|beta))?)$/;
+
+function matchHighestExactTag(exactTags = []) {
+    let bestRelease = -1;
+    let bestBeta = null;
+    let bestAlpha = null;
+
+    for (const t of exactTags) {
+        const rm = RELEASE_TAG_RE.exec(t);
+        if (rm) {
+            const major = Number(rm[1]);
+            if (Number.isInteger(major) && major > bestRelease) bestRelease = major;
+            continue;
+        }
+        const bm = BETA_TAG_RE.exec(t);
+        if (bm) {
+            const major = Number(bm[1]);
+            const minor = Number(bm[2]);
+            if (
+                Number.isInteger(major) &&
+                Number.isInteger(minor) &&
+                (!bestBeta || major > bestBeta.major || (major === bestBeta.major && minor > bestBeta.minor))
+            ) {
+                bestBeta = { major, minor, channel: "beta" };
+            }
+            continue;
+        }
+        const am = ALPHA_TAG_RE.exec(t);
+        if (am) {
+            const major = Number(am[1]);
+            const minor = Number(am[2]);
+            if (
+                Number.isInteger(major) &&
+                Number.isInteger(minor) &&
+                (!bestAlpha || major > bestAlpha.major || (major === bestAlpha.major && minor > bestAlpha.minor))
+            ) {
+                bestAlpha = { major, minor, channel: "alpha" };
+            }
+        }
+    }
+
+    if (bestRelease >= 0) return { major: bestRelease, minor: 0, channel: "release" };
+    if (bestBeta) return bestBeta;
+    if (bestAlpha) return bestAlpha;
+    return null;
+}
 
 /**
  * 從版本遞增提交的標題中解析目標 Git tag，非版本提交則回傳空字串。
@@ -25,15 +73,32 @@ export function computeVersion({
     allTags = [],
     aheadCount = 0,
     fallback = {},
-    targetChannel = "alpha",
     channelOverride = "",
     exactTags = [],
     pendingCi = false,
     isBumpCommit = false,
 } = {}) {
+    const isEnvBranch = branch === "main" || branch === "alpha" || branch === "beta";
+    const exactMatch = matchHighestExactTag(exactTags);
+    if (!VALID_CHANNELS.has(channelOverride) && !isEnvBranch && exactMatch) {
+        const version =
+            exactMatch.channel === "release"
+                ? `${exactMatch.major}.${exactMatch.minor}.0`
+                : `${exactMatch.major}.${exactMatch.minor}.0-${exactMatch.channel}`;
+        return {
+            major: exactMatch.major,
+            minor: exactMatch.minor,
+            patch: 0,
+            channel: exactMatch.channel,
+            version,
+            tag: `v${version}`,
+            branch,
+        };
+    }
+
     let gitMajor = 0;
     for (const t of tags) {
-        const match = /^v(\d+)\.0\.0$/.exec(t);
+        const match = RELEASE_TAG_RE.exec(t);
         if (match) {
             const n = Number(match[1]);
             if (Number.isInteger(n) && n > gitMajor) gitMajor = n;
@@ -49,23 +114,17 @@ export function computeVersion({
         channel = channelOverride;
     } else if (branch === "main") {
         channel = "release";
-    } else if (branch === "beta" || branch.startsWith("beta/")) {
+    } else if (branch === "beta") {
         channel = "beta";
-    } else if (branch === "alpha" || branch.startsWith("alpha/")) {
-        channel = "alpha";
-    } else if (branch === "HEAD" && exactTags.some((t) => /^v\d+\.0\.0$/.test(t))) {
-        channel = "release";
-    } else if (branch === "HEAD" && exactTags.some((t) => /-beta$/.test(t))) {
-        channel = "beta";
-    } else if (branch === "HEAD" && exactTags.some((t) => /-alpha$/.test(t))) {
+    } else if (branch === "alpha") {
         channel = "alpha";
     } else {
-        channel = targetChannel === "beta" ? "beta" : "alpha";
+        channel = "dev";
     }
 
     let minor = 0;
     if (channel !== "release") {
-        const minorTagPool = allTags.length ? allTags : tags;
+        const minorTagPool = channel === "dev" ? tags : allTags.length ? allTags : tags;
         const preRe = new RegExp(`^v${major}\\.(\\d+)\\.0-(alpha|beta)$`);
         let gitMinor = 0;
         for (const t of minorTagPool) {
@@ -84,18 +143,19 @@ export function computeVersion({
         }
     }
 
-    const hasChannelExactTag = exactTags.some((t) =>
-        channel === "release"
-            ? /^v\d+\.0\.0$/.test(t)
-            : channel === "beta"
-              ? /^v\d+\.\d+\.0-beta$/.test(t)
-              : /^v\d+\.\d+\.0-alpha$/.test(t),
-    );
+    const hasChannelExactTag =
+        channel === "dev"
+            ? false
+            : exactTags.some((t) =>
+                  channel === "release"
+                      ? RELEASE_TAG_RE.test(t)
+                      : channel === "beta"
+                        ? BETA_TAG_RE.test(t)
+                        : ALPHA_TAG_RE.test(t),
+              );
 
-    const isExactReleaseOrChannelTag =
-        branch === "HEAD" && exactTags.some((t) => /^v\d+\.\d+\.0(?:-(?:alpha|beta))?$/.test(t));
     let patch =
-        channel === "release" || branch === "alpha" || branch === "beta" || isExactReleaseOrChannelTag
+        channel === "release" || branch === "alpha" || branch === "beta" || hasChannelExactTag
             ? 0
             : Math.max(0, Math.floor(Number(aheadCount) || 0));
 
@@ -216,40 +276,29 @@ export function resolveRepoVersion(rootDir = DEFAULT_ROOT, env = process.env) {
     const headSubject = git(["log", "-1", "--pretty=%s"]);
     const isBumpCommit = Boolean(parseBumpCommitTag(headSubject));
 
-    let targetChannel = "alpha";
     let baseRef = "";
     let aheadCount = 0;
 
-    if (branch && !["main", "alpha", "beta", "HEAD"].includes(branch)) {
+    if (branch && !["main", "alpha", "beta"].includes(branch)) {
         const firstExisting = (refs) => refs.find((r) => Boolean(git(["rev-parse", "--verify", "--quiet", r]))) || "";
-        const betaRef = firstExisting(["beta", "origin/beta"]);
-        const alphaRef = firstExisting(["alpha", "origin/alpha"]);
-        const mainRef = firstExisting(["main", "origin/main"]);
+        const candidates = [
+            firstExisting(["beta", "origin/beta"]),
+            firstExisting(["alpha", "origin/alpha"]),
+            firstExisting(["main", "origin/main"]),
+        ].filter(Boolean);
 
-        if (betaRef && alphaRef) {
-            const mbBeta = git(["merge-base", "HEAD", betaRef]);
-            const mbAlpha = git(["merge-base", "HEAD", alphaRef]);
-            const betaLeads = mbBeta && mbAlpha && Number(git(["rev-list", "--count", `${mbAlpha}..${mbBeta}`])) > 0;
-            if (betaLeads) {
-                baseRef = betaRef;
-                targetChannel = "beta";
-            } else {
-                baseRef = alphaRef;
-                targetChannel = "alpha";
+        let bestCount = Infinity;
+        for (const ref of candidates) {
+            const mb = git(["merge-base", "HEAD", ref]);
+            if (!mb) continue;
+            const countRaw = git(["rev-list", "--count", `${ref}..HEAD`]);
+            if (countRaw === "") continue;
+            const count = Number(countRaw);
+            if (Number.isFinite(count) && count >= 0 && count < bestCount) {
+                bestCount = count;
+                baseRef = ref;
+                aheadCount = count;
             }
-        } else if (betaRef) {
-            baseRef = betaRef;
-            targetChannel = "beta";
-        } else if (alphaRef) {
-            baseRef = alphaRef;
-            targetChannel = "alpha";
-        } else if (mainRef) {
-            baseRef = mainRef;
-            targetChannel = "alpha";
-        }
-
-        if (baseRef) {
-            aheadCount = Number(git(["rev-list", "--count", `${baseRef}..HEAD`])) || 0;
         }
     }
 
@@ -259,7 +308,6 @@ export function resolveRepoVersion(rootDir = DEFAULT_ROOT, env = process.env) {
         allTags,
         aheadCount,
         fallback,
-        targetChannel,
         channelOverride: env.VERSION_CHANNEL || "",
         exactTags,
         pendingCi: isCiDeploy && ["main", "alpha", "beta"].includes(branch),

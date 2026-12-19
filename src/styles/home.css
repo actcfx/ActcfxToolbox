@@ -57,6 +57,22 @@ a:hover {
     text-decoration: none;
 }
 
+.bar-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ch-mark {
+    flex: none;
+    font-size: 18px;
+    font-weight: var(--bold);
+    line-height: 1;
+    color: var(--ink2);
+    user-select: none;
+}
+
 .grow {
     flex: 1;
 }
@@ -130,6 +146,10 @@ footer .ver {
 @media (max-width: 760px) {
     .bar-in {
         padding: 0 16px;
+    }
+
+    .ch-mark {
+        display: none;
     }
 
     main {

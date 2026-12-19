@@ -585,6 +585,8 @@
         onRedo={handleRedo}
         onBack={() => (activeModal = "trips")}
         onShare={() => (activeModal = "share")}
+        channel={appVersion.channel}
+        versionTag={appVersion.tag}
         tabs={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => ((editing = null), (travelSel = null), (tab = id)) }))}
         {onTheme}
     />
@@ -826,7 +828,7 @@
                         <span class="mchint">外觀</span>
                     </button>
                 </div>
-                <span class="appver">版本 {appVersion.tag}</span>
+                <span class="appver">{appVersion.tag}</span>
             </div>
         </div>
     {:else if tab === "money" && rawDoc}
