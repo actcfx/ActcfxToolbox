@@ -138,7 +138,7 @@
 - 當你把改動合併或 push 到 `main`、`alpha` 或 `beta` 分支時，GitHub Actions（`.github/workflows/release-tag.yml`）會執行 `node scripts/release.mjs "${GITHUB_REF_NAME}" --auto-tag --push`，自動在該 commit 上建立並推送對應的 Git tag，不會額外寫入或修改受 `CODEOWNERS` 保護的分支檔案。
 - `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動預加這一次版本進位，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
 - 本機開發則結合 `version.json` 與目前分支的可達 Git tag 計算，不主動遞增；如要在本機手動預定版本並更新 `version.json`，仍可執行 `npm run release -- <alpha|beta|main>`。
-- 建置時由 `@toolbox/shared/version-plugin` 自動計算並透過 `@toolbox/shared/appVersion` 注入畫面，目前顯示在入口網站首頁頁尾右側，以及旅攜歸電腦版與手機版的「更多」分頁。
+- 建置時由 `@toolbox/shared/version-plugin` 自動計算並透過 `@toolbox/shared/appVersion` 注入畫面，目前顯示在入口網站首頁頁尾右側，以及旅攜歸電腦版與手機版的「更多」分頁。在 `npm run dev` 開發模式中，`@toolbox/shared/version-plugin` 會監聽 `.git/HEAD`、`.git/refs`、`.git/packed-refs` 與 `version.json`，新增 commit、切換分支或更新標籤時會自動重新計算並重新整理畫面，無須重啟開發伺服器。
 
 常用指令：
 

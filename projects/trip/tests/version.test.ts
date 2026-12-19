@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { computeVersion, nextReleaseVersion, parseBumpCommitTag } from "@toolbox/shared/version";
 import { channelBadge } from "@toolbox/shared/appVersion";
+import { createDevVersionPlugin, transformAppVersionCode } from "@toolbox/shared/version-plugin";
 
 describe("versioning", () => {
     it("computes initial main, alpha, and feature branch versions", () => {
@@ -343,5 +344,76 @@ describe("versioning", () => {
         expect(parseBumpCommitTag("Chore: Bump version to v1.2.0-beta")).toBe("v1.2.0-beta");
         expect(parseBumpCommitTag("Chore: Bump version to v2.0.0")).toBe("v2.0.0");
         expect(parseBumpCommitTag("Feat: Something else")).toBe("");
+    });
+
+    it("dynamically refreshes appVersion during dev without restarting", async () => {
+        const sampleCode = `export const appVersion = typeof __TOOLBOX_VERSION__ !== "undefined" ? __TOOLBOX_VERSION__ : fallback;`;
+        const v1 = { major: 0, minor: 2, patch: 1, channel: "dev", version: "0.2.1-dev", tag: "v0.2.1-dev", branch: "feat/trip-planner" };
+        const v2 = { major: 0, minor: 2, patch: 2, channel: "dev", version: "0.2.2-dev", tag: "v0.2.2-dev", branch: "feat/trip-planner" };
+
+        expect(transformAppVersionCode(sampleCode, v1)).toContain('"tag":"v0.2.1-dev"');
+        expect(transformAppVersionCode("export const x = 1;", v1)).toBeNull();
+
+        let current = v1;
+        const appVersionId = "/repo/packages/shared/appVersion.ts";
+        const ssrMod = { id: appVersionId, file: appVersionId };
+        const clientMod = { id: appVersionId, file: appVersionId };
+        const ssrInvalidate = vi.fn();
+        const ssrReload = vi.fn(async () => {});
+        const clientInvalidate = vi.fn();
+        const hotSend = vi.fn();
+        const changeHandlers: ((file: string) => void)[] = [];
+        const middlewares: ((req: { method: string; url: string }, res: unknown, next: () => void) => void)[] = [];
+        const closeHandlers: (() => void)[] = [];
+
+        const mockServer = {
+            environments: {
+                ssr: {
+                    name: "ssr",
+                    moduleGraph: {
+                        getModuleById: (id: string) => (id === appVersionId ? ssrMod : undefined),
+                        getModulesByFile: (file: string) => (file === appVersionId ? new Set([ssrMod]) : new Set()),
+                        invalidateModule: ssrInvalidate,
+                    },
+                    reloadModule: ssrReload,
+                },
+                client: {
+                    name: "client",
+                    moduleGraph: {
+                        getModuleById: (id: string) => (id === appVersionId ? clientMod : undefined),
+                        getModulesByFile: (file: string) => (file === appVersionId ? new Set([clientMod]) : new Set()),
+                        invalidateModule: clientInvalidate,
+                    },
+                    hot: { send: hotSend },
+                },
+            },
+            watcher: { on: (_ev: string, fn: (file: string) => void) => changeHandlers.push(fn) },
+            middlewares: { use: (fn: (req: { method: string; url: string }, res: unknown, next: () => void) => void) => middlewares.push(fn) },
+            httpServer: { once: (_ev: string, fn: () => void) => closeHandlers.push(fn) },
+        };
+
+        const plugin = createDevVersionPlugin("/repo", { resolveVersion: () => current });
+        expect(plugin.transform(sampleCode, "/repo/src/other.ts")).toBeNull();
+        expect(plugin.transform(sampleCode, appVersionId)?.code).toContain('"tag":"v0.2.1-dev"');
+
+        plugin.configureServer(mockServer as never);
+
+        current = v2;
+        await new Promise<void>((resolve) => {
+            middlewares[0]({ method: "GET", url: "/" }, {}, resolve);
+        });
+
+        expect(ssrInvalidate).toHaveBeenCalledTimes(1);
+        expect(ssrReload).toHaveBeenCalledWith(ssrMod);
+        expect(clientInvalidate).toHaveBeenCalledTimes(1);
+        expect(hotSend).not.toHaveBeenCalled();
+        expect(plugin.transform(sampleCode, appVersionId)?.code).toContain('"tag":"v0.2.2-dev"');
+
+        current = { ...v2, patch: 3, version: "0.2.3-dev", tag: "v0.2.3-dev" };
+        changeHandlers[0]("/repo/version.json");
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        expect(hotSend).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
+        for (const fn of closeHandlers) fn();
     });
 });
