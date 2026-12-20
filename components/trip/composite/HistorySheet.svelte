@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { Button, Segmented } from "@toolbox/shared/ui";
     import type { SnapshotMeta, SyncStatus } from "../../../projects/trip/src/lib/store.svelte";
     import type { DiffLine } from "../../../projects/trip/src/lib/yaml";
@@ -29,7 +30,8 @@
         onOpenShare?: () => void;
     } = $props();
 
-    let mode = $state<"snapshots" | "log">(shared ? "snapshots" : "log");
+    // 打開時的預設分頁：有共用就先看雲端快照。之後由使用者切換，shared 改變時不跟著換（所以用 untrack 只讀一次）
+    let mode = $state<"snapshots" | "log">(untrack(() => shared) ? "snapshots" : "log");
     let snapshots = $state<SnapshotMeta[]>([]);
     let loadingList = $state(false);
     let saving = $state(false);

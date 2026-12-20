@@ -68,7 +68,7 @@
 - 修改圖示原始檔後，執行 `npm run icons` 重新產生 `public/` 內的圖示。
     - 分頁使用 `assets/favicon.svg`，將狐頭放大 25%，略微縮小尾巴，方便在小尺寸下辨認。輸出為 `favicon.svg` 和 `favicon.ico`（16、32、48 px）。
     - 主畫面使用 `assets/icon.svg` 的蜷睡北極狐。輸出為 `apple-touch-icon.png`、`icon-192.png` 和 `icon-512.png`（淺灰底滿版方形，系統會自己裁成圓角）。
-- 連結預覽圖（Open Graph，1200×630）由 `npm run og` 產生：先建置入口網站和全部專案，首頁（`public/og/site.png`，404 也用這張）與其他專案用 Chromium 截取網頁最上方 1200×630 的畫面（深色模式）；旅攜歸（`public/og/trip.png`）則產生深色空物件示意圖（僅在頂欄保留網站圖示與標題「旅攜歸」）。截圖時會暫時將字體覆寫為 `PingFang TC`（Linux 環境退回 `Noto Sans CJK TC`），避免缺字造成字體混排；網站本體維持使用 M PLUS 2。這些圖會進 git，因為 Cloudflare 建置時沒有瀏覽器可以產生它們。改了頁面最上方的內容或旅攜歸版面後，記得重跑。
+- 連結預覽圖（Open Graph，1200×630）由 `npm run og` 產生：先建置入口網站和全部專案。首頁（`public/og/site.png`，404 也用這張）和旅攜歸（`public/og/trip.png`）是深色的空物件示意圖：文字都換成色條，只在頂欄保留網站圖示（`assets/favicon.svg`）和標題。其他專案用 Chromium 截取網頁最上方 1200×630 的畫面（深色模式）。截圖時會暫時將字體覆寫為 `PingFang TC`（Linux 環境退回 `Noto Sans CJK TC`），避免缺字造成字體混排；網站本體維持使用 M PLUS 2。這些圖會進 git，因為 Cloudflare 建置時沒有瀏覽器可以產生它們。改了頁面最上方的內容或旅攜歸版面後，記得重跑。
 - `npm run og` 需要 Playwright 的 Chromium，第一次先跑 `npx playwright install chromium`。
 - 各頁面的 `<head>` 標籤由 `packages/shared/PageMeta.astro` 產生。預覽圖要完整網址，網域設定在每個 `astro.config.mjs` 的 `site`：預設是 `https://tool.actcfx.net`，建置時有環境變數 `SITE_URL` 就用它（alpha 版用）。
 

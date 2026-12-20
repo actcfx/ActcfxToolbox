@@ -12,6 +12,7 @@ import data from "../../../projects/jp-verbs/src/data/jp-verbs.json";
 import type { VerbData } from "../../../projects/jp-verbs/src/pages/_types";
 import trip from "../../../projects/trip/project.json";
 import verbs from "../../../projects/jp-verbs/project.json";
+import site from "@toolbox/shared/site.json";
 
 export function getStaticPaths() {
     return ["shared", "hub", "trip", "jp-verbs"].map(scope => ({ params: { scope } }));
@@ -69,7 +70,7 @@ const items = Object.entries(pages).map(([key, page]) => ({
     )}
     {scope === "shared" && (
         <>
-            <Catalog section="base" {title} client:load />
+            <Catalog section="base" {title} site={{ title: site.title, subtitle: site.subtitle }} projects={[{ slug: "trip", title: trip.title, description: trip.description }, { slug: "jp-verbs", title: verbs.title, description: verbs.description }]} client:load />
             <Catalog section="composite" {title} client:visible={{ rootMargin: "400px" }} />
             <Catalog section="motion" {title} client:visible={{ rootMargin: "400px" }} />
             <Catalog section="palette" {title} />

@@ -15,7 +15,19 @@
     } from "@toolbox/shared/ui/motion";
     import { springTo } from "@toolbox/shared/ui/spring";
 
-    let { section, title }: { section: "base" | "composite" | "motion" | "palette"; title: string } = $props();
+    // site：site.json 的網站名稱和副標（由頁面傳進來；這個資料夾沒有 tsconfig，不能直接 import JSON），PageMeta 的範例用
+    let {
+        section,
+        title,
+        site = { title: "", subtitle: "" },
+        projects = [],
+    }: {
+        section: "base" | "composite" | "motion" | "palette";
+        title: string;
+        site?: { title: string; subtitle: string };
+        // 各專案的 PageMeta（project.json 的標題、說明，預覽圖是 /og/<slug>.png）
+        projects?: { slug: string; title: string; description: string }[];
+    } = $props();
 
     const members = [
         { name: "華", color: "var(--accent-text)" },
@@ -336,11 +348,27 @@
                 </div>
             </section>
 
-            <section class="card" data-comp="PageMeta">
+            <section class="card wide" data-comp="PageMeta">
                 <h3 class="catalog-h3">網頁資訊 PageMeta</h3>
                 <p class="catalog-file"><code>components/shared/base/PageMeta.astro</code></p>
                 <p class="catalog-p">統一設定網頁圖示、分享標題與預覽圖。這些資料放在網頁的 head，分享連結時才會顯示。</p>
-                <strong>{title}</strong>
+                <div class="specs">
+                    <!-- PageMeta 只輸出 head 的標籤，畫面上看不到；這裡畫出分享連結時的預覽卡片（沒有指定時用 site.json 的副標和 /og/site.png） -->
+                    {#snippet ogcard(image: string, heading: string, desc: string)}
+                        <div class="ogcard">
+                            <img src={image} alt="" width="1200" height="630" />
+                            <div class="ogtext">
+                                <span>{site.title}</span>
+                                <strong>{heading}</strong>
+                                <span>{desc}</span>
+                            </div>
+                        </div>
+                    {/snippet}
+                    <Spec name="PageMeta" note="入口網站，分享連結時的預覽">{@render ogcard("/og/site.png", title, site.subtitle)}</Spec>
+                    {#each projects as p (p.slug)}
+                        <Spec name="PageMeta" variant={`image="/og/${p.slug}.png"`} note={p.title}>{@render ogcard(`/og/${p.slug}.png`, p.title, p.description)}</Spec>
+                    {/each}
+                </div>
             </section>
         </div>
 
@@ -796,6 +824,32 @@
         opacity: 0.72;
     }
     /* 元件總覽的示範（Spec）：每個示範下面標出元件名稱和變體 */
+    .ogcard {
+        width: 280px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--card);
+        box-shadow: var(--card-shadow);
+    }
+    .ogcard img {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+    .ogtext {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 12px 12px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--ink2);
+    }
+    .ogtext strong {
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--ink);
+    }
     .specs {
         display: flex;
         flex-wrap: wrap;

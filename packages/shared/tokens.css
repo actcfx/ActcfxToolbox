@@ -229,6 +229,12 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
+/* 捲軸：全站用細的，滑塊是分隔線的顏色，軌道透明（深淺色跟著 --sep 換） */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sep) transparent;
+}
+
 button,
 input,
 textarea {

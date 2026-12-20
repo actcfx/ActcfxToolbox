@@ -593,36 +593,39 @@
     {#if tab === "trip"}
         <div class="main" bind:clientWidth={mainW}>
             <aside class="pool" aria-label="景點池" style:width="{poolW}px">
-                <div class="poolhead">
-                    <h2>景點池 <span class="count">{cards.length}</span></h2>
-                    {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
-                </div>
-                <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                <FilterGroup bind:selected={filter} options={poolFilterOptions} size="sm" label="篩選景點池" />
-                <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
-                <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
-                    {#each poolView as p (p.key)}
-                        <div class="pi" animate:reflow>
-                            {#if p.slot}
-                                <div class="slotwrap" style:height="{p.slot.height}px"><TripCard key="pool-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>
-                            {:else if p.row}
-                                <TripCard
-                                    key={p.row.id}
-                                    what="景點"
-                                    actions={!ro}
-                                    dragId={ro ? undefined : p.row.id}
-                                    shell
-                                    row={p.row}
-                                    oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
-                                    onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
-                                    ondelete={ro ? undefined : () => removePlace(p.row!.id)}
-                                />
-                            {/if}
-                        </div>
-                    {/each}
-                    {#if poolView.length === 0 && (filter.length > 0 || poolQuery.trim())}
-                        <p class="poolempty">沒有符合條件的地點</p>
-                    {/if}
+                <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（見 .poolscroll） -->
+                <div class="poolscroll">
+                    <div class="poolhead">
+                        <h2>景點池 <span class="count">{cards.length}</span></h2>
+                        {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
+                    </div>
+                    <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
+                    <FilterGroup bind:selected={filter} options={poolFilterOptions} size="sm" label="篩選景點池" />
+                    <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
+                    <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
+                        {#each poolView as p (p.key)}
+                            <div class="pi" animate:reflow>
+                                {#if p.slot}
+                                    <div class="slotwrap" style:height="{p.slot.height}px"><TripCard key="pool-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>
+                                {:else if p.row}
+                                    <TripCard
+                                        key={p.row.id}
+                                        what="景點"
+                                        actions={!ro}
+                                        dragId={ro ? undefined : p.row.id}
+                                        shell
+                                        row={p.row}
+                                        oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
+                                        onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
+                                        ondelete={ro ? undefined : () => removePlace(p.row!.id)}
+                                    />
+                                {/if}
+                            </div>
+                        {/each}
+                        {#if poolView.length === 0 && (filter.length > 0 || poolQuery.trim())}
+                            <p class="poolempty">沒有符合條件的地點</p>
+                        {/if}
+                    </div>
                 </div>
             </aside>
             <Splitter bind:ratio={poolR} total={mainW} min={POOL_MIN} max={poolMax} initial={0.19} key="pool" label="調整景點池的寬度" />
@@ -1004,11 +1007,41 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 12px 12px;
         border-radius: 12px;
         background: var(--panel);
+        overflow: hidden;
+    }
+    /* 捲動的是整個高度（卡片捲到外框的最底部），只有捲軸的軌道上下各縮 12px，不碰到外框的圓角 */
+    .poolscroll {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
         overflow-y: auto;
+    }
+    /* 軌道內縮只有 ::-webkit-scrollbar 做得到（Chrome、Edge、Safari）。
+       Chrome 在元素有 scrollbar-width 或 scrollbar-color 時不看 ::-webkit-scrollbar，所以這裡先改回 auto。
+       Firefox 不支援，沿用 tokens.css 的細捲軸（從最上面排到最下面） */
+    @supports selector(::-webkit-scrollbar) {
+        .poolscroll {
+            scrollbar-width: auto;
+            scrollbar-color: auto;
+        }
+        .poolscroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .poolscroll::-webkit-scrollbar-track {
+            background: transparent;
+            margin-block: 12px;
+        }
+        /* 滑塊看起來 4px 寬：透明的框把底色往內縮 */
+        .poolscroll::-webkit-scrollbar-thumb {
+            border: 2px solid transparent;
+            border-radius: 4px;
+            background: var(--sep) padding-box;
+        }
     }
     /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
     .placelist {
@@ -1024,10 +1057,12 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        /* 和搜尋欄的距離（8 + 4）等於上面的 12px */
+        margin-bottom: 4px;
     }
     .poolhead h2 {
         margin: 0;
-        font-size: 16px;
+        font-size: 18px;
         font-weight: var(--bold);
     }
     .count {
@@ -1086,7 +1121,7 @@
     }
     /* 每天（和總覽）的標題列：左邊兩行字（標題、摘要）的文字框都切到字的大小，右邊的按鈕和這兩行置中 */
     .dayhead {
-        padding: 20px 24px 16px;
+        padding: 20px 24px;
         display: flex;
         align-items: center;
         justify-content: space-between;

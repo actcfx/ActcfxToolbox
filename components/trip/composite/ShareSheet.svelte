@@ -36,7 +36,8 @@
     let busy = $state(false);
     let err = $state("");
     let copied = $state<"" | "edit" | "view" | "calendar">("");
-    let nickDraft = $state(me?.startsWith("name:") ? me.slice(5) : "");
+    // 暱稱的草稿：初始值和 me 改變時都由下面的 $effect 設定
+    let nickDraft = $state("");
 
     $effect(() => {
         if (me?.startsWith("name:")) nickDraft = me.slice(5);
