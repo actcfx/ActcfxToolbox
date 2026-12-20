@@ -1,0 +1,273 @@
+<script lang="ts">
+    import GlassSurface from "../base/GlassSurface.svelte";
+    import Icon from "../base/Icon.svelte";
+    import { glide } from "../../../packages/shared/ui/glide";
+
+    // 導航與分頁列：切換主要頁面（行程、景點、地圖、分帳、更多）。
+    // 分段控制（Segmented）只用來切換同一份內容的顯示方式；換頁用 NavBar。
+    //   電腦（預設）：放在頂欄中間的圓角底軌，選中為白底滑塊（glide）與實心圖示。
+    //   手機（phone = true）：以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊滑塊與 24px 圖示。
+    type Item = {
+        label: string;
+        icon?: string;
+        iconOn?: string;
+        on: boolean;
+        shift?: boolean;
+    } & ({ href: string; pick?: never } | { href?: never; pick: () => void });
+
+    let {
+        items,
+        label = "分頁",
+        phone = false,
+    }: {
+        items: Item[];
+        label?: string;
+        phone?: boolean;
+    } = $props();
+    const sections = $derived(items.length > 0 && items.every(item => item.href?.startsWith("#")));
+    let hash = $state("");
+    let barNode: HTMLElement;
+
+    // 章節連結保留原生錨點和瀏覽紀錄。使用者直接捲動時，也更新滑塊。
+    $effect(() => {
+        if (!sections) return;
+        const links = items.map(item => item.href!);
+        let frame = 0;
+        function sync() {
+            frame = 0;
+            const bottom = barNode.getBoundingClientRect().bottom;
+            // 捲動終點由章節標題的 scroll-margin-top 決定，容許次像素捨入。
+            const first = document.getElementById(links[0].slice(1));
+            const margin = first ? parseFloat(getComputedStyle(first).scrollMarginTop) : 0;
+            const limit = Math.max(bottom, margin || 0) + 1;
+            let current = links[0];
+            for (const link of links) {
+                const heading = document.getElementById(link.slice(1));
+                if (heading && heading.getBoundingClientRect().top <= limit) current = link;
+            }
+            if (current === hash) return;
+            hash = current;
+            const tab = barNode.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(current)}"]`);
+            if (tab && barNode.scrollWidth > barNode.clientWidth) {
+                const left = tab.offsetLeft;
+                const right = left + tab.offsetWidth;
+                if (left < barNode.scrollLeft) barNode.scrollLeft = left;
+                if (right > barNode.scrollLeft + barNode.clientWidth) barNode.scrollLeft = right - barNode.clientWidth;
+            }
+        }
+        function schedule() {
+            if (!frame) frame = requestAnimationFrame(sync);
+        }
+        schedule();
+        window.addEventListener("scroll", schedule);
+        window.addEventListener("resize", schedule);
+        return () => {
+            cancelAnimationFrame(frame);
+            window.removeEventListener("scroll", schedule);
+            window.removeEventListener("resize", schedule);
+        };
+    });
+</script>
+
+{#snippet bar()}
+    <!-- 切換時，選中的底塊從舊的一頁滑到新的一頁（glide） -->
+    <nav
+        class={phone ? "tabbar" : "nav"}
+        bind:this={barNode}
+        class:sections
+        aria-label={label}
+        use:glide={undefined}
+        style:grid-template-columns={phone ? `repeat(${items.length}, minmax(0, 1fr))` : undefined}
+    >
+        {#each items as t (t.label)}
+            {@const active = sections && hash ? t.href === hash : t.on}
+            {#snippet content()}
+                {#if t.icon}
+                    <Icon d={active ? (t.iconOn ?? t.icon) : t.icon} size={phone ? 24 : 16} shift={phone && t.shift} />
+                {/if}
+                <span class="w" data-text={t.label}><span class="t">{t.label}</span></span>
+            {/snippet}
+            {#if t.href !== undefined}
+                <a
+                    href={t.href}
+                    data-astro-reload={sections ? "" : undefined}
+                    class="item"
+                    class:on={active}
+                    aria-current={active ? (sections ? "location" : "page") : undefined}
+                >
+                    {@render content()}
+                </a>
+            {:else}
+                <button type="button" class="item" class:on={t.on} aria-label={phone ? t.label : undefined} aria-current={t.on ? "page" : undefined} onclick={t.pick}>
+                    {@render content()}
+                </button>
+            {/if}
+        {/each}
+    </nav>
+{/snippet}
+
+{#if phone}
+    <GlassSurface shadow="bar" radius="32px">
+        {@render bar()}
+    </GlassSurface>
+{:else}
+    {@render bar()}
+{/if}
+
+<style>
+    /* 字變粗時寬度不變：先用看不見的粗體字撐出寬度（::after，高 0），切換時按鈕不會變寬、後面的選項不會移動，
+       滑塊往左、往右的動畫才會一樣 */
+    .w {
+        display: inline-grid;
+        justify-items: center;
+    }
+    .w::after {
+        content: attr(data-text);
+        font-weight: var(--bold);
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+    }
+    a.item {
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .nav:has(a.item) {
+        flex-wrap: wrap;
+        width: fit-content;
+        max-width: 100%;
+    }
+    @container (max-width: 340px) {
+        .nav:not(:has(a.item)) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 760px) {
+        .nav:not(.sections):has(a.item) {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+            width: 100%;
+        }
+        .nav a.item {
+            height: 44px;
+            padding: 0 4px;
+        }
+    }
+    .nav.sections:has(a.item) {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+    .nav.sections .item {
+        padding-inline: 12px;
+    }
+    @media (max-width: 760px) {
+        .nav.sections .item {
+            padding-inline: 8px;
+        }
+    }
+    @media (min-width: 360px) and (max-width: 760px) {
+        .nav:not(.sections):has(a.item) {
+            display: flex;
+            flex-wrap: nowrap;
+        }
+        .nav:not(.sections) a.item {
+            flex: 1;
+            flex-direction: column;
+            padding-inline: 0;
+            gap: 4px;
+            font-size: 12px;
+        }
+    }
+    .item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        line-height: 20px;
+        font-weight: var(--regular);
+        color: var(--ink2);
+        cursor: pointer;
+        position: relative;
+        transition:
+            background-color 0.15s var(--ease),
+            color 0.25s var(--ease);
+    }
+    /* 選中：底塊是滑塊（glide），按鈕本身透明；字變深有動畫 */
+    .item.on {
+        color: var(--ink);
+        font-weight: var(--bold);
+    }
+    .item:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+
+    /* 電腦變體（頂欄內嵌底軌） */
+    .nav {
+        display: flex;
+        gap: 2px;
+        padding: 4px;
+        box-sizing: border-box;
+        border-radius: 12px;
+        background: var(--sub);
+        position: relative;
+        --glide-bg: var(--chip-on);
+        --glide-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.14);
+    }
+    .nav .item {
+        gap: 4px;
+        height: 32px;
+        padding: 0 16px;
+        border-radius: 8px;
+        font-size: 14px;
+    }
+    @media (hover: hover) {
+        .nav .item:hover {
+            background: var(--sub-hover);
+            color: var(--ink);
+        }
+        .nav .item.on:hover {
+            background: transparent;
+        }
+        .nav:has(.item.on:hover) {
+            --glide-bg: var(--chip-on-hover);
+        }
+    }
+    .nav .item:active {
+        background: var(--sub-press);
+        color: var(--ink);
+    }
+    .nav .item.on:active {
+        background: transparent;
+    }
+    .nav:has(.item.on:active) {
+        --glide-bg: var(--chip-on-press);
+    }
+
+    /* 手機變體（外層由 GlassSurface 畫毛玻璃與陰影） */
+    .tabbar {
+        height: 64px;
+        box-sizing: border-box;
+        padding: 4px;
+        display: grid;
+        gap: 2px;
+        border-radius: 32px;
+        position: relative;
+        --glide-bg: var(--tab-on);
+    }
+    .tabbar .item {
+        height: 56px;
+        border-radius: 28px;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        -webkit-tap-highlight-color: transparent;
+    }
+    /* 按下：按鈕自己的底色（和行程卡按下一樣深，不疊遮罩） */
+    .tabbar .item:active {
+        background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
+    }
+</style>

@@ -511,6 +511,8 @@ export function revealCircle(origin: Element | null | undefined, apply: () => vo
             { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
             { duration: dur(), easing: ease(), pseudoElement: "::view-transition-new(root)" },
         );
+    }, (error) => {
+        if (error.name !== "AbortError") throw error;
     });
 }
 

@@ -1019,10 +1019,10 @@ const { chromium } = require('playwright');
         );
         await ctx.close();
 
-        // 3. 元件總覽 /trip/components/
+        // 3. 元件總覽 /components/trip/
         const cp = await browser.newPage({ viewport: { width: 1400, height: 960 } });
         cp.on('pageerror', (e) => errs.push('catalog: ' + e.message));
-        await cp.goto(baseUrl + 'components/');
+        await cp.goto(new URL('/components/trip/', baseUrl).href);
         await cp.waitForTimeout(700);
         const selSec = cp.locator('section.card[data-comp="SelectField"]');
         await selSec.locator('button[aria-label="電腦分類示範"]').click();

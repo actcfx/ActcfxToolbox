@@ -180,8 +180,8 @@ const { chromium } = require('playwright');
     const poolLeft = await page.locator('.placelist [data-drag-id="墨田水族館"]').count();
     report('real pool swipe delete removes item cleanly', poolLeft === 0, `count=${poolLeft}`);
 
-    // 未傳 ondelete 時（例如 /trip/components/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
-    const compUrl = new URL('components/', process.argv[2]).toString();
+    // 未傳 ondelete 時（例如 /components/shared/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
+    const compUrl = new URL('/components/shared/', process.argv[2]).toString();
     await page.goto(compUrl);
     await page.waitForTimeout(700);
     const demoSr = page.locator('[data-comp="SwipeRow"] .sr').first();

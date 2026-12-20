@@ -58,7 +58,7 @@ npm run dev -- trip
 | `npm test -w @toolbox/trip` | 執行旅攜歸的 Vitest 單元測試 |
 | `npm run new <slug> [標題]` | 在 `projects/<slug>/` 建立新專案樣板 |
 | `npm run og` | 重新產生 1200×630 連結預覽圖至 `public/og/`（需先安裝 Playwright Chromium） |
-| `npm run icons` | 由 `assets/icon.svg` 重新產生網站圖示與 web manifest 圖片 |
+| `npm run icons` | 從 `assets/favicon.svg` 和 `assets/icon.svg` 重新產生分頁與主畫面圖示 |
 | `npm run version:show` | 顯示目前分支計算出的版本號 |
 
 ## 目錄結構
@@ -67,7 +67,8 @@ npm run dev -- trip
 src/                入口網站頁面（首頁、404）、版型與樣式
 public/             靜態資源（網站圖示、web manifest、Open Graph 預覽圖）
 projects/           各獨立工具專案（trip、jp-verbs）
-packages/shared/    共用 UI 元件、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
+components/         基礎元件集中在 shared/base，組合元件依使用範圍分類
+packages/shared/    共用 UI 匯出入口、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
 worker/             Cloudflare Worker 入口，依 /<slug>/api/* 分派後端 API
 scripts/            多專案開發、建置、新增專案、圖示、預覽圖與版本發布腳本
 docs/USAGE.md       完整維護、架構約定與 Cloudflare 部署說明
@@ -75,5 +76,7 @@ wrangler.toml       Cloudflare Workers（正式版與 alpha 版）與 Durable Ob
 ```
 
 ## 維護與部署說明
+
+設計入口網站或工具介面時，請參閱[全站設計規範](docs/DESIGN.md)。
 
 更詳細的新專案約定、Cloudflare Workers（正式版與 alpha 版）部署步驟、版本標籤規則與連結預覽圖產生方式，請參閱 [docs/USAGE.md](docs/USAGE.md)。

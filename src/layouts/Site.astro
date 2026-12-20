@@ -1,8 +1,9 @@
 ---
-// Shared shell for the home page and the 404 page.
+// Shared hub layout.
 import site from "@toolbox/shared/site.json";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
-import ThemeToggle from "../components/ThemeToggle.svelte";
+import { ClientRouter } from "astro:transitions";
+import { TopBar } from "@toolbox/shared/ui";
 import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
@@ -12,9 +13,12 @@ interface Props {
     title?: string;
     description?: string;
     image?: string;
+    noindex?: boolean;
+    meta?: string;
+    tabs?: { label: string; icon: string; href: string; on: boolean }[];
 }
 
-const { title, description, image } = Astro.props;
+const { title, description, image, noindex, tabs, meta } = Astro.props;
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
 const chBadge = channelBadge();
 ---
@@ -25,32 +29,34 @@ const chBadge = channelBadge();
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        {noindex && <meta name="robots" content="noindex" />}
+        {tabs && <ClientRouter />}
         <title>{pageTitle}</title>
         <PageMeta title={pageTitle} description={description} image={image} />
-        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+        <script is:inline>
+            try {
+                const theme = localStorage.getItem("theme");
+                if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+            } catch {}
+        </script>
     </head>
     <body>
-        <header class="bar">
-            <div class="bar-in">
-                <div class="bar-brand">
-                    <a class="bar-title" href="/">{site.title}</a>
-                    {chBadge && (
-                        <span class="ch-mark" title={appVersion.tag} aria-label={appVersion.tag}>
-                            {chBadge}
-                        </span>
-                    )}
-                </div>
-                <span class="grow"></span>
-                <div class="bar-right">
-                    <slot name="bar" />
-                    <ThemeToggle client:load />
-                </div>
-            </div>
-        </header>
+        <div class="site-head">
+            <TopBar
+                title={site.title}
+                href="/"
+                badge={chBadge}
+                badgeTitle={appVersion.tag}
+                navLabel="元件分類"
+                tabs={tabs}
+                meta={meta}
+                transition:persist="site-top-bar"
+                client:load
+            />
+        </div>
         <main>
             <slot />
         </main>
         <slot name="footer" />
-        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
     </body>
 </html>

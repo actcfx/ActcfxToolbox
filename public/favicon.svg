@@ -1,12 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -14 143 143">
-    <!-- Arctic fox head, shaped after the fox emoji: wide ears, cheek tufts that stick out past the head,
-         all white, with only the dark outline, eyes and nose.
-         Dark outline and a transparent background. -->
-    <g stroke-linejoin="round" stroke-linecap="round">
-        <path d="M63.5 22 L44 22 L4 0 L0 6 L1 18 L4 30 L8 42 L13 51 L10 60 L14 62 L9 70 L4 84 L13 86 L12 90 L35 92 L46 106 L53 112 L63.5 113 L74 112 L81 106 L92 92 L115 90 L114 86 L123 84 L118 70 L113 62 L117 60 L114 51 L119 42 L123 30 L126 18 L127 6 L123 0 L83 22 Z" fill="#1f2a44" stroke="#1f2a44" stroke-width="9"/>
-        <path d="M63.5 22 L44 22 L4 0 L0 6 L1 18 L4 30 L8 42 L13 51 L10 60 L14 62 L9 70 L4 84 L13 86 L12 90 L35 92 L46 106 L53 112 L63.5 113 L74 112 L81 106 L92 92 L115 90 L114 86 L123 84 L118 70 L113 62 L117 60 L114 51 L119 42 L123 30 L126 18 L127 6 L123 0 L83 22 Z" fill="#ffffff"/>
-        <ellipse cx="44" cy="55" rx="4.6" ry="7" fill="#1f2a44"/>
-        <ellipse cx="83" cy="55" rx="4.6" ry="7" fill="#1f2a44"/>
-        <path d="M55 92 L72 92 L63.5 104 Z" fill="#1f2a44" stroke="#1f2a44" stroke-width="3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="fox-title">
+    <title id="fox-title">蜷睡的北極狐</title>
+    <circle cx="64" cy="64" r="61" fill="#4c6293"/>
+    <path fill="#fff" d="M35 32C7 51 13 92 43 107C70 121 104 106 112 74C94 90 74 83 55 84C46 85 38 89 34 95Q37 84 47 80C26 69 25 49 35 32Z"/>
+    <g transform="translate(-23 -11) scale(1.25)">
+        <path fill="#fff" d="M49 46L53 22Q53 19 56 21L71 34Q80 34 88 39L104 33Q108 31 107 36L100 54Q102 59 102 63Q88 63 76 71Q72 74 69 70Q60 59 45 55Z"/>
+        <path fill="none" stroke="#4c6293" stroke-width="5" stroke-linecap="round" d="M59 49Q62 54 67 53M84 55Q88 58 93 55"/>
     </g>
 </svg>

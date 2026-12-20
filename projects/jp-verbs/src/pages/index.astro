@@ -1,10 +1,10 @@
 ---
 // 日語動詞整理: the table is built from src/data/jp-verbs.json at build time.
 // Served at /jp-verbs/ (base in astro.config.mjs); "/" and /og/ belong to the hub.
-import Icon from "./_components/Icon.astro";
+import Icon from "../../../../components/jp-verbs/base/Icon.astro";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
 import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
-import Lesson from "./_components/Lesson.astro";
+import Lesson from "../../../../components/jp-verbs/composite/Lesson.astro";
 import meta from "../../project.json";
 import raw from "../data/jp-verbs.json";
 import type { VerbData } from "./_types";
@@ -97,7 +97,6 @@ const chBadge = channelBadge();
                 </div>
             ))}
         </main>
-        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
         <script>
             import "./_scripts/_resize.js";
             import "./_scripts/_main.js";

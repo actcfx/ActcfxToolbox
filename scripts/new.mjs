@@ -74,7 +74,6 @@ import "@fontsource-variable/m-plus-2";
             <h1>{meta.title}</h1>
             <p>內容放這裡。</p>
         </main>
-        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
     </body>
 </html>
 

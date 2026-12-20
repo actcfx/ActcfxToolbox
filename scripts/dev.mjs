@@ -45,7 +45,8 @@ if (hasWorker) {
 const env = {
     ...process.env,
     TOOLBOX_DEV: JSON.stringify({ hub: hubPort, projects: projectPorts, api: apiPort }),
-    TOOLBOX_FEEDBACK_DIR: join(root, ".feedback"),
+    // Svelte Inspector：按 Cmd+X（Linux／Windows 是 Super／Windows 鍵 + X）後滑過元素，顯示元件的檔案和行數（只在開發伺服器）
+    SVELTE_INSPECTOR_TOGGLE: process.env.SVELTE_INSPECTOR_TOGGLE ?? "meta-x",
 };
 const children = [];
 

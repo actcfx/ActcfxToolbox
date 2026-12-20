@@ -1,16 +1,17 @@
-// npm run icons —— 從 assets/icon.svg 產生網站圖示
+// npm run icons —— 分頁使用放大狐臉的 favicon.svg，主畫面使用 icon.svg
 // public/favicon.svg：瀏覽器分頁（透明背景）
 // public/favicon.ico：16、32、48px（舊瀏覽器）
 // public/apple-touch-icon.png、icon-192.png、icon-512.png：主畫面圖示，淺灰底滿版方形，狐狸縮到 80%
 //   （主畫面圖示不能透明；系統會自己裁成圓角，四周要留空間）
 // 需要 Playwright 的 Chromium：第一次先跑 npx playwright install chromium
-import { readFile, writeFile, copyFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pub = join(root, "public");
+const favicon = await readFile(join(root, "assets", "favicon.svg"), "utf8");
 const svg = await readFile(join(root, "assets", "icon.svg"), "utf8");
 // Home-screen version: opaque light background, the drawing at 80% inside the safe zone
 const viewBox = svg.match(/viewBox="([^"]+)"/)[1];
@@ -48,9 +49,9 @@ const ico = (images) => {
 };
 
 try {
-    await copyFile(join(root, "assets", "icon.svg"), join(pub, "favicon.svg"));
+    await writeFile(join(pub, "favicon.svg"), favicon);
     const small = [];
-    for (const size of [16, 32, 48]) small.push({ size, png: await render(svg, size) });
+    for (const size of [16, 32, 48]) small.push({ size, png: await render(favicon, size) });
     await writeFile(join(pub, "favicon.ico"), ico(small));
     await writeFile(join(pub, "apple-touch-icon.png"), await render(square, 180));
     await writeFile(join(pub, "icon-192.png"), await render(square, 192));

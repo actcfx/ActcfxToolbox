@@ -24,7 +24,7 @@
     --fill: #ffffff;
     --sub: #e9e9eb;
     --ink: #1d1d1f;
-    --ink2: #6e6e73;
+    --ink2: #5a5a5f;
     --sep: #d2d2d7;
     --map-bg: #eeebe5;
     /* 可以拖動的元件（行程卡）的陰影 */
@@ -63,7 +63,7 @@
     --sec: #8ba4da;
     --sec-text: #354a79;
     --sec-soft: #bbdafa;
-    --warn: #d42734;
+    --warn: #c21f2c;
     --ok: #aed056;
     /* 陰影帶一點藍（藍色色階最深的一階 #253456） */
     --shadow-rgb: 37, 52, 86;
@@ -91,7 +91,7 @@
         --fill: #2c2c2e;
         --sub: #2c2c2e;
         --ink: #f5f5f7;
-        --ink2: #a1a1a6;
+        --ink2: #aeaeb2;
         --sep: #38383a;
         --map-bg: #242426;
         --chip-on: #3a3a3c;
@@ -142,7 +142,7 @@
     --fill: #2c2c2e;
     --sub: #2c2c2e;
     --ink: #f5f5f7;
-    --ink2: #a1a1a6;
+    --ink2: #aeaeb2;
     --sep: #38383a;
     --map-bg: #242426;
     --chip-on: #3a3a3c;
@@ -274,7 +274,7 @@ button {
     }
 }
 
-/* 手機（手指操作）：按鈕的觸碰範圍比看起來大一點，往外多 6px，小按鈕也按得到 */
+/* 手機（手指操作）：按鈕的觸碰範圍比看起來大一點，往外多 8px，小按鈕也按得到 */
 @media (pointer: coarse) {
     button {
         position: relative;
@@ -282,6 +282,6 @@ button {
     button::before {
         content: "";
         position: absolute;
-        inset: -6px;
+        inset: -8px;
     }
 }

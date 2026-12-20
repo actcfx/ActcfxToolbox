@@ -57,7 +57,7 @@ export function glide(node: HTMLElement, opts: Opts) {
     }
 
     function selected() {
-        return node.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]');
+        return node.querySelector<HTMLElement>('[aria-current="page"], [aria-current="location"], [aria-pressed="true"]');
     }
 
     // 滑塊放在哪裡：選中的按鈕在可以捲的區塊（clip）裡，就放進那個區塊，捲動時瀏覽器直接一起移動（不用每一格用程式追，所以不會抖）；
@@ -165,7 +165,7 @@ export function glide(node: HTMLElement, opts: Opts) {
     function observeButtons() {
         ro.disconnect();
         ro.observe(node);
-        node.querySelectorAll("button").forEach((b) => ro.observe(b));
+        node.querySelectorAll("button, a[href]").forEach((b) => ro.observe(b));
     }
     observeButtons();
 

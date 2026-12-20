@@ -9,7 +9,7 @@
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
 import { SLIDE_IN_MS, cssVar, dur, ease, easeOf, reducedMotion } from "@toolbox/shared/ui/motion";
-import TripCard from "./TripCard.svelte";
+import TripCard from "../../../../../components/trip/composite/TripCard.svelte";
 import type { Row } from "../timeline";
 
 export * from "@toolbox/shared/ui/motion";
@@ -119,7 +119,7 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     for (const x of copy ? copy.querySelectorAll<HTMLElement>(".time, .end, .warncol") : []) Object.assign(x.style, { transition: `opacity ${tr}`, opacity: "0", overflow: "hidden", minWidth: "0", minHeight: "0", justifySelf: "stretch", textAlign: "right" });
     if (main) {
         const mainTrans = [`grid-template-columns ${tr}`, `padding ${tr}`];
-        const mainTarget: Partial<CSSStyleDeclaration> = { gridTemplateColumns: "0px 0px minmax(0, 1fr)", paddingLeft: "14px" };
+        const mainTarget: Partial<CSSStyleDeclaration> = { gridTemplateColumns: "0px 0px minmax(0, 1fr)", paddingLeft: "12px" };
         if (collapseRow2) {
             mainTrans.push(`grid-template-rows ${tr}`, `row-gap ${tr}`, `height ${tr}`);
             mainTarget.gridTemplateRows = [targetRowH, ...mainRows.slice(1).map(() => "0px")].join(" ");
@@ -286,7 +286,7 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     rows.style.transition = "none";
     rows.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     rows.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round 12px)`;
-    for (const e of texts) Object.assign(e.style, { transition: "none", opacity: "0", transform: "translate3d(10px, 0, 0)" });
+    for (const e of texts) Object.assign(e.style, { transition: "none", opacity: "0", transform: "translate3d(8px, 0, 0)" });
     if (travel) Object.assign(travel.style, { transition: "none", opacity: "0" });
     void rows.offsetWidth;
     rows.style.transition = `transform ${tr}, clip-path ${tr}`;
@@ -651,7 +651,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                     t1Wrap.animate(
                         [
                             { transform: "translate3d(0, 0, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0 },
-                            { transform: "translate3d(0, 5px, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0.24 },
+                            { transform: "translate3d(0, 4px, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0.24 },
                             { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 0.62 },
                             { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 1 },
                         ],

@@ -35,7 +35,7 @@
 | `npm run build -- jp-verbs` | 只重新建置指定的專案，其他專案沿用上次的 `projects/<slug>/dist/` |
 | `npm run preview` | 預覽 `dist/` 的建置結果（包括全部專案） |
 | `npm run new <slug> [標題]` | 建立新專案 `projects/<slug>/` |
-| `npm run icons` | 從 `assets/icon.svg` 重新產生網站圖示 |
+| `npm run icons` | 從 `assets/favicon.svg` 和 `assets/icon.svg` 重新產生網站圖示 |
 | `npm run og` | 重新截取連結預覽圖 `public/og/*.png`（頁面最上方的內容改了之後執行） |
 
 ## 開發伺服器
@@ -48,9 +48,16 @@
 
 有 `worker/index.js` 時，`npm run dev` 也會從 8787 開始找空的埠號，開一個 `wrangler dev` 提供後端 API。各專案的開發伺服器把 `/<slug>/api`（包括 WebSocket）轉到這個埠號（例如 `projects/trip/astro.config.mjs` 的 `vite.server.proxy`）。
 
-## 本機留言工具
+## 查看元件來自哪裡（Svelte Inspector）
 
-`npm run dev` 預覽時，每個頁面左下角會出現「✎ 留言」按鈕（快捷鍵 Alt+C）。進入留言模式後點頁面上的元素，輸入意見後送出。留言存在根目錄的 `.feedback/notes.jsonl`（不進 git），頁面上會用紅色數字標出位置。單獨在專案資料夾開伺服器時，留言存在那個專案的 `.feedback/`。這個工具只在開發伺服器載入（`packages/shared/dev/feedback-integration.mjs`），不會出現在 `dist/` 或部署的網站上。
+`npm run dev` 開的開發伺服器會打開 Svelte Inspector（`scripts/dev.mjs` 設定環境變數 `SVELTE_INSPECTOR_TOGGLE`）：
+
+1. 在頁面上按一下 Cmd+X（Linux 和 Windows 是 Super 鍵或 Windows 鍵 + X），打開檢查模式。
+2. 把滑鼠移到元素上，會顯示那個 Svelte 元件的檔案和行數，例如 `components/shared/base/Button.svelte:42`。路徑的 `shared`、`trip` 是元件屬於哪裡，`base`、`composite` 是基礎元件或組合元件。
+3. 點一下或按 Enter，在編輯器裡打開那個檔案；方向鍵上、下移到外層或內層的元件。
+4. 按 Esc 或再按一次 Cmd+X 關掉。按住 Cmd+X 不放時，放開就會關掉。
+
+只看得到 Svelte 元件（`.astro` 元件看不到），也不會出現在 `dist/` 或部署的網站上。要換按鍵：`SVELTE_INSPECTOR_TOGGLE=control-shift npm run dev`。單獨在專案資料夾開伺服器時沒有這個工具。
 
 ## 字體
 
@@ -58,7 +65,9 @@
 
 ## 網站圖示與連結預覽
 
-- 網站圖示的原始檔是 `assets/icon.svg`（照狐狸 emoji 的形狀畫的北極狐頭：寬耳朵、往外翹的臉頰毛，全白，只有深色的外框、眼睛和鼻子；透明背景）。改了之後執行 `npm run icons`，會產生 `public/favicon.svg`、`favicon.ico`（16、32、48px）和主畫面用的 `apple-touch-icon.png`、`icon-192.png`、`icon-512.png`（淺灰底滿版方形，系統會自己裁成圓角）。`public/site.webmanifest` 列出這些圖示。
+- 修改圖示原始檔後，執行 `npm run icons` 重新產生 `public/` 內的圖示。
+    - 分頁使用 `assets/favicon.svg`，將狐頭放大 25%，略微縮小尾巴，方便在小尺寸下辨認。輸出為 `favicon.svg` 和 `favicon.ico`（16、32、48 px）。
+    - 主畫面使用 `assets/icon.svg` 的蜷睡北極狐。輸出為 `apple-touch-icon.png`、`icon-192.png` 和 `icon-512.png`（淺灰底滿版方形，系統會自己裁成圓角）。
 - 連結預覽圖（Open Graph，1200×630）由 `npm run og` 產生：先建置入口網站和全部專案，首頁（`public/og/site.png`，404 也用這張）與其他專案用 Chromium 截取網頁最上方 1200×630 的畫面（深色模式）；旅攜歸（`public/og/trip.png`）則產生深色空物件示意圖（僅在頂欄保留網站圖示與標題「旅攜歸」）。截圖時會暫時將字體覆寫為 `PingFang TC`（Linux 環境退回 `Noto Sans CJK TC`），避免缺字造成字體混排；網站本體維持使用 M PLUS 2。這些圖會進 git，因為 Cloudflare 建置時沒有瀏覽器可以產生它們。改了頁面最上方的內容或旅攜歸版面後，記得重跑。
 - `npm run og` 需要 Playwright 的 Chromium，第一次先跑 `npx playwright install chromium`。
 - 各頁面的 `<head>` 標籤由 `packages/shared/PageMeta.astro` 產生。預覽圖要完整網址，網域設定在每個 `astro.config.mjs` 的 `site`：預設是 `https://tool.actcfx.net`，建置時有環境變數 `SITE_URL` 就用它（alpha 版用）。
@@ -89,8 +98,8 @@
 **修改首頁**：網站名稱與副標在 `packages/shared/site.json`；首頁在 `src/pages/index.astro`；404 在 `src/pages/404.astro`；共用版型在 `src/layouts/Site.astro`；樣式在 `src/styles/home.css`。
 
 **旅攜歸**（`projects/trip/`）：
-- 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面程式位於 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、範例資料 `sample.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
-- 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。所有元件和變種列在 `/trip/components/`（`src/pages/components.astro`、`src/design/Catalog.svelte`）。
+- 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面元件位於 [components/trip](../components/trip/)，資料和互動邏輯在 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、範例資料 `sample.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件匯出入口 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
+- 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../components/hub/composite/Catalog.svelte)、[旅攜歸範例](../components/trip/composite/Catalog.svelte)）。
 - 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 所有修改都經過 `src/lib/ops.ts`：每個操作是一個 Yjs transaction，並寫一筆變更紀錄。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
@@ -99,8 +108,9 @@
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`（需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
 **日語動詞整理**（`projects/jp-verbs/`）：
+- 舊版例外：[Icon.astro](../components/jp-verbs/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
 - 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。
-- 頁面在 `src/pages/index.astro`，表格由 `src/pages/_components/Lesson.astro` 和 `_components/VerbRow.astro` 產生，資料型別在 `_types.ts`。
+- 頁面在 `src/pages/index.astro`，表格由 [Lesson.astro](../components/jp-verbs/composite/Lesson.astro) 和 [VerbRow.astro](../components/jp-verbs/composite/VerbRow.astro) 產生，資料型別在 `_types.ts`。
 - 樣式在 `src/pages/_jp-verbs.css`；互動程式在 `src/pages/_scripts/`（`_main.js`：頂欄、索引、折疊、課次總覽；`_layout.js`：版面切換、換行動畫、保持畫面位置；`_ui.js`：提示框、說明區塊動畫；`_head-*.js`：第一次顯示前就要執行的部分）。
 - 互動程式之後會改寫成 Svelte 元件。
 
@@ -170,20 +180,23 @@
 src/pages/index.astro、404.astro  入口網站的首頁、404
 src/layouts/Site.astro         入口網站的版型
 src/styles/home.css            入口網站的樣式
+components/shared/base/        共用基礎元件（各專案預設只建立 composite/）
+components/<scope>/composite/  組合元件
 public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
 packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、共用元件、版本號計算模組與 dev/ 工具
 .github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
 version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
-assets/icon.svg                網站圖示的原始檔
+assets/favicon.svg             分頁圖示的原始檔
+assets/icon.svg                主畫面圖示的原始檔
 assets/icon-toolbox.svg        舊版圖示（北極狐趴在工具提箱裡），留著備用，不會被 npm run icons 使用
 astro.config.mjs               入口網站的 Astro 設定
 scripts/projects.mjs           列出 projects/ 底下的專案
 scripts/build.mjs              建置入口網站和全部專案，合併到 dist/
 scripts/dev.mjs                開全部開發伺服器
 scripts/new.mjs                建立新專案
-scripts/icons.mjs              從 assets/icon.svg 產生網站圖示
+scripts/icons.mjs              產生分頁與主畫面圖示
 scripts/og.mjs                 截取連結預覽圖
 scripts/version.mjs            顯示目前分支的版本號推算明細
 scripts/release.mjs            更新 version.json、建立版本 commit 與 Git tag

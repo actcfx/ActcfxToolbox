@@ -1,0 +1,217 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/catalog.css";
+import TripCatalog from "../../../components/trip/composite/Catalog.svelte";
+import { NavBar } from "@toolbox/shared/ui";
+import { ic } from "@toolbox/shared/icons";
+import Catalog from "../../../components/hub/composite/Catalog.svelte";
+import HomeGrid from "../../../components/hub/composite/HomeGrid.svelte";
+import Spec from "../../../components/hub/composite/Spec.svelte";
+import Lesson from "../../../components/jp-verbs/composite/Lesson.astro";
+import data from "../../../projects/jp-verbs/src/data/jp-verbs.json";
+import type { VerbData } from "../../../projects/jp-verbs/src/pages/_types";
+import trip from "../../../projects/trip/project.json";
+import verbs from "../../../projects/jp-verbs/project.json";
+
+export function getStaticPaths() {
+    return ["shared", "hub", "trip", "jp-verbs"].map(scope => ({ params: { scope } }));
+}
+
+const pages = {
+    shared: {
+        name: "共用元件",
+        icon: ic.list,
+        description: "基礎元件定義單一操作，組合元件整合多個操作。各工具沿用同一套色彩、字體與動態效果。",
+        links: { base: "基礎元件", composite: "組合元件", motion: "通用動畫", palette: "色表" },
+    },
+    hub: {
+        name: "入口網站",
+        icon: ic.home,
+        description: "使用者先依分類縮小範圍，再從卡片開啟工具。篩選和開啟工具各有獨立的操作區。",
+        links: {},
+    },
+    trip: {
+        name: "旅攜歸",
+        icon: ic.plane,
+        description: "以時間和地點安排閱讀順序。電腦並排顯示行程與詳情，手機用底部面板保留行程表的位置。",
+        links: { timeline: "行程列與地圖", navigation: "頂欄與日期", cards: "行程卡", details: "詳情與編輯", panels: "管理與分帳", dock: "跨日拖移" },
+    },
+    "jp-verbs": {
+        name: "日語動詞整理",
+        icon: ic.edit,
+        description: "舊版例外。課次和動詞列沿用舊版圖示 Icon.astro，預計隨舊版移除。新工具使用共用圖示。",
+        links: {},
+    },
+};
+const scope = Astro.params.scope as keyof typeof pages;
+const current = pages[scope];
+const title = current.name + " · 元件總覽";
+const lesson = (data as VerbData).sections[0].lessons[0];
+const chapters = Object.entries(current.links).map(([id, label], index) => ({
+    label,
+    href: `#${id}`,
+    on: index === 0,
+}));
+const items = Object.entries(pages).map(([key, page]) => ({
+    label: page.name,
+    icon: page.icon,
+    on: scope === key,
+    href: `/components/${key}/`,
+}));
+---
+<Site title={title} description={current.description} noindex tabs={items}>
+    <h1>{current.name}</h1>
+    <p>{current.description}</p>
+    {chapters.length > 0 && (
+        <div class="sections">
+            <NavBar label="頁內章節" items={chapters} client:load />
+        </div>
+    )}
+    {scope === "shared" && (
+        <>
+            <Catalog section="base" {title} client:load />
+            <Catalog section="composite" {title} client:visible={{ rootMargin: "400px" }} />
+            <Catalog section="motion" {title} client:visible={{ rootMargin: "400px" }} />
+            <Catalog section="palette" {title} />
+        </>
+    )}
+    {scope === "trip" && <TripCatalog client:only="svelte" />}
+    {scope === "hub" && (
+        <section>
+            <h2>工具列表 HomeGrid</h2>
+            <p class="catalog-file"><code>components/hub/composite/HomeGrid.svelte</code></p>
+            <p>上方的 FilterGroup 可以複選。卡片內的 Tag 只標示分類，點選卡片任一處都會前往工具。</p>
+            <Spec name="HomeGrid" wide><HomeGrid client:load pages={[{ ...trip, slug: "trip" }, { ...verbs, slug: "jp-verbs" }]} /></Spec>
+        </section>
+    )}
+    {scope === "jp-verbs" && (
+        <section>
+            <h2>課次 Lesson 與動詞列 VerbRow</h2>
+            <p class="catalog-file"><code>components/jp-verbs/composite/Lesson.astro</code>、<code>components/jp-verbs/composite/VerbRow.astro</code>、<code>components/jp-verbs/base/Icon.astro</code></p>
+            <p>每課用一張表格對齊不同動詞變化。對照詞緊接在原詞下方，點選箭頭可收合對照列。</p>
+            <Spec name="Lesson" note="每一列是 VerbRow" wide><div class="verbs"><Lesson section="demo" lesson={lesson} /></div></Spec>
+        </section>
+    )}
+</Site>
+<style>
+    .sections {
+        position: sticky;
+        top: var(--heading-offset, 68px);
+        z-index: 5;
+        margin-top: 12px;
+        background: var(--bg);
+        padding-block: 8px;
+    }
+    h1 {
+        margin: 32px 0 4px;
+        font-size: 24px;
+    }
+    p {
+        margin: 0;
+        max-width: 48em;
+    }
+    section {
+        margin-top: 32px;
+        background: var(--panel);
+        padding: 20px;
+        border-radius: 12px;
+    }
+    h2 {
+        font-size: 20px;
+        margin: 0 0 8px;
+    }
+    section p {
+        margin-bottom: 24px;
+    }
+    section p.catalog-file {
+        margin-bottom: 8px;
+    }
+    .verbs {
+        overflow-x: auto;
+    }
+    .verbs :global(table) {
+        width: 100%;
+        min-width: 740px;
+        text-align: left;
+        font-size: 14px;
+    }
+    .verbs :global(:is(td, th)) {
+        background: var(--fill);
+        padding: 12px;
+    }
+    .verbs :global(svg) {
+        width: 16px;
+    }
+    .verbs :global(button) {
+        color: var(--ink);
+        background: var(--sub);
+        border: 0;
+        border-radius: 8px;
+        padding: 4px;
+        cursor: pointer;
+    }
+    .verbs :global([aria-expanded="false"] svg) {
+        transform: rotate(-90deg);
+    }
+</style>
+<script>
+    function setupCatalog() {
+        const header = document.querySelector<HTMLElement>(".site-head");
+        if (header) {
+            const measure = () => {
+                document.body.style.setProperty("--heading-offset", header.offsetHeight + "px");
+            };
+            const observer = new ResizeObserver(measure);
+            observer.observe(header);
+            measure();
+            document.addEventListener("astro:before-swap", () => observer.disconnect(), { once: true });
+        }
+        setupLesson();
+    }
+
+    function setupLesson() {
+        const lesson = document.querySelector(".verbs");
+        if (lesson) {
+            const all = lesson.querySelector<HTMLButtonElement>(".lfold")!;
+            const toggles = Array.from(lesson.querySelectorAll<HTMLButtonElement>(".disc"));
+            function expand(button: HTMLButtonElement, open: boolean) {
+                const word = button.closest("tr")!.dataset.wordId;
+                button.setAttribute("aria-expanded", String(open));
+                lesson?.querySelectorAll<HTMLTableRowElement>(`[data-parent="${word}"]`).forEach(row => {
+                    row.hidden = !open;
+                });
+            }
+            for (const button of toggles) {
+                const toggle = () => {
+                    expand(button, button.getAttribute("aria-expanded") !== "true");
+                    all.setAttribute("aria-expanded", String(toggles.some(b => b.getAttribute("aria-expanded") === "true")));
+                };
+                button.addEventListener("click", toggle);
+                button.closest("tr")?.querySelector(".disc-n")?.addEventListener("click", toggle);
+            }
+            all.addEventListener("click", () => {
+                const open = all.getAttribute("aria-expanded") !== "true";
+                all.setAttribute("aria-expanded", String(open));
+                toggles.forEach(button => expand(button, open));
+            });
+            lesson.querySelectorAll<HTMLAnchorElement>('a[href^="#v"]').forEach(link => {
+                link.href = "/jp-verbs/" + link.hash;
+            });
+        }
+    }
+    // 讀取下一頁時允許深淺切換完成，避免同時擷取兩次全頁快照。
+    document.addEventListener("astro:before-preparation", (event) => {
+        const transition = document.activeViewTransition;
+        if (!transition) return;
+        const load = event.loader;
+        event.loader = async () => {
+            await load();
+            await transition.finished;
+        };
+    });
+    document.addEventListener("astro:before-swap", (event) => {
+        const theme = document.documentElement.dataset.theme;
+        if (theme) event.newDocument.documentElement.dataset.theme = theme;
+    });
+    document.addEventListener("astro:page-load", setupCatalog);
+</script>
