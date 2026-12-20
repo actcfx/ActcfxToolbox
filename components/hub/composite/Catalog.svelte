@@ -68,6 +68,9 @@
         { value: UNTAGGED_VALUE, label: "無標籤", bg: UNTAGGED_BG },
     ];
     let seg = $state("list");
+    // 元件目錄的示範都可以操作（不跳轉、不彈出）：選項點了會切換，目標格滑鼠移上去會開始停留進度
+    let chipOn = $state([false, true, false, true, true, true]);
+    let holdHover = $state([false, false]);
     let nav = $state("trip");
     let tab = $state("trip");
     let selCat = $state("景點");
@@ -235,12 +238,12 @@
                 <p class="catalog-file"><code>components/shared/base/ChoiceChip.svelte</code></p>
                 <p class="catalog-p">單一選項。用在日期列（<code class="catalog-code">DateStrip</code>）、交通的銜接方式和單一開關。</p>
                 <div class="specs">
-                    <Spec name="ChoiceChip"><ChoiceChip label="D2 3/2（二）" /></Spec>
-                    <Spec name="ChoiceChip" variant="on"><ChoiceChip label="D1 3/1（一）" on /></Spec>
-                    <Spec name="ChoiceChip" variant={'size="sm"'}><ChoiceChip label="直通運轉" size="sm" /></Spec>
-                    <Spec name="ChoiceChip" variant={'size="sm" on'}><ChoiceChip label="轉乘" size="sm" on /></Spec>
-                    <Spec name="ChoiceChip" variant={'tone="accent" on'}><ChoiceChip label="預約" tone="accent" on /></Spec>
-                    <Spec name="ChoiceChip" variant={'tone="accent" size="sm" on'}><ChoiceChip label="預約" size="sm" tone="accent" on /></Spec>
+                    <Spec name="ChoiceChip"><ChoiceChip label="D2 3/2（二）" on={chipOn[0]} onclick={() => (chipOn[0] = !chipOn[0])} /></Spec>
+                    <Spec name="ChoiceChip" variant="on"><ChoiceChip label="D1 3/1（一）" on={chipOn[1]} onclick={() => (chipOn[1] = !chipOn[1])} /></Spec>
+                    <Spec name="ChoiceChip" variant={'size="sm"'}><ChoiceChip label="直通運轉" size="sm" on={chipOn[2]} onclick={() => (chipOn[2] = !chipOn[2])} /></Spec>
+                    <Spec name="ChoiceChip" variant={'size="sm" on'}><ChoiceChip label="轉乘" size="sm" on={chipOn[3]} onclick={() => (chipOn[3] = !chipOn[3])} /></Spec>
+                    <Spec name="ChoiceChip" variant={'tone="accent" on'}><ChoiceChip label="預約" tone="accent" on={chipOn[4]} onclick={() => (chipOn[4] = !chipOn[4])} /></Spec>
+                    <Spec name="ChoiceChip" variant={'tone="accent" size="sm" on'}><ChoiceChip label="預約" size="sm" tone="accent" on={chipOn[5]} onclick={() => (chipOn[5] = !chipOn[5])} /></Spec>
                 </div>
             </section>
 
@@ -278,8 +281,10 @@
                 <p class="catalog-file"><code>components/shared/base/HoldTarget.svelte</code></p>
                 <p class="catalog-p">拖移時停在目標上 0.35 秒會換頁。用在拖移時的日期面板（<code class="catalog-code">DragDock</code>）和景點池的目標。</p>
                 <div class="specs">
-                    <Spec name="HoldTarget" variant="bar">
-                        <div class="hold-stage"><HoldTarget bar><span class="hdn t">D2</span><span class="hdd t">3/2</span></HoldTarget></div>
+                    <Spec name="HoldTarget" variant="bar" note="滑鼠移上去會開始停留進度">
+                        <div class="hold-stage">
+                            <HoldTarget bar active={holdHover[0]} progress={holdHover[0]} onpointerenter={() => (holdHover[0] = true)} onpointerleave={() => (holdHover[0] = false)}><span class="hdn t">D2</span><span class="hdd t" class:on={holdHover[0]}>3/2</span></HoldTarget>
+                        </div>
                     </Spec>
                     <Spec name="HoldTarget" variant="bar active">
                         <div class="hold-stage"><HoldTarget bar active><span class="hdn t">D2</span><span class="hdd t on">3/2</span></HoldTarget></div>
@@ -289,7 +294,7 @@
                     </Spec>
                     <Spec name="HoldTarget" variant="fill active">
                         <div class="hold-stage">
-                            <GlassSurface radius="26px" class="hold-pill on"><HoldTarget fill active><Icon d={ic.pin} size={24} shift /></HoldTarget></GlassSurface>
+                            <GlassSurface radius="26px" class="hold-pill on"><HoldTarget fill active progress={holdHover[1]} onpointerenter={() => (holdHover[1] = true)} onpointerleave={() => (holdHover[1] = false)}><Icon d={ic.pin} size={24} shift /></HoldTarget></GlassSurface>
                         </div>
                     </Spec>
                 </div>

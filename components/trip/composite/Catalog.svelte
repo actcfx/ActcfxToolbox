@@ -6,6 +6,7 @@
     } from "../../../projects/trip/src/design/ui";
     import { BottomSheet, DragDock } from "../../../projects/trip/src/design/ui/phone";
     import Spec from "../../hub/composite/Spec.svelte";
+    import CatalogPanels from "./CatalogPanels.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { days, details, members, placeInfo, pool, trip, type Day } from "../../../projects/trip/src/design/sample";
     import { toggleTheme } from "@toolbox/shared/theme";
@@ -593,22 +594,8 @@
     </div>
 
     <h2 class="catalog-h2" id="panels">行程管理與分帳</h2>
-    <p class="intro">電腦用 ModalDialog 集中顯示一項工作，手機改用底部面板。以下操作需要實際的行程資料，請在旅攜歸中使用。</p>
-    <div class="grid">
-        {#each [
-            ["TripListSheet", "我的行程", "管理這台裝置上的行程。移除本機項目時保留雲端資料。"],
-            ["ShareSheet", "共用與同步", "區分編輯、唯讀與行事曆連結，讓使用者先確認權限再複製。"],
-            ["HistorySheet", "歷史紀錄", "分開顯示雲端快照與本機操作，還原前先預覽差異。"],
-            ["DataSheet", "匯入與匯出", "先檢查資料格式，再列出新舊行程的差異。"],
-            ["SplitPanel", "分帳", "將支出和結算分開，方便核對付款人、分攤成員與金額。"],
-        ] as [name, title, description] (name)}
-            <section class="card" data-comp={name}>
-                <h3 class="catalog-h3">{title}</h3>
-                <p class="catalog-file"><code>components/trip/composite/{name}.svelte</code></p>
-                <p class="catalog-p">{description}</p>
-            </section>
-        {/each}
-    </div>
+    <p class="intro">電腦用 ModalDialog 集中顯示一項工作，手機改用底部面板。以下用一份只存在這個頁面的範例行程，按鈕可以操作，但不連線、不跳轉，也不打開其他面板。</p>
+    <CatalogPanels />
     <h2 class="catalog-h2" id="dock">跨日拖移</h2>
     <div class="grid">
         <section class="card wide" data-comp="DragDock">

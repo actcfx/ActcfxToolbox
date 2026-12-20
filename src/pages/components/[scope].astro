@@ -81,7 +81,7 @@ const items = Object.entries(pages).map(([key, page]) => ({
         <section>
             <h2>工具列表 HomeGrid</h2>
             <p class="catalog-file"><code>components/hub/composite/HomeGrid.svelte</code></p>
-            <p>上方的 FilterGroup 可以複選。卡片內的 Tag 只標示分類，點選卡片任一處都會前往工具。</p>
+            <p>上方的 FilterGroup 可以複選。卡片內的 Tag 只標示分類，點選卡片任一處都會前往工具（元件列表裡不會跳轉）。</p>
             <Spec name="HomeGrid" wide><HomeGrid client:load pages={[{ ...trip, slug: "trip" }, { ...verbs, slug: "jp-verbs" }]} /></Spec>
         </section>
     )}
@@ -156,6 +156,17 @@ const items = Object.entries(pages).map(([key, page]) => ({
     }
 </style>
 <script>
+    // 元件範例可以操作，但不跳轉：範例裡（.spec-demo）的連結點了不換頁（例如 HomeGrid 的卡片、Lesson 的對照連結）。
+    // 用 capture 在其他處理之前擋下；這段只會執行一次，換頁後仍然有效
+    document.addEventListener(
+        "click",
+        (e) => {
+            const link = (e.target as Element | null)?.closest?.("a[href]");
+            if (link?.closest(".spec-demo")) e.preventDefault();
+        },
+        true,
+    );
+
     function setupCatalog() {
         const header = document.querySelector<HTMLElement>(".site-head");
         if (header) {
