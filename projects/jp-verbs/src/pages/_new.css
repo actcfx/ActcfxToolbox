@@ -1,0 +1,371 @@
+/* 日語動詞整理（新版）的版面。顏色、字級和間距都用 tokens.css 和 docs/DESIGN.md 的規則。 */
+* {
+    box-sizing: border-box;
+}
+/* 跳到區段或課次時停在頂欄下面；NavBar 也用這個值判斷目前在哪個區段。
+   手機的頂欄有兩列（區段導航換到第二列），所以比較高。 */
+.jv-sec h2,
+.lesson {
+    scroll-margin-top: 80px;
+}
+@media (max-width: 540px) {
+    .jv-sec h2,
+    .lesson {
+        scroll-margin-top: 128px;
+    }
+}
+/* tokens.css 把 body 設成 height: 100%，頂欄的 sticky 會在第一個畫面高度後失效 */
+body {
+    margin: 0;
+    height: auto;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+}
+.jv-head {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: 12px 20px 0;
+    background: var(--bg);
+}
+main {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: 0 20px 64px;
+}
+/* 右側的課次索引（IndexRail，寬 64px）在窄一點的視窗會蓋到內容：兩側的留白加寬到放得下 */
+@media (min-width: 761px) {
+    main {
+        padding-inline: max(20px, calc(76px - max(0px, (100vw - 1120px) / 2)));
+    }
+}
+.jv-hero {
+    padding: 48px 4px 32px;
+}
+.jv-hero h1 {
+    margin: 0 0 8px;
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: var(--bold);
+}
+.jv-hero p {
+    margin: 0;
+    color: var(--ink2);
+    font-size: 16px;
+    line-height: 24px;
+}
+.jv-sec h2 {
+    margin: 32px 4px 16px;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: var(--bold);
+}
+/* ── 課次標題 ── */
+.lesson {
+    margin-top: 32px;
+}
+.lhead {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 4px 8px;
+}
+.lhead h3 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: var(--bold);
+}
+/* 展開時箭頭朝下（IconButton 的 turn=90）；收起時外層轉 -90 度變回朝右。
+   箭頭和對照列的高度同時播放：展開 0.35s，收起 0.25s（.closed 的規則是收起的時間） */
+.disc,
+.lfold {
+    display: inline-flex;
+    transition: transform 0.35s var(--ease-smooth-out);
+}
+.lesson.closed .lfold,
+.group.closed .disc {
+    transform: rotate(-90deg);
+    transition-duration: 0.25s;
+}
+
+/* ── 動詞表：電腦是六欄 ── */
+.table {
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--card);
+}
+.row {
+    display: grid;
+    grid-template-columns: 232px 136px 148px 128px 108px minmax(0, 1fr);
+    align-items: center;
+    scroll-margin-top: 96px;
+}
+.c {
+    min-width: 0;
+    padding: 20px 12px 12px;
+}
+.row.cols .c {
+    padding: 12px 12px 4px;
+    color: var(--ink2);
+    font-size: 12px;
+    line-height: 16px;
+}
+.group + .group {
+    border-top: 1px solid var(--sep);
+}
+.kids .row {
+    border-top: 1px solid color-mix(in srgb, var(--sep) 50%, transparent);
+    background: var(--sub);
+}
+
+/* 辭書形：原詞 20px 粗體，對照詞 16px 粗體、縮排；箭頭放在左邊的留白裡 */
+.c.dic {
+    position: relative;
+    padding-left: 48px;
+}
+.original .c.dic {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: var(--bold);
+}
+.comparison .c.dic {
+    padding-left: 64px;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: var(--bold);
+}
+.disc {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    margin-top: -16px;
+}
+.c.les {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+/* 「N 個對照」只在收起時出現 */
+.more {
+    display: contents;
+}
+.more > * {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s var(--ease-smooth-out);
+}
+.group.closed .more > * {
+    opacity: 1;
+    transition-duration: 0.25s;
+    pointer-events: auto;
+}
+.c.masu,
+.c.te {
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+}
+.comparison .c.masu,
+.comparison .c.te {
+    color: var(--ink2);
+}
+.c.note {
+    color: var(--ink2);
+    font-size: 12px;
+    line-height: 16px;
+}
+.c.note > * + * {
+    margin-top: 4px;
+}
+
+/* 收起對照：高度縮到 0（grid-template-rows 1fr → 0fr） */
+.kids {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.35s var(--ease-smooth-out);
+}
+.kids-in {
+    min-height: 0;
+    overflow: hidden;
+}
+.group.closed .kids {
+    grid-template-rows: 0fr;
+    transition-duration: 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+    .kids,
+    .disc,
+    .lfold,
+    .more > * {
+        transition: none;
+    }
+}
+
+/* 從對照詞的課次跳過來時，目標列先亮 1.2 秒，再用 0.4 秒淡回原本的底色 */
+.row:target {
+    animation: jv-hit 1.6s var(--ease-smooth-out);
+}
+@keyframes jv-hit {
+    0%,
+    75% {
+        background: color-mix(in srgb, var(--accent) 24%, var(--card));
+    }
+}
+
+/* ── 資料裡的小段 HTML ── */
+/* 振假名：放在漢字上面，不占行高 */
+.rb {
+    position: relative;
+    display: inline-block;
+}
+.rb::before {
+    content: attr(data-r);
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    transform: translateX(-50%);
+    margin-bottom: -0.15em;
+    color: var(--ink2);
+    font-size: 0.5em;
+    font-weight: var(--regular);
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.c.dic .pre {
+    margin-right: 4px;
+    color: var(--ink2);
+    font-size: 0.7em;
+    font-weight: var(--regular);
+}
+.c.dic .gloss {
+    margin-left: 2px;
+    color: var(--ink2);
+    font-size: 0.7em;
+    font-weight: var(--regular);
+}
+.c.note p {
+    margin: 0;
+}
+.defs {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0;
+}
+.defs dt {
+    color: var(--ink);
+    white-space: nowrap;
+}
+.defs dd {
+    margin: 0;
+}
+.c.note .lbl {
+    color: var(--ink2);
+    font-weight: var(--bold);
+}
+
+/* ── 中等寬度：說明換到下一列 ── */
+@media (max-width: 1080px) {
+    .row {
+        grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    }
+    .row.cols .c.note {
+        display: none;
+    }
+    .c.note {
+        grid-column: 1 / -1;
+        padding-top: 0;
+        padding-left: 48px;
+    }
+    .comparison .c.note {
+        padding-left: 64px;
+    }
+    .c.note:empty {
+        display: none;
+    }
+}
+
+/* ── 手機：每一列是一張卡片 ── */
+@media (max-width: 760px) {
+    .jv-head {
+        padding: 8px 12px 0;
+    }
+    /* 右邊留 40px 給貼邊的課次索引 */
+    main {
+        padding: 0 40px 64px 12px;
+    }
+    .row.cols {
+        display: none;
+    }
+    .row {
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+            "dic dic les"
+            "masu te meta"
+            "note note note";
+        column-gap: 12px;
+        padding: 20px 16px 12px 48px;
+    }
+    .kids .row {
+        padding-left: 64px;
+    }
+    .c {
+        padding: 0;
+    }
+    .c.dic,
+    .comparison .c.dic {
+        grid-area: dic;
+        padding-left: 0;
+        position: static;
+    }
+    .row {
+        position: relative;
+    }
+    .disc {
+        top: 18px;
+        margin-top: 0;
+    }
+    .c.les {
+        grid-area: les;
+        justify-self: end;
+    }
+    .c.masu {
+        grid-area: masu;
+        margin-top: 4px;
+        white-space: normal;
+        word-break: keep-all;
+    }
+    .c.te {
+        grid-area: te;
+        margin-top: 4px;
+        white-space: normal;
+        word-break: keep-all;
+    }
+    .c.meta {
+        grid-area: meta;
+        justify-self: end;
+        margin-top: 4px;
+    }
+    .c.note,
+    .comparison .c.note {
+        grid-area: note;
+        margin-top: 8px;
+        padding: 0;
+    }
+    .defs {
+        column-gap: 8px;
+    }
+}

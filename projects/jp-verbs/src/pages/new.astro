@@ -1,0 +1,74 @@
+---
+// 日語動詞整理（新版，全部用共用元件）：先放在 /jp-verbs/new/，和舊版對照，確認後再換掉 index.astro。
+// 動詞表由 LessonTable 和 VerbEntry（共用元件組成）在建置時產生 HTML；展開和收起在 _new.ts。
+import PageMeta from "@toolbox/shared/PageMeta.astro";
+import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
+import VerbsTop from "../../../../components/jp-verbs/composite/VerbsTop.svelte";
+import { IndexRail, type RailGroup } from "@toolbox/shared/ui";
+import LessonTable from "../../../../components/jp-verbs/composite/LessonTable.svelte";
+import meta from "../../project.json";
+import raw from "../data/jp-verbs.json";
+import type { VerbData } from "./_types";
+import "@fontsource-variable/m-plus-2";
+import "@toolbox/shared/tokens.css";
+import "./_new.css";
+
+const data = raw as VerbData;
+const verbs = data.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l.rows.filter((r) => r.type === "original").length, 0), 0);
+const lessonCount = new Set(data.sections.flatMap((s) => s.lessons.map((l) => l.n))).size;
+const sections = data.sections.map((s) => ({ id: s.id, label: s.label }));
+// 右側課次索引：每課一條刻度；預覽卡列出這課的動詞（去掉振假名等 HTML）
+const text = (html: string) => html.replace(/<[^>]+>/g, "").trim();
+const rail: RailGroup[] = data.sections.map((s) => ({
+    id: s.id,
+    label: s.label,
+    items: s.lessons.map((l) => {
+        const verbs = l.rows.filter((r) => r.type === "original").map((r) => text(r.dic));
+        const pairs = l.rows.length - verbs.length;
+        return {
+            id: `${s.id}-${l.n}`,
+            label: `第${l.n}課`,
+            sub: `${s.label} · ${verbs.length} 個動詞${pairs ? ` · ${pairs} 個對照` : ""}`,
+            body: verbs.join("、"),
+            lang: "ja",
+        };
+    }),
+}));
+---
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>{meta.title}</title>
+        <PageMeta title={meta.title} description={meta.description} image="/og/jp-verbs.png" />
+        <script is:inline>
+            try {
+                const theme = localStorage.getItem("theme");
+                if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+            } catch {}
+        </script>
+    </head>
+    <body>
+        <div class="jv-head">
+            <VerbsTop title={meta.title} badge={channelBadge()} badgeTitle={appVersion.tag} {sections} client:load />
+        </div>
+        <main>
+            <section class="jv-hero" id="top">
+                <h1>{meta.title}</h1>
+                <p>大家的日本語動詞整理，共 {lessonCount} 課，{verbs} 個動詞，附自他配對與相關詞對照。</p>
+            </section>
+            {data.sections.map((s) => (
+                <div class="jv-sec">
+                    <h2 id={s.id}>{s.name}</h2>
+                    {s.lessons.map((l) => <LessonTable section={s.id} lesson={l} />)}
+                </div>
+            ))}
+        </main>
+        <IndexRail groups={rail} label="課次索引" client:load />
+        <script>
+            import "./_new.ts";
+        </script>
+    </body>
+</html>

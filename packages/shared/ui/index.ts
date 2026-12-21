@@ -14,5 +14,6 @@ export { default as GlassSurface } from "../../../components/shared/base/GlassSu
 export { default as HoldTarget } from "../../../components/shared/base/HoldTarget.svelte";
 export { default as RowActions } from "../../../components/shared/composite/RowActions.svelte";
 export { default as NavBar } from "../../../components/shared/composite/NavBar.svelte";
+export { default as IndexRail, type RailGroup, type RailItem } from "../../../components/shared/composite/IndexRail.svelte";
 export { default as ThemeToggle } from "../../../components/shared/composite/ThemeToggle.svelte";
 export { default as TopBar } from "../../../components/shared/composite/TopBar.svelte";
