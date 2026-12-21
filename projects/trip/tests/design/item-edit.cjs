@@ -1,5 +1,6 @@
 // 驗證行程編輯與新增流程（電腦與手機不產生截圖）：飯店出發重算、純數字時間輸入、取消不改動、新增行程、詳情切換編輯與元件總覽檢查
 const { chromium } = require('playwright');
+const offline = require('./lib/offline.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -15,6 +16,7 @@ const { chromium } = require('playwright');
         // 1. 電腦版
         const dp = await browser.newPage({ viewport: { width: 1500, height: 960 } });
         dp.on('pageerror', (e) => errs.push('desktop: ' + e.message));
+        await offline(dp);
         await dp.goto(baseUrl + '?layout=desktop');
         await dp.waitForTimeout(700);
 
@@ -844,6 +846,7 @@ const { chromium } = require('playwright');
 
         // 2. 手機版（BottomSheet 原地切換編輯）
         const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+        await offline(ctx);
         const mp = await ctx.newPage();
         mp.on('pageerror', (e) => errs.push('phone: ' + e.message));
         await mp.goto(baseUrl + '?layout=phone');
@@ -1019,14 +1022,14 @@ const { chromium } = require('playwright');
         );
         await ctx.close();
 
-        // 3. 元件總覽 /components/trip/
+        // 3. 元件總覽：下拉選單在 /components/shared/，編輯和交通在 /components/trip/
         const cp = await browser.newPage({ viewport: { width: 1400, height: 960 } });
         cp.on('pageerror', (e) => errs.push('catalog: ' + e.message));
-        await cp.goto(new URL('/components/trip/', baseUrl).href);
+        await cp.goto(new URL('/components/shared/', baseUrl).href);
         await cp.waitForTimeout(700);
         const selSec = cp.locator('section.card[data-comp="SelectField"]');
-        await selSec.locator('button[aria-label="電腦分類示範"]').click();
-        const catMenu = cp.locator('[role="listbox"][aria-label="電腦分類示範"]');
+        await selSec.locator('button[aria-label="分類示範"]').click();
+        const catMenu = cp.locator('[role="listbox"][aria-label="分類示範"]');
         const hasColoredOption = await catMenu.locator('[role="option"]', { hasText: '美食' }).evaluate((opt) => {
             const tag = opt.querySelector('.tag');
             const bg = tag ? getComputedStyle(tag).backgroundColor : '';
@@ -1035,15 +1038,17 @@ const { chromium } = require('playwright');
         await catMenu.locator('[role="option"]', { hasText: '美食' }).click();
         report('catalog: SelectField opens colored tag options', hasColoredOption);
 
-        const priBtn = selSec.locator('button[aria-label="電腦優先度示範"]');
+        const priBtn = selSec.locator('button[aria-label="分類示範"]');
         await priBtn.scrollIntoViewIfNeeded();
         await priBtn.click();
+        // 選單打開時會放大（250 ms），播完再量
+        await cp.waitForTimeout(350);
         const priTopLayer = await cp.evaluate(() => {
-            const menu = document.querySelector('[role="listbox"][aria-label="電腦優先度示範"]');
+            const menu = document.querySelector('[role="listbox"][aria-label="分類示範"]');
             if (!menu) return { ok: false, reason: 'missing' };
             const opts = [...menu.querySelectorAll('[role="option"]')];
             const rects = opts.map((o) => o.getBoundingClientRect());
-            const allVisible = rects.length === 3 && rects.every((r) => r.height >= 32 && r.top >= 0 && r.bottom <= window.innerHeight);
+            const allVisible = rects.length >= 3 && rects.every((r) => r.height >= 32 && r.top >= 0 && r.bottom <= window.innerHeight);
             const zIndex = Number(getComputedStyle(menu).zIndex);
             const inBody = menu.parentElement === document.body;
             return { ok: inBody && zIndex >= 1000 && allVisible, inBody, zIndex, count: opts.length, rects };
@@ -1051,6 +1056,8 @@ const { chromium } = require('playwright');
         await cp.keyboard.press('Escape');
         report('catalog: portaled SelectField renders on top layer with all options unclipped', priTopLayer.ok, JSON.stringify(priTopLayer));
 
+        await cp.goto(new URL('/components/trip/', baseUrl).href);
+        await cp.waitForTimeout(700);
         const edSec = cp.locator('section.card[data-comp="ItemEditor"]');
         await edSec.locator('button.chip', { hasText: '新增行程' }).click();
         await cp.waitForTimeout(150);

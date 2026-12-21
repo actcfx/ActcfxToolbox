@@ -1,5 +1,6 @@
 // 驗證階段 5：地圖投影與外部連結、分帳與匯率更新、YAML / .ics / KML / AI 匯入匯出、唯讀權限保護。
 const { chromium } = require('playwright');
+const offline = require('./lib/offline.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -14,6 +15,7 @@ const { chromium } = require('playwright');
     try {
         // 1. Desktop checks
         const ctx = await browser.newContext({ viewport: { width: 1500, height: 960 }, acceptDownloads: true });
+        await offline(ctx);
         const page = await ctx.newPage();
         page.on('pageerror', (e) => {
             errs.push('desktop: ' + e.message);
@@ -237,6 +239,7 @@ const { chromium } = require('playwright');
 
         // Read-only viewKey check (seeded from IndexedDB snapshot like sync-share.cjs)
         const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
+        await offline(roCtx);
         const roPage = await roCtx.newPage();
         roPage.on('pageerror', (e) => {
             errs.push('readonly: ' + e.message);
@@ -245,7 +248,8 @@ const { chromium } = require('playwright');
         await roCtx.route('**/trip/api/room/rostage5trip1**', async (route) => {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
         });
-        await roPage.goto(baseUrl + 'components/?layout=desktop');
+        // 先寫入本機資料：用同一個網域、但不會開啟 App 的檔案（元件目錄在入口網站，開發時是另一個埠號）
+        await roPage.goto(baseUrl + 'trip.schema.json');
         await roPage.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:rostage5trip1', 1);
@@ -296,6 +300,7 @@ const { chromium } = require('playwright');
 
         // 2. Phone checks: Map tab without nav.dates, day chip switch, focus card jump to trip
         const pCtx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true });
+        await offline(pCtx);
         const pPage = await pCtx.newPage();
         pPage.on('pageerror', (e) => errs.push('phone: ' + e.message));
         await pPage.goto(baseUrl + '?layout=phone');

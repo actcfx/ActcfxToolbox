@@ -214,7 +214,8 @@ const { chromium } = require('playwright');
             return route.fulfill({ status: 404, body: 'not found' });
         });
 
-        await rp.goto(baseUrl + 'components/?layout=desktop');
+        // 先寫入本機資料：用同一個網域、但不會開啟 App 的檔案（元件目錄在入口網站，開發時是另一個埠號）
+        await rp.goto(baseUrl + 'trip.schema.json');
         await rp.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:readonlytrip1', 1);
@@ -290,7 +291,7 @@ const { chromium } = require('playwright');
             return route.fulfill({ status: 404, body: 'not found' });
         });
 
-        await mp.goto(baseUrl + 'components/?layout=phone');
+        await mp.goto(baseUrl + 'trip.schema.json');
         await mp.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:readonlytrip1', 1);
