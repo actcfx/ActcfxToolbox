@@ -249,8 +249,8 @@
         background: transparent;
         color: var(--warn);
         cursor: pointer;
-        animation: kept-in var(--ease-time) var(--ease);
-        transition: background-color 0.15s var(--ease);
+        animation: kept-in 0.25s var(--ease-smooth-out);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .bang:hover {
@@ -270,8 +270,8 @@
         font: inherit;
         font-weight: var(--bold);
         cursor: pointer;
-        animation: kept-in var(--ease-time) var(--ease);
-        transition: background-color 0.15s var(--ease);
+        animation: kept-in 0.25s var(--ease-smooth-out);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .kb:hover {
@@ -327,7 +327,7 @@
     }
     .travel.reveal .compact {
         transform-origin: left center;
-        animation: travel-reveal 0.25s var(--ease);
+        animation: travel-reveal 0.25s var(--ease-smooth-out);
     }
     @keyframes travel-spin {
         to {
@@ -388,8 +388,8 @@
         isolation: isolate;
         box-shadow: var(--card-shadow);
         transition:
-            box-shadow 0.25s var(--ease),
-            transform 0.25s var(--ease);
+            box-shadow 0.25s var(--ease-smooth-out),
+            transform 0.25s var(--ease-smooth-out);
     }
     /* 電腦：卡片可以拖動，滑鼠移上去時陰影變大（像被拿起來）；可以拖的（有 drag id）再往上浮 2px。拖動中不浮（html[data-dragging]） */
     :global(html[data-dragging]) .rows {
@@ -401,15 +401,15 @@
             transform: translate3d(0, -4px, 0);
             box-shadow: var(--card-float);
             transition:
-                box-shadow 0.25s var(--ease) 0.08s,
-                transform 0.25s var(--ease) 0.08s;
+                box-shadow 0.25s var(--ease-smooth-out) 0.08s,
+                transform 0.25s var(--ease-smooth-out) 0.08s;
         }
         /* 可以點的提示在 TripCard（和按鈕一樣的淡色）；這裡只有可以拖的往上浮 */
     }
     /* 選了行程時，其他卡片和交通淡出、淡入 */
     .block,
     .travel {
-        transition: opacity 0.25s var(--ease);
+        transition: opacity 0.25s var(--ease-smooth-out);
     }
     /* 電腦：打開行程資訊時（其他行程變淡），滑鼠移到別的行程或交通上，那個元素變亮；拖移中不變亮 */
     @media (hover: hover) {

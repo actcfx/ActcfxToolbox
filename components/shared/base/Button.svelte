@@ -1,7 +1,9 @@
 <script lang="ts">
     import Icon from "./Icon.svelte";
+    import { swapLabel } from "../../../packages/shared/ui/motion";
 
     // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字；提供 href 時以連結呈現
+    // label 改變時（例如「複製」變成「已複製」），文字和寬度會自動播放替換動畫；回到原本的文字時方向相反
     let {
         label,
         icon = "",
@@ -28,6 +30,18 @@
     const glyph = $derived(size === "lg" ? 20 : 16);
     // plain 是一般粗細，其他都是粗體；圖示跟著粗體加描邊（700 時線條多約 0.7px）
     const stroke = $derived(variant === "plain" ? 0 : (0.7 * 56) / glyph);
+
+    let textEl: HTMLSpanElement | undefined = $state();
+    // 從最初到目前依序出現過的文字：新的 label 已經在裡面，就是回到原本的文字
+    let trail: string[] = [];
+    $effect(() => {
+        const next = label;
+        const shown = trail.at(-1);
+        if (shown === next) return;
+        const i = trail.indexOf(next);
+        trail = i < 0 ? [...trail, next] : trail.slice(0, i + 1);
+        if (shown !== undefined && textEl) swapLabel(textEl, shown, i >= 0);
+    });
 </script>
 
 {#if href}
@@ -40,17 +54,19 @@
         {onclick}
     >
         {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
-        <span class="t">{label}</span>
+        <span class="t" bind:this={textEl}>{label}</span>
     </a>
 {:else}
     <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} {disabled} {onclick}>
         {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
-        <span class="t">{label}</span>
+        <span class="t" bind:this={textEl}>{label}</span>
     </button>
 {/if}
 
 <style>
     .btn {
+        position: relative;
+        box-sizing: border-box;
         flex: none;
         height: 36px;
         padding: 0 12px;
@@ -114,7 +130,7 @@
     }
     /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
     .btn {
-        transition: background-color 0.15s var(--ease);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .primary:hover,

@@ -10,8 +10,9 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { original, palette, tagInk, themeBg, type Swatch } from "@toolbox/shared/palette";
     import {
-        dockSlide, dur, popIn, popOut, reflow, slideAway, slideBack, slideIn, slideOut,
-        SHEET_EASE, SHEET_IN_MS, SHEET_OUT_MS, SLIDE_IN_MS, SLIDE_OUT_MS,
+        dockSlide, FAST_MS, fadeZoom, MEDIUM_MS, popSlide, QUICK_MS, reflow, slideAway, slideBack, slideIn, slideOut,
+        SHEET_IN_MS, SHEET_OUT_MS, SLIDE_IN_MS, SLIDE_OUT_MS, SLOW_MS,
+        SMOOTH_OUT, SWAP_EASE, SWAP_MS, ZOOM_IN_MS, ZOOM_OUT_MS,
     } from "@toolbox/shared/ui/motion";
     import { springTo } from "@toolbox/shared/ui/spring";
 
@@ -87,6 +88,10 @@
     let motionSheet = $state(false);
     let motionPop = $state(false);
     let motionDock = $state(false);
+    let motionDialog = $state(false);
+    let motionSort = $state("date");
+    let motionCopied = $state(false);
+    let copiedTimer = 0;
     let motionView = $state("列表");
     let motionOrder = $state(["標題", "日期", "分類"]);
     let motionPage = $state(1);
@@ -96,13 +101,21 @@
     let retainedPane: HTMLDivElement;
     let away = $state(false);
     let draft = $state("保留我的輸入");
-    let springMs = $state(470);
 
     onMount(() => {
-        if (section === "motion") springMs = dur();
         if (section === "base") splitRatio = loadRatio("catalog-demo", 0.38);
-        return () => stopSpring?.();
+        return () => {
+            stopSpring?.();
+            clearTimeout(copiedTimer);
+        };
     });
+
+    // 只示範文字替換，不寫入剪貼簿
+    function playCopied() {
+        motionCopied = true;
+        clearTimeout(copiedTimer);
+        copiedTimer = window.setTimeout(() => (motionCopied = false), 1800);
+    }
 
     function playSpring() {
         stopSpring?.();
@@ -521,10 +534,12 @@
         <h2 class="catalog-h2" id="motion">通用動畫</h2>
         <p class="intro">元件自行處理標準互動。跨元件的動作由上層協調。開啟「減少動態效果」後，可以在這裡對照操作結果。</p>
         <div class="demo motion-key">
-            <Tag label="Spring" bg="var(--tag-sight)" size="md" />
-            <span>臨界阻尼，無彈跳</span>
-            <Tag label="SHEET_EASE" bg="var(--tag-booked)" size="md" />
-            <code class="catalog-code">{SHEET_EASE}</code>
+            <Tag label="預設" bg="var(--tag-sight)" size="md" />
+            <code class="catalog-code">{SMOOTH_OUT}</code>
+            <Tag label="內容替換" bg="var(--tag-booked)" size="md" />
+            <code class="catalog-code">{SWAP_EASE}</code>
+            <Tag label="手勢" bg="var(--tag-info)" size="md" />
+            <span>springTo，延續手指速度</span>
         </div>
         <div class="grid">
             <section class="card" data-comp="springTo">
@@ -543,7 +558,7 @@
                 <h3 class="catalog-h3">選取底色滑動</h3>
                 <p class="catalog-file"><code>packages/shared/ui/glide.ts</code></p>
                 <p class="catalog-p">Segmented 和 NavBar 保留選項位置，只移動底色，讓人看出選取範圍的變化。</p>
-                <code class="catalog-code">Spring · {springMs} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · {FAST_MS} ms</code>
                 <div class="motion-stage">
                     <Segmented options={["列表", "月曆", "地圖"].map(label => ({
                         label, on: label === motionView, pick: () => (motionView = label),
@@ -554,7 +569,7 @@
                 <h3 class="catalog-h3">列表重新排列</h3>
                 <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
                 <p class="catalog-p">HomeGrid 篩選後，保留的項目從原位滑向新位置。此處示範電腦版的排序。</p>
-                <code class="catalog-code">電腦 Spring · 手機 SHEET_EASE · {springMs} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · {MEDIUM_MS} ms</code>
                 <div class="motion-stage demo">
                     {#each motionOrder as field (field)}
                         <div animate:reflow><Tag label={field} bg="var(--tag-sight)" size="md" /></div>
@@ -564,23 +579,62 @@
                     <Button label="首項移到最後" variant="soft" onclick={() => (motionOrder = [...motionOrder.slice(1), motionOrder[0]])} />
                 </div>
             </section>
-            <section class="card" data-comp="popIn / popOut">
+            <section class="card" data-comp="popSlide">
                 <h3 class="catalog-h3">右側浮窗</h3>
                 <p class="catalog-p">電腦版的行程詳情從右側進出，保留原本的列表位置。</p>
-                <code class="catalog-code">Spring · {springMs} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · 開啟 {SLOW_MS} ms · 關閉 {MEDIUM_MS} ms</code>
                 <div class="motion-stage">
                     {#if motionPop}
-                        <div class="pop-drawer" in:popIn out:popOut>詳細資訊</div>
+                        <div class="pop-drawer" transition:popSlide>詳細資訊</div>
                     {:else}
                         <span>列表</span>
                     {/if}
                 </div>
                 <div class="demo"><Button label={motionPop ? "收起浮窗" : "開啟浮窗"} variant="soft" onclick={() => (motionPop = !motionPop)} /></div>
             </section>
+            <section class="card" data-comp="swapLabel">
+                <h3 class="catalog-h3">按鈕文字替換</h3>
+                <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
+                <p class="catalog-p">Button 的文字改變時，舊文字先往上離開，新文字再從下方進入。回到原本的文字時方向相反。寬度跟著調整。這裡不會寫入剪貼簿。</p>
+                <code class="catalog-code">淡入淡出 {SWAP_EASE} · 離開和進入各 {SWAP_MS} ms；位移和寬度 {SMOOTH_OUT}</code>
+                <div class="motion-stage"><Button label={motionCopied ? "已複製" : "複製連結"} onclick={playCopied} /></div>
+            </section>
+            <section class="card" data-comp="fadeZoom：選單">
+                <h3 class="catalog-h3">下拉選單</h3>
+                <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
+                <p class="catalog-p">SelectField 的選單從靠近欄位的一側展開。關到一半再打開，會從目前的樣子繼續。</p>
+                <code class="catalog-code">{SMOOTH_OUT} · 開啟 {ZOOM_IN_MS} ms · 關閉 {ZOOM_OUT_MS} ms</code>
+                <div class="motion-stage">
+                    <div class="zoom-field">
+                        <SelectField
+                            bind:value={motionSort}
+                            options={[{ value: "date", label: "依日期" }, { value: "name", label: "依名稱" }, { value: "place", label: "依地點" }]}
+                            label="排序示範"
+                        />
+                    </div>
+                </div>
+            </section>
+            <section class="card" data-comp="fadeZoom：對話框">
+                <h3 class="catalog-h3">對話框與背景</h3>
+                <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
+                <p class="catalog-p">電腦版的 ModalDialog 在畫面中央放大出現，背景同步變暗。關閉比開啟快。</p>
+                <code class="catalog-code">{SMOOTH_OUT} · 開啟 {ZOOM_IN_MS} ms · 關閉 {ZOOM_OUT_MS} ms</code>
+                <div class="motion-stage zoom-stage">
+                    <Button label="開啟對話框" variant="soft" onclick={() => (motionDialog = true)} />
+                    {#if motionDialog}
+                        <div class="zoom-scrim" transition:fadeZoom={{ from: 1 }}>
+                            <div class="zoom-dialog" transition:fadeZoom={{ from: 0.96, fade: false }}>
+                                <strong>行程清單</strong>
+                                <Button label="關閉對話框" variant="soft" size="sm" onclick={() => (motionDialog = false)} />
+                            </div>
+                        </div>
+                    {/if}
+                </div>
+            </section>
             <section class="card" data-comp="sheetIn / sheetOut · scrimIn / scrimOut">
                 <h3 class="catalog-h3">底部面板與背景</h3>
-                <p class="catalog-p">BottomSheet 上浮時背景同步變暗。點背景關閉，或向下拉把手感受手勢的速度。</p>
-                <code class="catalog-code">SHEET_EASE · 面板 {SHEET_IN_MS} ms · 背景 360 ms · 關閉 {SHEET_OUT_MS} ms</code>
+                <p class="catalog-p">BottomSheet 上浮時背景同步變暗，關閉時沿原路退回。點背景關閉，或向下拉把手感受手勢的速度。</p>
+                <code class="catalog-code">{SMOOTH_OUT} · 開啟 {SHEET_IN_MS} ms · 關閉 {SHEET_OUT_MS} ms</code>
                 <div class="phone frame navframe">
                     <div class="scrollpad"><Button label="開啟底部面板" variant="soft" onclick={() => (motionSheet = true)} /></div>
                     {#if motionSheet}
@@ -594,7 +648,7 @@
                 <h3 class="catalog-h3">側邊捷徑</h3>
                 <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
                 <p class="catalog-p">DragDock 在拖移時從畫面邊緣出現，放下後沿原方向退出。</p>
-                <code class="catalog-code">SHEET_EASE · 240 ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · 出現 {FAST_MS} ms · 退出 {QUICK_MS} ms</code>
                 <div class="motion-stage">
                     {#if motionDock}
                         <div class="dock-preview" in:dockSlide={{ dir: 1, out: false }} out:dockSlide={{ dir: 1, out: true }}>
@@ -607,7 +661,7 @@
             <section class="card" data-comp="slideIn / slideOut">
                 <h3 class="catalog-h3">水平換頁</h3>
                 <p class="catalog-p">DateStrip 切換日期時，下一頁從右側進入，上一頁從左側進入。</p>
-                <code class="catalog-code">SHEET_EASE · 進入 {SLIDE_IN_MS} ms · 離開 {SLIDE_OUT_MS} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · 進入 {SLIDE_IN_MS} ms · 離開 {SLIDE_OUT_MS} ms</code>
                 <div class="slide-stage framebg">
                     {#key motionPage}
                         <div class="slide-pane" in:slideIn={motionPage === 2 ? 1 : -1} out:slideOut={() => motionPage === 2 ? 1 : -1}>
@@ -620,7 +674,7 @@
             <section class="card" data-comp="slideAway / slideBack">
                 <h3 class="catalog-h3">保留頁面狀態</h3>
                 <p class="catalog-p">手機拖移跨頁時，原頁仍保留在畫面結構中。修改文字再切回，輸入內容會保留。</p>
-                <code class="catalog-code">SHEET_EASE · 離開 {SLIDE_OUT_MS} ms · 返回 {SLIDE_IN_MS} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · 離開 {SLIDE_OUT_MS} ms · 返回 {SLIDE_IN_MS} ms</code>
                 <div class="motion-stage">
                     <div bind:this={retainedPane} inert={away}>
                         <TextField label="備註" bind:value={draft} />
@@ -632,7 +686,7 @@
                 <h3 class="catalog-h3">主題切換</h3>
                 <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
                 <p class="catalog-p">ThemeToggle 從按鈕中心向外展開新主題。這會切換整頁的深淺模式，瀏覽器不支援時直接切換。</p>
-                <code class="catalog-code">Spring · {springMs} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · {SLOW_MS} ms</code>
                 <div class="motion-stage"><ThemeToggle /></div>
             </section>
         </div>
@@ -725,6 +779,28 @@
         border-radius: 12px;
         background: var(--bg);
     }
+    .zoom-field {
+        width: 160px;
+    }
+    .zoom-stage {
+        min-height: 160px;
+    }
+    .zoom-scrim {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--scrim);
+    }
+    .zoom-dialog {
+        display: grid;
+        gap: 16px;
+        padding: 20px;
+        border-radius: 16px;
+        background: var(--panel);
+        box-shadow: var(--pop-shadow);
+        font-size: 14px;
+    }
     .spring-track {
         position: relative;
         width: calc(100% - 36px);
@@ -805,9 +881,9 @@
         height: 52px;
         overflow: hidden;
         transition:
-            background-color 0.15s var(--ease),
-            color 0.15s var(--ease),
-            transform var(--ease-time) var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.15s var(--ease-smooth-out),
+            transform 0.25s var(--ease-smooth-out);
     }
     .hold-stage :global(.hold-pill.on) {
         background: var(--accent);

@@ -4,6 +4,7 @@
     // 只有圖示的按鈕：預設中性灰；tone="primary" 黃底深色（主要動作，例如手機的共用）；filled 有灰底
     // 尺寸：sm 灰底（詳情的 ×、手機詳情的編輯和刪除、日期列的箭頭）、md（電腦頂欄）、lg（手機頂欄，手指按得到的 44px）
     // 卡片和每一列的編輯、刪除不用這個，用 RowActions
+    // 提供 href 時以連結呈現（例如頂欄回到首頁），外觀相同
     // 滑過、按下（依「狀態」看板）：黃底用色階；灰底深一階；透明的出現灰底；圖示變深
     let {
         icon,
@@ -13,21 +14,28 @@
         tone = "neutral",
         turn = 0,
         disabled = false,
+        href,
         onclick,
-    }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; turn?: number; disabled?: boolean; onclick?: (e: MouseEvent) => void } = $props();
-    // turn：圖示轉幾度（例如深淺切換每按一次往右轉 180 度），轉的時候有動畫，和其他動畫同一條曲線
+    }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; turn?: number; disabled?: boolean; href?: string; onclick?: (e: MouseEvent) => void } = $props();
+    // turn：圖示轉幾度（例如深淺切換每按一次往右轉 180 度），轉的時候有動畫，時間和切換主題的圓形擴散（SLOW_MS）相同
 
     const box = $derived({ sm: 32, md: 40, lg: 44 }[size]);
     const glyph = $derived({ sm: 16, md: 20, lg: 20 }[size]);
 </script>
 
-<button class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" aria-label={label} title={label} {disabled} {onclick}>
-    <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
-</button>
+{#if href}
+    <a class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" {href} aria-label={label} title={label} {onclick}>
+        <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
+    </a>
+{:else}
+    <button class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" aria-label={label} title={label} {disabled} {onclick}>
+        <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
+    </button>
+{/if}
 
 <style>
     .ib :global(svg) {
-        transition: transform var(--ease-time) var(--ease);
+        transition: transform 0.4s var(--ease-smooth-out);
     }
     @media (prefers-reduced-motion: reduce) {
         .ib :global(svg) {
@@ -36,6 +44,8 @@
     }
     .ib {
         flex: none;
+        box-sizing: border-box;
+        text-decoration: none;
         padding: 0;
         border: 0;
         border-radius: 8px;
@@ -46,8 +56,8 @@
         background: transparent;
         color: var(--ink2);
         transition:
-            background-color 0.15s var(--ease),
-            color 0.15s var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .ib:hover {

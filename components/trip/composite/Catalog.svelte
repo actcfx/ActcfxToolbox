@@ -11,7 +11,7 @@
     import { days, details, members, placeInfo, pool, trip, type Day } from "../../../projects/trip/src/design/sample";
     import { toggleTheme } from "@toolbox/shared/theme";
     import { buildDay, detailOf, detailRows, pinsOf, poolRows, type Row } from "../../../projects/trip/src/design/timeline";
-    import { popIn, popOut, reflow, slideIn, slideOut } from "@toolbox/shared/ui/motion";
+    import { popSlide, reflow, slideIn, slideOut } from "../../../projects/trip/src/design/ui/motion";
     import { deleteWithMerge } from "../../../projects/trip/src/design/ui/motion";
     import { backupToDraft, detailToDraftParts, emptyDraft, hotelToDraft, itemToDraft, subToDraft, type ItemEditorResult } from "../../../projects/trip/src/design/itemPatch";
     import { buildTravelDetail, travelToDraft, type TravelEditorResult } from "../../../projects/trip/src/design/travelPatch";
@@ -203,7 +203,7 @@
         <section class="card" data-comp="MapView">
             <h3 class="catalog-h3">地圖 MapView</h3>
             <p class="catalog-file"><code>components/trip/composite/MapView.svelte</code></p>
-            <p class="catalog-p">選中的點放大（<code class="catalog-code">--ease</code>）；拖移中的點使用主題黃色並壓淡其他點位</p>
+            <p class="catalog-p">選中的點放大（<code class="catalog-code">--ease-smooth-out</code>）；拖移中的點使用主題黃色並壓淡其他點位</p>
             <Spec name="MapView" wide>
                 <div class="map"><MapView height="148px" {pins} {route} /></div>
             </Spec>
@@ -258,7 +258,7 @@
                             {#key overviewOn ? "ov" : dayOn}
                                 <div class="slide-pane page-in" style:--page-from="{slideFrom}px">
                                     <strong>{overviewOn ? "總覽（所有天數）" : `${days[dayOn].n} ${days[dayOn].label}`}</strong>
-                                    <span>電腦換頁：從位移 {slideFrom}px 滑入（<code class="catalog-code">--ease</code>）</span>
+                                    <span>電腦換頁：從位移 {slideFrom}px 滑入（<code class="catalog-code">--ease-smooth-out</code>）</span>
                                 </div>
                             {/key}
                         </div>
@@ -325,7 +325,7 @@
                     <ul class="notes">
                         <li><code class="catalog-code">shrinkToPool</code>：拖起行程卡時，時間欄與附屬行程同步收合為景點池變種大小</li>
                         <li><code class="catalog-code">growIn</code>：從景點池放進行程表時，名稱對齊並向左伸出時間與交通</li>
-                        <li><code class="catalog-code">land</code>：放回景點池或清單時，沿單一 spring 曲線直接滑入新位置（不再二段下沉）</li>
+                        <li><code class="catalog-code">land</code>：放回景點池或清單時，沿單一曲線（和列表排序相同）直接滑入新位置（不再二段下沉）</li>
                         <li><code class="catalog-code">returnHome</code>：沒有落點時回彈原位</li>
                         <li><code class="catalog-code">landAfterJump</code>：手機直接放在側邊捷徑上時，先跳到那一天或景點池，新頁滑好後再落進最後一張卡片（需要時先捲過去）</li>
                     </ul>
@@ -403,17 +403,17 @@
         <section class="card" data-comp="ItemDetail">
             <h3 class="catalog-h3">行程詳情 ItemDetail</h3>
             <p class="catalog-file"><code>components/trip/composite/ItemDetail.svelte</code></p>
-            <p class="catalog-p">電腦放在側欄或右側滑出浮窗（<code class="catalog-code">popIn</code> / <code class="catalog-code">popOut</code>）；手機放入 <code class="catalog-code">BottomSheet</code> 由底部滑入</p>
+            <p class="catalog-p">電腦放在側欄或右側滑出浮窗（<code class="catalog-code">popSlide</code>）；手機放入 <code class="catalog-code">BottomSheet</code> 由底部滑入</p>
             <div class="grid two">
-                <Spec name="ItemDetail" note="popIn / popOut" wide>
-                    <h4 class="catalog-h4">電腦版（預設） ＋ 右側浮窗進出（<code class="catalog-code">popIn</code> / <code class="catalog-code">popOut</code>）</h4>
+                <Spec name="ItemDetail" note="popSlide" wide>
+                    <h4 class="catalog-h4">電腦版（預設） ＋ 右側浮窗進出（<code class="catalog-code">popSlide</code>）</h4>
                     <div class="demo">
                         <Button size="sm" label={popDemo ? "關閉詳情浮窗" : "打開詳情浮窗"} onclick={() => (popDemo = !popDemo)} />
                     </div>
                     <div class="pop-stage">
                         <div class="panel pad detail"><ItemDetail {sel} /></div>
                         {#if popDemo}
-                            <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" in:popIn out:popOut>
+                            <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" transition:popSlide>
                                 <ItemDetail {sel} onclose={() => (popDemo = false)} />
                             </div>
                         {/if}

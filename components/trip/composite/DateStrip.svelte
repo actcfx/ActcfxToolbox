@@ -83,8 +83,8 @@
     }
     .dates :global(.chip) {
         transition:
-            background-color 0.15s var(--ease),
-            color 0.25s var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.25s var(--ease-smooth-out);
     }
     .dates :global(.chip.on),
     .dates :global(.chip.on:active) {

@@ -68,8 +68,8 @@
     /* 滑過、按下：沒選的出現深一階的灰底、字變深；選中的白底變淺灰 */
     button {
         transition:
-            background-color 0.15s var(--ease),
-            color 0.25s var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.25s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         button:hover {

@@ -455,7 +455,7 @@
     }
     .pinbtn {
         cursor: pointer;
-        transition: transform 0.14s var(--ease);
+        transition: transform 0.15s var(--ease-smooth-out);
     }
     .pinbtn:hover {
         transform: scale(1.1);
@@ -478,7 +478,7 @@
         color: var(--panel);
         box-shadow: 0 0 0 4px rgba(106, 167, 201, 0.34), 0 2px 6px rgba(var(--shadow-rgb), 0.28);
         z-index: 6;
-        transition: transform 0.14s var(--ease);
+        transition: transform 0.15s var(--ease-smooth-out);
     }
     .clusterbtn:hover {
         transform: scale(1.08);

@@ -23,7 +23,8 @@
     } from "../../../projects/trip/src/design/ui";
     import { BottomSheet, DragDock } from "../../../projects/trip/src/design/ui/phone";
     import { reorder, retargetDrag, type DockTarget, type Slot } from "../../../projects/trip/src/design/ui/reorder";
-    import { deleteWithMerge, dur, reflow, slideAway, slideBack, slideIn, slideOut } from "../../../projects/trip/src/design/ui/motion";
+    import { deleteWithMerge, reflow, slideAway, slideBack, slideIn, slideOut } from "../../../projects/trip/src/design/ui/motion";
+    import { SETTLE_MS } from "@toolbox/shared/ui/spring";
     import { untrack } from "svelte";
     import { swipe } from "@toolbox/shared/ui/swipe.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
@@ -416,7 +417,7 @@
             return;
         }
         if (!sheetBehind) return;
-        const t = window.setTimeout(() => (sheetBehind = false), dur() + 60);
+        const t = window.setTimeout(() => (sheetBehind = false), SETTLE_MS + 60);
         return () => clearTimeout(t);
     });
 
@@ -1491,11 +1492,12 @@
         right: 16px;
         bottom: calc(12px + env(safe-area-inset-bottom));
     }
-    /* 底部面板開啟與滑動期間暫停底層分頁列毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓 */
+    /* 底部面板開啟與滑動期間暫停底層分頁列毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓；
+       底色是毛玻璃的半透明色疊在頁面底色上，和有模糊時看起來一樣，切換時不會變色 */
     .tabwrap.behind :global(.glass) {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
-        background: var(--fill);
+        background: linear-gradient(var(--glass), var(--glass)) var(--bg);
     }
 
     .minimap {

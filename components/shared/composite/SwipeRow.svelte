@@ -5,7 +5,7 @@
     import { ic } from "../../../packages/shared/icons";
     import { swipe } from "../../../packages/shared/ui/swipe.svelte";
     import { springTo, tracker } from "../../../packages/shared/ui/spring";
-    import { dur, ease, reducedMotion } from "../../../packages/shared/ui/motion";
+    import { FAST_MS, SMOOTH_OUT, reducedMotion } from "../../../packages/shared/ui/motion";
 
     // 手機的往左滑（共用元件，像 iOS 的郵件、提醒事項）：行程卡（行程表的每一組、景點池）都用這一個，改這裡就全部一起改。
     //   - 按鈕並排在卡片右側外面（left: 100%），和卡片同步做純 transform 平移，絕不疊在卡片背後，避免高解析度螢幕出現上下細縫露色
@@ -256,7 +256,7 @@
                     { height: "0px", marginBottom: `-${m}px` },
                     { height: h + "px", marginBottom: "0px" },
                 ],
-                { duration: ms, easing: ease() },
+                { duration: ms, easing: SMOOTH_OUT },
             );
             collapseAnim = restore;
             const clear = () => {
@@ -275,14 +275,14 @@
             return;
         }
         collapseAnim?.cancel();
-        const ms = dur() * 0.6;
+        const ms = FAST_MS;
         const h = wrap.offsetHeight;
         const a = wrap.animate(
             [
                 { height: h + "px", marginBottom: "0px" },
                 { height: "0px", marginBottom: `-${m}px` },
             ],
-            { duration: ms, easing: ease(), fill: "forwards" },
+            { duration: ms, easing: SMOOTH_OUT, fill: "forwards" },
         );
         collapseAnim = a;
         a.onfinish = () => void finishDelete(a, h, m, ms);
@@ -456,7 +456,7 @@
     .sw.del {
         z-index: 2;
         background: var(--warn);
-        transition: transform var(--ease-time) var(--ease);
+        transition: transform 0.25s var(--ease-smooth-out);
     }
     /* 最右側按鈕向右延伸的同色底條：超過按鈕寬度拉動或全滑刪除時補滿到卡片右緣，不改任何寬度 */
     .tail {

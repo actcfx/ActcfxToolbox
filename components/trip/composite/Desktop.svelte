@@ -107,7 +107,7 @@
     import type { TravelEditorResult, TravelMode } from "../../../projects/trip/src/design/travelPatch";
     import { ZH_TO_TRAVEL_MODE } from "../../../projects/trip/src/design/docAdapter";
     import { reorder, type Slot } from "../../../projects/trip/src/design/ui/reorder";
-    import { deleteWithMerge, popIn, popOut, reflow } from "../../../projects/trip/src/design/ui/motion";
+    import { deleteWithMerge, popSlide, reflow } from "../../../projects/trip/src/design/ui/motion";
     import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "../../../projects/trip/src/design/timeline";
 
     let { onTheme }: { onTheme: (e?: MouseEvent) => void } = $props();
@@ -932,7 +932,7 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" in:popIn out:popOut>
+    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll">
@@ -1222,7 +1222,7 @@
         cursor: pointer;
         color: var(--ink);
     }
-    /* 行程資訊的浮窗：從右邊（畫面外）滑進來、滑出去由 ui/motion.ts 的 popIn / popOut 控制 */
+    /* 行程資訊的浮窗：從右邊（畫面外）滑進來、滑出去由 ui/motion.ts 的 popSlide 控制 */
     .popover {
         position: absolute;
         top: 0;
@@ -1316,7 +1316,7 @@
         text-align: left;
         cursor: pointer;
         box-shadow: var(--card-shadow);
-        transition: background-color 0.15s var(--ease);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .morecard:hover {

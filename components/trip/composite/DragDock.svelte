@@ -94,9 +94,9 @@
         align-items: center;
         justify-content: center;
         transition:
-            background-color 0.15s var(--ease),
-            color 0.15s var(--ease),
-            transform var(--ease-time) var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.15s var(--ease-smooth-out),
+            transform 0.25s var(--ease-smooth-out);
     }
     .dock.left :global(.pill.on) {
         background: var(--accent);
@@ -123,8 +123,8 @@
         transform: scale(1);
         will-change: transform, opacity;
         transition:
-            transform var(--ease-time) var(--ease),
-            opacity 0.16s var(--ease),
+            transform 0.25s var(--ease-smooth-out),
+            opacity 0.15s var(--ease-smooth-out),
             visibility 0s;
     }
     .dock :global(.fab.hide) {
@@ -132,9 +132,9 @@
         visibility: hidden;
         transform: scale(0.72);
         transition:
-            transform var(--ease-time) var(--ease),
-            opacity 0.16s var(--ease),
-            visibility 0s linear 0.16s;
+            transform 0.25s var(--ease-smooth-out),
+            opacity 0.15s var(--ease-smooth-out),
+            visibility 0s linear 0.15s;
     }
     .dock :global(.panel) {
         position: absolute;
@@ -150,17 +150,17 @@
         visibility: hidden;
         will-change: transform, opacity;
         transition:
-            transform var(--ease-time) var(--ease),
-            opacity 0.18s var(--ease),
-            visibility 0s linear 0.18s;
+            transform 0.25s var(--ease-smooth-out),
+            opacity 0.15s var(--ease-smooth-out),
+            visibility 0s linear 0.15s;
     }
     .dock :global(.panel.show) {
         transform: translate3d(0, -50%, 0) scale(1);
         opacity: 1;
         visibility: visible;
         transition:
-            transform var(--ease-time) var(--ease),
-            opacity 0.2s var(--ease),
+            transform 0.25s var(--ease-smooth-out),
+            opacity 0.25s var(--ease-smooth-out),
             visibility 0s;
     }
     /* 不縮放整組天數，讓每個 [data-dock-day] 從一開始就有最終的垂直位置可以命中 */
@@ -183,7 +183,7 @@
         gap: 4px;
         padding: 4px;
         opacity: 0;
-        transition: opacity 0.2s var(--ease);
+        transition: opacity 0.25s var(--ease-smooth-out);
     }
     .days.show {
         opacity: 1;
@@ -206,7 +206,7 @@
         font-weight: var(--regular);
         line-height: 12px;
         color: var(--ink2);
-        transition: color 0.15s var(--ease);
+        transition: color 0.15s var(--ease-smooth-out);
     }
     .dd.on {
         color: var(--accent-ink);

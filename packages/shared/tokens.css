@@ -9,12 +9,10 @@
     --regular: 400;
     --bold: 700;
 
-    /* 動畫的速度曲線：所有動畫都用同一條（Apple 的 spring，bounce 0，只用 duration 和 bounce 兩個參數）
-       duration 0.35（比 SwiftUI 預設的 0.5 快一點）；bounce 0 的 spring 形狀固定，duration 只影響時間，所以 linear() 的點不變
-       用 linear() 把 spring 的位置曲線取 41 個點；--ease-time 是 spring 停下來（誤差 < 0.2%）的時間（0.35 × 1.348）
-       移動（滑塊、往左滑、底部面板、換頁、深淺切換）用 --ease-time；顏色、透明度、陰影的變化用比較短的時間（滑過 0.15s、淡入淡出 0.25s），曲線一樣 */
-    --ease: linear(0, 0.019, 0.068, 0.134, 0.208, 0.286, 0.363, 0.436, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.795, 0.826, 0.852, 0.874, 0.894, 0.91, 0.924, 0.936, 0.946, 0.955, 0.962, 0.968, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.997, 0.997, 0.998, 1);
-    --ease-time: 0.47s;
+    /* 動畫的標準曲線（規則在 docs/DESIGN.md 第 7 節）：預設用 --ease-smooth-out；--ease-in-out 只用在同一個位置的內容替換
+       滑過和關閉 0.15s，開啟、滑動底色和淡入淡出 0.25s；移動距離長的動畫和換頁 0.35s 到 0.4s */
+    --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: ease-in-out;
 
     /* 中性色（淺色） */
     --bg: #e5e5ea;
@@ -264,7 +262,7 @@ button {
     user-select: none;
 }
 
-/* 換日期（和總覽）時，新的內容從旁邊滑進來：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定）；曲線和其他動畫一樣 */
+/* 換日期（和總覽）時，新的內容從旁邊滑進來：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定） */
 @keyframes page-in {
     from {
         transform: translateX(var(--page-from, 0px));
@@ -272,7 +270,7 @@ button {
     }
 }
 .page-in {
-    animation: page-in var(--ease-time) var(--ease) backwards;
+    animation: page-in 0.4s var(--ease-smooth-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
     .page-in {

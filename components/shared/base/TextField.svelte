@@ -513,7 +513,7 @@
         color: var(--ink2);
         font-size: 14px;
         line-height: 20px;
-        transition: background-color 0.15s var(--ease);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     .field.phone {
         height: 44px;
@@ -634,7 +634,7 @@
     input::placeholder,
     textarea::placeholder {
         color: var(--ink2);
-        transition: color 0.15s var(--ease);
+        transition: color 0.15s var(--ease-smooth-out);
     }
     .invalid input::placeholder,
     .invalid textarea::placeholder {
@@ -716,7 +716,7 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: color 0.15s var(--ease);
+        transition: color 0.15s var(--ease-smooth-out);
     }
     .phone .clear {
         width: 28px;

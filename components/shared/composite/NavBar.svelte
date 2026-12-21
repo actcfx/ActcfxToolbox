@@ -192,8 +192,8 @@
         cursor: pointer;
         position: relative;
         transition:
-            background-color 0.15s var(--ease),
-            color 0.25s var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.25s var(--ease-smooth-out);
     }
     /* 選中：底塊是滑塊（glide），按鈕本身透明；字變深有動畫 */
     .item.on {

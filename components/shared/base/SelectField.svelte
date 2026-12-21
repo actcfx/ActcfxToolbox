@@ -10,6 +10,7 @@
     import Icon from "./Icon.svelte";
     import Tag from "./Tag.svelte";
     import { ic } from "../../../packages/shared/icons";
+    import { fadeZoom } from "../../../packages/shared/ui/motion";
 
     // 下拉選單：無框圓角觸發器搭配浮動選單，支援彩色標籤選項、電腦（36px）／手機（44px）變體與空間不足時自動往上展開。
     let {
@@ -100,7 +101,7 @@
 
     function openMenu() {
         if (disabled || !options.length) return;
-        updatePos();
+        updatePos(menuEl);
         const idx = options.findIndex((o) => o.value === value);
         hi = idx >= 0 ? idx : 0;
         open = true;
@@ -203,6 +204,7 @@
             role="listbox"
             aria-label={label}
             use:portal
+            transition:fadeZoom={{ from: 0.97, to: 0.99 }}
             onkeydown={onKeydown}
             style:top={menuTop || undefined}
             style:bottom={menuBottom || undefined}
@@ -254,7 +256,7 @@
         justify-content: space-between;
         gap: 8px;
         cursor: pointer;
-        transition: background-color 0.15s var(--ease);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     .phone .trigger {
         height: 44px;
@@ -304,7 +306,7 @@
         justify-content: center;
         color: var(--ink2);
         transform: rotate(90deg);
-        transition: transform 0.2s var(--ease);
+        transition: transform 0.2s var(--ease-smooth-out);
     }
     .open .chev {
         transform: rotate(-90deg);
@@ -324,30 +326,13 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
-        --menu-from: -4px;
-        transform: translate3d(0, 0, 0);
-        animation: sel-pop 0.22s var(--ease);
+        transform-origin: top;
     }
     .menu.phone {
         background: var(--chip-on);
     }
     .menu.up {
-        --menu-from: 4px;
-    }
-    @keyframes sel-pop {
-        from {
-            opacity: 0;
-            transform: translate3d(0, var(--menu-from, -4px), 0);
-        }
-        to {
-            opacity: 1;
-            transform: translate3d(0, 0, 0);
-        }
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .menu {
-            animation: none;
-        }
+        transform-origin: bottom;
     }
     .opt {
         width: 100%;
@@ -366,7 +351,7 @@
         gap: 8px;
         text-align: left;
         cursor: pointer;
-        transition: background-color 0.12s var(--ease);
+        transition: background-color 0.12s var(--ease-smooth-out);
     }
     .menu.phone .opt {
         min-height: 40px;

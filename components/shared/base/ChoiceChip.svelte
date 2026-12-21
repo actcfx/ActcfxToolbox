@@ -65,8 +65,8 @@
     /* 滑過、按下：沒選的灰底深一階、字變深；選中的白底變淺灰 */
     .chip {
         transition:
-            background-color 0.15s var(--ease),
-            color 0.15s var(--ease);
+            background-color 0.15s var(--ease-smooth-out),
+            color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .chip:hover {

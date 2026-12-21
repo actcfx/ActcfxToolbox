@@ -1,7 +1,7 @@
 <script lang="ts">
     import { type Snippet } from "svelte";
     import { springTo, tracker } from "../../../packages/shared/ui/spring";
-    import { SHEET_EASE, SHEET_IN_MS, SHEET_OUT_MS, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../../packages/shared/ui/motion";
+    import { SHEET_IN_MS, SHEET_OUT_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../../packages/shared/ui/motion";
 
     // 手機的底部面板：由 ui/motion.ts 的原生雙端點合成屬性轉場（sheetIn / sheetOut / scrimIn / scrimOut）負責開關；沒有 ×。
     // 關閉：點暗處、往下拉把手，或內容已經捲到最上面時再往下滑（面板是從下面上來的，所以往下滑就收回去）。
@@ -177,7 +177,7 @@
         paint(from, fromOp);
         void sh.offsetWidth;
         const total = SHEET_IN_MS;
-        const tr = `${total}ms ${SHEET_EASE}`;
+        const tr = `${total}ms ${SMOOTH_OUT}`;
         sh.style.transition = `transform ${tr}`;
         sc.style.transition = `opacity ${tr}`;
         sh.style.transform = to ? `translate3d(0, ${snap(to)}px, 0)` : "translate3d(0, 0, 0)";

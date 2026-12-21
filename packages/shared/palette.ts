@@ -94,7 +94,7 @@ const notes: Record<string, string> = {
 
 const shadows = ["card-shadow", "card-lift", "card-float", "pop-shadow"];
 // 不放進色表的：字體、字重、曲線（不是顏色，已經在其他區塊）
-const skip = new Set(["font", "regular", "bold", "ease", "ease-time"]);
+const skip = new Set(["font", "regular", "bold", "ease-smooth-out", "ease-in-out"]);
 const kindOf = (name: string, v: string): Swatch["kind"] => (shadows.includes(name) ? "shadow" : /^(#|rgb|hsl|color)/.test(v) ? "color" : "value");
 const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fallback?: Map<string, string>): Swatch => {
     const lv = l.get(name) ?? fallback?.get(name) ?? "";

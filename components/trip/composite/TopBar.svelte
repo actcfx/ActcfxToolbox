@@ -83,7 +83,7 @@
         background: transparent;
         cursor: pointer;
         flex: none;
-        transition: background-color 0.15s var(--ease);
+        transition: background-color 0.15s var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .presencebtn:hover {
