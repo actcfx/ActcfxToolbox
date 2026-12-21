@@ -102,7 +102,7 @@
 - 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../components/hub/composite/Catalog.svelte)、[旅攜歸範例](../components/trip/composite/Catalog.svelte)）。
 - 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 所有修改都經過 `src/lib/ops.ts`：每個操作是一個 Yjs transaction，並寫一筆變更紀錄。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
-- 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
+- 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見上面的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`（需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

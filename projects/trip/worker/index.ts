@@ -3,6 +3,7 @@
 //   POST /trip/api/trips                      建立行程，回傳可編輯和唯讀的 key（格式 <tripId>.<secret>）
 //   GET  /trip/api/room/<id>?k=<secret>       WebSocket：Yjs 同步（轉給 TripRoom）
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容
+//   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（不能用 WebSocket 時的備用讀取）
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
 //   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）

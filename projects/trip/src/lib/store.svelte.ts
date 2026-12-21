@@ -26,6 +26,12 @@ export interface SnapshotMeta {
 
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];
 
+// WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
+const STATE_FALLBACK_MS = 3000;
+const STATE_RETRY_MS = 10000;
+// 用 HTTP 讀到的內容套進文件時的 origin（不是本機修改，不進復原紀錄）
+const HTTP_ORIGIN = "http-state";
+
 const API = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/").replace(/\/$/, "")}/api`;
 
 export class TripStore {
@@ -49,6 +55,7 @@ export class TripStore {
     #sharePromise: Promise<string> | null = null;
     #snapshotWaiters = new Set<() => void>();
     #lastItem?: string;
+    #destroyed = false;
 
     constructor(entry: TripEntry) {
         this.entry = entry;
@@ -153,6 +160,11 @@ export class TripStore {
         provider.awareness.on("change", () => this.#updatePeers());
         this.setPresence(this.#lastItem);
 
+        // 有些瀏覽器不能用 WebSocket（例如 AI 聊天服務內建的瀏覽器），畫面會一直停在「正在同步」：
+        // 時間到還沒完成同步，就用 HTTP 讀一次目前的內容。WebSocket 會繼續重試，連上後照常同步。
+        const fallback = window.setTimeout(() => void this.#fetchState(id, secret, true), STATE_FALLBACK_MS);
+        this.#listeners.push(() => clearTimeout(fallback));
+
         // iOS 切到背景時連線會斷：回到前景或網路恢復時立刻重連
         const wake = () => {
             if (document.visibilityState === "visible" && provider.wsconnected === false && this.status !== "denied") {
@@ -169,6 +181,28 @@ export class TripStore {
             () => window.removeEventListener("online", wake),
             () => window.removeEventListener("offline", offline),
         );
+    }
+
+    async #fetchState(id: string, secret: string, retry: boolean) {
+        if (this.synced || this.#destroyed) return;
+        try {
+            const r = await fetch(`${API}/room/${id}/state?k=${encodeURIComponent(secret)}`, { cache: "no-store" });
+            if (this.synced || this.#destroyed) return;
+            if (r.status === 403) {
+                this.status = "denied";
+                this.#provider?.disconnect();
+                return;
+            }
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const update = new Uint8Array(await r.arrayBuffer());
+            if (this.synced || this.#destroyed) return;
+            Y.applyUpdate(this.doc, update, HTTP_ORIGIN);
+            this.refresh();
+        } catch {
+            if (!retry) return;
+            const again = window.setTimeout(() => void this.#fetchState(id, secret, false), STATE_RETRY_MS);
+            this.#listeners.push(() => clearTimeout(again));
+        }
     }
 
     async #checkKey() {
@@ -347,6 +381,7 @@ export class TripStore {
     }
 
     destroy() {
+        this.#destroyed = true;
         for (const f of this.#listeners) f();
         this.#snapshotWaiters.clear();
         this.#provider?.destroy();
