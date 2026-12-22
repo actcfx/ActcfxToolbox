@@ -90,7 +90,8 @@ const offline = require('./lib/offline.cjs');
         const bookedChip = dp.locator('.editor .bookrow button.chip', { hasText: '預約' });
         const beforeBookedBg = await bookedChip.evaluate((el) => getComputedStyle(el).backgroundColor);
         await bookedChip.click();
-        await dp.waitForTimeout(200);
+        // 底色的動畫是 150 ms × MOTION_SCALE 1.5 = 225 ms，播完再取顏色
+        await dp.waitForTimeout(400);
         const bookedVisual = await bookedChip.evaluate((el) => {
             const p = document.createElement('span');
             p.style.background = 'var(--accent)';
@@ -1041,8 +1042,8 @@ const offline = require('./lib/offline.cjs');
         const priBtn = selSec.locator('button[aria-label="分類示範"]');
         await priBtn.scrollIntoViewIfNeeded();
         await priBtn.click();
-        // 選單打開時會放大（250 ms），播完再量
-        await cp.waitForTimeout(350);
+        // 選單打開時會放大（250 ms × MOTION_SCALE 1.5 = 375 ms），播完再量
+        await cp.waitForTimeout(500);
         const priTopLayer = await cp.evaluate(() => {
             const menu = document.querySelector('[role="listbox"][aria-label="分類示範"]');
             if (!menu) return { ok: false, reason: 'missing' };
