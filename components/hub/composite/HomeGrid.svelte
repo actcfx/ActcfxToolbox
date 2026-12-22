@@ -121,9 +121,9 @@
         background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint, 0%));
         box-shadow: var(--card-shadow);
         transition:
-            transform 0.25s var(--ease-smooth-out),
-            box-shadow 0.25s var(--ease-smooth-out),
-            background-color 0.15s var(--ease-smooth-out);
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .card:hover {
@@ -185,9 +185,9 @@
         background: var(--accent);
         color: var(--accent-ink);
         transition:
-            opacity 0.25s var(--ease-smooth-out),
-            transform 0.25s var(--ease-smooth-out),
-            background-color 0.15s var(--ease-smooth-out);
+            opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .go {

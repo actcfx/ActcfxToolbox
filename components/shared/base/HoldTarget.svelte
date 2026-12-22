@@ -52,9 +52,9 @@
         color: var(--ink);
         background: transparent;
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.15s var(--ease-smooth-out),
-            transform 0.2s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.2s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .hold.fill {
         width: 100%;
@@ -70,11 +70,11 @@
     }
     .hold.pop:not(.fill) {
         --pop-to: 1.04;
-        animation: dock-pop 0.25s var(--ease-smooth-out);
+        animation: dock-pop calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .hold.fill.pop .inner {
         --pop-to: 1;
-        animation: dock-pop 0.25s var(--ease-smooth-out);
+        animation: dock-pop calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .inner {
         position: relative;

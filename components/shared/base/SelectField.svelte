@@ -256,7 +256,7 @@
         justify-content: space-between;
         gap: 8px;
         cursor: pointer;
-        transition: background-color 0.15s var(--ease-smooth-out);
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .phone .trigger {
         height: 44px;
@@ -306,7 +306,7 @@
         justify-content: center;
         color: var(--ink2);
         transform: rotate(90deg);
-        transition: transform 0.2s var(--ease-smooth-out);
+        transition: transform calc(0.2s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .open .chev {
         transform: rotate(-90deg);
@@ -351,7 +351,7 @@
         gap: 8px;
         text-align: left;
         cursor: pointer;
-        transition: background-color 0.12s var(--ease-smooth-out);
+        transition: background-color calc(0.12s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .menu.phone .opt {
         min-height: 40px;

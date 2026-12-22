@@ -188,7 +188,7 @@
 
 | 層級 | 責任 | 範例 |
 |---|---|---|
-| 動畫基礎 | 定義曲線、時間與手勢速度。 | [tokens.css](../packages/shared/tokens.css) 提供 `--ease-smooth-out` 和 `--ease-in-out`。[motion.ts](../packages/shared/ui/motion.ts) 提供同樣的曲線和標準時間。[spring.ts](../packages/shared/ui/spring.ts) 提供 `springTo` 和速度追蹤。 |
+| 動畫基礎 | 定義曲線、時間與手勢速度。 | [tokens.css](../packages/shared/tokens.css) 提供 `--ease-smooth-out`、`--ease-in-out` 和時間倍數 `--motion-scale`。[motion.ts](../packages/shared/ui/motion.ts) 提供同樣的曲線、時間倍數 `MOTION_SCALE` 和標準時間。[spring.ts](../packages/shared/ui/spring.ts) 提供 `springTo` 和速度追蹤。 |
 | 通用動畫 | 把相同的動作寫成可重用的函式，處理中斷與減少動態效果。 | [glide.ts](../packages/shared/ui/glide.ts) 移動選取底色。[motion.ts](../packages/shared/ui/motion.ts) 處理排序、浮窗、面板、選單、對話框、按鈕文字、換頁和主題切換。 |
 | 元件行為 | 決定觸發時機、作用對象與最終狀態。 | [Button](../components/shared/base/Button.svelte) 自行處理滑過和按下。[NavBar](../components/shared/composite/NavBar.svelte) 和 [Segmented](../components/shared/composite/Segmented.svelte) 都用 `glide`。[BottomSheet](../components/shared/composite/BottomSheet.svelte) 協調面板、背景和拖曳。 |
 
@@ -199,18 +199,18 @@
 | 情境 | 動畫與使用方式 | 曲線與時間 |
 |---|---|---|
 | 滑過、按下、淡入淡出 | 只改變元件本身的顏色、透明度或陰影。 | 預設曲線，滑過 150 ms，淡入淡出 250 ms。 |
-| 滑動選取底色 | `glide` 只移動底色，選項的位置不變。 | 預設曲線，250 ms。 |
+| 滑動選取底色 | `glide` 只移動底色，選項的位置不變。剛選中的選項，自己的底色（按下或灰底）和滑塊用同樣的曲線和時間淡出，滑塊抵達時剛好接手，中間不會空掉。 | 預設曲線，250 ms。 |
 | 浮窗進出 | `transition:popSlide` 從右側滑入，向右滑出。關到一半再打開時，從目前的位置繼續。 | 預設曲線，開啟 400 ms，關閉 350 ms。 |
 | 切換主題 | `revealCircle` 從按鈕中心向外展開，圖示同時旋轉 180°。 | 預設曲線，400 ms。 |
-| 電腦切換頁面或日期 | `.page-in` 讓新內容從側邊短距離滑入並淡入。 | 預設曲線，400 ms。 |
+| 電腦切換分頁或日期 | 新內容用 `.page-in` 從側邊滑進來 8px，模糊 3px 變清楚並淡入；舊內容用 `out:pageOut` 固定在原位，往反方向滑 8px、變模糊並淡出，兩邊同時播放。往後從右側進入，往前從左側進入。換分頁時新面板的底色固定不動，只有裡面的內容移動，畫面才不會閃。 | 預設曲線，250 ms。 |
 | 下拉選單、對話框 | `transition:fadeZoom`。選單從靠近欄位的一側由 0.97 倍展開，關閉時縮到 0.99 倍。對話框由 0.96 倍展開，背景同步淡入。關到一半再打開時，從目前的狀態繼續。 | 預設曲線，開啟 250 ms，關閉 150 ms。 |
 | 按鈕文字改變 | `swapLabel` 由 Button 自動使用。舊文字先往上離開，新文字再從下方進入；回到原本的文字時方向相反，新文字從上方進入。移動 4px 並模糊 2px。按鈕寬度跟著改變。 | 淡入淡出用 `ease-in-out`，位移和寬度用預設曲線。離開和進入各 150 ms，依序播放。 |
-| 列表重新排列 | `reflow` 依每個項目的識別碼追蹤原位置。 | 預設曲線，350 ms。旅攜歸的拖移、放下和刪除動畫同時播放，用同樣的曲線和時間。 |
+| 列表重新排列 | `reflow` 依每個項目的識別碼追蹤原位置。 | 預設曲線，300 ms。旅攜歸的拖移、放下和刪除動畫同時播放，用同樣的曲線和時間。 |
 | 原地展開、收起內容 | 內容高度不固定時，用 `grid-template-rows` 在 `0fr` 和 `1fr` 之間改變高度；高度已知時直接改變 `height`。箭頭同時旋轉。一組展開時另一組收起，兩邊用同樣的時間，總高度才不會變。 | 預設曲線，展開 350 ms，收起 250 ms。 |
 | 側邊索引 | [IndexRail](../components/shared/composite/IndexRail.svelte) 自行處理。目前位置的標記滑到新的刻度，靠近的刻度放大。 | 預設曲線，出現、標記和放大 250 ms，離開和還原 150 ms。 |
 | 手勢放開 | `springTo` 從放手的位置和速度繼續移動。 | 臨界阻尼 spring，依剩餘距離與速度停下。 |
 | 底部面板與背景 | `sheetIn / sheetOut` 搭配 `scrimIn / scrimOut`。面板上浮並淡入。關閉用同一套動畫倒過來：先沿原路退回，最後淡出。 | 預設曲線，面板和背景開啟 400 ms，一般關閉 250 ms。手勢關閉依速度調整。 |
-| 手機換頁 | `slideIn / slideOut`。需保留頁面狀態時用 `slideAway / slideBack`。往後從右側進入，往前從左側進入。 | 預設曲線，進入 400 ms，離開 150 ms。 |
+| 手機換頁 | `slideIn / slideOut`，移動距離、模糊和時間和電腦換頁相同。需保留頁面狀態時用 `slideAway / slideBack`。往後從右側進入，往前從左側進入。 | 預設曲線，進入和離開都是 250 ms。 |
 | 側邊捷徑 | `dockSlide` 從目標所在的側邊進出。 | 預設曲線，出現 250 ms，退出 150 ms。 |
 
 **曲線依用途選擇，不另外寫其他曲線：**
@@ -221,10 +221,13 @@
 | 在同一個位置替換內容，例如按鈕文字 | `--ease-in-out`（程式裡是 `SWAP_EASE`），只用在透明度和模糊 |
 | 手勢放開後繼續移動 | `springTo`。固定的曲線無法延續手指的速度。 |
 
-- **關閉比開啟快。** 標準時間是滑過和關閉 150 ms（`QUICK_MS`），開啟和滑動底色 250 ms（`FAST_MS`）。移動距離長的動畫和換頁用 350 ms（`MEDIUM_MS`）或 400 ms（`SLOW_MS`）。
+- **基準時間照 transitions.dev。** 滑過和關閉選單 150 ms（`QUICK_MS`），選單和對話框開啟、滑動底色、換頁和淡入淡出 250 ms（`FAST_MS`），排序和拖移 300 ms（`MOVE_MS`），關閉浮窗 350 ms（`MEDIUM_MS`），開啟浮窗和底部面板、切換主題 400 ms（`SLOW_MS`）。
+- **實際時間 = 基準時間 × 時間倍數。** 時間倍數目前是 1.5，寫在 tokens.css 的 `--motion-scale` 和 motion.ts 的 `MOTION_SCALE`，兩個值要相同（單元測試會檢查）。CSS 寫成 `calc(0.25s * var(--motion-scale, 1))`，程式用 motion.ts 的常數或 `scaleMs(基準時間)`。要一起調快或調慢時，只改這兩個值。重複播放的提示（例如脈動和轉圈）和手勢的彈簧動畫不乘時間倍數。
+- **移動距離短。** 預設曲線起步很快，同樣的時間，距離越長看起來越快。換頁只移動 8px，用模糊和淡入淡出補足變化。
+- **關閉比開啟快。** 選單、對話框、浮窗、底部面板和離開的頁面，關閉的時間比開啟短。
 - **最後 1px 要提早走完。** 文字變清楚以後，位置和大小不再改變，以免結尾閃一下。
 
-表內為標準轉場時間，實作以共用模組為準。動畫途中仍可操作。系統開啟「減少動態效果」時，略過位移和擴散，直接呈現結果。
+表內為基準時間，實際時間要乘上時間倍數，實作以共用模組為準。動畫途中仍可操作。系統開啟「減少動態效果」時，略過位移和擴散，直接呈現結果。
 
 ### 新增動畫前的設計覆核
 
@@ -325,4 +328,4 @@
 | `--tag-want` | `#d5e7e7` | `#465656` |
 | `--tag-booked` | `#d4def7` | `#323d5e` |
 
-其他：字體 `--font`：`"M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`。字重 `--regular` 400、`--bold` 700。動畫 `--ease-smooth-out`、`--ease-in-out`。
+其他：字體 `--font`：`"M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`。字重 `--regular` 400、`--bold` 700。動畫 `--ease-smooth-out`、`--ease-in-out`、`--motion-scale`。

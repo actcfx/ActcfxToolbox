@@ -5,7 +5,7 @@
     import { ic } from "../../../packages/shared/icons";
     import { swipe } from "../../../packages/shared/ui/swipe.svelte";
     import { springTo, tracker } from "../../../packages/shared/ui/spring";
-    import { FAST_MS, SMOOTH_OUT, reducedMotion } from "../../../packages/shared/ui/motion";
+    import { SMOOTH_OUT, reducedMotion, scaleMs } from "../../../packages/shared/ui/motion";
 
     // 手機的往左滑（共用元件，像 iOS 的郵件、提醒事項）：行程卡（行程表的每一組、景點池）都用這一個，改這裡就全部一起改。
     //   - 按鈕並排在卡片右側外面（left: 100%），和卡片同步做純 transform 平移，絕不疊在卡片背後，避免高解析度螢幕出現上下細縫露色
@@ -275,7 +275,8 @@
             return;
         }
         collapseAnim?.cancel();
-        const ms = FAST_MS;
+        // transitions.dev 的列表列離開：收起高度 200ms（再乘上 MOTION_SCALE）
+        const ms = scaleMs(200);
         const h = wrap.offsetHeight;
         const a = wrap.animate(
             [
@@ -456,7 +457,7 @@
     .sw.del {
         z-index: 2;
         background: var(--warn);
-        transition: transform 0.25s var(--ease-smooth-out);
+        transition: transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     /* 最右側按鈕向右延伸的同色底條：超過按鈕寬度拉動或全滑刪除時補滿到卡片右緣，不改任何寬度 */
     .tail {

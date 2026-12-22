@@ -192,13 +192,19 @@
         cursor: pointer;
         position: relative;
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.25s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     /* 選中：底塊是滑塊（glide），按鈕本身透明；字變深有動畫 */
     .item.on {
         color: var(--ink);
         font-weight: var(--bold);
+    }
+    /* 剛選中時，按下的底色和滑塊用同一條曲線、同樣的時間（FAST_MS）淡出，滑塊抵達時剛好接手，中間不會空掉、閃一下 */
+    .item.on {
+        transition:
+            background-color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .item:focus-visible {
         outline: 2px solid currentColor;

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Icon } from "@toolbox/shared/ui";
+    import { scaleMs } from "../../../packages/shared/ui/motion";
     import { ic } from "@toolbox/shared/icons";
     import TimelineRow from "./TimelineRow.svelte";
     import TripCard from "./TripCard.svelte";
@@ -50,7 +51,7 @@
         const cur = !!travel?.loading;
         if (prevLoading && !cur) {
             reveal = true;
-            const id = setTimeout(() => (reveal = false), 300);
+            const id = setTimeout(() => (reveal = false), scaleMs(300));
             prevLoading = cur;
             return () => clearTimeout(id);
         }
@@ -249,8 +250,8 @@
         background: transparent;
         color: var(--warn);
         cursor: pointer;
-        animation: kept-in 0.25s var(--ease-smooth-out);
-        transition: background-color 0.15s var(--ease-smooth-out);
+        animation: kept-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .bang:hover {
@@ -270,8 +271,8 @@
         font: inherit;
         font-weight: var(--bold);
         cursor: pointer;
-        animation: kept-in 0.25s var(--ease-smooth-out);
-        transition: background-color 0.15s var(--ease-smooth-out);
+        animation: kept-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .kb:hover {
@@ -327,7 +328,7 @@
     }
     .travel.reveal .compact {
         transform-origin: left center;
-        animation: travel-reveal 0.25s var(--ease-smooth-out);
+        animation: travel-reveal calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @keyframes travel-spin {
         to {
@@ -388,8 +389,8 @@
         isolation: isolate;
         box-shadow: var(--card-shadow);
         transition:
-            box-shadow 0.25s var(--ease-smooth-out),
-            transform 0.25s var(--ease-smooth-out);
+            box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     /* 電腦：卡片可以拖動，滑鼠移上去時陰影變大（像被拿起來）；可以拖的（有 drag id）再往上浮 2px。拖動中不浮（html[data-dragging]） */
     :global(html[data-dragging]) .rows {
@@ -401,15 +402,15 @@
             transform: translate3d(0, -4px, 0);
             box-shadow: var(--card-float);
             transition:
-                box-shadow 0.25s var(--ease-smooth-out) 0.08s,
-                transform 0.25s var(--ease-smooth-out) 0.08s;
+                box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) 0.08s,
+                transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) 0.08s;
         }
         /* 可以點的提示在 TripCard（和按鈕一樣的淡色）；這裡只有可以拖的往上浮 */
     }
     /* 選了行程時，其他卡片和交通淡出、淡入 */
     .block,
     .travel {
-        transition: opacity 0.25s var(--ease-smooth-out);
+        transition: opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     /* 電腦：打開行程資訊時（其他行程變淡），滑鼠移到別的行程或交通上，那個元素變亮；拖移中不變亮 */
     @media (hover: hover) {

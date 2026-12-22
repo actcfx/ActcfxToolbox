@@ -8,14 +8,14 @@
 //   landInto        放下時選一個：growIn 或 land
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
-import { FAST_MS, MEDIUM_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion } from "@toolbox/shared/ui/motion";
+import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion } from "@toolbox/shared/ui/motion";
 import TripCard from "../../../../../components/trip/composite/TripCard.svelte";
 import type { Row } from "../timeline";
 
 export * from "@toolbox/shared/ui/motion";
 
-// 拖移、放下、刪除和列表排序（reflow）同時播放：都用同一條曲線（SMOOTH_OUT）和同樣的時間（MEDIUM_MS），卡片才不會錯開
-const MOVE_MS = MEDIUM_MS;
+// 拖移、放下、刪除和列表排序（reflow）同時播放：都用同一條曲線（SMOOTH_OUT）和同樣的時間（MOVE_MS），卡片才不會錯開
+const MOVE_MS = SHARED_MOVE_MS;
 const MOVE = `${MOVE_MS}ms ${SMOOTH_OUT}`;
 
 // 拖起來的卡片放大多少：電腦 1.05（比較明顯），手機 1.03（卡片已經很寬）

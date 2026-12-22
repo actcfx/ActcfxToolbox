@@ -166,8 +166,8 @@
         background: var(--fill);
         box-shadow: var(--card-shadow);
         transition:
-            box-shadow 0.25s var(--ease-smooth-out),
-            transform 0.25s var(--ease-smooth-out);
+            box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .phone.shell {
         border-radius: 12px;
@@ -180,8 +180,8 @@
             transform: translate3d(0, -4px, 0);
             box-shadow: var(--card-float);
             transition:
-                box-shadow 0.25s var(--ease-smooth-out) 0.08s,
-                transform 0.25s var(--ease-smooth-out) 0.08s;
+                box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) 0.08s,
+                transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) 0.08s;
         }
     }
     /* 可以點的提示（和按鈕一樣）：卡片裡每一列的底色自己變深一點（TimelineRow 用 --tint 混色，不疊遮罩）。

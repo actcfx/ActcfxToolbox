@@ -83,8 +83,14 @@
     }
     .dates :global(.chip) {
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.25s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    /* 剛選中時，自己的灰底和滑塊用同一條曲線、同樣的時間（FAST_MS）淡出，滑塊抵達時剛好接手，中間不會空掉、閃一下 */
+    .dates :global(.chip.on) {
+        transition:
+            background-color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .dates :global(.chip.on),
     .dates :global(.chip.on:active) {

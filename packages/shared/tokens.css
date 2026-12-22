@@ -10,9 +10,11 @@
     --bold: 700;
 
     /* 動畫的標準曲線（規則在 docs/DESIGN.md 第 7 節）：預設用 --ease-smooth-out；--ease-in-out 只用在同一個位置的內容替換
-       滑過和關閉 0.15s，開啟、滑動底色和淡入淡出 0.25s；移動距離長的動畫和換頁 0.35s 到 0.4s */
+       基準時間：滑過和關閉 0.15s，選單和對話框開啟、滑動底色、換頁和淡入淡出 0.25s，排序和拖移 0.3s，關閉浮窗 0.35s，開啟浮窗和底部面板、切換主題 0.4s（transitions.dev 的數值）
+       每一個動畫時間都寫成 calc(基準時間 * var(--motion-scale, 1))；--motion-scale 要和 motion.ts 的 MOTION_SCALE 相同（單元測試會檢查） */
     --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-in-out: ease-in-out;
+    --motion-scale: 1.5;
 
     /* 中性色（淺色） */
     --bg: #e5e5ea;
@@ -262,15 +264,16 @@ button {
     user-select: none;
 }
 
-/* 換日期（和總覽）時，新的內容從旁邊滑進來：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定） */
+/* 換分頁、換日期（和總覽）時，新的內容從旁邊滑進來 8px、模糊 3px 變清楚並淡入（transitions.dev 的 page side-by-side），舊的內容用 motion.ts 的 pageOut 同時離開：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定） */
 @keyframes page-in {
     from {
         transform: translateX(var(--page-from, 0px));
         opacity: 0;
+        filter: blur(3px);
     }
 }
 .page-in {
-    animation: page-in 0.4s var(--ease-smooth-out) backwards;
+    animation: page-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
     .page-in {

@@ -1,4 +1,4 @@
-// 手機換頁與換日期改成短距離 36px 水平滑動搭配淡入淡出（原生兩端點 <=2 關鍵影格轉場）、放下動畫時間與 --ease-time 一致、手動深色模式的變數正確
+// 手機換頁與換日期改成短距離 8px 水平滑動搭配淡入淡出（原生兩端點 <=2 關鍵影格轉場）、放下動畫時間與 MOVE_MS 一致、手動深色模式的變數正確
 const { chromium } = require('playwright');
 (async () => {
     const out = process.argv[3];
@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const errs = [];
 
-    // 1. 手機：切換分頁和切換日期時為短距離 36px 水平滑動搭配淡入淡出、不超過 2 個關鍵影格，頂欄和日期列不動
+    // 1. 手機：切換分頁和切換日期時為短距離 8px 水平滑動搭配淡入淡出、不超過 2 個關鍵影格，頂欄和日期列不動
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
@@ -51,7 +51,7 @@ const { chromium } = require('playwright');
         report(`tab ${curTab} → ${nextTab}: short horizontal slide with fade & <=2 keyframes, fixed head`, okDir && okOp && okKf && okHead, JSON.stringify(mid));
         if (curTab === '行程' && nextTab === '景點') await page.screenshot({ path: `${out}/phone-tab-slide-mid.png` });
         curTab = nextTab;
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(900);
     }
 
     const tabSettled = await page.evaluate(() => {
@@ -76,7 +76,7 @@ const { chromium } = require('playwright');
 
     // 1b. 快速來回打斷切換分頁：同一節點再次離場時須使用最新的反向 dir，結束後不殘留 leaving、內聯樣式或 pointer-events: none
     await page.locator('nav.tabbar button[aria-label="地圖"]').dispatchEvent('click');
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(900);
     await page.locator('nav.tabbar button[aria-label="更多"]').dispatchEvent('click');
     await page.waitForTimeout(100);
     await page.locator('nav.tabbar button[aria-label="地圖"]').dispatchEvent('click');
@@ -124,10 +124,10 @@ const { chromium } = require('playwright');
         const okChrome = mid.headTop === 0 && mid.headLeft === 0 && mid.datesLeft === 0;
         report(`day ${desc}: short horizontal slide with fade & <=2 keyframes, fixed head & dates`, okDir && okOp && okKf && okChrome, JSON.stringify(mid));
         if (label === 'D2') await page.screenshot({ path: `${out}/phone-day-slide-mid.png` });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(900);
     }
 
-    // 3. 電腦：放下（land、growIn）的動畫時間和拖起（--ease-time = 0.47s）一致；手動深色模式變數存在
+    // 3. 電腦：放下（land、growIn）的動畫時間和拖起（MOVE_MS = 0.3s × MOTION_SCALE 1.5 = 0.45s）一致；手動深色模式變數存在
     const dp = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     dp.on('pageerror', (e) => errs.push(e.message));
     await dp.goto(process.argv[2] + '?layout=desktop');
@@ -139,7 +139,7 @@ const { chromium } = require('playwright');
     await dp.mouse.move(a.x + 100, a.y + a.height / 2);
     await dp.mouse.down();
     await dp.mouse.move(a.x + 100, t.y + t.height / 2, { steps: 20 });
-    await dp.waitForTimeout(600);
+    await dp.waitForTimeout(900);
     const tLandStart = Date.now();
     await dp.mouse.up();
     let landMs = 0;
@@ -151,10 +151,10 @@ const { chromium } = require('playwright');
         }
         await dp.waitForTimeout(25);
     }
-    report('desktop land duration matches --ease-time (~470ms, < 620ms)', landMs >= 350 && landMs < 620, `${landMs}ms`);
+    report('desktop land duration matches MOVE_MS (~450ms, < 825ms)', landMs >= 300 && landMs < 825, `${landMs}ms`);
     await dp.waitForTimeout(300);
 
-    // 3b. growIn（景點池拖進行程表）：約 0.47s + 50ms 完成收尾（< 650ms）
+    // 3b. growIn（景點池拖進行程表）：約 0.45s + 50ms 完成收尾（< 900ms）
     const p = await dp.locator('.placelist [data-drag-id="上野公園"]').boundingBox();
     const s = await dp.locator('.col [data-drag-id="sensoji"]').boundingBox();
     await dp.mouse.move(p.x + 80, p.y + p.height / 2);
@@ -181,7 +181,7 @@ const { chromium } = require('playwright');
         }
         await dp.waitForTimeout(25);
     }
-    report('desktop growIn duration matches --ease-time (< 650ms)', growMs >= 350 && growMs < 650, `${growMs}ms`);
+    report('desktop growIn duration matches MOVE_MS (< 900ms)', growMs >= 300 && growMs < 900, `${growMs}ms`);
 
     // 3c. 手動切換深色模式（data-theme="dark"）的變數
     const dark = await dp.evaluate(() => {

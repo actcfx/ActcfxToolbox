@@ -107,7 +107,7 @@
     import type { TravelEditorResult, TravelMode } from "../../../projects/trip/src/design/travelPatch";
     import { ZH_TO_TRAVEL_MODE } from "../../../projects/trip/src/design/docAdapter";
     import { reorder, type Slot } from "../../../projects/trip/src/design/ui/reorder";
-    import { deleteWithMerge, popSlide, reflow } from "../../../projects/trip/src/design/ui/motion";
+    import { deleteWithMerge, pageOut, PAGE_SHIFT, popSlide, reflow } from "../../../projects/trip/src/design/ui/motion";
     import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "../../../projects/trip/src/design/timeline";
 
     let { onTheme }: { onTheme: (e?: MouseEvent) => void } = $props();
@@ -153,12 +153,28 @@
     // 換日期的動畫方向：總覽在最前面（-1），然後是 D1、D2…；往後換從右邊滑進來，往前換從左邊滑進來
     const order = $derived(view === "overview" ? -1 : day);
     let lastOrder = -2;
+    // 換分頁（行程、分帳、更多）：面板的底色不動（不然會閃一下），只有裡面的內容滑進來；方向和分頁的左右順序相同；tabRun 是換過幾次
+    let tabFrom = $state(0);
+    let tabRun = $state(0);
+    function pickTab(id: string) {
+        if (id === tab) return;
+        const at = (x: string) => tabs.findIndex(([t]) => t === x);
+        tabFrom = at(id) > at(tab) ? PAGE_SHIFT : -PAGE_SHIFT;
+        tabRun++;
+        editing = null;
+        travelSel = null;
+        tab = id;
+    }
+    let lastRun = 0;
     const pageFrom = $derived.by(() => {
         const o = order;
-        const from = lastOrder === -2 || o === lastOrder ? 0 : o > lastOrder ? 40 : -40;
+        const from = tabRun !== lastRun || lastOrder === -2 || o === lastOrder ? 0 : o > lastOrder ? PAGE_SHIFT : -PAGE_SHIFT;
         lastOrder = o;
+        lastRun = tabRun;
         return from;
     });
+    // 換分頁回到行程時，日期內容和景點池往同一個方向滑
+    const dayFrom = $derived(pageFrom || tabFrom);
     const pageKey = $derived(view === "overview" ? "overview" : "day" + day);
 
     const trip = $derived(tripInfo());
@@ -586,12 +602,12 @@
         onShare={() => (activeModal = "share")}
         channel={appVersion.channel}
         versionTag={appVersion.tag}
-        tabs={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => ((editing = null), (travelSel = null), (tab = id)) }))}
+        tabs={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id) }))}
         {onTheme}
     />
 
     {#if tab === "trip"}
-        <div class="main" bind:clientWidth={mainW}>
+        <div class="main" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px" bind:clientWidth={mainW}>
             <aside class="pool" aria-label="景點池" style:width="{poolW}px">
                 <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（見 .poolscroll） -->
                 <div class="poolscroll">
@@ -635,8 +651,10 @@
                 <DateStrip {days} overviewOn={view === "overview"} dayOn={safeDay} onOverview={() => ((editing = null), (travelSel = null), (view = "overview"), (item = ""))} onDay={(i) => ((editing = null), (travelSel = null), (view = "day"), (day = i), (item = ""))} />
 
                 {#key pageKey}
+                <!-- 換日期：新的一頁從旁邊進來（.page-in），舊的一頁同時往反方向離開（pageOut） -->
+                <div class="pagebox page-in" style:--page-from="{dayFrom}px" out:pageOut={() => ({ dir: Math.sign(pageFrom) })}>
                 {#if view === "day" && cur}
-                    <div class="daygrid page-in" style:--page-from="{pageFrom}px" style:grid-template-columns={paneShown ? `minmax(0, 1fr) 0px ${paneW}px` : "minmax(0, 1fr)"}>
+                    <div class="daygrid" style:grid-template-columns={paneShown ? `minmax(0, 1fr) 0px ${paneW}px` : "minmax(0, 1fr)"}>
                         <div class="timeline" aria-label="行程表">
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                             <div class="dayhead" onclick={closeOnBlank}>
@@ -725,7 +743,7 @@
                         {/if}
                     </div>
                 {:else}
-                    <div class="overview page-in" style:--page-from="{pageFrom}px" aria-label="總覽">
+                    <div class="overview" aria-label="總覽">
                         <!-- 和單日一樣：打開行程資訊時，點空白處（標題列、欄和欄之間、卡片之間）就關掉；點其他行程就換成那個行程 -->
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                         <div class="dayhead" onclick={closeOnBlank}>
@@ -786,11 +804,12 @@
                         {/if}
                     </div>
                 {/if}
+                </div>
                 {/key}
             </section>
         </div>
     {:else if tab === "more"}
-        <div class="placeholder morepanel">
+        <div class="placeholder morepanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <div class="morebox">
                 <h2>設定與管理</h2>
                 <div class="morecards">
@@ -834,7 +853,7 @@
             </div>
         </div>
     {:else if tab === "money" && rawDoc}
-        <div class="moneypanel">
+        <div class="moneypanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <SplitPanel
                 doc={rawDoc}
                 readonly={ro}
@@ -981,6 +1000,7 @@
 
 <style>
     .app {
+        position: relative;
         height: 100dvh;
         box-sizing: border-box;
         padding: 12px;
@@ -999,6 +1019,22 @@
         flex: 1;
         min-height: 0;
         display: flex;
+    }
+
+    /* 換分頁：面板裡的內容滑進來（日期內容自己有 .page-in，時間要相同） */
+    .swap > .pool > .poolscroll,
+    .swap > .trip > :global(.dates),
+    .moneypanel.swap > :global(*),
+    .morepanel.swap > .morebox {
+        animation: page-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) backwards;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .swap > .pool > .poolscroll,
+        .swap > .trip > :global(.dates),
+        .moneypanel.swap > :global(*),
+        .morepanel.swap > .morebox {
+            animation: none;
+        }
     }
 
     /* 景點池 */
@@ -1078,6 +1114,7 @@
 
     /* 行程區塊 */
     .trip {
+        position: relative;
         flex: 1;
         min-width: 0;
         display: flex;
@@ -1087,6 +1124,13 @@
         overflow: hidden;
     }
 
+    /* 一天（或總覽）的一頁：換日期時整頁進出 */
+    .pagebox {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
     .daygrid {
         position: relative;
         flex: 1;
@@ -1266,6 +1310,8 @@
     .moneypanel {
         flex: 1;
         min-height: 0;
+        /* 內容從旁邊滑進來時，不出現水平捲軸 */
+        overflow-x: hidden;
         overflow-y: auto;
         border-radius: 12px;
         background: var(--panel);
@@ -1282,6 +1328,7 @@
     .morepanel {
         align-items: flex-start;
         justify-content: center;
+        overflow-x: hidden;
         overflow-y: auto;
         padding: 32px 24px;
     }
@@ -1316,7 +1363,7 @@
         text-align: left;
         cursor: pointer;
         box-shadow: var(--card-shadow);
-        transition: background-color 0.15s var(--ease-smooth-out);
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .morecard:hover {

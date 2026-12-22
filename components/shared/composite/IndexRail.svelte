@@ -355,11 +355,11 @@
         -webkit-user-select: none;
         /* 這裡是離開的時間，出現的時間在 .show */
         transition:
-            opacity 0.15s var(--ease-smooth-out),
-            transform 0.15s var(--ease-smooth-out);
+            opacity calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .rail.show {
-        transition-duration: 0.25s;
+        transition-duration: calc(0.25s * var(--motion-scale, 1));
         transform: translate(0, -50%);
         opacity: 1;
         pointer-events: auto;
@@ -390,7 +390,7 @@
         white-space: nowrap;
         cursor: pointer;
         opacity: 0.7;
-        transition: opacity 0.15s var(--ease-smooth-out);
+        transition: opacity calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .glabel.cur,
     .grp.open .glabel {
@@ -406,7 +406,7 @@
         width: 100%;
         height: 0;
         overflow: hidden;
-        transition: height 0.35s var(--ease-smooth-out);
+        transition: height calc(0.35s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .grp.open .ticks {
         height: var(--tick-h);
@@ -452,8 +452,8 @@
         opacity: 0;
         pointer-events: none;
         transition:
-            transform 0.25s var(--ease-smooth-out),
-            opacity 0.15s var(--ease-smooth-out);
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            opacity calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .marker.vis {
         opacity: 1;

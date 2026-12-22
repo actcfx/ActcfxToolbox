@@ -130,7 +130,7 @@
     }
     /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
     .btn {
-        transition: background-color 0.15s var(--ease-smooth-out);
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .primary:hover,

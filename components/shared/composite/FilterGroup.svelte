@@ -124,8 +124,8 @@
         background: color-mix(in srgb, var(--tint-ink) 9%, transparent);
         color: var(--ink2);
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.15s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .md .fbtn {
         height: 32px;

@@ -90,12 +90,12 @@ main {
 .disc,
 .lfold {
     display: inline-flex;
-    transition: transform 0.35s var(--ease-smooth-out);
+    transition: transform calc(0.35s * var(--motion-scale, 1)) var(--ease-smooth-out);
 }
 .lesson.closed .lfold,
 .group.closed .disc {
     transform: rotate(-90deg);
-    transition-duration: 0.25s;
+    transition-duration: calc(0.25s * var(--motion-scale, 1));
 }
 
 /* ── 動詞表：電腦是六欄 ── */
@@ -163,11 +163,11 @@ main {
 .more > * {
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.15s var(--ease-smooth-out);
+    transition: opacity calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
 }
 .group.closed .more > * {
     opacity: 1;
-    transition-duration: 0.25s;
+    transition-duration: calc(0.25s * var(--motion-scale, 1));
     pointer-events: auto;
 }
 .c.masu,
@@ -193,7 +193,7 @@ main {
 .kids {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 0.35s var(--ease-smooth-out);
+    transition: grid-template-rows calc(0.35s * var(--motion-scale, 1)) var(--ease-smooth-out);
 }
 .kids-in {
     min-height: 0;
@@ -201,7 +201,7 @@ main {
 }
 .group.closed .kids {
     grid-template-rows: 0fr;
-    transition-duration: 0.25s;
+    transition-duration: calc(0.25s * var(--motion-scale, 1));
 }
 @media (prefers-reduced-motion: reduce) {
     .kids,

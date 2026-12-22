@@ -106,8 +106,8 @@
         line-height: 24px;
         cursor: pointer;
         transition:
-            opacity 0.25s var(--ease-smooth-out),
-            background-color 0.15s var(--ease-smooth-out);
+            opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
         --meta-gap: 16px;
     }
     /* 電腦：可以拖的卡片（有 drag id）游標是手掌，其他是一般可以點的游標；手機用長按 */

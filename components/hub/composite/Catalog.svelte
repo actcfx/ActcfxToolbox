@@ -10,7 +10,7 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { original, palette, tagInk, themeBg, type Swatch } from "@toolbox/shared/palette";
     import {
-        dockSlide, FAST_MS, fadeZoom, MEDIUM_MS, popSlide, QUICK_MS, reflow, slideAway, slideBack, slideIn, slideOut,
+        dockSlide, FAST_MS, MEDIUM_MS, MOVE_MS, QUICK_MS, fadeZoom, popSlide, reflow, slideAway, slideBack, slideIn, slideOut,
         SHEET_IN_MS, SHEET_OUT_MS, SLIDE_IN_MS, SLIDE_OUT_MS, SLOW_MS,
         SMOOTH_OUT, SWAP_EASE, SWAP_MS, ZOOM_IN_MS, ZOOM_OUT_MS,
     } from "@toolbox/shared/ui/motion";
@@ -569,7 +569,7 @@
                 <h3 class="catalog-h3">列表重新排列</h3>
                 <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
                 <p class="catalog-p">HomeGrid 篩選後，保留的項目從原位滑向新位置。此處示範電腦版的排序。</p>
-                <code class="catalog-code">{SMOOTH_OUT} · {MEDIUM_MS} ms</code>
+                <code class="catalog-code">{SMOOTH_OUT} · {MOVE_MS} ms</code>
                 <div class="motion-stage demo">
                     {#each motionOrder as field (field)}
                         <div animate:reflow><Tag label={field} bg="var(--tag-sight)" size="md" /></div>
@@ -881,9 +881,9 @@
         height: 52px;
         overflow: hidden;
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.15s var(--ease-smooth-out),
-            transform 0.25s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .hold-stage :global(.hold-pill.on) {
         background: var(--accent);

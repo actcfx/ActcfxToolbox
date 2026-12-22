@@ -104,7 +104,7 @@
         border-radius: 1px;
         background: var(--accent);
         opacity: 0;
-        transition: opacity 0.15s var(--ease-smooth-out);
+        transition: opacity calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .split:hover::after {

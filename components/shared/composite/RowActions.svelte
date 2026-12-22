@@ -62,7 +62,7 @@
         justify-content: center;
         color: var(--ink2);
         cursor: pointer;
-        transition: color 0.15s var(--ease-smooth-out);
+        transition: color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     button.edit {
         color: var(--edit-color, var(--ink2));

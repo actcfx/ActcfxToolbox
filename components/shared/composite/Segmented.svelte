@@ -68,8 +68,8 @@
     /* 滑過、按下：沒選的出現深一階的灰底、字變深；選中的白底變淺灰 */
     button {
         transition:
-            background-color 0.15s var(--ease-smooth-out),
-            color 0.25s var(--ease-smooth-out);
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         button:hover {
@@ -80,6 +80,12 @@
     button:active {
         background: var(--sub-press);
         color: var(--ink);
+    }
+    /* 剛選中時，按下的底色和滑塊用同一條曲線、同樣的時間（FAST_MS）淡出，滑塊抵達時剛好接手，中間不會空掉、閃一下 */
+    button.on {
+        transition:
+            background-color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     button.on:active {
         background: transparent;
