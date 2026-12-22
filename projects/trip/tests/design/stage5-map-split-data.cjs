@@ -82,14 +82,18 @@ const offline = require('./lib/offline.cjs');
         const detailShown = await page.locator('.pane .detail').count();
         report('desktop map: clicking stop opens item detail', detailShown === 1);
 
-        // Pool filter tags include 其他 and 無標籤 with non-zero counts
-        const otherChipText = await page.locator('.pool button', { hasText: '其他' }).innerText();
-        const untaggedChipText = await page.locator('.pool button', { hasText: '無標籤' }).innerText();
-        report(
-            'desktop pool: filter group includes 其他 and 無標籤 with non-zero counts',
-            /[1-9]/.test(otherChipText) && /[1-9]/.test(untaggedChipText),
-            JSON.stringify({ otherChipText, untaggedChipText }),
-        );
+        // Pool filter: 分類 and 優先度 are separate groups; a place must match both
+        const group = (l) => page.locator(`.pool [role="group"][aria-label="${l}"]`);
+        const groups = await Promise.all(['分類', '優先度'].map(async (l) => (await group(l).locator('button').allInnerTexts()).join(' ')));
+        report('desktop pool: separate 分類 and 優先度 filters without counts', groups[0] === '全部 景點 美食 購物 其他 無' && groups[1] === '全部 必去 想去 無', JSON.stringify(groups));
+        const poolTags = () => page.locator('.pool .placelist .pi').evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.tag')].map((t) => t.textContent.trim()).join('・')));
+        await group('分類').locator('button', { hasText: '景點' }).click();
+        await group('優先度').locator('button', { hasText: '必去' }).click();
+        await page.waitForTimeout(700);
+        const both = await poolTags();
+        report('desktop pool: 景點 and 必去 together show only places with both tags', both.length > 0 && both.every((t) => t.includes('景點') && t.includes('必去')), JSON.stringify(both));
+        for (const l of ['分類', '優先度']) await group(l).locator('button', { hasText: '全部' }).click();
+        await page.waitForTimeout(700);
 
         // D4 full-scenario showcase: 勉強 warning on SHIBUYA SKY & 無座標 tag in MapView stop list
         await page.locator('nav.dates button', { hasText: 'D4' }).click();

@@ -26,7 +26,7 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
     import { shared } from "../../../projects/trip/src/design/shared.svelte";
-    import { buildPoolFilterOptions, filterPoolRows, mapFilteredPoolIndex } from "../../../projects/trip/src/design/poolFilter";
+    import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../../projects/trip/src/design/poolFilter";
     import {
         activeEntry,
         addTripMember,
@@ -119,7 +119,7 @@
     let view = $state<"day" | "overview">(shared.view);
     let day = $state(shared.day);
     let item = $state(shared.item);
-    let filter = $state<string[]>([...shared.filter]);
+    let filter = $state<PoolFilter>({ cat: [...shared.filter.cat], pri: [...shared.filter.pri] });
     let poolQuery = $state(shared.poolQuery);
     let ovMode = $state<"list" | "map">("list");
     let mapDay = $state(-1);
@@ -503,7 +503,6 @@
         ["more", "更多", "more", "moreFill"],
     ];
     const allCards = $derived(shownPlaces());
-    const poolFilterOptions = $derived(buildPoolFilterOptions(allCards, poolQuery));
     const cards = $derived(filterPoolRows(allCards, filter, poolQuery));
     // 拖移時景點池的放的位置（ui/reorder.ts 告訴這裡）：放在第幾個，被拖的那一張先藏起來
     let poolSlot = $state<Slot>(null);
@@ -617,7 +616,8 @@
                         {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
                     <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    <FilterGroup bind:selected={filter} options={poolFilterOptions} size="sm" label="篩選景點池" />
+                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" showLabel />
+                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" showLabel />
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
                     <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
@@ -639,7 +639,7 @@
                                 {/if}
                             </div>
                         {/each}
-                        {#if poolView.length === 0 && (filter.length > 0 || poolQuery.trim())}
+                        {#if poolView.length === 0 && (filter.cat.length > 0 || filter.pri.length > 0 || poolQuery.trim())}
                             <p class="poolempty">沒有符合條件的地點</p>
                         {/if}
                     </div>

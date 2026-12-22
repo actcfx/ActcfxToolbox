@@ -132,7 +132,7 @@ function resetSessionTransient(resetShared = true): void {
             view: "day" as const,
             day: 0,
             item: "",
-            filter: [],
+            filter: { cat: [], pri: [] },
             poolQuery: "",
             travelAll: false,
             late: {},

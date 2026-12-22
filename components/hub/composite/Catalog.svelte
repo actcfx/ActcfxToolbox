@@ -50,15 +50,19 @@
 
     // 互動狀態：元件頁裡所有示範都可以實際點按與輸入
     let filterSm = $state<string[]>(["景點", "美食"]);
+    let filterPri = $state<string[]>([]);
     let filterMd = $state<string[]>([]);
     const filterSmOpts: FilterOption[] = [
-        { value: "景點", label: "景點", bg: catTag["景點"], count: 4 },
-        { value: "美食", label: "美食", bg: catTag["美食"], count: 1 },
-        { value: "購物", label: "購物", bg: catTag["購物"], count: 1 },
-        { value: "其他", label: "其他", bg: catTag["其他"], count: 0 },
-        { value: "必去", label: "必去", bg: priorityTag["必去"], count: 1 },
-        { value: "想去", label: "想去", bg: priorityTag["想去"], count: 1 },
-        { value: UNTAGGED_VALUE, label: "無標籤", bg: UNTAGGED_BG, count: 1 },
+        { value: "景點", label: "景點", bg: catTag["景點"] },
+        { value: "美食", label: "美食", bg: catTag["美食"] },
+        { value: "購物", label: "購物", bg: catTag["購物"] },
+        { value: "其他", label: "其他", bg: catTag["其他"] },
+        { value: UNTAGGED_VALUE, label: "無", bg: UNTAGGED_BG },
+    ];
+    const filterPriOpts: FilterOption[] = [
+        { value: "必去", label: "必去", bg: priorityTag["必去"] },
+        { value: "想去", label: "想去", bg: priorityTag["想去"] },
+        { value: UNTAGGED_VALUE, label: "無", bg: UNTAGGED_BG },
     ];
     const filterMdOpts: FilterOption[] = [
         { value: "旅遊", label: "旅遊", bg: "var(--tag-sight)" },
@@ -456,10 +460,15 @@
             <section class="card" data-comp="FilterGroup">
                 <h3 class="catalog-h3">篩選按鈕組 FilterGroup</h3>
                 <p class="catalog-file"><code>components/shared/composite/FilterGroup.svelte</code></p>
-                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。</p>
+                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。兩組以上時用 <code class="catalog-code">showLabel</code> 顯示每一組的名稱。</p>
                 <div class="specs">
                     <Spec name="FilterGroup"><FilterGroup bind:selected={filterMd} options={filterMdOpts} label="標籤篩選" /></Spec>
-                    <Spec name="FilterGroup" variant={'size="sm"'}><FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="景點池分類篩選" /></Spec>
+                    <Spec name="FilterGroup" variant={'size="sm" showLabel'}>
+                        <div class="filterpair">
+                            <FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="分類" showLabel />
+                            <FilterGroup bind:selected={filterPri} options={filterPriOpts} size="sm" label="優先度" showLabel />
+                        </div>
+                    </Spec>
                 </div>
             </section>
 
@@ -825,6 +834,10 @@
 {/snippet}
 
 <style>
+    .filterpair {
+        display: grid;
+        gap: 8px;
+    }
     .swipe-example {
         padding: 16px;
         background: var(--fill);

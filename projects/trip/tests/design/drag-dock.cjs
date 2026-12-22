@@ -69,6 +69,8 @@ const { chromium } = require('playwright');
     // 2. 景點池：右邊出現行程圖示、展開成 4 天、移開縮回
     await page.locator('nav.tabbar button[aria-label="景點"]').dispatchEvent('click');
     await page.waitForTimeout(600);
+    // 先捲到畫面中間，卡片才不會被底部的分頁列蓋住
+    await page.locator('.placelist [data-drag-id="墨田水族館"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
     const sumida = await page.locator('.placelist [data-drag-id="墨田水族館"]').boundingBox();
     px = sumida.x + 120;
     py = sumida.y + sumida.height / 2;

@@ -24,6 +24,8 @@ const { chromium } = require('playwright');
     const lift = async (name) => {
         await page.locator('nav.tabbar button[aria-label="景點"]').dispatchEvent('click');
         await page.waitForTimeout(600);
+        // 先捲到畫面中間，卡片才不會被底部的分頁列蓋住
+        await page.locator(`.placelist [data-drag-id="${name}"]`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
         const c = await page.locator(`.placelist [data-drag-id="${name}"]`).boundingBox();
         x = c.x + 120; y = c.y + c.height / 2;
         await touch('touchStart', x, y);

@@ -169,7 +169,8 @@ const { chromium } = require('playwright');
     await page.getByRole('button', { name: '景點', exact: true }).tap();
     await page.waitForTimeout(700);
     const poolSr = page.locator('.placelist .sr', { has: page.locator('[data-drag-id="墨田水族館"]') });
-    await poolSr.scrollIntoViewIfNeeded();
+    // 先捲到畫面中間，卡片才不會被底部的分頁列蓋住
+    await poolSr.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(150);
     const pBox = await poolSr.boundingBox();
     await drag(pBox.x + pBox.width - 20, pBox.y + pBox.height / 2, -150, 0);

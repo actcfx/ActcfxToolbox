@@ -23,6 +23,8 @@ const { chromium } = require('playwright');
 
     await page.locator('nav.tabbar button[aria-label="景點"]').dispatchEvent('click');
     await page.waitForTimeout(600);
+    // 先捲到畫面中間，卡片才不會被底部的分頁列蓋住
+    await page.locator('.placelist [data-drag-id="墨田水族館"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
     const c = await page.locator('.placelist [data-drag-id="墨田水族館"]').boundingBox();
     A = { x: c.x + 120, y: c.y + c.height / 2 };
     await send('touchStart', [{ x: A.x, y: A.y, id: 1 }]);
