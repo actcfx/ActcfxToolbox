@@ -319,6 +319,25 @@ textarea {
     animation: none;
     mix-blend-mode: normal;
 }
+/* 切換主題：新畫面從按鈕的位置展開（圓心和半徑由 motion.ts 的 revealCircle 設定）。both 讓第一格和最後一格都維持在起點和終點 */
+@keyframes reveal-circle {
+    from {
+        clip-path: var(--reveal-from);
+    }
+    to {
+        clip-path: var(--reveal-to);
+    }
+}
+:root[data-reveal]::view-transition-new(root) {
+    animation: reveal-circle calc(0.4s * var(--motion-scale, 1)) var(--ease-smooth-out) both;
+}
+/* 切換主題的瞬間：所有顏色直接換好，不播元件自己的換色動畫 */
+:root[data-instant],
+:root[data-instant] *,
+:root[data-instant] *::before,
+:root[data-instant] *::after {
+    transition: none !important;
+}
 /* 動畫中也可以點：擴散的那一層不接收點擊，點擊直接到下面的頁面 */
 ::view-transition {
     pointer-events: none;

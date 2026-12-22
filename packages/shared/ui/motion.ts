@@ -634,10 +634,27 @@ export function dockSlide(node: HTMLElement, opts: { dir: number; out: boolean }
 }
 
 // ---- 深淺主題切換：從按下的元件往外擴散成圓形覆蓋全頁（View Transitions API）----
+//   apply 切換主題，再呼叫一次要能切回來。動畫中再按一次時，圓從目前的大小收回去（收完再 apply 一次），不會跳成整片新顏色
+const REVEAL = "::view-transition-new(root)";
+let revealing: (() => void) | null = null;
+
+// 切換的瞬間關掉元件自己的換色動畫（tokens.css 的 data-instant），不然新畫面裡的卡片和按鈕會從舊顏色慢慢變過來
+function applyInstant(apply: () => void) {
+    const root = document.documentElement;
+    root.dataset.instant = "";
+    apply();
+    void document.body.offsetWidth;
+    delete root.dataset.instant;
+}
+
 export function revealCircle(origin: Element | null | undefined, apply: () => void) {
     const root = document.documentElement;
+    if (revealing) {
+        revealing();
+        return;
+    }
     if (!document.startViewTransition || reducedMotion()) {
-        apply();
+        applyInstant(apply);
         return;
     }
     // 圓心：按鈕中心（鍵盤操作時一樣對齊按鈕）；沒有來源元素時從右上角展開
@@ -645,14 +662,63 @@ export function revealCircle(origin: Element | null | undefined, apply: () => vo
     const x = btn ? btn.left + btn.width / 2 : innerWidth;
     const y = btn ? btn.top + btn.height / 2 : 0;
     const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const t = document.startViewTransition(apply);
-    t.ready.then(() => {
-        root.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-            { duration: SLOW_MS, easing: SMOOTH_OUT, pseudoElement: "::view-transition-new(root)" },
+    const circle = (radius: number) => `circle(${radius}px at ${x}px ${y}px)`;
+    // 展開由 CSS 的 reveal-circle 播放：新畫面第一次畫出來時就已經裁成 0，不會先閃一下整片新顏色
+    root.style.setProperty("--reveal-from", circle(0));
+    root.style.setProperty("--reveal-to", circle(r));
+    root.dataset.reveal = "";
+
+    let open = true;
+    let anim: Animation | null = null;
+    let ready = false;
+    const turn = () => {
+        const from = getComputedStyle(root, REVEAL).clipPath;
+        const prev = anim;
+        const cur = root.animate(
+            { clipPath: [from === "none" ? circle(open ? 0 : r) : from, circle(open ? r : 0)] },
+            { duration: SLOW_MS, easing: SMOOTH_OUT, fill: "forwards", pseudoElement: REVEAL },
         );
-    }, (error) => {
-        if (error.name !== "AbortError") throw error;
+        anim = cur;
+        prev?.cancel();
+        // 收完時畫面上全是舊畫面，這時把主題換回來，接著拿掉動畫層就看不出差別
+        cur.finished.then(() => {
+            if (anim !== cur) return;
+            if (!open) applyInstant(apply);
+            // fill 會讓動畫層一直留著，所以主動結束
+            t.skipTransition();
+        }, () => {});
+    };
+    revealing = () => {
+        open = !open;
+        if (ready) turn();
+    };
+    // 動畫中點擊會落在 <html> 上，不會到按鈕：點在按鈕的位置時轉給按鈕
+    const onClick = (e: MouseEvent) => {
+        if (!btn || e.target !== root) return;
+        if (e.clientX >= btn.left && e.clientX <= btn.right && e.clientY >= btn.top && e.clientY <= btn.bottom) (origin as HTMLElement).click();
+    };
+    document.addEventListener("click", onClick);
+
+    const t = document.startViewTransition(() => applyInstant(apply));
+    t.ready.then(
+        () => {
+            ready = true;
+            if (!open) turn();
+        },
+        (error) => {
+            // 分頁在背景等情況會略過動畫：主題已經切換；這段時間又按過一次的話，切回來
+            if (!open) applyInstant(apply);
+            if (error.name !== "AbortError" && error.name !== "InvalidStateError") throw error;
+        },
+    );
+    t.finished.finally(() => {
+        revealing = null;
+        // 反向時的動畫有 fill，不取消的話會留到下一次切換
+        anim?.cancel();
+        document.removeEventListener("click", onClick);
+        delete root.dataset.reveal;
+        root.style.removeProperty("--reveal-from");
+        root.style.removeProperty("--reveal-to");
     });
 }
 
