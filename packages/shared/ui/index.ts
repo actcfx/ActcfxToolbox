@@ -13,6 +13,7 @@ export { default as TextField } from "../../../components/shared/base/TextField.
 export { default as GlassSurface } from "../../../components/shared/base/GlassSurface.svelte";
 export { default as HoldTarget } from "../../../components/shared/base/HoldTarget.svelte";
 export { default as RowActions } from "../../../components/shared/composite/RowActions.svelte";
+export { default as ListRow, type RowTag } from "../../../components/shared/composite/ListRow.svelte";
 export { default as NavBar } from "../../../components/shared/composite/NavBar.svelte";
 export { default as IndexRail, type RailGroup, type RailItem } from "../../../components/shared/composite/IndexRail.svelte";
 export { default as ThemeToggle } from "../../../components/shared/composite/ThemeToggle.svelte";

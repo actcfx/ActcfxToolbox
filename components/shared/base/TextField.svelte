@@ -1,6 +1,7 @@
 <script lang="ts">
     import Icon from "./Icon.svelte";
     import { ic } from "../../../packages/shared/icons";
+    import { displayDate, formatDateInput, parseDateInput, weekdayOf } from "../../../packages/shared/ui/dateInput";
     import { formatTimeInput, isTimePartiallyInvalid, normalizeTime, parseTimeMin } from "../../../packages/shared/ui/timeInput";
 
     // 通用無框輸入元件：統一搜尋欄與編輯表單輸入，支援 search、text、time、number、textarea、autogrow 與 wrap 自動折行變體。
@@ -9,6 +10,10 @@
     //   type="search" 會預設顯示搜尋圖示與 role="search" 並啟用清除按鈕；
     //   type="time" 與 type="number" 聚焦先清空草稿方便直接重輸入（未輸入失焦回復原值），
     //   type="time" 自動加上冒號並將 823 轉為 08:23、163 轉為 16:03；
+    //   type="date" 的值是 ISO（2026-12-21），一律顯示成 2026/12/21，不受瀏覽器語言影響：
+    //     電腦可以直接打 20261221、1221 或 12/21，也可以按日曆圖示選；手機（phone）點一下開啟系統的日期選擇器。
+    //     min、max 用 ISO 日期。
+    //   readonly 只能看和複製：點一下選取全部的字（例如共用連結）。
     //   英文非數字顯示「請輸入數字」，非英數輸入法顯示「請切換為英數輸入」。
     let {
         value = $bindable(""),
@@ -22,6 +27,7 @@
         align = "left",
         clearable,
         disabled = false,
+        readonly = false,
         invalid = false,
         hint = "",
         rows = 3,
@@ -38,7 +44,7 @@
         onkeydown,
     }: {
         value?: string;
-        type?: "text" | "search" | "time" | "number" | "textarea";
+        type?: "text" | "search" | "time" | "date" | "number" | "textarea";
         label: string;
         placeholder?: string;
         unit?: string;
@@ -48,13 +54,14 @@
         align?: "left" | "right";
         clearable?: boolean;
         disabled?: boolean;
+        readonly?: boolean;
         invalid?: boolean;
         hint?: string;
         rows?: number;
         autogrow?: boolean;
         wrap?: boolean;
-        min?: number;
-        max?: number;
+        min?: number | string;
+        max?: number | string;
         step?: number;
         inputmode?: "text" | "numeric" | "decimal" | "url" | "search";
         id?: string;
@@ -73,22 +80,31 @@
     let numSaved = $state("");
     let inputWarn = $state<"" | "ime" | "digit">("");
     let composing = false;
+    // 日期正在輸入（或輸入錯誤）的文字；null 是沒有在輸入，顯示目前的值
+    let dateDraft = $state<string | null>(null);
+    let dateEditing = $state(false);
+    let dateSaved = "";
+    let pickerEl: HTMLInputElement | undefined = $state();
     let areaEl: HTMLTextAreaElement | undefined = $state();
 
     const isTime = $derived(type === "time");
     const isNumber = $derived(type === "number");
+    const isDate = $derived(type === "date");
+    // 輸入錯誤時 value 是空的，欄位保留打過的字；外面給了新的值就改顯示新的
+    const dateText = $derived(dateDraft !== null && (dateEditing || value === "") ? dateDraft : displayDate(value));
     const isAutoExpand = $derived(autogrow || wrap);
     const isMultiline = $derived(type === "textarea" || isAutoExpand);
     const isNumericField = $derived(isTime || isNumber);
-    const htmlType = $derived(isTime ? "text" : type);
+    const htmlType = $derived(isTime || isDate ? "text" : type);
     const displayValue = $derived(
-        isTime && timeEditing ? timeDraft : isNumber && numEditing ? numDraft : value,
+        isDate ? dateText : isTime && timeEditing ? timeDraft : isNumber && numEditing ? numDraft : value,
     );
     const activeTimeText = $derived(timeEditing ? timeDraft : value);
-    const effectivePlaceholder = $derived(placeholder || (isTime ? "HH:MM" : ""));
-    const effectiveInputmode = $derived(inputmode ?? (isNumber || isTime ? "numeric" : undefined));
+    const effectivePlaceholder = $derived(placeholder || (isTime ? "HH:MM" : isDate ? "2026/12/21" : ""));
+    const effectiveInputmode = $derived(inputmode ?? (isNumber || isTime || isDate ? "numeric" : undefined));
     const timeInvalid = $derived(isTime && (!timeEditing ? !normalizeTime(value).valid : timeBlurred ? !normalizeTime(timeDraft).valid : isTimePartiallyInvalid(activeTimeText)));
-    const isInvalid = $derived(invalid || timeInvalid || !!inputWarn);
+    const dateInvalid = $derived(isDate && !dateEditing && value === "" && !!dateDraft);
+    const isInvalid = $derived(invalid || timeInvalid || dateInvalid || !!inputWarn);
     const activeHint = $derived(
         inputWarn === "ime"
             ? "請切換為英數輸入"
@@ -98,10 +114,12 @@
                 ? hint
                 : timeInvalid
                   ? "時間須為 00:00–23:59"
-                  : "",
+                  : dateInvalid
+                    ? "請輸入日期，例如 2026/12/21"
+                    : "",
     );
     const leadIcon = $derived(icon || (type === "search" ? ic.search : ""));
-    const showClear = $derived((clearable ?? type === "search") && !!displayValue && !disabled);
+    const showClear = $derived((clearable ?? type === "search") && !!displayValue && !disabled && !readonly);
 
     function syncAreaHeight() {
         if (!isAutoExpand || !areaEl) return;
@@ -148,7 +166,7 @@
 
     function classifyNumericWarn(raw: string, isComposing: boolean): "" | "ime" | "digit" {
         const allowDecimal = !isTime && (effectiveInputmode === "decimal" || (step !== undefined && step % 1 !== 0));
-        const allowMinus = !isTime && (min === undefined || min < 0);
+        const allowMinus = !isTime && (min === undefined || Number(min) < 0);
         let hasBad = false;
         let hasNonAsciiBad = false;
         for (const ch of raw) {
@@ -224,6 +242,16 @@
 
     function onInputField(e: Event & { currentTarget: HTMLInputElement }) {
         const el = e.currentTarget;
+        if (isDate) {
+            const atEnd = el.selectionStart === el.value.length;
+            const deleting = typeof InputEvent !== "undefined" && e instanceof InputEvent && e.inputType.startsWith("delete");
+            dateDraft = deleting ? el.value : formatDateInput(el.value);
+            if (el.value !== dateDraft) {
+                el.value = dateDraft;
+                if (atEnd) el.setSelectionRange(dateDraft.length, dateDraft.length);
+            }
+            return;
+        }
         if (!isTime) {
             const raw = el.value;
             if (numEditing) numDraft = raw;
@@ -306,7 +334,55 @@
         handleChange(numDraft);
     }
 
-    function onFocusField() {
+    // 離開欄位或按 Enter 才更新：打到一半的日期不通知外面
+    function commitDateInput() {
+        if (!isDate || dateDraft === null) return;
+        const text = dateDraft.trim();
+        if (text === "") {
+            dateDraft = null;
+            return;
+        }
+        const refYear = Number(dateSaved.slice(0, 4)) || new Date().getFullYear();
+        const iso = parseDateInput(text, refYear);
+        if (iso) dateDraft = null;
+        const next = iso ?? "";
+        if (next !== value) {
+            handleInput(next);
+            onchange?.(next);
+        }
+        if (iso) dateSaved = iso;
+    }
+
+    function pickDate(next: string) {
+        if (!next) return;
+        dateDraft = null;
+        dateSaved = next;
+        handleInput(next);
+        onchange?.(next);
+    }
+
+    function openPicker() {
+        try {
+            pickerEl?.showPicker();
+        } catch {
+            // 不支援 showPicker 的瀏覽器：還是可以直接打日期
+        }
+    }
+
+    function onFocusField(e: FocusEvent & { currentTarget: HTMLInputElement }) {
+        if (readonly) {
+            e.currentTarget.select();
+            return;
+        }
+        if (isDate) {
+            // 選取全部的字：直接打就會換掉，也可以按方向鍵只改一部分
+            if (value) dateSaved = value;
+            dateEditing = true;
+            if (dateDraft === null) dateDraft = displayDate(value);
+            const el = e.currentTarget;
+            requestAnimationFrame(() => el.select());
+            return;
+        }
         if (isTime) {
             // 聚焦時間欄先清空草稿方便直接重輸入，未輸入內容時失焦回復原本時間
             timeSaved = value;
@@ -327,6 +403,11 @@
     function onBlurField(e: FocusEvent & { currentTarget: HTMLInputElement }) {
         composing = false;
         inputWarn = "";
+        if (isDate) {
+            commitDateInput();
+            dateEditing = false;
+            return;
+        }
         commitTimeInput(e.currentTarget, false);
         commitNumberInput(e.currentTarget, false);
     }
@@ -336,7 +417,12 @@
             const warn = classifyNumericWarn(e.key, false);
             if (warn) inputWarn = warn;
         }
-        if (isTime && e.key === "Enter") {
+        if (isDate && e.key === "Enter") {
+            commitDateInput();
+        } else if (isDate && e.key === "Escape") {
+            dateDraft = null;
+            e.currentTarget.blur();
+        } else if (isTime && e.key === "Enter") {
             commitTimeInput(e.currentTarget, true);
         } else if (isNumber && e.key === "Enter") {
             commitNumberInput(e.currentTarget, true);
@@ -368,6 +454,8 @@
     function clear() {
         if (disabled) return;
         inputWarn = "";
+        dateDraft = null;
+        dateSaved = "";
         timeBlurred = false;
         timeSaved = "";
         timeDraft = "";
@@ -395,6 +483,8 @@
         class:accent={tone === "accent"}
         class:right={align === "right"}
         class:disabled
+        class:readonly
+        class:date={isDate}
         class:invalid={isInvalid}
         role={type === "search" ? "search" : undefined}
     >
@@ -412,6 +502,7 @@
                 rows={isAutoExpand ? 1 : rows}
                 enterkeyhint={wrap && !autogrow ? "done" : undefined}
                 {disabled}
+                {readonly}
                 {value}
                 oninput={(e) => {
                     const el = e.currentTarget;
@@ -453,9 +544,12 @@
                 aria-invalid={isInvalid || undefined}
                 placeholder={effectivePlaceholder}
                 {disabled}
-                {min}
-                {max}
+                readonly={readonly || (isDate && phone)}
+                min={isDate ? undefined : min}
+                max={isDate ? undefined : max}
                 {step}
+                tabindex={isDate && phone ? -1 : undefined}
+                aria-hidden={isDate && phone ? "true" : undefined}
                 inputmode={effectiveInputmode}
                 value={displayValue}
                 onbeforeinput={onBeforeInputField}
@@ -464,7 +558,7 @@
                 oncompositionend={onCompositionEndField}
                 onfocus={onFocusField}
                 oninput={onInputField}
-                onchange={(e) => !isTime && !isNumber && handleChange(e.currentTarget.value)}
+                onchange={(e) => !isTime && !isNumber && !isDate && handleChange(e.currentTarget.value)}
                 onblur={onBlurField}
                 onkeydown={onKeydownField}
             />
@@ -481,8 +575,31 @@
                     </button>
                 </span>
             {/if}
-            {#if unit}
-                <span class="unit">{unit}</span>
+            {#if unit || (isDate && value)}
+                <span class="unit">{unit || weekdayOf(value)}</span>
+            {/if}
+            {#if isDate && !readonly}
+                <!-- 系統的日期選擇器：電腦由日曆按鈕打開（隱藏在按鈕底下，選擇器才會出現在旁邊）；手機蓋住整個欄位，點哪裡都打開 -->
+                <span class="pick">
+                    <input
+                        bind:this={pickerEl}
+                        class="native"
+                        type="date"
+                        aria-label={phone ? label : undefined}
+                        aria-hidden={phone ? undefined : "true"}
+                        tabindex={phone ? undefined : -1}
+                        {disabled}
+                        {min}
+                        {max}
+                        {value}
+                        onchange={(e) => pickDate(e.currentTarget.value)}
+                    />
+                    {#if phone}
+                        <span class="calicon"><Icon d={ic.cal} size={16} /></span>
+                    {:else}
+                        <button type="button" class="clear" aria-label={"選擇" + label} {disabled} onclick={openPicker}><Icon d={ic.cal} size={16} /></button>
+                    {/if}
+                </span>
             {/if}
         {/if}
     </div>
@@ -551,6 +668,57 @@
     }
     .field.invalid:not(.disabled):focus-within {
         background: color-mix(in srgb, var(--warn) 16%, var(--field-bg, var(--sub)));
+    }
+    .field.readonly input,
+    .field.readonly textarea {
+        color: var(--ink2);
+        text-overflow: ellipsis;
+    }
+    /* 日期：右邊的日曆按鈕，和清除按鈕一樣大 */
+    .field.date {
+        position: relative;
+        font-variant-numeric: tabular-nums;
+    }
+    .pick {
+        flex: none;
+        position: relative;
+        display: inline-block;
+        width: 24px;
+        height: 1cap;
+    }
+    .phone .pick {
+        position: static;
+        width: 16px;
+    }
+    .calicon {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        pointer-events: none;
+    }
+    .native {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 24px;
+        height: 24px;
+        margin-top: -12px;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .phone .native {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    .phone.date:has(.native:focus-visible) {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
     }
     .field.disabled {
         opacity: 0.48;

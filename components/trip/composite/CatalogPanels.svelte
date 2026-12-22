@@ -4,7 +4,6 @@
     // 會打開別的面板的參數傳空函式，會連伺服器的參數回傳假資料。
     import * as Y from "yjs";
     import Spec from "../../hub/composite/Spec.svelte";
-    import ModalDialog from "./ModalDialog.svelte";
     import TripListSheet from "./TripListSheet.svelte";
     import ShareSheet from "./ShareSheet.svelte";
     import HistorySheet from "./HistorySheet.svelte";
@@ -148,21 +147,6 @@
 </script>
 
 <div class="grid two">
-    <section class="card wide" data-comp="ModalDialog">
-        <h3 class="catalog-h3">電腦的對話框 ModalDialog</h3>
-        <p class="catalog-file"><code>components/trip/composite/ModalDialog.svelte</code></p>
-        <p class="catalog-p">電腦用對話框集中顯示一項工作；手機改用底部面板（BottomSheet）。這裡把對話框放在框裡，關閉按鈕不會關掉。</p>
-        <div class="specs">
-            <Spec name="ModalDialog" note="內容是 TripListSheet" wide>
-                <div class="dialogframe">
-                    <ModalDialog title="行程清單" onclose={noop}>
-                        <TripListSheet {entries} {activeLocalId} {...tripList} />
-                    </ModalDialog>
-                </div>
-            </Spec>
-        </div>
-    </section>
-
     {#snippet both(name: string, title: string, desc: string)}
         <section class="card wide" data-comp={name}>
             <h3 class="catalog-h3">{title} {name}</h3>
@@ -197,14 +181,6 @@
 </div>
 
 <style>
-    /* ModalDialog 的背景是 position: fixed；外層加 transform，讓它固定在這個框裡，不蓋住整頁 */
-    .dialogframe {
-        position: relative;
-        height: 520px;
-        overflow: hidden;
-        border-radius: 16px;
-        transform: translateZ(0);
-    }
     .panelbox {
         max-width: 560px;
         max-height: 560px;

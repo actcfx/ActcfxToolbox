@@ -2,11 +2,11 @@
     import { onMount } from "svelte";
     import {
         Avatar, Button, ChoiceChip, FilterGroup, type FilterOption, GlassSurface, HoldTarget, Icon,
-        IconButton, MetaLine, NavBar, RowActions, Segmented, SelectField, Tag, TextField, ThemeToggle, TopBar,
+        IconButton, ListRow, MetaLine, NavBar, RowActions, Segmented, SelectField, Tag, TextField, ThemeToggle, TopBar,
     } from "@toolbox/shared/ui";
     import { BottomSheet, SwipeRow } from "@toolbox/shared/ui/phone";
     import Spec from "./Spec.svelte";
-    import { Splitter, loadRatio } from "@toolbox/shared/ui/desktop";
+    import { ModalDialog, Splitter, loadRatio } from "@toolbox/shared/ui/desktop";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { original, palette, tagInk, themeBg, type Swatch } from "@toolbox/shared/palette";
     import {
@@ -76,6 +76,10 @@
     let tab = $state("trip");
     let selCat = $state("景點");
     let selPhoneCat = $state("美食");
+    let demoDate = $state("2027-03-01");
+    // 列表列示範：點了會選取；刪除要再確認一次（只改這裡的示範）
+    let rowSel = $state("tokyo");
+    let rowAsk = $state(false);
     const catOpts = [
         { value: "", label: "無" },
         { value: "景點", label: "景點", bg: catTag["景點"] },
@@ -341,12 +345,15 @@
                     <Spec name="TextField" variant={'type="time" tone="accent"'}><TextField value="16:38" type="time" tone="accent" label="固定時間示範" /></Spec>
                     <Spec name="TextField" variant={'type="number" unit="分"'}><TextField value="90" type="number" unit="分" align="right" label="數字示範" /></Spec>
                     <Spec name="TextField" variant={"icon={ic.loc}"}><TextField value="" icon={ic.loc} label="前置圖示示範" placeholder="貼上 Google 地圖網址" /></Spec>
+                    <Spec name="TextField" variant={'type="date"'}><TextField bind:value={demoDate} type="date" label="日期示範" /></Spec>
+                    <Spec name="TextField" variant="readonly"><TextField value="https://tool.actcfx.net/trip/#/k/demo.view" readonly label="唯讀示範" /></Spec>
                     <Spec name="TextField" variant="disabled"><TextField value="由住宿設定自動產生" label="停用示範" disabled /></Spec>
                     <Spec name="TextField" variant="invalid"><TextField value="abc" unit="分" align="right" label="錯誤示範" invalid hint="請輸入數字" /></Spec>
                     <Spec name="TextField" variant="phone">
                         <div class="phone frame short padpanel stack">
                             <TextField phone type="search" value="" label="手機搜尋示範" placeholder="搜尋名稱、地址、筆記" />
                             <TextField phone value="東京晴空塔" label="手機輸入框示範" />
+                            <TextField phone bind:value={demoDate} type="date" label="手機日期示範" />
                         </div>
                     </Spec>
                 </div>
@@ -500,6 +507,65 @@
                                     {/each}
                                 </div>
                             </div>
+                        </div>
+                    </Spec>
+                </div>
+            </section>
+
+            <section class="card wide" data-comp="ListRow">
+                <h3 class="catalog-h3">列表列 ListRow</h3>
+                <p class="catalog-file"><code>components/shared/composite/ListRow.svelte</code></p>
+                <p class="catalog-p">行程、快照、帳目和設定選項都用這一種列。點整列執行動作，右邊的操作按鈕各自獨立。相鄰的列合成一組。</p>
+                {#snippet trips(phone = false)}
+                    <div class="rows">
+                        <ListRow title="東京五日遊" sub="2027/03/01 – 03/05" tags={[{ label: "雲端共用", bg: "var(--tag-booked)" }]} selected={rowSel === "tokyo"} onclick={() => (rowSel = "tokyo")} />
+                        <ListRow title="京都二日行" sub="2027/04/10 – 04/11" tags={[{ label: "本機", bg: "var(--tag-other)" }]} selected={rowSel === "kyoto"} onclick={() => (rowSel = "kyoto")}>
+                            {#snippet actions()}<IconButton icon={ic.trash} size={phone ? "lg" : "md"} label="移除 京都二日行" onclick={() => (rowAsk = !rowAsk)} />{/snippet}
+                            {#if rowAsk}
+                                <div class="rowask">
+                                    <span>只會從這台裝置移除</span>
+                                    <Button size="sm" variant="soft" label="取消" onclick={() => (rowAsk = false)} />
+                                    <Button size="sm" variant="soft" tone="warn" label="移除" onclick={() => (rowAsk = false)} />
+                                </div>
+                            {/if}
+                        </ListRow>
+                    </div>
+                {/snippet}
+                {#snippet settings()}
+                    <div class="rows">
+                        <ListRow icon={ic.share} title="共用與同步" value="已同步" chevron onclick={() => {}} />
+                        <ListRow icon={ic.clock} title="變更紀錄" value="12 筆" chevron onclick={() => {}} />
+                        <ListRow icon={ic.out} title="匯入與匯出" chevron onclick={() => {}} />
+                    </div>
+                {/snippet}
+                <div class="specs rowspecs">
+                    <Spec name="ListRow" variant="selected actions children" wide><div class="framebg demo">{@render trips()}</div></Spec>
+                    <Spec name="ListRow" variant="icon value chevron" wide><div class="framebg demo">{@render settings()}</div></Spec>
+                    <Spec name="ListRow" variant="沒有 onclick、disabled" wide>
+                        <div class="framebg demo">
+                            <div class="rows">
+                                <ListRow title="淺草午餐" sub="華先付 · D1" value="JPY 3,000" />
+                                <ListRow title="快照 #1" sub="目前離線，無法讀取" disabled onclick={() => {}} />
+                            </div>
+                        </div>
+                    </Spec>
+                    <Spec name="ListRow" variant="phone" wide><div class="phone frame short padpanel stack">{@render trips(true)}{@render settings()}</div></Spec>
+                </div>
+            </section>
+
+            <section class="card wide" data-comp="ModalDialog">
+                <h3 class="catalog-h3">對話框 ModalDialog</h3>
+                <p class="catalog-file"><code>components/shared/composite/ModalDialog.svelte</code></p>
+                <p class="catalog-p">電腦用對話框集中處理一項工作。手機改用底部面板（BottomSheet）。這裡放在框裡示範，關閉按鈕不會關掉。</p>
+                <div class="specs">
+                    <Spec name="ModalDialog" wide>
+                        <div class="dialogframe">
+                            <ModalDialog title="變更紀錄" onclose={() => {}}>
+                                <div class="rows">
+                                    <ListRow title="快照 #12" sub="今天 14:23" value="24 KB" onclick={() => {}} />
+                                    <ListRow title="快照 #11" sub="今天 13:50" value="23 KB" onclick={() => {}} />
+                                </div>
+                            </ModalDialog>
                         </div>
                     </Spec>
                 </div>
@@ -936,6 +1002,38 @@
         flex-wrap: wrap;
         align-items: flex-end;
         gap: 24px 32px;
+    }
+    .rows {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .rowspecs {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+        align-items: start;
+    }
+    .rowask {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        color: var(--warn);
+        font-size: 14px;
+        line-height: 20px;
+    }
+    .rowask span {
+        flex: 1;
+    }
+    /* ModalDialog 的背景是 position: fixed；外層加 transform，讓它固定在這個框裡，不蓋住整頁 */
+    .dialogframe {
+        position: relative;
+        width: 100%;
+        height: 320px;
+        overflow: hidden;
+        border-radius: 16px;
+        transform: translateZ(0);
     }
     /* 輸入框類：每個示範一樣寬，輸入框填滿 */
     .tf-specs {

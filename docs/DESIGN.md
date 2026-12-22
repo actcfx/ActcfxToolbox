@@ -136,14 +136,15 @@
 | 執行動作或前往連結 | [Button](../components/shared/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。 |
 | 安排頂欄 | [TopBar](../components/shared/composite/TopBar.svelte) 永遠只有一列：左側放返回、標題和狀態，中間用 [NavBar](../components/shared/composite/NavBar.svelte) 切換頁面，右側放常用操作。寬度不夠時，先截斷標題，再讓中間的導覽橫向捲動，不換到第二列。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
-| 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於列表。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
+| 列出可以點的項目 | [ListRow](../components/shared/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。 |
+| 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
 | 需要按住才執行的操作 | `HoldTarget`，用在誤按代價高的操作。 |
 | 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
-| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。 |
-| 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 顯示詳情，`SwipeRow` 顯示列操作。 |
+| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。只能複製的內容用 `readonly`。 |
+| 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。 |
 
 共用元件從 `@toolbox/shared/ui` 引入。版面差異先用現有的 `phone` 變種處理。平台專屬操作從 `@toolbox/shared/ui/desktop` 或 `@toolbox/shared/ui/phone` 引入。各工具的資料和業務規則留在工具內。
 

@@ -1,10 +1,10 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { IconButton } from "@toolbox/shared/ui";
-    import { ic } from "@toolbox/shared/icons";
-    import { fadeZoom } from "@toolbox/shared/ui/motion";
+    import IconButton from "../base/IconButton.svelte";
+    import { ic } from "../../../packages/shared/icons";
+    import { fadeZoom } from "../../../packages/shared/ui/motion";
 
-    // 桌面版置中對話框容器：點擊暗處遮罩或按 Escape 關閉；手機版對應改用 @toolbox/shared/ui/phone 的 BottomSheet。
+    // 桌面版置中對話框容器：點擊暗處遮罩或按 Escape 關閉；手機版改用 @toolbox/shared/ui/phone 的 BottomSheet。
     let {
         title,
         width = "480px",
