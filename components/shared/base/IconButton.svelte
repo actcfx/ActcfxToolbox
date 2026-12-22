@@ -112,4 +112,8 @@
         cursor: default;
         pointer-events: none;
     }
+    /* 沒有底色的只剩圖示，而且一般狀態就是灰色，要更淡才看得出來不能按 */
+    .ib:disabled:not(.filled, .primary) {
+        opacity: 0.2;
+    }
 </style>
