@@ -269,7 +269,8 @@
             background: var(--field-bg-hover, var(--sub-hover));
         }
     }
-    .trigger:not(:disabled):active {
+    .trigger:not(:disabled):active,
+    .trigger:not(:disabled)[aria-expanded="true"] {
         background: var(--sub-press);
     }
     .trigger:disabled {

@@ -3,7 +3,7 @@ import { catTag, days, details, placeInfo, priorityTag, type Detail } from "./sa
 import type { Row } from "./timeline";
 
 export const UNTAGGED_VALUE = "__untagged__";
-export const UNTAGGED_BG = "color-mix(in srgb, var(--sub-press), var(--tint-ink) 14%)";
+export const UNTAGGED_BG = "var(--tag-none)";
 
 export interface PoolTagDef {
     value: string;

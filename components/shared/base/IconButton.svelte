@@ -61,12 +61,12 @@
     }
     @media (hover: hover) {
         .ib:hover {
-            background: var(--sub);
+            background: var(--ghost-hover);
             color: var(--ink);
         }
     }
     .ib:active {
-        background: var(--sub-press);
+        background: var(--ghost-press);
         color: var(--ink);
     }
     .lg {
@@ -79,6 +79,9 @@
         .filled:hover {
             background: var(--sub-hover);
         }
+    }
+    .filled:active {
+        background: var(--sub-press);
     }
     .primary,
     .primary:active {

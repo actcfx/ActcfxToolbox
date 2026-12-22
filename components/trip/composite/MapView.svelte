@@ -343,6 +343,7 @@
                     size="sm"
                     icon={ic.list}
                     label="地點清單 {dataset.stops.length}"
+                    open={listOpen}
                     onclick={() => (listOpen = !listOpen)}
                 />
             </div>

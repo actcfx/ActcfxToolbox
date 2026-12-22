@@ -44,7 +44,7 @@
     const bookedTag = "var(--tag-booked)";
     const remindTag = "var(--tag-other)";
     const UNTAGGED_VALUE = "__untagged__";
-    const UNTAGGED_BG = "var(--sub-press)";
+    const UNTAGGED_BG = "var(--tag-none)";
     const noop = () => {};
     let previewTab = $state("trip");
 

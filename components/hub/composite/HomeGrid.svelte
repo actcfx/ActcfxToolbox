@@ -16,7 +16,7 @@
     let { pages }: { pages: HubPage[] } = $props();
 
     const UNTAGGED_VALUE = "__untagged__";
-    const UNTAGGED_BG = "color-mix(in srgb, var(--sub-press), var(--tint-ink) 14%)";
+    const UNTAGGED_BG = "var(--tag-none)";
 
     const FIXED_TAG_BG: Record<string, string> = {
         旅遊: "var(--tag-sight)",

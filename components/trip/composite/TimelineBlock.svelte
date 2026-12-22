@@ -255,12 +255,13 @@
     }
     @media (hover: hover) {
         .bang:hover {
-            background: var(--sub);
+            background: var(--ghost-hover);
         }
     }
     .bang:active,
     .bang.on {
-        background: var(--sub-press);
+        background: var(--ghost-press);
+        color: color-mix(in srgb, var(--warn), var(--ink) 45%);
     }
     .kb {
         padding: 4px 8px;

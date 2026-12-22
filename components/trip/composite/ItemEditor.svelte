@@ -1213,11 +1213,11 @@
     }
     @media (hover: hover) {
         .sugitem:hover {
-            background: var(--sub);
+            background: var(--ghost-hover);
         }
     }
     .sugitem:active {
-        background: var(--sub-press);
+        background: var(--ghost-press);
     }
     .sugname {
         font-size: 14px;

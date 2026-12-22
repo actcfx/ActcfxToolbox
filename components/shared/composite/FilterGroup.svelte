@@ -140,16 +140,16 @@
     }
     @media (hover: hover) {
         .fbtn:hover {
-            background: color-mix(in srgb, var(--tint-ink) 14%, transparent);
+            background: color-mix(in srgb, var(--tint-ink) 18%, transparent);
             color: var(--ink);
         }
     }
     .fbtn:active {
-        background: color-mix(in srgb, var(--tint-ink) 19%, transparent);
+        background: color-mix(in srgb, var(--tint-ink) 28%, transparent);
         color: var(--ink);
     }
     .fbtn.on {
-        background: var(--fbtn-bg, var(--sub-press));
+        background: var(--fbtn-bg, var(--tag-none));
         color: var(--tag-ink);
         font-weight: var(--bold);
     }
@@ -158,12 +158,12 @@
     }
     @media (hover: hover) {
         .fbtn.on:hover {
-            background: color-mix(in srgb, var(--fbtn-bg, var(--sub-press)), var(--tint-ink) var(--tint-hover));
+            background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), light-dark(var(--tint-ink), #000000) 14%);
             color: var(--tag-ink);
         }
     }
     .fbtn.on:active {
-        background: color-mix(in srgb, var(--fbtn-bg, var(--sub-press)), var(--tint-ink) var(--tint-press));
+        background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), light-dark(var(--tint-ink), #000000) 28%);
         color: var(--tag-ink);
     }
     .fbtn:focus-visible {

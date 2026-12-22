@@ -13,6 +13,7 @@
         href,
         external = false,
         disabled = false,
+        open,
         onclick,
     }: {
         label: string;
@@ -23,6 +24,8 @@
         href?: string;
         external?: boolean;
         disabled?: boolean;
+        // 按鈕控制一塊會展開的內容時才給：打開中維持按下的底色
+        open?: boolean;
         onclick?: () => void;
     } = $props();
 
@@ -57,7 +60,7 @@
         <span class="t" bind:this={textEl}>{label}</span>
     </a>
 {:else}
-    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} {disabled} {onclick}>
+    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} class:open aria-expanded={open} {disabled} {onclick}>
         {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
         <span class="t" bind:this={textEl}>{label}</span>
     </button>
@@ -105,8 +108,8 @@
         color: var(--ink);
     }
     .link {
-        padding: 0 4px;
-        border-radius: 4px;
+        padding: 0 8px;
+        border-radius: 8px;
         background: transparent;
         color: var(--accent-text);
     }
@@ -125,12 +128,15 @@
     }
     .lg.primary,
     .lg.soft,
+    .lg.link,
     .lg.plain {
         border-radius: 12px;
     }
     /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
     .btn {
-        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
+        transition:
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     @media (hover: hover) {
         .primary:hover,
@@ -147,7 +153,8 @@
             background: var(--sub-hover);
         }
     }
-    .soft:active {
+    .soft:active,
+    .soft.open {
         background: var(--sub-press);
     }
     .soft.warn {
@@ -156,25 +163,47 @@
     }
     @media (hover: hover) {
         .soft.warn:hover {
-            background: color-mix(in srgb, var(--warn) 20%, var(--sub));
+            background: light-dark(color-mix(in srgb, var(--warn) 24%, var(--sub)), color-mix(in srgb, var(--warn) 32%, var(--sub)));
+            color: color-mix(in srgb, var(--warn), var(--ink) 55%);
         }
     }
     .soft.warn:active {
-        background: color-mix(in srgb, var(--warn) 28%, var(--sub));
+        background: light-dark(color-mix(in srgb, var(--warn) 34%, var(--sub)), color-mix(in srgb, var(--warn) 46%, var(--sub)));
+        color: color-mix(in srgb, var(--warn), var(--ink) 75%);
     }
     @media (hover: hover) {
         .link:hover,
         .plain:hover {
-            background: var(--sub);
+            background: var(--ghost-hover);
         }
     }
     .link:active,
-    .plain:active {
-        background: var(--sub-press);
+    .plain:active,
+    .link.open,
+    .plain.open {
+        background: var(--ghost-press);
     }
     .link.warn,
     .plain.warn {
         color: var(--warn);
+    }
+    /* 底色變深時，有顏色的字混進文字色，對比才有 4.5:1 */
+    .link {
+        --tone: var(--accent-text);
+    }
+    .link.warn,
+    .plain.warn {
+        --tone: var(--warn);
+    }
+    @media (hover: hover) {
+        .link:hover,
+        .plain.warn:hover {
+            color: color-mix(in srgb, var(--tone), var(--ink) 45%);
+        }
+    }
+    .link:active,
+    .plain.warn:active {
+        color: color-mix(in srgb, var(--tone), var(--ink) 75%);
     }
     .btn:disabled {
         opacity: 0.45;

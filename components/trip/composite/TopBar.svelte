@@ -87,11 +87,11 @@
     }
     @media (hover: hover) {
         .presencebtn:hover {
-            background: var(--sub);
+            background: var(--ghost-hover);
         }
     }
     .presencebtn:active {
-        background: var(--sub-press);
+        background: var(--ghost-press);
     }
     .gap {
         width: 8px;
