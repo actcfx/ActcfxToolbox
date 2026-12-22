@@ -132,6 +132,8 @@ export function fadeZoom(_node: Element, { from = 0.97, to = from, fade = true }
 //   連續改變時，從目前的寬度和透明度接著播放
 export const SWAP_MS = QUICK_MS;
 const SWAP_SHIFT = 4;
+// 動畫期間文字四周的留白：.t 把文字框裁到大寫字母的高度，中文字會超出；Safari 播放 filter 時只畫框內的部分，沒有留白時上下會被切掉
+const SWAP_PAD = 8;
 const swaps = new WeakMap<HTMLElement, () => void>();
 
 // 按鈕寬度：沿著 SMOOTH_OUT 走，但每次只改變 2 個實體像素，和終點的差永遠是整數步
@@ -170,7 +172,9 @@ export function swapLabel(label: HTMLElement, before: string, back = false) {
     const fromWidth = midWidth || box.getBoundingClientRect().width;
     label.style.display = "";
     const alone = box.childElementCount === 2;
-    ghost.style.cssText = `position: absolute; pointer-events: none; left: ${alone ? "50%" : `${label.offsetLeft}px`}; top: ${label.offsetTop}px`;
+    ghost.style.cssText = `position: absolute; pointer-events: none; padding: ${SWAP_PAD}px; left: ${alone ? "50%" : `${label.offsetLeft - SWAP_PAD}px`}; top: ${label.offsetTop - SWAP_PAD}px`;
+    // 負的 margin 抵銷留白，按鈕的大小和文字的位置都不變
+    Object.assign(label.style, { padding: `${SWAP_PAD}px`, margin: `${-SWAP_PAD}px` });
 
     const x = alone ? "-50%" : "0";
     const easing = SWAP_EASE;
@@ -203,6 +207,7 @@ export function swapLabel(label: HTMLElement, before: string, back = false) {
     const stop = () => {
         for (const a of anims) a.cancel();
         ghost.remove();
+        Object.assign(label.style, { padding: "", margin: "" });
         if (swaps.get(label) === stop) swaps.delete(label);
     };
     swaps.set(label, stop);
