@@ -94,6 +94,7 @@
 | 圖示按鈕 | 32px（小）、40px（一般，電腦頂欄）、44px（大，手機頂欄）。圓角：32px 和 40px 用 8px（頂欄圓角 16px − 按鈕到邊緣的 8px），44px 用 12px。 |
 | 標籤高度 | 16px（小）、20px（一般） |
 | 頂欄高度 | 56px（電腦）、52px（手機） |
+| 捲軸 | 滑塊 6px，外圍共 10px，顏色用 `--sep`。圓角區塊裡會捲動的元素加上 `.inset-scroll`（[tokens.css](../packages/shared/tokens.css)）和 `use:scrollHide`（[scrollbar.ts](../packages/shared/ui/scrollbar.ts)）。平常隱藏，捲動中或滑鼠靠近捲軸時才出現，停止 0.8 秒後淡出。滑過滑塊時變深，抓住時更深。捲軸兩端留 12px，不排到圓角外面；圓角是 16px 時把 `--scroll-inset` 設成 `16px`。內容仍然捲到區塊的邊緣。 |
 | 最小觸控範圍 | 電腦 32×32px，手機 44×44px。看起來比較小的控制項，用透明的外圍補足（手機的按鈕往外多 8px，見 `tokens.css`）。 |
 
 **例外**（都不是排版用的間距）：

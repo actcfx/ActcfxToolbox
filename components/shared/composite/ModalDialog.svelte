@@ -3,6 +3,7 @@
     import IconButton from "../base/IconButton.svelte";
     import { ic } from "../../../packages/shared/icons";
     import { fadeZoom } from "../../../packages/shared/ui/motion";
+    import { scrollHide } from "../../../packages/shared/ui/scrollbar";
 
     // 桌面版置中對話框容器：點擊暗處遮罩或按 Escape 關閉；手機版改用 @toolbox/shared/ui/phone 的 BottomSheet。
     let {
@@ -44,7 +45,7 @@
             <h2>{title}</h2>
             <IconButton icon={ic.close} label="關閉" size="sm" filled onclick={onclose} />
         </div>
-        <div class="body">
+        <div class="body inset-scroll" use:scrollHide>
             {@render children()}
         </div>
     </div>
@@ -89,6 +90,8 @@
         flex: 1;
         min-height: 0;
         overflow-y: auto;
+        /* 對話框的圓角是 16px */
+        --scroll-inset: 16px;
         padding: 4px 20px 20px;
     }
 </style>

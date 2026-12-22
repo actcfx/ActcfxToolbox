@@ -106,6 +106,7 @@
     import type { ItemEditorResult } from "../../../projects/trip/src/design/itemPatch";
     import type { TravelEditorResult, TravelMode } from "../../../projects/trip/src/design/travelPatch";
     import { ZH_TO_TRAVEL_MODE } from "../../../projects/trip/src/design/docAdapter";
+    import { scrollHide } from "../../../packages/shared/ui/scrollbar";
     import { reorder, type Slot } from "../../../projects/trip/src/design/ui/reorder";
     import { deleteWithMerge, pageOut, PAGE_SHIFT, popSlide, reflow } from "../../../projects/trip/src/design/ui/motion";
     import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "../../../projects/trip/src/design/timeline";
@@ -609,8 +610,8 @@
     {#if tab === "trip"}
         <div class="main" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px" bind:clientWidth={mainW}>
             <aside class="pool" aria-label="景點池" style:width="{poolW}px">
-                <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（見 .poolscroll） -->
-                <div class="poolscroll">
+                <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（tokens.css 的 .inset-scroll） -->
+                <div class="poolscroll inset-scroll" use:scrollHide>
                     <div class="poolhead">
                         <h2>景點池 <span class="count">{cards.length}</span></h2>
                         {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
@@ -666,7 +667,7 @@
                             </div>
                             <!-- 打開行程資訊時，點行程表的空白處（卡片之間、兩旁、標題列）就關掉；點到卡片或交通不會關 -->
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                            <div class="scroll" onclick={closeOnBlank}>
+                            <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                                 <div class="col" data-day={safeDay} onclick={closeOnBlank} use:reorder={{ disabled: ro, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(safeDay)(id, to), id)), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
                                     <!-- 放的位置是列表裡的一項（slotted），其他卡片用 animate:reflow 滑開 -->
@@ -693,13 +694,13 @@
                             <div class="gridsplit"><Splitter bind:ratio={paneR} total={tripW} min={PANE_MIN} max={paneMax} initial={0.35} dir={-1} key="pane" label="調整地圖和行程資訊的寬度" inset={0} /></div>
                             <div class="pane" aria-label="地圖和行程資訊">
                                 {#if travelDraft}
-                                    <div class="detailscroll editorscroll">
+                                    <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
                                         {/key}
                                     </div>
                                 {:else if editDraft}
-                                    <div class="detailscroll editorscroll">
+                                    <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <ItemEditor
                                                 draft={editDraft}
@@ -715,7 +716,7 @@
                                     </div>
                                 {:else if travelDetail}
                                     <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
-                                    <div class="detailscroll">
+                                    <div class="detailscroll inset-scroll" use:scrollHide>
                                         <TravelDetail
                                             detail={travelDetail}
                                             onclose={() => (travelSel = null)}
@@ -724,7 +725,7 @@
                                     </div>
                                 {:else if sel}
                                     <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
-                                    <div class="detailscroll">
+                                    <div class="detailscroll inset-scroll" use:scrollHide>
                                         <ItemDetail
                                             {sel}
                                             onclose={() => (item = "")}
@@ -760,7 +761,7 @@
                         {#if ovMode === "list"}
                             <div class="ovbody" bind:clientWidth={ovW}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                                <div class="scroll" onclick={closeOnBlank}>
+                                <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
                                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                                     <div class="columns" style:grid-template-columns="repeat({days.length}, minmax(260px, 1fr))" onclick={closeOnBlank}>
                                         {#each columns as col (col.d.n)}
@@ -809,7 +810,7 @@
             </section>
         </div>
     {:else if tab === "more"}
-        <div class="placeholder morepanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
+        <div class="placeholder morepanel inset-scroll" use:scrollHide out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <div class="morebox">
                 <h2>設定與管理</h2>
                 <div class="morecards">
@@ -853,7 +854,7 @@
             </div>
         </div>
     {:else if tab === "money" && rawDoc}
-        <div class="moneypanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
+        <div class="moneypanel inset-scroll" use:scrollHide out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <SplitPanel
                 doc={rawDoc}
                 readonly={ro}
@@ -954,13 +955,13 @@
     <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
-            <div class="detailscroll editorscroll">
+            <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
                 {/key}
             </div>
         {:else if editDraft}
-            <div class="detailscroll editorscroll">
+            <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <ItemEditor
                         draft={editDraft}
@@ -976,7 +977,7 @@
             </div>
         {:else if travelDetail}
             <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
-            <div class="detailscroll">
+            <div class="detailscroll inset-scroll" use:scrollHide>
                 <TravelDetail
                     detail={travelDetail}
                     onclose={() => (travelSel = null)}
@@ -985,7 +986,7 @@
             </div>
         {:else if sel}
             <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
-            <div class="detailscroll">
+            <div class="detailscroll inset-scroll" use:scrollHide>
                 <ItemDetail
                     {sel}
                     onclose={() => (item = "")}
@@ -1047,7 +1048,7 @@
         background: var(--panel);
         overflow: hidden;
     }
-    /* 捲動的是整個高度（卡片捲到外框的最底部），只有捲軸的軌道上下各縮 12px，不碰到外框的圓角 */
+    /* 捲動的是整個高度（卡片捲到外框的最底部），只有捲軸的軌道上下各縮 12px（.inset-scroll），不碰到外框的圓角 */
     .poolscroll {
         flex: 1;
         min-height: 0;
@@ -1056,28 +1057,6 @@
         gap: 8px;
         padding: 12px;
         overflow-y: auto;
-    }
-    /* 軌道內縮只有 ::-webkit-scrollbar 做得到（Chrome、Edge、Safari）。
-       Chrome 在元素有 scrollbar-width 或 scrollbar-color 時不看 ::-webkit-scrollbar，所以這裡先改回 auto。
-       Firefox 不支援，沿用 tokens.css 的細捲軸（從最上面排到最下面） */
-    @supports selector(::-webkit-scrollbar) {
-        .poolscroll {
-            scrollbar-width: auto;
-            scrollbar-color: auto;
-        }
-        .poolscroll::-webkit-scrollbar {
-            width: 8px;
-        }
-        .poolscroll::-webkit-scrollbar-track {
-            background: transparent;
-            margin-block: 12px;
-        }
-        /* 滑塊看起來 4px 寬：透明的框把底色往內縮 */
-        .poolscroll::-webkit-scrollbar-thumb {
-            border: 2px solid transparent;
-            border-radius: 4px;
-            background: var(--sep) padding-box;
-        }
     }
     /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
     .placelist {
