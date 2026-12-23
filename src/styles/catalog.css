@@ -121,6 +121,8 @@
         margin-top: 12px;
     }
     .framebg {
+        box-sizing: border-box;
+        max-width: 100%;
         padding: 8px;
         border-radius: 12px;
         background: var(--bg);

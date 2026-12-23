@@ -35,6 +35,7 @@
         align-items: center;
         gap: 8px;
         min-width: 0;
+        max-width: 100%;
     }
     .wide .spec-demo {
         display: block;

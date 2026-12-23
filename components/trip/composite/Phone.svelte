@@ -1055,9 +1055,7 @@
     </div>
 
     <!-- 分頁列（手機）：ui/NavBar phone 變體，懸浮在底部上方 -->
-    <div class="tabwrap" class:behind={sheetBehind}>
-        <NavBar phone items={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id), shift: id === "pool" }))} />
-    </div>
+    <NavBar phone behind={sheetBehind} items={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id), shift: id === "pool" }))} />
 
     <!-- 拖移卡片時的側邊捷徑：在景點池顯示行程與天數、在行程表顯示景點池 -->
     {#if dockShowRight}
@@ -1482,22 +1480,6 @@
     .moneycontent {
         padding-top: 12px;
         padding-bottom: calc(112px + env(safe-area-inset-bottom));
-    }
-
-    /* 懸浮的分頁列：左右各留 16px，離底部 12px 加上 iPhone 的 Home 指示條 */
-    .tabwrap {
-        z-index: 10;
-        position: fixed;
-        left: 16px;
-        right: 16px;
-        bottom: calc(12px + env(safe-area-inset-bottom));
-    }
-    /* 底部面板開啟與滑動期間暫停底層分頁列毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓；
-       底色是毛玻璃的半透明色疊在頁面底色上，和有模糊時看起來一樣，切換時不會變色 */
-    .tabwrap.behind :global(.glass) {
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        background: linear-gradient(var(--glass), var(--glass)) var(--bg);
     }
 
     .minimap {

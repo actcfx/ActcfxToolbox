@@ -6,7 +6,8 @@
     // 導航與分頁列：切換主要頁面（行程、景點、地圖、分帳、更多）。
     // 分段控制（Segmented）只用來切換同一份內容的顯示方式；換頁用 NavBar。
     //   電腦（預設）：放在頂欄中間的圓角底軌，選中為白底滑塊（glide）與實心圖示。
-    //   手機（phone = true）：以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊滑塊與 24px 圖示。
+    //   手機（phone = true）：獨立固定在畫面底部，不和頂欄放在一起。以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊滑塊與 24px 圖示。
+    //     位置由元件自己決定，頁面不用再包一層；頁面內容的底部留 120px 加安全區。底部面板開著時傳 behind，暫停背景模糊。
     type Item = {
         label: string;
         icon?: string;
@@ -19,13 +20,25 @@
         items,
         label = "分頁",
         phone = false,
+        behind = false,
     }: {
         items: Item[];
         label?: string;
         phone?: boolean;
+        behind?: boolean;
     } = $props();
     const sections = $derived(items.length > 0 && items.every(item => item.href?.startsWith("#")));
     let hash = $state("");
+    // 換頁的連結：點了馬上選中，不等下一頁載入；下一頁給新的 items 之後，以 items 的 on 為準
+    let picked = $state("");
+    $effect(() => {
+        void items;
+        picked = "";
+    });
+    function pick(e: MouseEvent, href: string) {
+        if (sections || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        picked = href;
+    }
     let barNode: HTMLElement;
 
     // 章節連結保留原生錨點和瀏覽紀錄。使用者直接捲動時，也更新滑塊。
@@ -80,7 +93,7 @@
         style:grid-template-columns={phone ? `repeat(${items.length}, minmax(0, 1fr))` : undefined}
     >
         {#each items as t (t.label)}
-            {@const active = sections && hash ? t.href === hash : t.on}
+            {@const active = sections && hash ? t.href === hash : picked ? t.href === picked : t.on}
             {#snippet content()}
                 {#if t.icon}
                     <Icon d={active ? (t.iconOn ?? t.icon) : t.icon} size={phone ? 24 : 16} shift={phone && t.shift} />
@@ -94,6 +107,7 @@
                     class="item"
                     class:on={active}
                     aria-current={active ? (sections ? "location" : "page") : undefined}
+                    onclick={(e) => pick(e, t.href)}
                 >
                     {@render content()}
                 </a>
@@ -107,9 +121,11 @@
 {/snippet}
 
 {#if phone}
-    <GlassSurface shadow="bar" radius="32px">
-        {@render bar()}
-    </GlassSurface>
+    <div class="tabwrap" class:behind>
+        <GlassSurface shadow="bar" radius="32px">
+            {@render bar()}
+        </GlassSurface>
+    </div>
 {:else}
     {@render bar()}
 {/if}
@@ -130,33 +146,14 @@
     }
     a.item {
         text-decoration: none;
-        white-space: nowrap;
-    }
-    .nav:has(a.item) {
-        flex-wrap: wrap;
-        width: fit-content;
-        max-width: 100%;
-    }
-    @container (max-width: 340px) {
-        .nav:not(:has(a.item)) {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
     }
     @media (max-width: 760px) {
-        .nav:not(.sections):has(a.item) {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
-            width: 100%;
-        }
         .nav a.item {
             height: 44px;
             padding: 0 4px;
         }
     }
     .nav.sections:has(a.item) {
-        flex-wrap: nowrap;
-        overflow-x: auto;
         scrollbar-width: thin;
     }
     .nav.sections .item {
@@ -165,19 +162,6 @@
     @media (max-width: 760px) {
         .nav.sections .item {
             padding-inline: 8px;
-        }
-    }
-    @media (min-width: 360px) and (max-width: 760px) {
-        .nav:not(.sections):has(a.item) {
-            display: flex;
-            flex-wrap: nowrap;
-        }
-        .nav:not(.sections) a.item {
-            flex: 1;
-            flex-direction: column;
-            padding-inline: 0;
-            gap: 4px;
-            font-size: 12px;
         }
     }
     .item {
@@ -211,9 +195,13 @@
         outline-offset: 2px;
     }
 
-    /* 電腦變體（頂欄內嵌底軌） */
+    /* 電腦變體（頂欄內嵌底軌）：放不下時橫向捲動，文字不換行 */
     .nav {
         display: flex;
+        width: fit-content;
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
         gap: 2px;
         padding: 4px;
         box-sizing: border-box;
@@ -224,6 +212,8 @@
         --glide-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.14);
     }
     .nav .item {
+        flex: none;
+        white-space: nowrap;
         gap: 4px;
         height: 32px;
         padding: 0 16px;
@@ -253,7 +243,21 @@
         --glide-bg: var(--chip-on-press);
     }
 
-    /* 手機變體（外層由 GlassSurface 畫毛玻璃與陰影） */
+    /* 手機變體（外層由 GlassSurface 畫毛玻璃與陰影）：左右各留 16px，離底部 12px 加上 iPhone 的 Home 指示條 */
+    .tabwrap {
+        z-index: 10;
+        position: fixed;
+        left: 16px;
+        right: 16px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+    }
+    /* 底部面板開啟與滑動期間暫停毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓；
+       底色是毛玻璃的半透明色疊在頁面底色上，和有模糊時看起來一樣，切換時不會變色 */
+    .tabwrap.behind :global(.glass) {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: linear-gradient(var(--glass), var(--glass)) var(--bg);
+    }
     .tabbar {
         height: 64px;
         box-sizing: border-box;

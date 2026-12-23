@@ -9,7 +9,7 @@ for f in "$DIR"/*.cjs; do
     name="$(basename "$f" .cjs)"
     # 元件目錄在入口網站，用另外的網址（開發伺服器會轉過去）：色表在共用元件，行程卡在旅攜歸
     case "$name" in
-        palette) u="${URL%trip/}components/shared/" ;;
+        palette | site-nav) u="${URL%trip/}components/shared/" ;;
         catalog-shot) u="${URL%trip/}components/trip/" ;;
         *) u="$URL" ;;
     esac

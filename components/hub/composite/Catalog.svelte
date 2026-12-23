@@ -408,7 +408,7 @@
             <section class="card wide" data-comp="TopBar">
                 <h3 class="catalog-h3">頂欄 TopBar</h3>
                 <p class="catalog-file"><code>components/shared/composite/TopBar.svelte</code></p>
-                <p class="catalog-p">標題靠左，常用操作靠右，分頁放中間。</p>
+                <p class="catalog-p">標題靠左，常用操作靠右。電腦的分頁放在頂欄中間；手機的頂欄不放分頁，改用畫面底部的 <code class="catalog-code">NavBar phone</code>。</p>
                 <div class="specs tf-specs one">
                     <Spec name="TopBar"><div class="framebg"><TopBar title="工具箱" /></div></Spec>
                     <Spec name="TopBar" variant={"tabs"}>
@@ -583,7 +583,7 @@
             <section class="card wide" data-comp="NavBar">
                 <h3 class="catalog-h3">導航欄和分頁列 NavBar</h3>
                 <p class="catalog-file"><code>components/shared/composite/NavBar.svelte</code></p>
-                <p class="catalog-p">電腦放在頂欄裡。手機（<code class="catalog-code">phone</code>）是浮在畫面下方的毛玻璃膠囊（<code class="catalog-code">GlassSurface</code>）。兩者的滑塊都由 <code class="catalog-code">glide</code> 移動。</p>
+                <p class="catalog-p">電腦和頂欄放在一起。手機（<code class="catalog-code">phone</code>）獨立固定在畫面底部，是浮在內容上的毛玻璃膠囊（<code class="catalog-code">GlassSurface</code>）。兩者的滑塊都由 <code class="catalog-code">glide</code> 移動。</p>
                 <div class="specs">
                     <Spec name="NavBar">
                         <div class="framebg demo">
@@ -595,9 +595,7 @@
                             <div class="scrollpad">
                                 <p class="catalog-p">往下捲動的內容會透出膠囊後面的毛玻璃。</p>
                             </div>
-                            <div class="tabwrap">
-                                <NavBar phone items={phoneTabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => (tab = id), shift: id === "pool" }))} />
-                            </div>
+                            <NavBar phone items={phoneTabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => (tab = id), shift: id === "pool" }))} />
                         </div>
                     </Spec>
                 </div>
@@ -1184,13 +1182,9 @@
         flex: 1;
         min-width: 0;
     }
+    /* contain：裡面固定定位的分頁列以預覽框為準，不會跑到畫面底部 */
     .frame.navframe {
+        contain: layout;
         height: 220px;
-    }
-    .tabwrap {
-        position: absolute;
-        left: 16px;
-        right: 16px;
-        bottom: 12px;
     }
 </style>

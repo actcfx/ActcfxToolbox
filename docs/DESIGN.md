@@ -135,7 +135,7 @@
 | 要做的事 | 元件與用法 |
 |---|---|
 | 執行動作或前往連結 | [Button](../components/shared/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。 |
-| 安排頂欄 | [TopBar](../components/shared/composite/TopBar.svelte) 永遠只有一列：左側放返回、標題和狀態，中間用 [NavBar](../components/shared/composite/NavBar.svelte) 切換頁面，右側放常用操作。寬度不夠時，先截斷標題，再讓中間的導覽橫向捲動，不換到第二列。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
+| 安排頂欄 | [TopBar](../components/shared/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../components/shared/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
 | 列出可以點的項目 | [ListRow](../components/shared/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。 |
 | 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |

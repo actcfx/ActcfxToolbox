@@ -3,7 +3,7 @@
 import site from "@toolbox/shared/site.json";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
 import { ClientRouter } from "astro:transitions";
-import { TopBar } from "@toolbox/shared/ui";
+import { NavBar, TopBar } from "@toolbox/shared/ui";
 import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
@@ -26,7 +26,7 @@ const chBadge = channelBadge();
 <html lang={site.lang || "zh-Hant"}>
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         {noindex && <meta name="robots" content="noindex" />}
@@ -41,19 +41,31 @@ const chBadge = channelBadge();
         </script>
     </head>
     <body>
+        {/* 電腦和手機用不同的頂欄變體，和旅攜歸一樣；依寬度只顯示其中一個 */}
         <div class="site-head">
-            <TopBar
-                title={site.title}
-                href="/"
-                badge={chBadge}
-                badgeTitle={appVersion.tag}
-                navLabel="元件分類"
-                tabs={tabs}
-                meta={meta}
-                transition:persist="site-top-bar"
-                client:load
-            />
+            <div class="only-desktop">
+                <TopBar
+                    title={site.title}
+                    href="/"
+                    badge={chBadge}
+                    badgeTitle={appVersion.tag}
+                    navLabel="元件分類"
+                    tabs={tabs}
+                    meta={meta}
+                    transition:persist="site-top-bar"
+                    client:load
+                />
+            </div>
+            <div class="only-phone">
+                <TopBar phone title={site.title} href="/" meta={meta} transition:persist="site-top-bar-phone" client:load />
+            </div>
         </div>
+        {/* 手機的分頁固定在畫面底部；電腦的分頁在頂欄裡 */}
+        {tabs && (
+            <div class="only-phone site-tabs">
+                <NavBar phone label="元件分類" items={tabs} transition:persist="site-tab-bar" client:load />
+            </div>
+        )}
         <main>
             <slot />
         </main>
