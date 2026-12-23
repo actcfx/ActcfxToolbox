@@ -33,10 +33,19 @@ function varsOf(block: string): Map<string, string> {
     return out;
 }
 
-const light = varsOf(blockOf(":root {"));
-const dark = varsOf(blockOf(':root[data-theme="dark"] {'));
-const phoneLight = varsOf(blockOf(".phone {"));
-const phoneDark = varsOf(blockOf(':root[data-theme="dark"] .phone {'));
+// 一個值裡的淺色和深色：var(--if-light, 淺色) var(--if-dark, 深色)；不是這種寫法的話，兩邊相同
+function themesOf(value: string): [string, string] {
+    const m = value.match(/^var\(--if-light,\s*(.+)\) var\(--if-dark,\s*(.+)\)$/);
+    return m ? [m[1], m[2]] : [value, value];
+}
+const themeVars = (selector: string) => {
+    const all = [...varsOf(blockOf(selector))].map(([name, value]) => [name, ...themesOf(value)] as const);
+    return { light: new Map(all.map(([name, l]) => [name, l])), dark: new Map(all.map(([name, , d]) => [name, d])) };
+};
+
+// 顏色都寫在第一個 :root；尺寸在第二個 :root，不放進色表
+const { light, dark } = themeVars(":root {");
+const { light: phoneLight, dark: phoneDark } = themeVars(".phone {");
 
 // 每一個變數的用途（色表上的說明）；沒有寫的就只顯示名稱和值
 const notes: Record<string, string> = {
@@ -96,8 +105,8 @@ const notes: Record<string, string> = {
 };
 
 const shadows = ["card-shadow", "card-lift", "card-float", "pop-shadow"];
-// 不放進色表的：字體、字重、曲線（不是顏色，已經在其他區塊）
-const skip = new Set(["font", "regular", "bold", "ease-smooth-out", "ease-in-out", "motion-scale"]);
+// 不放進色表的：深淺色的開關、字體、字重、曲線（不是顏色，已經在其他區塊）
+const skip = new Set(["if-light", "if-dark", "font", "regular", "bold", "ease-smooth-out", "ease-in-out", "motion-scale"]);
 const kindOf = (name: string, v: string): Swatch["kind"] => (shadows.includes(name) ? "shadow" : /^(#|rgb|hsl|color)/.test(v) ? "color" : "value");
 const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fallback?: Map<string, string>): Swatch => {
     const lv = l.get(name) ?? fallback?.get(name) ?? "";
