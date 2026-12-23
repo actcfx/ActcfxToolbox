@@ -112,15 +112,15 @@
 
 ### 元件放在哪裡
 
-1. **基礎元件預設共用**。單一控制項或顯示單位放在 [shared/base](../components/shared/base/)，即使目前只有一個專案使用。例如 [Button](../components/shared/base/Button.svelte) 即使含有圖示，仍只執行一個動作。
-2. **組合元件依用途分類**。能跨工具使用的組合放在 [shared/composite](../components/shared/composite/)，例如 [ThemeToggle](../components/shared/composite/ThemeToggle.svelte) 結合圖示按鈕、旋轉動畫和主題切換。依賴專案資料或流程的組合放在 [hub](../components/hub/composite/)、[trip](../components/trip/composite/) 或 [jp-verbs](../components/jp-verbs/composite/) 的 `composite/`，例如 [TripCard](../components/trip/composite/TripCard.svelte)。
+1. **基礎元件預設共用**。單一控制項或顯示單位放在 [shared/base](../packages/shared/components/base/)，即使目前只有一個專案使用。例如 [Button](../packages/shared/components/base/Button.svelte) 即使含有圖示，仍只執行一個動作。
+2. **組合元件依用途分類**。能跨工具使用的組合放在 [shared/composite](../packages/shared/components/composite/)，例如 [ThemeToggle](../packages/shared/components/composite/ThemeToggle.svelte) 結合圖示按鈕、旋轉動畫和主題切換。依賴專案資料或流程的組合放在 [hub](../src/components/composite/)、[trip](../projects/trip/src/components/composite/) 或 [jp-verbs](../projects/jp-verbs/src/components/composite/) 的 `composite/`，例如 [TripCard](../projects/trip/src/components/composite/TripCard.svelte)。
 3. 路由和版型留在原本的 `src/pages/` 和 `src/layouts/`。狀態、資料轉換與動畫留在各自的模組。新增共用元件時，同步更新對應的套件匯出入口。
 
-**舊版例外**。各專案預設只建立 `composite/`。日語動詞整理的舊版 [Icon.astro](../components/jp-verbs/base/Icon.astro) 暫留在 `jp-verbs/base/`，預計隨舊版移除。新元件請使用共用基礎元件或其變種。
+**舊版例外**。各專案預設只建立 `composite/`。日語動詞整理的舊版 [Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 暫留在該專案的 `components/base/`，預計隨舊版移除。新元件請使用共用基礎元件或其變種。
 
 ### 新增元件前的設計覆核
 
-共用元件已經過設計。設計草圖、撰寫新頁面或修改既有介面時，都先查閱 `/components/` 的元件總覽和[共用元件目錄](../components/shared/)。這項規則也適用於頁面內的單一區塊或控制項。
+共用元件已經過設計。設計草圖、撰寫新頁面或修改既有介面時，都先查閱 `/components/` 的元件總覽和[共用元件目錄](../packages/shared/components/)。這項規則也適用於頁面內的單一區塊或控制項。
 
 1. **先用現有元件**。先看現有參數和變種，再嘗試組合。例如分類導覽用 `NavBar`，章節連結用帶有 `href` 的 `Button`。不要在頁面內重新製作相同的外觀與互動。
 2. **確認缺少的功能**。如果現有組合無法完成操作，先評估能否擴充現有元件。只有確實需要獨立元件時，才提出新增方案。
@@ -134,10 +134,10 @@
 
 | 要做的事 | 元件與用法 |
 |---|---|
-| 執行動作或前往連結 | [Button](../components/shared/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。 |
-| 安排頂欄 | [TopBar](../components/shared/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../components/shared/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
+| 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。 |
+| 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
-| 列出可以點的項目 | [ListRow](../components/shared/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。 |
+| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。 |
 | 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
@@ -159,14 +159,14 @@
 | 刪除項目 | 用「刪除」或「刪除清單」，搭配警告色。 | 「確定」沒有說明會刪除什麼。 |
 | 開啟另一個工具 | 用帶有 `href` 的連結。需要按鈕外觀時，可將 `href` 傳給 `Button`。 | 用一般按鈕模擬連結，會失去瀏覽器的「在新分頁開啟」操作。 |
 
-[Button 的實作](../components/shared/base/Button.svelte)只在原生按鈕上套用 `disabled`。如果目的頁尚未開放，顯示狀態文字即可，避免留下仍可操作的連結。
+[Button 的實作](../packages/shared/components/base/Button.svelte)只在原生按鈕上套用 `disabled`。如果目的頁尚未開放，顯示狀態文字即可，避免留下仍可操作的連結。
 
 ### 標籤與篩選
 
-以[入口網站的工具列表](../components/hub/composite/HomeGrid.svelte)為例，同一個分類名稱出現在兩個位置，操作也不同。
+以[入口網站的工具列表](../src/components/composite/HomeGrid.svelte)為例，同一個分類名稱出現在兩個位置，操作也不同。
 
-- **列表上方**用 [FilterGroup](../components/shared/composite/FilterGroup.svelte)。選取分類會改變可見的工具，控制項要顯示選取狀態。
-- **卡片內**用 [Tag](../components/shared/base/Tag.svelte)。標籤只說明工具的分類。點選標籤所在區域會開啟工具，和點選卡片其他區域的結果相同。
+- **列表上方**用 [FilterGroup](../packages/shared/components/composite/FilterGroup.svelte)。選取分類會改變可見的工具，控制項要顯示選取狀態。
+- **卡片內**用 [Tag](../packages/shared/components/base/Tag.svelte)。標籤只說明工具的分類。點選標籤所在區域會開啟工具，和點選卡片其他區域的結果相同。
 
 標籤有不同種類時，每一種用一組 FilterGroup，並加上 `showLabel` 顯示名稱，例如景點池的「分類」和「優先度」。同一組選多個時，符合其中一個就顯示；不同組要同時符合。每一組最後都有「無」，代表沒有這種標籤的地點。
 
@@ -195,7 +195,7 @@
 |---|---|---|
 | 動畫基礎 | 定義曲線、時間與手勢速度。 | [tokens.css](../packages/shared/tokens.css) 提供 `--ease-smooth-out`、`--ease-in-out` 和時間倍數 `--motion-scale`。[motion.ts](../packages/shared/ui/motion.ts) 提供同樣的曲線、時間倍數 `MOTION_SCALE` 和標準時間。[spring.ts](../packages/shared/ui/spring.ts) 提供 `springTo` 和速度追蹤。 |
 | 通用動畫 | 把相同的動作寫成可重用的函式，處理中斷與減少動態效果。 | [glide.ts](../packages/shared/ui/glide.ts) 移動選取底色。[motion.ts](../packages/shared/ui/motion.ts) 處理排序、浮窗、面板、選單、對話框、按鈕文字、換頁和主題切換。 |
-| 元件行為 | 決定觸發時機、作用對象與最終狀態。 | [Button](../components/shared/base/Button.svelte) 自行處理滑過和按下。[NavBar](../components/shared/composite/NavBar.svelte) 和 [Segmented](../components/shared/composite/Segmented.svelte) 都用 `glide`。[BottomSheet](../components/shared/composite/BottomSheet.svelte) 協調面板、背景和拖曳。 |
+| 元件行為 | 決定觸發時機、作用對象與最終狀態。 | [Button](../packages/shared/components/base/Button.svelte) 自行處理滑過和按下。[NavBar](../packages/shared/components/composite/NavBar.svelte) 和 [Segmented](../packages/shared/components/composite/Segmented.svelte) 都用 `glide`。[BottomSheet](../packages/shared/components/composite/BottomSheet.svelte) 協調面板、背景和拖曳。 |
 
 頁面只傳入資料、狀態和事件，不覆寫元件的標準動畫。若多個元件必須同步，由共同的上層協調順序和位置。例如列表決定新順序，再讓 `reflow` 移動各列。[旅攜歸的行程卡動畫](../projects/trip/src/design/ui/motion.ts)則協調景點池與行程表之間的移動。
 
@@ -212,7 +212,7 @@
 | 按鈕文字改變 | `swapLabel` 由 Button 自動使用。舊文字先往上離開，新文字再從下方進入；回到原本的文字時方向相反，新文字從上方進入。移動 4px 並模糊 2px。按鈕寬度跟著改變。 | 淡入淡出用 `ease-in-out`，位移和寬度用預設曲線。離開和進入各 150 ms，依序播放。 |
 | 列表重新排列 | `reflow` 依每個項目的識別碼追蹤原位置。 | 預設曲線，300 ms。旅攜歸的拖移、放下和刪除動畫同時播放，用同樣的曲線和時間。 |
 | 原地展開、收起內容 | 內容高度不固定時，用 `grid-template-rows` 在 `0fr` 和 `1fr` 之間改變高度；高度已知時直接改變 `height`。箭頭同時旋轉。一組展開時另一組收起，兩邊用同樣的時間，總高度才不會變。 | 預設曲線，展開 350 ms，收起 250 ms。 |
-| 側邊索引 | [IndexRail](../components/shared/composite/IndexRail.svelte) 自行處理。目前位置的標記滑到新的刻度，靠近的刻度放大。 | 預設曲線，出現、標記和放大 250 ms，離開和還原 150 ms。 |
+| 側邊索引 | [IndexRail](../packages/shared/components/composite/IndexRail.svelte) 自行處理。目前位置的標記滑到新的刻度，靠近的刻度放大。 | 預設曲線，出現、標記和放大 250 ms，離開和還原 150 ms。 |
 | 手勢放開 | `springTo` 從放手的位置和速度繼續移動。 | 臨界阻尼 spring，依剩餘距離與速度停下。 |
 | 底部面板與背景 | `sheetIn / sheetOut` 搭配 `scrimIn / scrimOut`。面板上浮並淡入。關閉用同一套動畫倒過來：先沿原路退回，最後淡出。 | 預設曲線，面板和背景開啟 400 ms，一般關閉 250 ms。手勢關閉依速度調整。 |
 | 手機換頁 | `slideIn / slideOut`，移動距離、模糊和時間和電腦換頁相同。需保留頁面狀態時用 `slideAway / slideBack`。往後從右側進入，往前從左側進入。 | 預設曲線，進入和離開都是 250 ms。 |
@@ -246,7 +246,7 @@
 2. 用滑鼠、鍵盤和觸控完成主要操作。檢查焦點、停用狀態和按鈕的觸控範圍（電腦 32×32px、手機 44×44px）。
 3. 檢查字級都是表裡的偶數，排版用的 px 都是 4 的倍數（例外見[尺寸與間距](#4-尺寸與間距)）。
 4. 在動畫途中再次操作，並開啟「減少動態效果」重試。兩次的最終狀態應相同。
-5. 修改共用元件時，檢查使用它的頁面。可對照[入口網站](../components/hub/composite/HomeGrid.svelte)和 `/components/` 的[元件總覽](../components/hub/composite/Catalog.svelte)。
+5. 修改共用元件時，檢查使用它的頁面。可對照[入口網站](../src/components/composite/HomeGrid.svelte)和 `/components/` 的[元件總覽](../src/components/composite/Catalog.svelte)。
 
 ### 鍵盤與觸控驗收範例
 

@@ -1,13 +1,13 @@
 ---
 import Site from "../../layouts/Site.astro";
 import "../../styles/catalog.css";
-import TripCatalog from "../../../components/trip/composite/Catalog.svelte";
+import TripCatalog from "../../../projects/trip/src/components/composite/Catalog.svelte";
 import { NavBar } from "@toolbox/shared/ui";
 import { ic } from "@toolbox/shared/icons";
-import Catalog from "../../../components/hub/composite/Catalog.svelte";
-import HomeGrid from "../../../components/hub/composite/HomeGrid.svelte";
-import Spec from "../../../components/hub/composite/Spec.svelte";
-import Lesson from "../../../components/jp-verbs/composite/Lesson.astro";
+import Catalog from "../../components/composite/Catalog.svelte";
+import HomeGrid from "../../components/composite/HomeGrid.svelte";
+import Spec from "@toolbox/shared/Spec.svelte";
+import Lesson from "../../../projects/jp-verbs/src/components/composite/Lesson.astro";
 import data from "../../../projects/jp-verbs/src/data/jp-verbs.json";
 import type { VerbData } from "../../../projects/jp-verbs/src/pages/_types";
 import trip from "../../../projects/trip/project.json";
@@ -80,7 +80,7 @@ const items = Object.entries(pages).map(([key, page]) => ({
     {scope === "hub" && (
         <section>
             <h2>工具列表 HomeGrid</h2>
-            <p class="catalog-file"><code>components/hub/composite/HomeGrid.svelte</code></p>
+            <p class="catalog-file"><code>src/components/composite/HomeGrid.svelte</code></p>
             <p>上方的 FilterGroup 可以複選。卡片內的 Tag 只標示分類，點選卡片任一處都會前往工具（元件列表裡不會跳轉）。</p>
             <Spec name="HomeGrid" wide><HomeGrid client:load pages={[{ ...trip, slug: "trip" }, { ...verbs, slug: "jp-verbs" }]} /></Spec>
         </section>
@@ -88,7 +88,7 @@ const items = Object.entries(pages).map(([key, page]) => ({
     {scope === "jp-verbs" && (
         <section>
             <h2>課次 Lesson 與動詞列 VerbRow</h2>
-            <p class="catalog-file"><code>components/jp-verbs/composite/Lesson.astro</code>、<code>components/jp-verbs/composite/VerbRow.astro</code>、<code>components/jp-verbs/base/Icon.astro</code></p>
+            <p class="catalog-file"><code>projects/jp-verbs/src/components/composite/Lesson.astro</code>、<code>projects/jp-verbs/src/components/composite/VerbRow.astro</code>、<code>projects/jp-verbs/src/components/base/Icon.astro</code></p>
             <p>每課用一張表格對齊不同動詞變化。對照詞緊接在原詞下方，點選箭頭可收合對照列。</p>
             <Spec name="Lesson" note="每一列是 VerbRow" wide><div class="verbs"><Lesson section="demo" lesson={lesson} /></div></Spec>
         </section>

@@ -9,7 +9,7 @@
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
 import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion } from "@toolbox/shared/ui/motion";
-import TripCard from "../../../../../components/trip/composite/TripCard.svelte";
+import TripCard from "../../components/composite/TripCard.svelte";
 import type { Row } from "../timeline";
 
 export * from "@toolbox/shared/ui/motion";

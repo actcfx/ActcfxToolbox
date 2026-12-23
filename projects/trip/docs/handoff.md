@@ -4,7 +4,7 @@
 
 ## 1. 現在在做什麼
 
-- 旅攜歸（`projects/trip/`）以 `/trip/` 為唯一版本（元件在 [components/trip](../../../components/trip/)，資料和互動邏輯在 `src/design/`，目前正在從記憶體範例 `sample.ts` 串接至 `src/lib/` 與 Durable Object 後端）。
+- 旅攜歸（`projects/trip/`）以 `/trip/` 為唯一版本（元件在 [src/components](../src/components/)，資料和互動邏輯在 `src/design/`，目前正在從記憶體範例 `sample.ts` 串接至 `src/lib/` 與 Durable Object 後端）。
 - 目前的重點是行程表和景點池的互動：拖移改變順序、拖到別天、拖進拖出景點池、改變後重新計算交通和時間、各種動畫。
 - 設計原本以 Claude 畫布原型（https://claude.ai/artifact/QomJBJnFvQEGEbZma4U31f）為準；**2026-12-10 起暫停同步畫布，只改程式**，畫布已經落後程式很多。
 
@@ -17,7 +17,7 @@
 
 ## 3. 程式的結構
 
-Svelte 元件在 [components/trip/composite](../../../components/trip/composite/)。下表其餘相對路徑以 `src/design/` 為起點。
+Svelte 元件在 [src/components/composite](../src/components/composite/)。下表其餘相對路徑以 `src/design/` 為起點。
 
 | 檔案 | 內容 |
 |---|---|
@@ -28,7 +28,7 @@ Svelte 元件在 [components/trip/composite](../../../components/trip/composite/
 | `travel.ts` | 兩個地點之間的交通時間（現在是假資料，之後換成 Google Maps Routes API 或 Apple MapKit，介面不變） |
 | `shared.svelte.ts` | 電腦和手機共用的狀態（分頁、哪一天、打開的行程、篩選…），換版面時留著 |
 | `Desktop.svelte`、`Phone.svelte` | 電腦版、手機版的頁面（寬度 760px 以下用手機版） |
-| [Catalog.svelte](../../../components/trip/composite/Catalog.svelte) | 入口網站提供旅攜歸元件總覽（`/components/trip/`） |
+| [Catalog.svelte](../src/components/composite/Catalog.svelte) | 入口網站提供旅攜歸元件總覽（`/components/trip/`） |
 | `ui/` | [旅攜歸元件](../src/design/ui/index.ts)和[共用元件](../../../packages/shared/ui/index.ts)，用 `phone` 切換版面 |
 | `ui/reorder.ts` | 拖移的手勢和「放在第幾個」的判斷（`use:reorder`）；放的位置由列表自己畫 |
 | `ui/motion.ts` | 行程卡拖移和刪除動畫。[共用動畫](../../../packages/shared/ui/motion.ts)處理列表重新排列和換頁 |

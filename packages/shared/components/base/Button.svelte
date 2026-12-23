@@ -1,0 +1,217 @@
+<script lang="ts">
+    import Icon from "./Icon.svelte";
+    import { swapLabel } from "../../ui/motion";
+
+    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字；提供 href 時以連結呈現
+    // label 改變時（例如「複製」變成「已複製」），文字和寬度會自動播放替換動畫；回到原本的文字時方向相反
+    let {
+        label,
+        icon = "",
+        variant = "primary",
+        size = "md",
+        tone = "default",
+        href,
+        external = false,
+        disabled = false,
+        open,
+        onclick,
+    }: {
+        label: string;
+        icon?: string;
+        variant?: "primary" | "soft" | "link" | "floating" | "plain";
+        size?: "sm" | "md" | "lg";
+        tone?: "default" | "warn";
+        href?: string;
+        external?: boolean;
+        disabled?: boolean;
+        // 按鈕控制一塊會展開的內容時才給：打開中維持按下的底色
+        open?: boolean;
+        onclick?: () => void;
+    } = $props();
+
+    const fs = $derived({ sm: 14, md: 14, lg: 16 }[size]);
+    const glyph = $derived(size === "lg" ? 20 : 16);
+    // plain 是一般粗細，其他都是粗體；圖示跟著粗體加描邊（700 時線條多約 0.7px）
+    const stroke = $derived(variant === "plain" ? 0 : (0.7 * 56) / glyph);
+
+    let textEl: HTMLSpanElement | undefined = $state();
+    // 從最初到目前依序出現過的文字：新的 label 已經在裡面，就是回到原本的文字
+    let trail: string[] = [];
+    $effect(() => {
+        const next = label;
+        const shown = trail.at(-1);
+        if (shown === next) return;
+        const i = trail.indexOf(next);
+        trail = i < 0 ? [...trail, next] : trail.slice(0, i + 1);
+        if (shown !== undefined && textEl) swapLabel(textEl, shown, i >= 0);
+    });
+</script>
+
+{#if href}
+    <a
+        {href}
+        target={external ? "_blank" : undefined}
+        rel={external ? "noopener noreferrer" : undefined}
+        class="btn {variant} {size}"
+        class:warn={tone === "warn"}
+        {onclick}
+    >
+        {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
+        <span class="t" bind:this={textEl}>{label}</span>
+    </a>
+{:else}
+    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} class:open aria-expanded={open} {disabled} {onclick}>
+        {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
+        <span class="t" bind:this={textEl}>{label}</span>
+    </button>
+{/if}
+
+<style>
+    .btn {
+        position: relative;
+        box-sizing: border-box;
+        flex: none;
+        height: 36px;
+        padding: 0 12px;
+        border: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 14px;
+        font-weight: var(--bold);
+        white-space: nowrap;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .btn:hover {
+        text-decoration: none;
+    }
+    .sm {
+        height: 32px;
+        font-size: 14px;
+    }
+    /* 左右留白約高度的 1/3、圓角約高度的 0.22（取 4 的倍數）：sm 和預設是 12、8，lg 是 16、12 */
+    .lg {
+        height: 44px;
+        padding: 0 16px;
+        font-size: 16px;
+    }
+    .primary {
+        border-radius: 8px;
+        background: var(--accent);
+        color: var(--accent-ink);
+    }
+    .soft {
+        border-radius: 8px;
+        background: var(--sub);
+        color: var(--ink);
+    }
+    .link {
+        padding: 0 8px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--accent-text);
+    }
+    .floating {
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.2);
+    }
+    .plain {
+        padding: 0 8px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        font-weight: var(--regular);
+    }
+    .lg.primary,
+    .lg.soft,
+    .lg.link,
+    .lg.plain {
+        border-radius: 12px;
+    }
+    /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
+    .btn {
+        transition:
+            background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
+            color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    @media (hover: hover) {
+        .primary:hover,
+        .floating:hover {
+            background: var(--accent-hover);
+        }
+    }
+    .primary:active,
+    .floating:active {
+        background: var(--accent-press);
+    }
+    @media (hover: hover) {
+        .soft:hover {
+            background: var(--sub-hover);
+        }
+    }
+    .soft:active,
+    .soft.open {
+        background: var(--sub-press);
+    }
+    .soft.warn {
+        background: color-mix(in srgb, var(--warn) 14%, var(--sub));
+        color: var(--warn);
+    }
+    @media (hover: hover) {
+        .soft.warn:hover {
+            background: light-dark(color-mix(in srgb, var(--warn) 24%, var(--sub)), color-mix(in srgb, var(--warn) 32%, var(--sub)));
+            color: color-mix(in srgb, var(--warn), var(--ink) 55%);
+        }
+    }
+    .soft.warn:active {
+        background: light-dark(color-mix(in srgb, var(--warn) 34%, var(--sub)), color-mix(in srgb, var(--warn) 46%, var(--sub)));
+        color: color-mix(in srgb, var(--warn), var(--ink) 75%);
+    }
+    @media (hover: hover) {
+        .link:hover,
+        .plain:hover {
+            background: var(--ghost-hover);
+        }
+    }
+    .link:active,
+    .plain:active,
+    .link.open,
+    .plain.open {
+        background: var(--ghost-press);
+    }
+    .link.warn,
+    .plain.warn {
+        color: var(--warn);
+    }
+    /* 底色變深時，有顏色的字混進文字色，對比才有 4.5:1 */
+    .link {
+        --tone: var(--accent-text);
+    }
+    .link.warn,
+    .plain.warn {
+        --tone: var(--warn);
+    }
+    @media (hover: hover) {
+        .link:hover,
+        .plain.warn:hover {
+            color: color-mix(in srgb, var(--tone), var(--ink) 45%);
+        }
+    }
+    .link:active,
+    .plain.warn:active {
+        color: color-mix(in srgb, var(--tone), var(--ink) 75%);
+    }
+    .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+    .btn:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+</style>

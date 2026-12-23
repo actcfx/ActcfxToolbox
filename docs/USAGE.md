@@ -8,7 +8,8 @@
 
 - 入口網站：`src/`、`public/`、根目錄的 `astro.config.mjs`。
 - 專案：`projects/<slug>/`，每個專案有自己的 `package.json`、`astro.config.mjs`（`base: "/<slug>/"`）和 `project.json`（首頁卡片資訊）。
-- 共用的部分：`packages/shared/`（套件名稱 `@toolbox/shared`），包括 `PageMeta.astro`（`<head>` 的圖示與連結預覽標籤）、`site.json`（網站名稱與副標）和開發工具。
+- 共用的部分：`packages/shared/`（套件名稱 `@toolbox/shared`），包括 `PageMeta.astro`（`<head>` 的圖示與連結預覽標籤）、`site.json`（網站名稱與副標）、共用元件（`components/`）和開發工具。
+- 元件放在使用它的地方：共用元件在 `packages/shared/components/`，專案專用的在 `projects/<slug>/src/components/`，入口網站的在 `src/components/`。專案只引用自己的檔案和 `@toolbox/shared`，不引用其他專案或入口網站。
 - 網站圖示和連結預覽圖只放在入口網站的 `public/`，專案用絕對路徑（`/favicon.svg`、`/og/<slug>.png`）引用。
 
 每個專案只要符合下面的約定，就可以被入口網站建置和部署，不管它用什麼工具做：
@@ -53,7 +54,7 @@
 `npm run dev` 開的開發伺服器會打開 Svelte Inspector（`scripts/dev.mjs` 設定環境變數 `SVELTE_INSPECTOR_TOGGLE`）：
 
 1. 在頁面上按一下 Cmd+X（Linux 和 Windows 是 Super 鍵或 Windows 鍵 + X），打開檢查模式。
-2. 把滑鼠移到元素上，會顯示那個 Svelte 元件的檔案和行數，例如 `components/shared/base/Button.svelte:42`。路徑的 `shared`、`trip` 是元件屬於哪裡，`base`、`composite` 是基礎元件或組合元件。
+2. 把滑鼠移到元素上，會顯示那個 Svelte 元件的檔案和行數，例如 `packages/shared/components/base/Button.svelte:42`。路徑開頭是元件屬於哪個套件或專案，`base`、`composite` 是基礎元件或組合元件。
 3. 點一下或按 Enter，在編輯器裡打開那個檔案；方向鍵上、下移到外層或內層的元件。
 4. 按 Esc 或再按一次 Cmd+X 關掉。按住 Cmd+X 不放時，放開就會關掉。
 
@@ -98,8 +99,8 @@
 **修改首頁**：網站名稱與副標在 `packages/shared/site.json`；首頁在 `src/pages/index.astro`；404 在 `src/pages/404.astro`；共用版型在 `src/layouts/Site.astro`；樣式在 `src/styles/home.css`。
 
 **旅攜歸**（`projects/trip/`）：
-- 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面元件位於 [components/trip](../components/trip/)，資料和互動邏輯在 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、範例資料 `sample.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件匯出入口 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
-- 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../components/hub/composite/Catalog.svelte)、[旅攜歸範例](../components/trip/composite/Catalog.svelte)）。
+- 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面元件位於 [src/components](../projects/trip/src/components/)，資料和互動邏輯在 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、範例資料 `sample.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件匯出入口 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
+- 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../src/components/composite/Catalog.svelte)、[旅攜歸範例](../projects/trip/src/components/composite/Catalog.svelte)）。
 - 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 所有修改都經過 `src/lib/ops.ts`：每個操作是一個 Yjs transaction，並寫一筆變更紀錄。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
@@ -108,9 +109,9 @@
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`（需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
 **日語動詞整理**（`projects/jp-verbs/`）：
-- 舊版例外：[Icon.astro](../components/jp-verbs/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
+- 舊版例外：[Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
 - 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。
-- 頁面在 `src/pages/index.astro`，表格由 [Lesson.astro](../components/jp-verbs/composite/Lesson.astro) 和 [VerbRow.astro](../components/jp-verbs/composite/VerbRow.astro) 產生，資料型別在 `_types.ts`。
+- 頁面在 `src/pages/index.astro`，表格由 [Lesson.astro](../projects/jp-verbs/src/components/composite/Lesson.astro) 和 [VerbRow.astro](../projects/jp-verbs/src/components/composite/VerbRow.astro) 產生，資料型別在 `_types.ts`。
 - 樣式在 `src/pages/_jp-verbs.css`；互動程式在 `src/pages/_scripts/`（`_main.js`：頂欄、索引、折疊、課次總覽；`_layout.js`：版面切換、換行動畫、保持畫面位置；`_ui.js`：提示框、說明區塊動畫；`_head-*.js`：第一次顯示前就要執行的部分）。
 - 互動程式之後會改寫成 Svelte 元件。
 
@@ -180,12 +181,13 @@
 src/pages/index.astro、404.astro  入口網站的首頁、404
 src/layouts/Site.astro         入口網站的版型
 src/styles/home.css            入口網站的樣式
-components/shared/base/        共用基礎元件（各專案預設只建立 composite/）
-components/<scope>/composite/  組合元件
+src/components/composite/      入口網站的元件：首頁卡片、共用元件總覽
 public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
-packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、共用元件、版本號計算模組與 dev/ 工具
+projects/<slug>/src/components/  專案專用的元件（預設只建立 composite/）
+packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、版本號計算模組與 dev/ 工具
+packages/shared/components/         共用元件：base/ 基礎元件、composite/ 組合元件（從 ui/index.ts 匯出）
 .github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
 version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
 assets/favicon.svg             分頁圖示的原始檔

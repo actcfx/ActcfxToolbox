@@ -23,6 +23,8 @@
         "./ui/glide": "./ui/glide.ts",
         "./ui/swipe.svelte": "./ui/swipe.svelte.ts",
         "./ui/timeInput": "./ui/timeInput.ts",
-        "./ui/dateInput": "./ui/dateInput.ts"
+        "./ui/dateInput": "./ui/dateInput.ts",
+        "./Spec.svelte": "./components/composite/Spec.svelte",
+        "./ui/scrollbar": "./ui/scrollbar.ts"
     }
 }

@@ -3,9 +3,9 @@
 // 動詞表由 LessonTable 和 VerbEntry（共用元件組成）在建置時產生 HTML；展開和收起在 _new.ts。
 import PageMeta from "@toolbox/shared/PageMeta.astro";
 import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
-import VerbsTop from "../../../../components/jp-verbs/composite/VerbsTop.svelte";
+import VerbsTop from "../components/composite/VerbsTop.svelte";
 import { IndexRail, type RailGroup } from "@toolbox/shared/ui";
-import LessonTable from "../../../../components/jp-verbs/composite/LessonTable.svelte";
+import LessonTable from "../components/composite/LessonTable.svelte";
 import meta from "../../project.json";
 import raw from "../data/jp-verbs.json";
 import type { VerbData } from "./_types";

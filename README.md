@@ -67,8 +67,7 @@ npm run dev -- trip
 src/                入口網站頁面（首頁、404）、版型與樣式
 public/             靜態資源（網站圖示、web manifest、Open Graph 預覽圖）
 projects/           各獨立工具專案（trip、jp-verbs）
-components/         基礎元件集中在 shared/base，組合元件依使用範圍分類
-packages/shared/    共用 UI 匯出入口、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
+packages/shared/    共用元件（components/）、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
 worker/             Cloudflare Worker 入口，依 /<slug>/api/* 分派後端 API
 scripts/            多專案開發、建置、新增專案、圖示、預覽圖與版本發布腳本
 docs/USAGE.md       完整維護、架構約定與 Cloudflare 部署說明
