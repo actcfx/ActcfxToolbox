@@ -5,7 +5,8 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import YProvider from "y-partyserver/provider";
 import type { TripDoc } from "./schema";
 import { AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "./ops";
-import { importPlain, isEmpty, logArray, rootMap, type LogEntry } from "./ydoc";
+import { createUndoManager } from "./undo";
+import { importPlain, isEmpty, logArray, type LogEntry } from "./ydoc";
 import { resolveWho, saveEntry, type TripEntry } from "./trips";
 
 export type SyncStatus = "local" | "connecting" | "connected" | "offline" | "denied";
@@ -60,11 +61,8 @@ export class TripStore {
     constructor(entry: TripEntry) {
         this.entry = entry;
         this.me = readMe(entry.localId);
-        this.#undo = new Y.UndoManager(rootMap(this.doc), { trackedOrigins: new Set([LOCAL_ORIGIN]), captureTimeout: 0 });
-        const refreshUndo = () => {
-            this.canUndo = this.#undo.canUndo();
-            this.canRedo = this.#undo.canRedo();
-        };
+        this.#undo = createUndoManager(this.doc);
+        const refreshUndo = () => this.#refreshUndo();
         this.#undo.on("stack-item-added", refreshUndo);
         this.#undo.on("stack-item-popped", refreshUndo);
         this.#undo.on("stack-cleared", refreshUndo);
@@ -258,15 +256,23 @@ export class TripStore {
         this.refresh();
     }
 
+    // 復原時如果每一步都被其他人的修改蓋掉，Yjs 不會發出事件，所以復原和重做之後也要更新
+    #refreshUndo() {
+        this.canUndo = this.#undo.canUndo();
+        this.canRedo = this.#undo.canRedo();
+    }
+
     undo() {
         if (this.readonly) return;
         this.#undo.undo();
+        this.#refreshUndo();
         this.refresh();
     }
 
     redo() {
         if (this.readonly) return;
         this.#undo.redo();
+        this.#refreshUndo();
         this.refresh();
     }
 

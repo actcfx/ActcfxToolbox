@@ -266,6 +266,34 @@ describe("行程狀態：交通時間", () => {
         expect(order.isShared()).toBe(false);
     });
 
+    it("改成自動計算後，復原只還原交通方式，不影響前一個修改", async () => {
+        await open();
+        const [travel, back] = [rawItem(0, "skytree")?.travel, order.rawTripDoc()!.days[0].back];
+        const day2 = dayIds(1);
+        order.moveItem(1)(day2[0], 2);
+        await settle();
+        const moved = dayIds(1);
+        expect(moved).not.toEqual(day2);
+
+        order.autoCalcTravel(0, "skytree", "drive");
+        await settle();
+        order.undo();
+        expect(rawItem(0, "skytree")?.travel).toEqual(travel);
+        expect(dayIds(1)).toEqual(moved);
+        order.redo();
+        expect(rawItem(0, "skytree")?.travel?.mode).toBe("drive");
+        order.undo();
+
+        order.autoCalcTravel(0, "hotel-pm", "walk");
+        await settle();
+        order.undo();
+        expect(order.rawTripDoc()!.days[0].back).toEqual(back);
+        expect(dayIds(1)).toEqual(moved);
+        order.undo();
+        expect(dayIds(1)).toEqual(day2);
+        expect(order.canUndo()).toBe(false);
+    });
+
     it("可以查詢路線時，寫入查詢結果，而且不占用復原紀錄", async () => {
         const route = vi.fn((_init?: RequestInit) => ({ minutes: 17, distance: 1800, source: "google" }));
         await open((url, init) => {
