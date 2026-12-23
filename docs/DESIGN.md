@@ -85,7 +85,7 @@
 
 **排版用的 px 一律是 4 的倍數**：間距（`padding`、`margin`、`gap`）、寬、高、圓角、位置和位移都一樣。不是 4 的倍數時，改成最接近的 4 的倍數；剛好在中間時（例如 6、10、14px）往下取。
 
-間距、圓角、字級和控制項高度都有變數，寫在 [tokens.css](../packages/shared/tokens.css)。元件引用變數，不直接寫數字。
+間距、圓角、字級和控制項高度都有變數，寫在 [tokens.css](../packages/shared/tokens.css)。元件引用變數，不直接寫數字；間距、圓角、字級和行高由單元測試 [design-tokens.test.ts](../projects/trip/tests/design-tokens.test.ts) 檢查，`npm test -w @toolbox/trip` 會執行。
 
 | 項目 | 可用的值 |
 |---|---|
