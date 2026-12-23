@@ -38,7 +38,7 @@ async function run() {
         await chapters.locator('[href="#motion"]').click();
         await chapters.locator('[href="#motion"][aria-current="location"]').waitFor();
         await page.waitForFunction(() => window.slides.includes("頁內章節"));
-        await page.locator(".site-head button").click();
+        await page.locator(".site-head .only-desktop button").click();
         await page.waitForSelector('html[data-theme="dark"]');
         await tabs.locator('[href="/components/trip/"]').press("Enter");
         await tabs.locator('[href="/components/trip/"][aria-current="page"]').waitFor();
@@ -46,7 +46,7 @@ async function run() {
         assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
         console.log("PASS chapter and page glide, keyboard navigation, theme");
 
-        const preview = page.locator('[data-subcomp="TopBar"] header');
+        const preview = page.locator('[data-comp="TopBar"] header').first();
         await preview.waitFor();
         await page.locator("#navigation").evaluate(node => node.scrollIntoView());
         await chapters.locator('[href="#navigation"][aria-current="location"]').waitFor();
