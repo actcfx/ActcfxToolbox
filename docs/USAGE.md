@@ -192,7 +192,6 @@ packages/shared/components/         共用元件：base/ 基礎元件、composit
 version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
 assets/favicon.svg             分頁圖示的原始檔
 assets/icon.svg                主畫面圖示的原始檔
-assets/icon-toolbox.svg        舊版圖示（北極狐趴在工具提箱裡），留著備用，不會被 npm run icons 使用
 astro.config.mjs               入口網站的 Astro 設定
 scripts/projects.mjs           列出 projects/ 底下的專案
 scripts/build.mjs              建置入口網站和全部專案，合併到 dist/
