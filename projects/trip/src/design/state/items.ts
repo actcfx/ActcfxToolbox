@@ -1,0 +1,405 @@
+// 每天的行程和早晚的飯店：移動、複製、刪除、新增和修改。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
+import { parseTimeMin } from "@toolbox/shared/ui/timeInput";
+import { readDoc } from "../../lib/ops";
+import type { TripStore } from "../../lib/store.svelte";
+import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
+import { travelMin } from "../timeline";
+import { emptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft } from "../itemPatch";
+import { hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
+import { dayItemsArr, docRef, nextId, session, stripNulls } from "./base.svelte";
+import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
+import { placeDetails, shownDays } from "./view.svelte";
+import { effectiveAddressOf, infoAddressOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
+
+export const moveItem =
+    (di: number) =>
+    (id: string, to: number): string => {
+        const ref = docRef();
+        if (!ref) return id;
+        const { store } = ref;
+        store.transact(`調整第 ${di + 1} 天順序`, () => {
+            const itemsArr = dayItemsArr(store, di);
+            if (!itemsArr) return;
+            const curIdx = indexIn(itemsArr, id);
+            if (curIdx < 0) return;
+            const data = itemsArr.get(curIdx).toJSON();
+            itemsArr.delete(curIdx, 1);
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(data)]);
+        });
+        syncTravels(di);
+        return id;
+    };
+
+export function moveToDay(from: number, id: string, to: number, at: number): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    if (!doc.days[from]?.items.some((x) => x.id === id) || !doc.days[to]) return undefined;
+    store.transact(`將行程移至第 ${to + 1} 天`, () => {
+        const srcArr = dayItemsArr(store, from);
+        const dstArr = dayItemsArr(store, to);
+        if (!srcArr || !dstArr) return;
+        const idx = indexIn(srcArr, id);
+        if (idx < 0) return;
+        const data = srcArr.get(idx).toJSON();
+        srcArr.delete(idx, 1);
+        const pos = Math.max(0, Math.min(at, dstArr.length));
+        dstArr.insert(pos, [mapFrom(data)]);
+    });
+    syncTravels(from);
+    syncTravels(to);
+    return id;
+}
+
+export const removeItem =
+    (n: string) =>
+    (id: string): void => {
+        const ref = docRef();
+        if (!ref) return;
+        const di = Number(n.replace(/^D/, "")) - 1;
+        if (!Number.isInteger(di) || di < 0 || !ref.doc.days[di]) return;
+        const { store } = ref;
+        store.transact(`從 ${n} 刪除行程`, () => {
+            const itemsArr = dayItemsArr(store, di);
+            if (!itemsArr) return;
+            const idx = indexIn(itemsArr, id);
+            if (idx >= 0) itemsArr.delete(idx, 1);
+        });
+        syncTravels(di);
+    };
+
+export function duplicateItem(di: number, id: string): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const rawItems = doc.days[di]?.items ?? [];
+    const at = rawItems.findIndex((x) => x.id === id);
+    if (at < 0) return undefined;
+    const src = rawItems[at];
+    const copyId = nextId("copy");
+    const origin = src.origin || src.id;
+    const copyData: Record<string, unknown> = { id: copyId, origin };
+    if (src.place) copyData.place = src.place;
+    if (src.title) copyData.title = src.title;
+    if (src.category) copyData.category = src.category;
+    if (src.priority) copyData.priority = src.priority;
+    if (src.duration !== undefined) copyData.duration = src.duration;
+    if (src.queue !== undefined) copyData.queue = src.queue;
+    if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
+    if (src.clear) copyData.clear = src.clear;
+    if (src.hold !== undefined) copyData.hold = src.hold;
+    if (src.flight) copyData.flight = src.flight;
+    if (src.subs?.length) copyData.subs = src.subs;
+    if (src.backups?.length) copyData.backups = src.backups;
+    if (src.info?.length) copyData.info = src.info;
+    if (src.tips?.length) copyData.tips = src.tips;
+    if (src.notes) copyData.notes = src.notes;
+
+    store.transact(`複製第 ${di + 1} 天的行程`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) itemsArr.insert(at + 1, [mapFrom(copyData)]);
+    });
+    syncTravels(di);
+    return copyId;
+}
+
+function insertIndexBeforeDepart(di: number, isDepart = false): number {
+    const items = shownDays()[di]?.items ?? [];
+    if (isDepart) return items.length;
+    const dep = items.findIndex((x) => x.flight === "depart");
+    return dep === -1 ? items.length : dep;
+}
+
+const durMin = (t?: string) => (t ? travelMin(t) : 0);
+
+export const endOfViewItem = (it: { end?: string; time?: string; clear?: string }) => {
+    const end = it.end || it.time || "";
+    return it.clear && end ? addTimeMin(end, durMin(it.clear)) : end;
+};
+
+function addTimeMin(t: string, m: number): string {
+    const [h, min] = t.split(":").map(Number);
+    const total = h * 60 + min + m;
+    return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+}
+
+const queueOfTag = (tag: string) => Number((tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
+
+export function autoStartOf(di: number, id?: string): string {
+    const d = shownDays()[di];
+    if (!d) return "09:00";
+    const checkout = !!d.start && (!d.back || d.back.name !== d.start.name);
+    if (!id) {
+        const at = insertIndexBeforeDepart(di);
+        const prev = at > 0 ? d.items[at - 1] : null;
+        const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+        return prevEnd || "09:00";
+    }
+    const idx = d.items.findIndex((x) => x.id === id);
+    if (idx === -1) return "";
+    const it = d.items[idx];
+    const prev = idx > 0 ? d.items[idx - 1] : null;
+    const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+    if (!prevEnd) return idx === 0 && !d.start ? "09:00" : it.time || "09:00";
+    const tr = travelMin((it.travel || "").split("・")[0]);
+    const lead = durMin(it.lead) + queueOfTag(it.tag);
+    return addTimeMin(prevEnd, tr + lead);
+}
+
+export function draftForItem(di: number, id: string): ItemEditorDraft | null {
+    const d = shownDays()[di];
+    if (!d) return null;
+    const pDets = placeDetails();
+    if (id === "hotel-am" && d.start) {
+        const checkout = di === shownDays().length - 1 || !d.back || d.back.name !== d.start.name;
+        return hotelToDraft("hotel-am", di, d.start.name, d.start.time, checkout, pDets[d.start.name]);
+    }
+    if (id === "hotel-pm" && d.back) {
+        const backTime = ((d.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1] || "";
+        return hotelToDraft("hotel-pm", di, d.back.name, backTime, false, pDets[d.back.name]);
+    }
+    const it = d.items.find((x) => x.id === id);
+    if (!it) return null;
+    return itemToDraft(it, di, autoStartOf(di, id), it.detail || pDets[it.name]);
+}
+
+export function draftForCreate(di: number): ItemEditorDraft {
+    return emptyDraft(di, autoStartOf(di));
+}
+
+export function updateItem(di: number, id: string, res: ItemEditorResult): string {
+    const ref = docRef();
+    if (!ref) return id;
+    const { store, doc } = ref;
+    const srcDay = doc.days[di];
+    const oldIdx = srcDay?.items.findIndex((x) => x.id === id) ?? -1;
+    const rawItem = oldIdx >= 0 ? srcDay.items[oldIdx] : null;
+    if (!rawItem || !srcDay) return id;
+
+    const placesById = new Map(doc.places.map((p) => [p.id, p]));
+    const place = rawItem.place ? placesById.get(rawItem.place) : undefined;
+    const resolvedPlaceName = rawItem.title || place?.name || "";
+    const oldCurName = placeNameOfRawItem(rawItem, placesById);
+    const oldStartName = (srcDay.startPlace ? placesById.get(srcDay.startPlace)?.name : undefined) ?? srcDay.startName ?? "";
+    const oldBackName = (srcDay.back?.place ? placesById.get(srcDay.back.place)?.name : undefined) ?? srcDay.back?.name ?? "";
+    const oldPrevName = oldIdx > 0 ? placeNameOfRawItem(srcDay.items[oldIdx - 1], placesById) : oldStartName;
+    const oldNextName = oldIdx + 1 < srcDay.items.length ? placeNameOfRawItem(srcDay.items[oldIdx + 1], placesById) : oldBackName;
+    const oldAddr = effectiveAddressOf(rawItem.info, place);
+    const newAddr = infoAddressOf(res.info) || res.place?.address?.trim() || "";
+    const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
+    const patch = itemResultToDocPatch(rawItem, resolvedPlaceName, res, effStart);
+    const isDep = rawItem.flight === "depart" || res.flight === "depart";
+    const locationChanged = !!res.place || res.name.trim() !== resolvedPlaceName || newAddr !== oldAddr || res.dayIndex !== di;
+    const timeChanged =
+        (patch.start ?? undefined) !== rawItem.start ||
+        (patch.end ?? undefined) !== rawItem.end ||
+        (patch.duration ?? undefined) !== rawItem.duration ||
+        (patch.queue ?? undefined) !== rawItem.queue ||
+        (patch.leadTime ?? undefined) !== rawItem.leadTime ||
+        JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
+    const pairsToClear: [string, string][] = [];
+    const curNameAfter = res.place?.name || res.name.trim() || oldCurName;
+
+    store.transact(`修改「${res.name.trim() || resolvedPlaceName || id}」`, () => {
+        if (res.place) {
+            const pid = upsertResolvedPlace(store, res.place);
+            patch.place = pid;
+            patch.title = res.name.trim() === res.place.name ? null : res.name.trim();
+            if (rawItem.place !== pid && !rawItem.travel?.pinned) {
+                patch.travel = null;
+            }
+        } else if (rawItem.place && newAddr && newAddr !== oldAddr) {
+            if (!place?.address?.trim() || place.address.trim() === oldAddr) {
+                const placesArr = list(rootMap(store.doc), "places");
+                const pIdx = indexIn(placesArr, rawItem.place);
+                if (pIdx >= 0) patchYMap(placesArr.get(pIdx), { address: newAddr });
+            }
+        }
+        const daysArr = list(rootMap(store.doc), "days");
+        const srcDayMap = daysArr.get(di);
+        const srcArr = srcDayMap ? list(srcDayMap, "items") : undefined;
+        if (!srcDayMap || !srcArr) return;
+        const idx = indexIn(srcArr, id);
+        if (idx < 0) return;
+        const m = srcArr.get(idx);
+        patchYMap(m, patch);
+
+        if (res.dayIndex !== di) {
+            const dstDayMap = daysArr.get(res.dayIndex);
+            const dstArr = dstDayMap ? list(dstDayMap, "items") : undefined;
+            if (!dstDayMap || !dstArr) return;
+            const data = m.toJSON();
+            srcArr.delete(idx, 1);
+            if (idx < srcArr.length) resetUnpinnedItemTravel(srcArr.get(idx));
+            else resetUnpinnedBackTravel(srcDayMap);
+
+            const at = insertIndexBeforeDepart(res.dayIndex, isDep);
+            const newPos = Math.max(0, Math.min(at, dstArr.length));
+            dstArr.insert(newPos, [mapFrom(data)]);
+            resetUnpinnedItemTravel(dstArr.get(newPos));
+            if (newPos + 1 < dstArr.length) resetUnpinnedItemTravel(dstArr.get(newPos + 1));
+            else resetUnpinnedBackTravel(dstDayMap);
+
+            const afterDoc = readDoc(store.doc);
+            const afterPlaces = new Map(afterDoc.places.map((p) => [p.id, p]));
+            const dstDay = afterDoc.days[res.dayIndex];
+            const dstStart = (dstDay?.startPlace ? afterPlaces.get(dstDay.startPlace)?.name : undefined) ?? dstDay?.startName ?? "";
+            const dstBack = (dstDay?.back?.place ? afterPlaces.get(dstDay.back.place)?.name : undefined) ?? dstDay?.back?.name ?? "";
+            const newPrev = newPos > 0 ? placeNameOfRawItem(dstDay?.items[newPos - 1], afterPlaces) : dstStart;
+            const newNext = dstDay && newPos + 1 < dstDay.items.length ? placeNameOfRawItem(dstDay.items[newPos + 1], afterPlaces) : dstBack;
+            pairsToClear.push([oldPrevName, oldCurName], [oldCurName, oldNextName], [oldPrevName, oldNextName], [newPrev, curNameAfter], [curNameAfter, newNext]);
+        } else if (locationChanged) {
+            resetUnpinnedItemTravel(srcArr.get(idx));
+            if (idx + 1 < srcArr.length) resetUnpinnedItemTravel(srcArr.get(idx + 1));
+            else resetUnpinnedBackTravel(srcDayMap);
+            pairsToClear.push([oldPrevName, oldCurName], [oldCurName, oldNextName], [oldPrevName, curNameAfter], [curNameAfter, oldNextName]);
+        } else if (session.routesApiAvailable && timeChanged) {
+            resetUnpinnedItemTravel(srcArr.get(idx), { onlyUnavailable: true });
+            if (idx + 1 < srcArr.length) resetUnpinnedItemTravel(srcArr.get(idx + 1), { onlyTransitOrUnavailable: true });
+            else resetUnpinnedBackTravel(srcDayMap, { onlyTransitOrUnavailable: true });
+            pairsToClear.push([oldPrevName, oldCurName], [oldCurName, oldNextName]);
+        } else {
+            resetUnpinnedItemTravel(srcArr.get(idx), { onlyUnavailable: true });
+            if (idx + 1 < srcArr.length) resetUnpinnedItemTravel(srcArr.get(idx + 1), { onlyUnavailable: true });
+            else resetUnpinnedBackTravel(srcDayMap, { onlyUnavailable: true });
+        }
+    });
+    for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
+    syncTravels(di);
+    if (res.dayIndex !== di) syncTravels(res.dayIndex);
+    return id;
+}
+
+export function createItem(res: ItemEditorResult): string {
+    const ref = docRef();
+    const di = res.dayIndex;
+    const id = nextId("new");
+    if (!ref) return id;
+    const { store } = ref;
+    const effStart = autoStartOf(di);
+    const patch = stripNulls(itemResultToDocPatch(null, "", res, effStart));
+    const at = insertIndexBeforeDepart(di, res.flight === "depart");
+    const pairsToClear: [string, string][] = [];
+
+    store.transact(`新增行程「${res.name.trim()}」`, () => {
+        if (res.place) {
+            const pid = upsertResolvedPlace(store, res.place);
+            patch.place = pid;
+            if (res.name.trim() === res.place.name) delete patch.title;
+        }
+        const dayMap = list(rootMap(store.doc), "days").get(di);
+        const itemsArr = dayMap ? list(dayMap, "items") : undefined;
+        if (!dayMap || !itemsArr) return;
+        const pos = Math.max(0, Math.min(at, itemsArr.length));
+        itemsArr.insert(pos, [mapFrom({ ...patch, id })]);
+        if (pos + 1 < itemsArr.length) resetUnpinnedItemTravel(itemsArr.get(pos + 1));
+        else resetUnpinnedBackTravel(dayMap);
+
+        const afterDoc = readDoc(store.doc);
+        const afterPlaces = new Map(afterDoc.places.map((p) => [p.id, p]));
+        const curDay = afterDoc.days[di];
+        const startName = (curDay?.startPlace ? afterPlaces.get(curDay.startPlace)?.name : undefined) ?? curDay?.startName ?? "";
+        const backName = (curDay?.back?.place ? afterPlaces.get(curDay.back.place)?.name : undefined) ?? curDay?.back?.name ?? "";
+        const prevName = pos > 0 ? placeNameOfRawItem(curDay?.items[pos - 1], afterPlaces) : startName;
+        const newName = placeNameOfRawItem(curDay?.items[pos], afterPlaces);
+        const nextName = curDay && pos + 1 < curDay.items.length ? placeNameOfRawItem(curDay.items[pos + 1], afterPlaces) : backName;
+        pairsToClear.push([prevName, newName], [newName, nextName]);
+    });
+    for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
+    syncTravels(di);
+    return id;
+}
+
+function upsertHotelPlace(
+    store: TripStore,
+    targetName: string,
+    curPlaceId: string | undefined,
+    placePatch: { info: unknown[]; tips: unknown[] },
+    nextAddr?: string,
+): string {
+    const placesArr = list(rootMap(store.doc), "places");
+    const doc = readDoc(store.doc);
+    let placeId: string | undefined;
+    const byName = doc.places.find((p) => p.name === targetName);
+    if (byName) {
+        placeId = byName.id;
+    } else if (curPlaceId && doc.places.find((p) => p.id === curPlaceId)?.name === targetName) {
+        placeId = curPlaceId;
+    }
+    const addrPatch = nextAddr !== undefined ? { address: nextAddr || null } : {};
+    if (placeId) {
+        const idx = indexIn(placesArr, placeId);
+        if (idx >= 0) patchYMap(placesArr.get(idx), { ...placePatch, ...addrPatch });
+        return placeId;
+    }
+    const newPid = nextId("p_hotel");
+    placesArr.push([mapFrom({ id: newPid, name: targetName, category: "hotel", ...placePatch, ...(nextAddr ? { address: nextAddr } : {}) })]);
+    return newPid;
+}
+
+export function updateHotel(di: number, kind: "hotel-am" | "hotel-pm", res: ItemEditorResult): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const vd = shownDays()[di];
+    if (!vd) return;
+    const schemaDay = doc.days[di];
+    const placesById = new Map(doc.places.map((p) => [p.id, p]));
+    const cleanName = res.name.trim();
+    const placePatch = hotelResultToPlacePatch(res);
+    const newAddr = infoAddressOf(res.info) || res.place?.address?.trim() || "";
+    const pairsToClear: [string, string][] = [];
+
+    if (kind === "hotel-am" && vd.start) {
+        const targetName = cleanName || vd.start.name;
+        const oldHotelName = vd.start.name;
+        const oldPlace = schemaDay?.startPlace ? placesById.get(schemaDay.startPlace) : doc.places.find((p) => p.name === oldHotelName);
+        const oldAddr = effectiveAddressOf(oldPlace?.info, oldPlace);
+        const nextTime = res.start && parseTimeMin(res.start) !== null ? res.start : vd.start.time;
+        const locationChanged = !!res.place || targetName !== oldHotelName || newAddr !== oldAddr;
+        const timeChanged = nextTime !== vd.start.time;
+        const firstName = schemaDay?.items.length ? placeNameOfRawItem(schemaDay.items[0], placesById) : "";
+        store.transact(`修改出發飯店「${targetName}」`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const pid = res.place
+                ? upsertResolvedPlace(store, res.place, placePatch)
+                : upsertHotelPlace(store, targetName, schemaDay?.startPlace, placePatch, newAddr !== oldAddr ? newAddr : undefined);
+            dayMap.set("startTime", nextTime);
+            dayMap.set("startPlace", pid);
+            const placeName = res.place?.name || readDoc(store.doc).places.find((p) => p.id === pid)?.name;
+            if (targetName !== placeName) dayMap.set("startName", targetName);
+            else dayMap.delete("startName");
+            if (firstName && (locationChanged || (session.routesApiAvailable && timeChanged))) {
+                const itemsArr = list(dayMap, "items");
+                resetUnpinnedItemTravel(itemsArr.get(0), locationChanged ? undefined : { onlyTransitOrUnavailable: true });
+                pairsToClear.push([oldHotelName, firstName], [targetName, firstName]);
+            }
+        });
+        for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
+        syncTravels(di);
+    } else if (kind === "hotel-pm" && vd.back) {
+        const targetName = cleanName || vd.back.name;
+        const oldHotelName = vd.back.name;
+        const oldPlace = schemaDay?.back?.place ? placesById.get(schemaDay.back.place) : doc.places.find((p) => p.name === oldHotelName);
+        const oldAddr = effectiveAddressOf(oldPlace?.info, oldPlace);
+        const locationChanged = !!res.place || targetName !== oldHotelName || newAddr !== oldAddr;
+        const lastName = schemaDay?.items.length ? placeNameOfRawItem(schemaDay.items[schemaDay.items.length - 1], placesById) : "";
+        store.transact(`修改回程飯店「${targetName}」`, () => {
+            const dayMap = list(rootMap(store.doc), "days").get(di);
+            if (!dayMap) return;
+            const curBack = (schemaDay?.back ?? {}) as Record<string, unknown>;
+            const pid = res.place
+                ? upsertResolvedPlace(store, res.place, placePatch)
+                : upsertHotelPlace(store, targetName, curBack.place as string | undefined, placePatch, newAddr !== oldAddr ? newAddr : undefined);
+            dayMap.set("back", { ...curBack, place: pid, name: targetName });
+            if (lastName && locationChanged) {
+                resetUnpinnedBackTravel(dayMap);
+                pairsToClear.push([lastName, oldHotelName], [lastName, targetName]);
+            }
+        });
+        for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
+        syncTravels(di);
+    }
+}
