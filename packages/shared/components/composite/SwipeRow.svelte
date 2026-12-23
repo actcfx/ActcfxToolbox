@@ -23,7 +23,7 @@
         dragId,
         cover = "var(--bg)",
         gap = 0,
-        radius = 0,
+        radius = "0",
         shadow = false,
         collapse: canCollapse = true,
         onband,
@@ -39,7 +39,7 @@
         dragId?: string;
         cover?: string;
         gap?: number;
-        radius?: number;
+        radius?: string;
         shadow?: boolean;
         collapse?: boolean;
         onband?: (x: number) => void;
@@ -345,7 +345,7 @@
     });
 </script>
 
-<div class="sr" class:shadow bind:this={wrap} style:border-radius="{radius}px">
+<div class="sr" class:shadow bind:this={wrap} style:border-radius={radius}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
         class="slide"
@@ -436,7 +436,7 @@
         align-items: center;
         justify-content: center;
         color: #ffffff;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         white-space: nowrap;
         cursor: pointer;
@@ -446,7 +446,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .sw.copy {
         background: var(--swipe-copy);

@@ -40,11 +40,11 @@
         align-items: center;
         justify-content: center;
         flex: none;
-        height: 32px;
-        padding: 0 12px;
+        height: var(--control-s);
+        padding: 0 var(--space-3);
         border: 0;
-        border-radius: 8px;
-        font-size: 14px;
+        border-radius: var(--radius-s);
+        font-size: var(--text-s);
         font-weight: var(--regular);
         white-space: nowrap;
         cursor: pointer;
@@ -52,9 +52,9 @@
         color: var(--ink2);
     }
     .sm {
-        height: 28px;
-        padding: 0 8px;
-        font-size: 12px;
+        height: var(--control-xs);
+        padding: 0 var(--space-2);
+        font-size: var(--text-xs);
     }
     .on {
         background: var(--chip-on);

@@ -59,7 +59,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 24px;
+        padding: var(--space-6);
         background: var(--scrim);
     }
     .dialog {
@@ -67,7 +67,7 @@
         max-height: calc(100dvh - 48px);
         display: flex;
         flex-direction: column;
-        border-radius: 16px;
+        border-radius: var(--radius-l);
         background: var(--panel);
         color: var(--ink);
         box-shadow: var(--pop-shadow);
@@ -78,12 +78,12 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 16px 16px 12px 20px;
+        gap: var(--space-3);
+        padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
     }
     .head h2 {
         margin: 0;
-        font-size: 18px;
+        font-size: var(--text-l);
         font-weight: var(--bold);
     }
     .body {
@@ -91,7 +91,7 @@
         min-height: 0;
         overflow-y: auto;
         /* 對話框的圓角是 16px */
-        --scroll-inset: 16px;
-        padding: 4px 20px 20px;
+        --scroll-inset: var(--radius-l);
+        padding: var(--space-1) var(--space-5) var(--space-5);
     }
 </style>

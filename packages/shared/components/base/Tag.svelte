@@ -14,17 +14,17 @@
         align-items: center;
         box-sizing: border-box;
         height: 16px;
-        padding: 0 8px;
-        border-radius: 999px;
-        font-size: 12px;
-        line-height: 16px;
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-full);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         font-weight: var(--regular);
         white-space: nowrap;
         color: var(--tag-ink);
     }
     .md {
         height: 20px;
-        padding: 0 8px;
-        font-size: 12px;
+        padding: 0 var(--space-2);
+        font-size: var(--text-xs);
     }
 </style>

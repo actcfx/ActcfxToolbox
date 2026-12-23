@@ -78,25 +78,22 @@
 <style>
     .lr {
         --lr-bg: var(--row-bg, var(--card));
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         background: var(--lr-bg);
         color: var(--ink);
         transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .lr:first-child {
-        border-top-left-radius: 12px;
-        border-top-right-radius: 12px;
+        border-top-left-radius: var(--radius-m);
+        border-top-right-radius: var(--radius-m);
     }
     .lr:last-child {
-        border-bottom-left-radius: 12px;
-        border-bottom-right-radius: 12px;
+        border-bottom-left-radius: var(--radius-m);
+        border-bottom-right-radius: var(--radius-m);
     }
     /* 選中：深色混得比較少，補充資訊的對比才有 4.5:1 */
     .lr.sel {
-        --lr-bg: light-dark(
-            color-mix(in srgb, var(--accent) 24%, var(--row-bg, var(--card))),
-            color-mix(in srgb, var(--accent) 12%, var(--row-bg, var(--card)))
-        );
+        --lr-bg: color-mix(in srgb, var(--accent) var(--if-light, 24%) var(--if-dark, 12%), var(--row-bg, var(--card)));
     }
     @media (hover: hover) {
         .lr:has(.can:hover:not(:disabled)) {
@@ -113,13 +110,13 @@
     .hit {
         flex: 1;
         min-width: 0;
-        min-height: 44px;
+        min-height: var(--control-l);
         box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
         margin: 0;
-        padding: 12px 16px;
+        padding: var(--space-3) var(--space-4);
         border: 0;
         border-radius: inherit;
         background: transparent;
@@ -130,7 +127,7 @@
     }
     .hit.can {
         cursor: pointer;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
     }
     .hit.can:disabled {
         cursor: not-allowed;
@@ -158,29 +155,29 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 4px 8px;
+        gap: var(--space-1) var(--space-2);
         min-width: 0;
     }
     .name {
         min-width: 0;
         overflow-wrap: anywhere;
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
         font-weight: var(--bold);
     }
     .note {
         overflow-wrap: anywhere;
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         font-variant-numeric: tabular-nums;
     }
     .value {
         flex: none;
         max-width: 50%;
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         text-align: right;
         font-variant-numeric: tabular-nums;
     }
@@ -192,17 +189,17 @@
         flex: none;
         display: flex;
         align-items: center;
-        gap: 4px;
-        padding-right: 8px;
+        gap: var(--space-1);
+        padding-right: var(--space-2);
     }
     /* 展開的部分維持原本的底色：警告的紅字放在選中的黃底上，對比會不夠 */
     .more {
-        padding: 12px 16px;
-        border-radius: 0 0 4px 4px;
+        padding: var(--space-3) var(--space-4);
+        border-radius: 0 0 var(--radius-xs) var(--radius-xs);
         background: var(--row-bg, var(--card));
     }
     .lr:last-child .more {
-        border-radius: 0 0 12px 12px;
+        border-radius: 0 0 var(--radius-m) var(--radius-m);
     }
     .lr:not(.sel) .more {
         padding-top: 0;

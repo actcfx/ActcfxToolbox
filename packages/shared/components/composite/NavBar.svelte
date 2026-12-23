@@ -122,7 +122,7 @@
 
 {#if phone}
     <div class="tabwrap" class:behind>
-        <GlassSurface shadow="bar" radius="32px">
+        <GlassSurface shadow="bar" radius="var(--radius-full)">
             {@render bar()}
         </GlassSurface>
     </div>
@@ -149,19 +149,19 @@
     }
     @media (max-width: 760px) {
         .nav a.item {
-            height: 44px;
-            padding: 0 4px;
+            height: var(--control-l);
+            padding: 0 var(--space-1);
         }
     }
     .nav.sections:has(a.item) {
         scrollbar-width: thin;
     }
     .nav.sections .item {
-        padding-inline: 12px;
+        padding-inline: var(--space-3);
     }
     @media (max-width: 760px) {
         .nav.sections .item {
-            padding-inline: 8px;
+            padding-inline: var(--space-2);
         }
     }
     .item {
@@ -170,7 +170,7 @@
         justify-content: center;
         border: 0;
         background: transparent;
-        line-height: 20px;
+        line-height: var(--line-s);
         font-weight: var(--regular);
         color: var(--ink2);
         cursor: pointer;
@@ -202,10 +202,10 @@
         max-width: 100%;
         overflow-x: auto;
         scrollbar-width: none;
-        gap: 2px;
-        padding: 4px;
+        gap: var(--space-row);
+        padding: var(--space-1);
         box-sizing: border-box;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--sub);
         position: relative;
         --glide-bg: var(--chip-on);
@@ -214,11 +214,11 @@
     .nav .item {
         flex: none;
         white-space: nowrap;
-        gap: 4px;
-        height: 32px;
-        padding: 0 16px;
-        border-radius: 8px;
-        font-size: 14px;
+        gap: var(--space-1);
+        height: var(--control-s);
+        padding: 0 var(--space-4);
+        border-radius: var(--radius-s);
+        font-size: var(--text-s);
     }
     @media (hover: hover) {
         .nav .item:hover {
@@ -261,19 +261,19 @@
     .tabbar {
         height: 64px;
         box-sizing: border-box;
-        padding: 4px;
+        padding: var(--space-1);
         display: grid;
-        gap: 2px;
-        border-radius: 32px;
+        gap: var(--space-row);
+        border-radius: var(--radius-full);
         position: relative;
         --glide-bg: var(--tab-on);
     }
     .tabbar .item {
         height: 56px;
-        border-radius: 28px;
+        border-radius: var(--radius-full);
         flex-direction: column;
-        gap: 4px;
-        font-size: 12px;
+        gap: var(--space-1);
+        font-size: var(--text-xs);
         -webkit-tap-highlight-color: transparent;
     }
     /* 按下：按鈕自己的底色（和行程卡按下一樣深，不疊遮罩） */

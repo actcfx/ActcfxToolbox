@@ -22,7 +22,7 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
     }
     .wide {
@@ -33,7 +33,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
         max-width: 100%;
     }
@@ -44,9 +44,9 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 4px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: var(--space-1);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .spec-name {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -54,8 +54,8 @@
         color: var(--ink);
     }
     .spec-var {
-        padding: 0 4px;
-        border-radius: 4px;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-xs);
         background: var(--sub);
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         color: var(--ink2);
@@ -64,8 +64,8 @@
         color: var(--ink2);
     }
     .spec-base {
-        padding: 0 4px;
-        border-radius: 4px;
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-xs);
         background: var(--sec-soft);
         color: var(--sec-text);
         font-weight: var(--bold);

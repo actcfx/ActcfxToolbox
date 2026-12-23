@@ -19,16 +19,16 @@
     }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; turn?: number; disabled?: boolean; href?: string; onclick?: (e: MouseEvent) => void } = $props();
     // turn：圖示轉幾度（例如深淺切換每按一次往右轉 180 度），轉的時候有動畫，時間和切換主題的圓形擴散（SLOW_MS）相同
 
-    const box = $derived({ sm: 32, md: 40, lg: 44 }[size]);
+    const box = $derived({ sm: "var(--control-s)", md: "var(--control-icon)", lg: "var(--control-l)" }[size]);
     const glyph = $derived({ sm: 16, md: 20, lg: 20 }[size]);
 </script>
 
 {#if href}
-    <a class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" {href} aria-label={label} title={label} {onclick}>
+    <a class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} {href} aria-label={label} title={label} {onclick}>
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </a>
 {:else}
-    <button class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width="{box}px" style:height="{box}px" aria-label={label} title={label} {disabled} {onclick}>
+    <button class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} aria-label={label} title={label} {disabled} {onclick}>
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </button>
 {/if}
@@ -48,7 +48,7 @@
         text-decoration: none;
         padding: 0;
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -70,7 +70,7 @@
         color: var(--ink);
     }
     .lg {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
     }
     .filled {
         background: var(--sub);

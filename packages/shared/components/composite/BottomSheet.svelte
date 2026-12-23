@@ -425,7 +425,7 @@
         top: calc(env(safe-area-inset-top) + 96px);
         display: flex;
         flex-direction: column;
-        border-radius: 16px 16px 0 0;
+        border-radius: var(--radius-l) var(--radius-l) 0 0;
         background: var(--panel);
         box-shadow: 0 -2px 16px rgba(var(--shadow-rgb), 0.14);
         overflow: hidden;
@@ -452,6 +452,6 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 0 16px calc(32px + env(safe-area-inset-bottom));
+        padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom));
     }
 </style>

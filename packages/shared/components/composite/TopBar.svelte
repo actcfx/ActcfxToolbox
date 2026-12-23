@@ -77,39 +77,39 @@
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
         box-sizing: border-box;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .top {
         min-height: 56px;
-        padding: 0 12px 0 4px;
-        border-radius: 16px;
+        padding: 0 var(--space-3) 0 var(--space-1);
+        border-radius: var(--radius-l);
         background: var(--panel);
     }
     .bar {
         height: 52px;
-        padding: 0 16px 0 4px;
+        padding: 0 var(--space-4) 0 var(--space-1);
     }
     /* 圖示按鈕靠近螢幕邊緣時，看不見的觸控範圍會超出畫面；裁掉，頁面才不會變寬 */
     .bar {
         overflow-x: clip;
     }
     .bar.flushStart {
-        padding-left: 16px;
+        padding-left: var(--space-4);
     }
     .bar.flushStart a.title {
-        margin-left: -8px;
+        margin-left: calc(var(--space-2) * -1);
     }
     .bar.flushEnd {
-        padding-right: 4px;
+        padding-right: var(--space-1);
     }
     .withNav {
         grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
-        gap: 16px;
+        gap: var(--space-4);
     }
     .left, .right {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .right {
@@ -117,27 +117,27 @@
     }
     .title {
         min-width: 0;
-        margin: 0 4px 0 0;
+        margin: 0 var(--space-1) 0 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        font-size: 18px;
+        font-size: var(--text-l);
         font-weight: var(--bold);
         letter-spacing: normal;
-        line-height: 24px;
+        line-height: var(--line-l);
         color: var(--ink);
     }
     a.title {
-        padding: 8px 8px;
+        padding: var(--space-2) var(--space-2);
         text-decoration: none;
     }
     .badge, .meta {
-        margin-right: 4px;
+        margin-right: var(--space-1);
         color: var(--ink2);
         font-weight: var(--bold);
     }
     .meta {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
     }
     /* 依頂欄實際可用的寬度排列。電腦的寬度一定放得下一列；更窄只會出現在元件總覽的預覽，分頁放第二列。 */
@@ -147,11 +147,11 @@
     @container (max-width: 840px) {
         .withNav {
             grid-template-columns: minmax(0, 1fr) auto auto;
-            gap: 4px;
+            gap: var(--space-1);
         }
         .chapters {
             grid-template-columns: minmax(0, 1fr) auto;
-            padding: 4px;
+            padding: var(--space-1);
         }
         .chapters .navigation {
             grid-column: 1 / -1;
@@ -164,7 +164,7 @@
     @container (max-width: 720px) {
         .withNav:not(.chapters) {
             grid-template-columns: minmax(0, 1fr) auto;
-            padding: 4px;
+            padding: var(--space-1);
         }
         .withNav:not(.chapters) .navigation {
             grid-column: 1 / -1;
@@ -184,7 +184,7 @@
             height: auto;
             min-height: 52px;
             grid-template-columns: minmax(0, 1fr);
-            padding-inline: 4px;
+            padding-inline: var(--space-1);
         }
         .bar .right {
             justify-content: center;

@@ -18,8 +18,8 @@
     }: { what?: string; editOnly?: boolean; add?: boolean; size?: "sm" | "md"; oncopy?: () => void; onedit?: () => void; ondelete?: () => void; onadd?: () => void } = $props();
 
     // md：按鈕和只有一行字的行程列一樣高（44px），含複製時每個寬 40px；sm：放在一行文字旁邊（交通），28px、圖示 16px
-    const box = $derived(size === "sm" ? 28 : 44);
-    const bw = $derived(size === "sm" ? 28 : oncopy ? 40 : 44);
+    const box = $derived(size === "sm" ? "var(--control-xs)" : "var(--control-l)");
+    const bw = $derived(size === "sm" ? "var(--control-xs)" : oncopy ? "var(--control-icon)" : "var(--control-l)");
     const glyph = $derived(size === "sm" ? 16 : 20);
 
     function stop(e: MouseEvent, fn?: () => void) {
@@ -33,14 +33,14 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span class="ra" onclick={(e) => e.stopPropagation()}>
     {#if add}
-        <button style:width="{bw}px" style:height="{box}px" aria-label={"新增" + what} title={"新增" + what} onclick={(e) => stop(e, onadd)}><Icon d={ic.plus} size={glyph} /></button>
+        <button style:width={bw} style:height={box} aria-label={"新增" + what} title={"新增" + what} onclick={(e) => stop(e, onadd)}><Icon d={ic.plus} size={glyph} /></button>
     {:else}
         {#if oncopy}
-            <button style:width="{bw}px" style:height="{box}px" aria-label={"複製" + what} title={"複製" + what} onclick={(e) => stop(e, oncopy)}><Icon d={ic.copy} size={glyph} /></button>
+            <button style:width={bw} style:height={box} aria-label={"複製" + what} title={"複製" + what} onclick={(e) => stop(e, oncopy)}><Icon d={ic.copy} size={glyph} /></button>
         {/if}
-        <button class="edit" style:width="{bw}px" style:height="{box}px" aria-label={"編輯" + what} title={"編輯" + what} onclick={(e) => stop(e, onedit)}><Icon d={ic.edit} size={glyph} /></button>
+        <button class="edit" style:width={bw} style:height={box} aria-label={"編輯" + what} title={"編輯" + what} onclick={(e) => stop(e, onedit)}><Icon d={ic.edit} size={glyph} /></button>
         {#if !editOnly}
-            <button style:width="{bw}px" style:height="{box}px" aria-label={"刪除" + what} title={"刪除" + what} onclick={(e) => stop(e, ondelete)}><Icon d={ic.trash} size={glyph} /></button>
+            <button style:width={bw} style:height={box} aria-label={"刪除" + what} title={"刪除" + what} onclick={(e) => stop(e, ondelete)}><Icon d={ic.trash} size={glyph} /></button>
         {/if}
     {/if}
 </span>
@@ -49,7 +49,7 @@
     .ra {
         display: flex;
         align-items: center;
-        padding: 0 4px;
+        padding: 0 var(--space-1);
         cursor: default;
     }
     button {
@@ -79,6 +79,6 @@
     button:focus-visible {
         outline: 2px solid currentColor;
         outline-offset: -4px;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
     }
 </style>

@@ -242,27 +242,27 @@
     }
     .trigger {
         width: 100%;
-        height: 36px;
+        height: var(--control-m);
         box-sizing: border-box;
-        padding: 0 8px;
+        padding: 0 var(--space-2);
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--field-bg, var(--sub));
         color: var(--ink);
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         cursor: pointer;
         transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .phone .trigger {
-        height: 44px;
-        padding: 0 12px;
-        font-size: 16px;
-        line-height: 24px;
+        height: var(--control-l);
+        padding: 0 var(--space-3);
+        font-size: var(--text-m);
+        line-height: var(--line-m);
     }
     @media (hover: hover) {
         .trigger:not(:disabled):hover {
@@ -293,7 +293,7 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        line-height: 20px;
+        line-height: var(--line-s);
         color: var(--ink);
     }
     .val.empty,
@@ -320,13 +320,13 @@
         overflow-y: auto;
         z-index: 1000;
         box-sizing: border-box;
-        padding: 4px;
-        border-radius: 12px;
+        padding: var(--space-1);
+        border-radius: var(--radius-m);
         background: var(--fill);
         box-shadow: var(--pop-shadow);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         transform-origin: top;
     }
     .menu.phone {
@@ -337,27 +337,27 @@
     }
     .opt {
         width: 100%;
-        min-height: 32px;
+        min-height: var(--control-s);
         box-sizing: border-box;
-        padding: 4px 8px;
+        padding: var(--space-1) var(--space-2);
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: transparent;
         color: var(--ink);
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         text-align: left;
         cursor: pointer;
         transition: background-color calc(0.12s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .menu.phone .opt {
         min-height: 40px;
-        padding: 8px 12px;
-        font-size: 16px;
+        padding: var(--space-2) var(--space-3);
+        font-size: var(--text-m);
     }
     .opt:hover,
     .opt.hi {
@@ -371,6 +371,6 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        line-height: 20px;
+        line-height: var(--line-s);
     }
 </style>

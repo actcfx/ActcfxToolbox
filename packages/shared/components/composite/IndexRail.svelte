@@ -323,7 +323,7 @@
 
 {#if peekItem && hovering}
     <div class="peek" style:top="{peekY}px" style:left="{peekX}px" aria-hidden="true">
-        <GlassSurface radius="16px">
+        <GlassSurface radius="var(--radius-l)">
             <div class="pk">
                 <div class="pk-t">{peekItem.label}</div>
                 {#if peekItem.sub}<div class="pk-s">{peekItem.sub}</div>{/if}
@@ -343,9 +343,9 @@
         display: flex;
         flex-direction: column;
         align-items: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
         width: 64px;
-        padding: 8px;
+        padding: var(--space-2);
         box-sizing: border-box;
         transform: translate(12px, -50%);
         opacity: 0;
@@ -379,13 +379,13 @@
     }
     .glabel {
         position: relative;
-        padding: 4px 0;
+        padding: var(--space-1) 0;
         border: 0;
         background: transparent;
         color: var(--ink2);
         font: inherit;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         font-weight: var(--bold);
         white-space: nowrap;
         cursor: pointer;
@@ -466,26 +466,26 @@
         pointer-events: none;
     }
     .pk {
-        padding: 12px 16px 16px;
+        padding: var(--space-3) var(--space-4) var(--space-4);
     }
     .pk-t {
         color: var(--ink);
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
         font-weight: var(--bold);
     }
     .pk-s {
         color: var(--ink2);
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .pk-b {
         display: -webkit-box;
-        margin-top: 8px;
+        margin-top: var(--space-2);
         overflow: hidden;
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         -webkit-line-clamp: 3;
         line-clamp: 3;
         -webkit-box-orient: vertical;
@@ -504,7 +504,7 @@
             right: 0;
             width: 28px;
             gap: 0;
-            padding: 8px 4px 8px 0;
+            padding: var(--space-2) var(--space-1) var(--space-2) 0;
         }
         .rail::before {
             inset: -24px 0 -24px -8px;
@@ -522,7 +522,7 @@
             width: min(260px, calc(100vw - 72px));
         }
         .pk {
-            padding: 12px;
+            padding: var(--space-3);
         }
         .pk-b {
             -webkit-line-clamp: 2;

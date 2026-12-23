@@ -21,7 +21,7 @@
         size = 14,
         gap = 12,
         fit = false,
-    }: { tags?: { label: string; bg: string }[]; items?: MetaItem[]; size?: number; gap?: number; fit?: boolean } = $props();
+    }: { tags?: { label: string; bg: string }[]; items?: MetaItem[]; size?: 12 | 14; gap?: 4 | 8 | 12 | 16; fit?: boolean } = $props();
 
     let line: HTMLSpanElement | undefined = $state();
     $effect(() => {
@@ -56,10 +56,10 @@
     });
 </script>
 
-<span class="line" bind:this={line} style:column-gap="{gap}px" style:font-size="{size}px" style:line-height="{size >= 14 ? 20 : 16}px">
+<span class="line" bind:this={line} class:small={size === 12} style:column-gap="var(--space-{gap / 4})">
     {#each tags as tg (tg.label)}<Tag label={tg.label} bg={tg.bg} size="md" />{/each}
     {#each items as it, i (i)}
-        <span class="item" style:gap="4px" title={it.label || undefined}>
+        <span class="item" title={it.label || undefined}>
             {#if it.icon}<Icon d={it.icon} size={12} />{/if}
             {#if it.old}<span class="t old">{it.old}</span><span class="t late">{it.text}</span>{:else}<span class="t">{it.text}</span>{/if}
         </span>
@@ -71,17 +71,24 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        row-gap: 4px;
+        row-gap: var(--space-1);
         min-width: 0;
         color: var(--ink2);
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+    }
+    .small {
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .item {
         display: inline-flex;
+        gap: var(--space-1);
         align-items: center;
         white-space: nowrap;
     }
     .old {
-        font-size: 12px;
+        font-size: var(--text-xs);
         text-decoration: line-through;
     }
     .late {

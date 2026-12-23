@@ -41,7 +41,7 @@
     .hold {
         width: 56px;
         height: 48px;
-        border-radius: 16px;
+        border-radius: var(--radius-l);
         position: relative;
         overflow: hidden;
         isolation: isolate;
@@ -83,7 +83,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-1);
         width: 100%;
         height: 100%;
     }

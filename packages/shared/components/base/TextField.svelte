@@ -619,28 +619,28 @@
         width: 100%;
         min-width: 0;
         flex: none;
-        height: 36px;
+        height: var(--control-m);
         box-sizing: border-box;
         display: flex;
         align-items: baseline;
-        gap: 4px;
-        padding: 0 8px;
-        border-radius: 8px;
+        gap: var(--space-1);
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--field-bg, var(--sub));
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .field.phone {
-        height: 44px;
-        gap: 8px;
-        padding: 0 12px;
-        font-size: 16px;
+        height: var(--control-l);
+        gap: var(--space-2);
+        padding: 0 var(--space-3);
+        font-size: var(--text-m);
     }
     .field.phone.time {
-        padding: 0 8px;
-        gap: 4px;
+        padding: 0 var(--space-2);
+        gap: var(--space-1);
     }
     .field.multiline {
         height: auto;
@@ -650,10 +650,10 @@
     .field.autogrow {
         height: auto;
         align-items: flex-start;
-        padding: 0 8px;
+        padding: 0 var(--space-2);
     }
     .field.phone.autogrow {
-        padding: 0 12px;
+        padding: 0 var(--space-3);
     }
     @media (hover: hover) {
         .field:not(.disabled):not(.invalid):hover {
@@ -704,7 +704,7 @@
         top: 50%;
         width: 24px;
         height: 24px;
-        margin-top: -12px;
+        margin-top: calc(var(--space-3) * -1);
         opacity: 0;
         pointer-events: none;
     }
@@ -744,29 +744,29 @@
         line-height: inherit;
     }
     textarea {
-        padding: 8px 8px;
-        font-size: 14px;
-        line-height: 20px;
+        padding: var(--space-2) var(--space-2);
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         resize: vertical;
         box-sizing: border-box;
     }
     .phone textarea {
-        padding: 8px 12px;
-        font-size: 16px;
-        line-height: 24px;
+        padding: var(--space-2) var(--space-3);
+        font-size: var(--text-m);
+        line-height: var(--line-m);
     }
     .autogrow textarea {
-        min-height: 36px;
-        padding: 8px 0;
-        line-height: 20px;
+        min-height: var(--control-m);
+        padding: var(--space-2) 0;
+        line-height: var(--line-s);
         resize: none;
         overflow-y: hidden;
         overflow-wrap: anywhere;
     }
     .phone.autogrow textarea {
-        min-height: 44px;
-        padding: 8px 0;
-        line-height: 24px;
+        min-height: var(--control-l);
+        padding: var(--space-2) 0;
+        line-height: var(--line-m);
     }
     .accent input,
     .accent textarea {
@@ -830,10 +830,10 @@
         width: 16px;
     }
     .ico.multiico {
-        height: 36px;
+        height: var(--control-m);
     }
     .phone .ico.multiico {
-        height: 44px;
+        height: var(--control-l);
     }
     .icocenter {
         position: absolute;
@@ -863,10 +863,10 @@
         width: 28px;
     }
     .clearwrap.multiclear {
-        height: 36px;
+        height: var(--control-m);
     }
     .phone .clearwrap.multiclear {
-        height: 44px;
+        height: var(--control-l);
     }
     .clear {
         position: absolute;
@@ -877,7 +877,7 @@
         height: 24px;
         padding: 0;
         border: 0;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         background: transparent;
         color: var(--ink2);
         display: inline-flex;
@@ -888,7 +888,7 @@
     }
     .phone .clear {
         width: 28px;
-        height: 28px;
+        height: var(--control-xs);
     }
     .phone.time .clearwrap {
         width: 20px;
@@ -910,10 +910,10 @@
         outline-offset: 2px;
     }
     .hint {
-        margin-top: 4px;
+        margin-top: var(--space-1);
         padding: 0;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--warn);
     }
 </style>

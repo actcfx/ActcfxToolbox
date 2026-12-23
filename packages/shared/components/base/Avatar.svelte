@@ -61,11 +61,11 @@
     .presence {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
     }
     .presence.phone {
-        gap: 4px;
+        gap: var(--space-1);
     }
     .dot {
         width: 8px;
@@ -108,7 +108,7 @@
         height: 20px;
         border-radius: 50%;
         color: #ffffff;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         display: inline-flex;
         align-items: center;

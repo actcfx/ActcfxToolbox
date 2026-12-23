@@ -510,7 +510,7 @@
                             <div class="scrollpad compact">
                                 <div class="stack">
                                     {#each ["淺草寺", "東京晴空塔", "上野公園"] as name (name)}
-                                        <SwipeRow key={"sw" + name} what="景點" radius={12} oncopy={noop}>
+                                        <SwipeRow key={"sw" + name} what="景點" radius="var(--radius-m)" oncopy={noop}>
                                             <div class="swipe-example">{name}</div>
                                         </SwipeRow>
                                     {/each}

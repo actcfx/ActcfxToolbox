@@ -33,10 +33,10 @@
     }
     .seg {
         display: grid;
-        gap: 2px;
-        padding: 4px;
+        gap: var(--space-row);
+        padding: var(--space-1);
         box-sizing: border-box;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--sub);
         position: relative;
         --glide-bg: var(--card);
@@ -46,10 +46,10 @@
         --glide-bg: var(--chip-on);
     }
     button {
-        height: 32px;
+        height: var(--control-s);
         border: 0;
-        border-radius: 8px;
-        font-size: 14px;
+        border-radius: var(--radius-s);
+        font-size: var(--text-s);
         font-weight: var(--regular);
         cursor: pointer;
         background: transparent;
@@ -57,8 +57,8 @@
         position: relative;
     }
     .md button {
-        height: 36px;
-        font-size: 14px;
+        height: var(--control-m);
+        font-size: var(--text-s);
     }
     /* 選中：白底是滑塊（glide），按鈕本身透明 */
     button.on {

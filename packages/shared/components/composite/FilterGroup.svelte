@@ -90,7 +90,7 @@
 <style>
     .group {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
     }
     /* 高度和按鈕一樣，文字對齊第一排的按鈕；最少 3 個字寬，上下兩組的按鈕才會對齊 */
     .lbl {
@@ -98,23 +98,23 @@
         align-items: center;
         flex: none;
         min-width: 3em;
-        height: 28px;
-        font-size: 12px;
+        height: var(--control-xs);
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .md .lbl {
-        height: 32px;
-        font-size: 14px;
+        height: var(--control-s);
+        font-size: var(--text-s);
     }
     .filters {
         flex: 1;
         min-width: 0;
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .md .filters {
-        gap: 8px;
+        gap: var(--space-2);
     }
     .w {
         display: inline-grid;
@@ -135,13 +135,13 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
-        height: 28px;
-        padding: 0 12px;
+        height: var(--control-xs);
+        padding: 0 var(--space-3);
         border: 0;
-        border-radius: 999px;
-        font-size: 12px;
+        border-radius: var(--radius-full);
+        font-size: var(--text-xs);
         font-weight: var(--regular);
         white-space: nowrap;
         cursor: pointer;
@@ -152,10 +152,10 @@
             color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .md .fbtn {
-        height: 32px;
-        padding: 0 12px;
-        gap: 4px;
-        font-size: 14px;
+        height: var(--control-s);
+        padding: 0 var(--space-3);
+        gap: var(--space-1);
+        font-size: var(--text-s);
     }
     @media (hover: hover) {
         .fbtn:hover {
@@ -174,12 +174,12 @@
     }
     @media (hover: hover) {
         .fbtn.on:hover {
-            background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), light-dark(var(--tint-ink), #000000) 14%);
+            background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), rgb(var(--shadow-rgb)) 14%);
             color: var(--tag-ink);
         }
     }
     .fbtn.on:active {
-        background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), light-dark(var(--tint-ink), #000000) 28%);
+        background: color-mix(in srgb, var(--fbtn-bg, var(--tag-none)), rgb(var(--shadow-rgb)) 28%);
         color: var(--tag-ink);
     }
     .fbtn:focus-visible {

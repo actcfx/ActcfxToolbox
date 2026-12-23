@@ -71,14 +71,14 @@
         position: relative;
         box-sizing: border-box;
         flex: none;
-        height: 36px;
-        padding: 0 12px;
+        height: var(--control-m);
+        padding: 0 var(--space-3);
         border: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        font-size: 14px;
+        gap: var(--space-1);
+        font-size: var(--text-s);
         font-weight: var(--bold);
         white-space: nowrap;
         text-decoration: none;
@@ -88,40 +88,40 @@
         text-decoration: none;
     }
     .sm {
-        height: 32px;
-        font-size: 14px;
+        height: var(--control-s);
+        font-size: var(--text-s);
     }
     /* 左右留白約高度的 1/3、圓角約高度的 0.22（取 4 的倍數）：sm 和預設是 12、8，lg 是 16、12 */
     .lg {
-        height: 44px;
-        padding: 0 16px;
-        font-size: 16px;
+        height: var(--control-l);
+        padding: 0 var(--space-4);
+        font-size: var(--text-m);
     }
     .primary {
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--accent);
         color: var(--accent-ink);
     }
     .soft {
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--sub);
         color: var(--ink);
     }
     .link {
-        padding: 0 8px;
-        border-radius: 8px;
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-s);
         background: transparent;
         color: var(--accent-text);
     }
     .floating {
-        border-radius: 999px;
+        border-radius: var(--radius-full);
         background: var(--accent);
         color: var(--accent-ink);
         box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.2);
     }
     .plain {
-        padding: 0 8px;
-        border-radius: 8px;
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-s);
         background: transparent;
         color: var(--ink);
         font-weight: var(--regular);
@@ -130,7 +130,7 @@
     .lg.soft,
     .lg.link,
     .lg.plain {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
     }
     /* 滑過、按下（依「狀態」看板）：黃色按鈕用色階，透明的按鈕出現灰底 */
     .btn {
@@ -163,12 +163,12 @@
     }
     @media (hover: hover) {
         .soft.warn:hover {
-            background: light-dark(color-mix(in srgb, var(--warn) 24%, var(--sub)), color-mix(in srgb, var(--warn) 32%, var(--sub)));
+            background: color-mix(in srgb, var(--warn) var(--if-light, 24%) var(--if-dark, 32%), var(--sub));
             color: color-mix(in srgb, var(--warn), var(--ink) 55%);
         }
     }
     .soft.warn:active {
-        background: light-dark(color-mix(in srgb, var(--warn) 34%, var(--sub)), color-mix(in srgb, var(--warn) 46%, var(--sub)));
+        background: color-mix(in srgb, var(--warn) var(--if-light, 34%) var(--if-dark, 46%), var(--sub));
         color: color-mix(in srgb, var(--warn), var(--ink) 75%);
     }
     @media (hover: hover) {

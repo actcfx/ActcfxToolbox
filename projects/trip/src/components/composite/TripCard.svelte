@@ -86,7 +86,7 @@
     <div class="card placeholder" data-drop-slot data-mode={slotMode} data-label={slotLabel} aria-hidden="true"></div>
 {:else if phone}
     <div class="card phone" class:shell>
-        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? 12 : 0} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete}>
+        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? "var(--radius-m)" : "0"} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete}>
             {@render inner()}
         </SwipeRow>
     </div>
