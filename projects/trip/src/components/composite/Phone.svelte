@@ -33,22 +33,14 @@
     import {
         activeEntry,
         addTripMember,
-        autoCalcTravel,
         canRedo,
         canUndo,
         changeLog,
-        createItem,
         createLocalTrip,
-        createPoolPlace,
         deleteExpense,
         deleteLocalTrip,
         deleteTransfer,
         detailForTravel,
-        draftForCreate,
-        draftForItem,
-        draftForPoolCreate,
-        draftForPoolEdit,
-        draftForTravel,
         dragging,
         duplicateItem,
         duplicatePlace,
@@ -74,7 +66,6 @@
         removeItem,
         removePlace,
         removeTripMember,
-        resetTravel,
         resolvePlace,
         restoreSnapshot,
         saveExpense,
@@ -97,18 +88,12 @@
         tripInfo,
         tripMembers,
         undo,
-        updateHotel,
-        updateItem,
-        updatePoolPlace,
-        updateTravel,
         updateTripRate,
         whoName,
         withoutItem,
     } from "../../design/order.svelte";
     import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
-    import type { ItemEditorResult } from "../../design/itemPatch";
-    import type { TravelEditorResult, TravelMode } from "../../design/travelPatch";
-    import { ZH_TO_TRAVEL_MODE } from "../../design/docAdapter";
+    import { createEditFlow } from "../../design/editFlow.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
     import { buildDay, detailOf, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
 
@@ -133,43 +118,44 @@
         Object.assign(shared, { tab, view, day, item: sheet, filter, poolQuery, late });
     });
 
-    type EditTarget =
-        | { kind: "create"; di: number }
-        | { kind: "item"; di: number; id: string; returnDetail: boolean }
-        | { kind: "travel"; di: number; id: string; returnDetail: boolean }
-        | { kind: "pool-create" }
-        | { kind: "pool-edit"; id: string }
-        | null;
-    let editing = $state<EditTarget>(null);
+    const edit = createEditFlow({
+        get day() {
+            return day;
+        },
+        set day(v) {
+            day = v;
+        },
+        get item() {
+            return sheet;
+        },
+        set item(v) {
+            sheet = v;
+        },
+        get travel() {
+            return travelSheet;
+        },
+        set travel(v) {
+            travelSheet = v;
+        },
+        selectWhileEditing: false,
+        beforeOpen: () => {
+            swipe.key = "";
+        },
+        remove: (di, id) => {
+            sheet = "";
+            del(di, days[di].n)(id);
+        },
+    });
+    const {
+        openCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
+        saveEdit, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+    } = edit;
+    const editing = $derived(edit.target);
+    const editDraft = $derived(edit.draft);
+    const travelDraft = $derived(edit.travelDraft);
+    const editKey = $derived(edit.key);
     const isPoolEdit = $derived(editing?.kind === "pool-create" || editing?.kind === "pool-edit");
-    const editDraft = $derived.by(() =>
-        !editing
-            ? null
-            : editing.kind === "create"
-              ? draftForCreate(editing.di)
-              : editing.kind === "item"
-                ? draftForItem(editing.di, editing.id)
-                : editing.kind === "pool-create"
-                  ? draftForPoolCreate()
-                  : editing.kind === "pool-edit"
-                    ? draftForPoolEdit(editing.id)
-                    : null,
-    );
     const travelDetail = $derived.by(() => (travelSheet ? detailForTravel(travelSheet.di, travelSheet.id) : null));
-    const travelDraft = $derived.by(() => (editing?.kind === "travel" ? draftForTravel(editing.di, editing.id) : null));
-    const editKey = $derived(
-        !editing
-            ? ""
-            : editing.kind === "create"
-              ? "create:" + editing.di
-              : editing.kind === "item"
-                ? "edit:" + editing.di + ":" + editing.id
-                : editing.kind === "pool-create"
-                  ? "pool-create"
-                  : editing.kind === "pool-edit"
-                    ? "pool-edit:" + editing.id
-                    : "travel:" + editing.di + ":" + editing.id,
-    );
 
     const trip = $derived(tripInfo());
     const members = $derived(tripMembers());
@@ -205,7 +191,7 @@
     });
 
     function openModal(kind: "share" | "trips" | "history" | "data") {
-        editing = null;
+        edit.close();
         sheet = "";
         travelSheet = null;
         swipe.key = "";
@@ -216,149 +202,31 @@
     const last = $derived(days.length - 1);
     function handleUndo() {
         if (ro) return;
-        editing = null;
+        edit.close();
         travelSheet = null;
         swipe.key = "";
         undo();
     }
     function handleRedo() {
         if (ro) return;
-        editing = null;
+        edit.close();
         travelSheet = null;
         swipe.key = "";
         redo();
     }
     // 點行程或交通：打開那一天的底部面板（滑開的列由 TimelineBlock 先收回）
     const openItem = (di: number) => (id: string) => () => {
-        editing = null;
+        edit.close();
         travelSheet = null;
         day = di;
         sheet = id;
     };
     function openTravel(di: number, id: string) {
-        editing = null;
+        edit.close();
         day = di;
         sheet = "";
         swipe.key = "";
         travelSheet = { di, id };
-    }
-    function openCreate(di: number) {
-        if (ro) return;
-        day = di;
-        sheet = "";
-        travelSheet = null;
-        swipe.key = "";
-        editing = { kind: "create", di };
-    }
-    function openEdit(di: number, id: string, returnDetail: boolean) {
-        if (ro) return;
-        day = di;
-        travelSheet = null;
-        if (!returnDetail) sheet = "";
-        swipe.key = "";
-        editing = { kind: "item", di, id, returnDetail };
-    }
-    function openTravelEdit(di: number, id: string, returnDetail = true) {
-        if (ro) return;
-        day = di;
-        sheet = "";
-        swipe.key = "";
-        travelSheet = { di, id };
-        editing = { kind: "travel", di, id, returnDetail };
-    }
-    function openPoolCreate() {
-        if (ro) return;
-        sheet = "";
-        travelSheet = null;
-        swipe.key = "";
-        editing = { kind: "pool-create" };
-    }
-    function openPoolEdit(id: string) {
-        if (ro) return;
-        sheet = "";
-        travelSheet = null;
-        swipe.key = "";
-        editing = { kind: "pool-edit", id };
-    }
-    function saveEdit(res: ItemEditorResult) {
-        if (!editing || editing.kind === "travel") return;
-        const curEdit = editing;
-        editing = null;
-        if (curEdit.kind === "pool-create") {
-            createPoolPlace(res);
-            return;
-        }
-        if (curEdit.kind === "pool-edit") {
-            updatePoolPlace(curEdit.id, res);
-            return;
-        }
-        if (curEdit.kind === "create") {
-            createItem(res);
-            day = res.dayIndex;
-            sheet = "";
-            return;
-        }
-        const { di, id, returnDetail } = curEdit;
-        if (id === "hotel-am" || id === "hotel-pm") {
-            updateHotel(di, id, res);
-            sheet = returnDetail ? id : "";
-            return;
-        }
-        updateItem(di, id, res);
-        day = res.dayIndex;
-        sheet = returnDetail ? id : "";
-    }
-    function saveTravelEdit(res: TravelEditorResult) {
-        if (!editing || editing.kind !== "travel") return;
-        const { di, id, returnDetail } = editing;
-        editing = null;
-        updateTravel(di, id, res);
-        travelSheet = returnDetail ? { di, id } : null;
-    }
-    function autoCalcTravelEdit(mode: Exclude<TravelMode, "飛機">) {
-        if (!editing || editing.kind !== "travel") return;
-        const { di, id, returnDetail } = editing;
-        editing = null;
-        autoCalcTravel(di, id, ZH_TO_TRAVEL_MODE[mode] as "transit" | "walk" | "drive");
-        travelSheet = returnDetail ? { di, id } : null;
-    }
-    function resetTravelEdit() {
-        if (!editing || editing.kind !== "travel") return;
-        const { di, id, returnDetail } = editing;
-        editing = null;
-        resetTravel(di, id);
-        travelSheet = returnDetail ? { di, id } : null;
-    }
-    function cancelEdit() {
-        if (!editing) return;
-        const curEdit = editing;
-        editing = null;
-        if (curEdit.kind === "item") {
-            if (!curEdit.returnDetail) sheet = "";
-        } else if (curEdit.kind === "travel") {
-            if (!curEdit.returnDetail) travelSheet = null;
-        }
-    }
-    function deleteFromEdit() {
-        if (!editing) return;
-        if (editing.kind === "pool-edit") {
-            const { id } = editing;
-            editing = null;
-            removePlace(id);
-            return;
-        }
-        if (editing.kind !== "item") return;
-        const { di, id } = editing;
-        editing = null;
-        sheet = "";
-        del(di, days[di].n)(id);
-    }
-    function moveBackToPool() {
-        if (!editing || editing.kind !== "item") return;
-        const { di, id } = editing;
-        editing = null;
-        if (sheet === id) sheet = "";
-        keepItem(() => toPool(di, id, shownPlaces().length), id, true);
     }
     // 拖移後的順序、刪掉的行程和景點：電腦和手機共用（order.svelte.ts）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子（時間、交通重新計算）
@@ -396,7 +264,7 @@
         deleteWithMerge(di, id, () => {
             if (sheet === id) sheet = "";
             if (travelSheet && travelSheet.di === di && travelSheet.id === id) travelSheet = null;
-            if (editing && (editing.kind === "item" || editing.kind === "travel") && editing.id === id) editing = null;
+            edit.closeFor(id);
             removeItem(n)(id);
         });
     };
@@ -684,7 +552,7 @@
         ghostRow: (id: string) => (src === "pool" ? null : poolRowOf(src, id)),
         // 拖起來時先把原本的行程（或景點池卡片）從預覽清單拿掉
         lift: (id: string) => {
-            if (editing && (editing.kind === "item" || editing.kind === "travel") && editing.id === id) editing = null;
+            edit.closeFor(id);
             if (travelSheet && travelSheet.di === src && travelSheet.id === id) travelSheet = null;
             clearTimeout(dockDropTimer);
             dockDropped = null;
@@ -748,7 +616,7 @@
             tripOff = false;
         }
         tab = next;
-        editing = null;
+        edit.close();
         sheet = "";
         travelSheet = null;
         swipe.key = "";
@@ -760,7 +628,7 @@
         dayDir = -1;
         dayScroll = window.scrollY;
         view = "overview";
-        editing = null;
+        edit.close();
         swipe.key = "";
         window.scrollTo({ top: 0 });
     }
@@ -771,7 +639,7 @@
         dayScroll = window.scrollY;
         view = "day";
         day = i;
-        editing = null;
+        edit.close();
         swipe.key = "";
         // 換一天：回到最上面
         window.scrollTo({ top: 0 });
@@ -1085,7 +953,7 @@
         <BottomSheet
             label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
             onclose={() => {
-                editing = null;
+                edit.close();
                 sheet = "";
                 travelSheet = null;
             }}
@@ -1188,7 +1056,7 @@
                         onImport={async (next) => {
                             const ok = await importTripYaml(next);
                             if (ok) {
-                                editing = null;
+                                edit.close();
                                 sheet = "";
                                 travelSheet = null;
                             }
@@ -1208,7 +1076,7 @@
                         onRestore={async (id) => {
                             const ok = await restoreSnapshot(id);
                             if (ok) {
-                                editing = null;
+                                edit.close();
                                 sheet = "";
                                 travelSheet = null;
                             }

@@ -110,6 +110,7 @@
     - `expenses.ts`、`places.ts`：分帳、地點搜尋。
     - `items.ts`、`pool.ts`、`travelEdit.ts`：每天的行程、景點池、交通編輯。
     - `dragPreview.ts`：拖曳時的預覽。
+- 編輯流程（打開、儲存、取消、刪除、放回景點池、交通編輯）在 `src/design/editFlow.svelte.ts`，電腦版和手機版共用；面板的樣子、手勢和拖曳留在 `Desktop.svelte` 和 `Phone.svelte`。
 - 每個修改都是一個 Yjs transaction，並寫一筆變更紀錄。行程和景點池的修改在 `src/design/state/`；成員、花費、匯率和 YAML 匯入使用 `src/lib/ops.ts`。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見上面的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
