@@ -47,7 +47,7 @@
 
 伺服器之間的轉址寫在 `packages/shared/dev/links-integration.mjs`，只在開發時載入。
 
-有 `worker/index.js` 時，`npm run dev` 也會從 8787 開始找空的埠號，開一個 `wrangler dev` 提供後端 API。各專案的開發伺服器把 `/<slug>/api`（包括 WebSocket）轉到這個埠號（例如 `projects/trip/astro.config.mjs` 的 `vite.server.proxy`）。
+有 `worker/index.js` 時，`npm run dev` 也會從 3999 開始找空的埠號，開一個 `wrangler dev` 提供後端 API。各專案的開發伺服器把 `/<slug>/api`（包括 WebSocket）轉到這個埠號（例如 `projects/trip/astro.config.mjs` 的 `vite.server.proxy`）。
 
 ## 查看元件來自哪裡（Svelte Inspector）
 

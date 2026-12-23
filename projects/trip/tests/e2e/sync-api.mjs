@@ -1,9 +1,9 @@
 // 後端同步測試：建立行程 → 兩個可編輯連線互相同步 → 唯讀連線的修改不會傳出去 → 錯誤的 key 被拒絕 → HTTP 備用讀取 → 快照與行事曆
-// 用法：先開 npx wrangler dev --port 8787（在 repo 根目錄），再執行 node projects/trip/tests/e2e/sync-api.mjs [http://127.0.0.1:8787]
+// 用法：先開 npx wrangler dev（在 repo 根目錄），再執行 node projects/trip/tests/e2e/sync-api.mjs [http://127.0.0.1:3999]
 import * as Y from "yjs";
 import YProvider from "y-partyserver/provider";
 
-const base = process.argv[2] ?? "http://127.0.0.1:8787";
+const base = process.argv[2] ?? "http://127.0.0.1:3999";
 const host = new URL(base).host;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;

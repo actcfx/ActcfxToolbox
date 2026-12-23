@@ -8,9 +8,9 @@ import toolboxVersion from "@toolbox/shared/version-plugin";
 // In dev, /trip/api (HTTP and WebSocket) goes to `wrangler dev`, started by the hub's npm run dev.
 const apiPort = (() => {
     try {
-        return JSON.parse(process.env.TOOLBOX_DEV || "{}").api || 8787;
+        return JSON.parse(process.env.TOOLBOX_DEV || "{}").api || 3999;
     } catch {
-        return 8787;
+        return 3999;
     }
 })();
 

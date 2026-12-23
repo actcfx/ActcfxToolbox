@@ -5,6 +5,10 @@ name = "actcfxtoolbox"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 
+# 本機單獨執行 npx wrangler dev 時的埠號（npm run dev 也從這裡開始，被占用時往後找）
+[dev]
+port = 3999
+
 # 靜態檔案；/<slug>/api/* 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
 [assets]
 directory = "./dist"

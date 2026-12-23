@@ -3,7 +3,7 @@
 // 在入口網站點專案卡片，會自動轉到那個專案的伺服器；專案頁的「回到首頁」會轉回入口網站。
 // npm run dev -- jp-verbs：只開入口網站和指定的專案（專案多了以後比較省記憶體）
 // npm run dev -- --host：讓同一個網路的其他裝置也能連（參數會傳給每個伺服器）
-// 有 worker/index.js 時，另外開 wrangler dev 提供 /<slug>/api/*；各專案的開發伺服器再把 /<slug>/api 轉過去。
+// 有 worker/index.js 時，另外從 3999 開始找空的埠號，開 wrangler dev 提供 /<slug>/api/*；各專案的開發伺服器再把 /<slug>/api 轉過去。
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
@@ -38,7 +38,7 @@ for (const p of projects) projectPorts[p.slug] = await freePort();
 const hasWorker = existsSync(join(root, "worker", "index.js"));
 let apiPort;
 if (hasWorker) {
-    next = Math.max(next, 8787);
+    next = Math.max(next, 3999);
     apiPort = await freePort();
 }
 
