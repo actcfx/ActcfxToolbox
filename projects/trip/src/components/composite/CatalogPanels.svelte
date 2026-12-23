@@ -185,14 +185,14 @@
         max-width: 560px;
         max-height: 560px;
         overflow-y: auto;
-        padding: 16px;
-        border-radius: 16px;
+        padding: var(--space-4);
+        border-radius: var(--radius-l);
         background: var(--panel);
         box-shadow: var(--card-shadow);
     }
     .panelphone {
         overflow-y: auto;
-        padding: 16px;
+        padding: var(--space-4);
         box-sizing: border-box;
     }
 </style>

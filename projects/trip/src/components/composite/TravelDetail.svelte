@@ -189,20 +189,20 @@
     .detail {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         color: var(--ink);
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
     }
     .closebar {
         position: sticky;
         top: 0;
         z-index: 3;
         height: 0;
-        margin-bottom: -16px;
+        margin-bottom: calc(var(--space-4) * -1);
         display: flex;
         justify-content: flex-end;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .closable .title,
     .editable:not(.phone) .title {
@@ -215,30 +215,30 @@
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .title {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .tags {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
     }
     h2 {
         margin: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 20px;
-        line-height: 28px;
+        gap: var(--space-2);
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
         font-weight: var(--bold);
     }
     .phone h2 {
-        font-size: 24px;
+        font-size: var(--text-h2);
     }
     .h2ic {
         flex: none;
@@ -250,10 +250,10 @@
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
     }
     .stop {
         min-width: 0;
@@ -274,18 +274,18 @@
     }
     .tools {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
     }
     section {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     h3 {
         margin: 0;
         padding: 0 2px;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         color: var(--ink2);
     }
@@ -298,7 +298,7 @@
     .step {
         display: grid;
         grid-template-columns: 20px minmax(0, 1fr);
-        column-gap: 8px;
+        column-gap: var(--space-2);
     }
     .rail {
         display: flex;
@@ -324,15 +324,15 @@
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
-        padding: 2px 0 12px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: var(--space-2);
+        padding: 2px 0 var(--space-3);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .conn.empty {
         height: 20px;
-        padding: 0 0 8px;
+        padding: 0 0 var(--space-2);
     }
     .conntext {
         min-width: 0;
@@ -341,20 +341,20 @@
     .sbody {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .step.has-next .sbody {
-        padding-bottom: 16px;
+        padding-bottom: var(--space-4);
     }
     .step.has-next.before-conn .sbody {
-        padding-bottom: 8px;
+        padding-bottom: var(--space-2);
     }
     .shead {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .sic {
         flex: none;
@@ -366,27 +366,27 @@
         color: var(--ink2);
     }
     .stitle {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
-        line-height: 20px;
+        line-height: var(--line-s);
         overflow-wrap: anywhere;
     }
     .sdur {
         flex: none;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }
     .legtext {
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         overflow-wrap: anywhere;
     }
     .sroute,
     .stime,
     .snote {
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         overflow-wrap: anywhere;
     }
     .stime {
@@ -397,29 +397,29 @@
         color: var(--ink2);
     }
     .ntblock {
-        margin-top: 4px;
+        margin-top: var(--space-1);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .ntlbl {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .ntlist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .ntrow {
-        padding-left: 8px;
+        padding-left: var(--space-2);
         border-left: 2px solid var(--sep);
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
-        gap: 2px 8px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: 2px var(--space-2);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .ntspan {
         font-variant-numeric: tabular-nums;
@@ -432,12 +432,12 @@
     .list {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .irow {
         display: grid;
         grid-template-columns: 20px minmax(0, 1fr);
-        column-gap: 8px;
+        column-gap: var(--space-2);
         align-items: start;
         padding: 0;
         background: transparent;
@@ -456,10 +456,10 @@
     .unavail {
         display: grid;
         grid-template-columns: 20px minmax(0, 1fr);
-        column-gap: 8px;
+        column-gap: var(--space-2);
         align-items: start;
-        padding: 8px 12px;
-        border-radius: 8px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-s);
         background: var(--sub);
     }
     .warnico {
@@ -472,31 +472,31 @@
         min-width: 0;
     }
     .unavailtitle {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .unavailreason {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         overflow-wrap: anywhere;
     }
     .sourcenote {
         margin: 0;
         padding: 0 2px;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .autonote {
         padding: 0 2px;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
 </style>

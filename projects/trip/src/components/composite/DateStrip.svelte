@@ -113,11 +113,11 @@
         flex: none;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding-left: 8px;
+        gap: var(--space-2);
+        padding-left: var(--space-2);
     }
     .dates.phone .fixed {
-        padding-left: 16px;
+        padding-left: var(--space-4);
     }
     .divider {
         width: 1px;
@@ -126,7 +126,7 @@
     }
     /* 左邊用 margin（不是 padding）：日期往左捲時，被裁掉的地方和細線之間也留 8px，和「總覽」到細線的距離一樣 */
     .scrollwrap {
-        margin-left: 8px;
+        margin-left: var(--space-2);
         position: relative;
         flex: 1;
         min-width: 0;
@@ -137,14 +137,14 @@
         box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 0 8px 0 0;
+        gap: var(--space-2);
+        padding: 0 var(--space-2) 0 0;
         overflow-x: auto;
         overscroll-behavior-x: contain;
         scrollbar-width: none;
     }
     .dates.phone .scroller {
-        padding: 0 16px 0 0;
+        padding: 0 var(--space-4) 0 0;
     }
     .scroller::-webkit-scrollbar {
         display: none;
@@ -160,12 +160,12 @@
     }
     .arrow.left {
         left: 0;
-        padding: 0 28px 0 8px;
+        padding: 0 28px 0 var(--space-2);
         background: linear-gradient(to right, var(--panel) 55%, var(--panel-clear));
     }
     .arrow.right {
         right: 0;
-        padding: 0 8px 0 28px;
+        padding: 0 var(--space-2) 0 28px;
         background: linear-gradient(to left, var(--panel) 55%, var(--panel-clear));
     }
 </style>

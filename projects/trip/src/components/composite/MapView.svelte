@@ -445,7 +445,7 @@
         border-radius: 50%;
         background: var(--sec);
         color: #1d1d1f;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         display: flex;
         align-items: center;
@@ -492,8 +492,8 @@
         border: 1.5px solid #ffffff;
         background: var(--ink);
         color: var(--panel);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         padding: 0;
         display: flex;
         align-items: center;
@@ -509,7 +509,7 @@
         align-items: center;
         justify-content: center;
         color: var(--ink2);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .nav {
         position: absolute;
@@ -537,25 +537,25 @@
         overflow-y: auto;
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding: 8px;
-        border-radius: 16px;
+        gap: var(--space-1);
+        padding: var(--space-2);
+        border-radius: var(--radius-l);
         background: var(--panel);
         box-shadow: var(--card-float);
         box-sizing: border-box;
     }
     .missnote {
         margin: 0 0 2px;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .stoprow {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 4px 8px;
-        border-radius: 8px;
+        gap: var(--space-2);
+        padding: var(--space-1) var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--chip);
     }
     .stoprow.sel {
@@ -569,11 +569,11 @@
         color: var(--ink);
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 0;
         text-align: left;
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .badge {
         flex: none;
@@ -582,7 +582,7 @@
         border-radius: 50%;
         background: var(--sec);
         color: #1d1d1f;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         display: inline-flex;
         align-items: center;
@@ -603,8 +603,8 @@
         flex: none;
         display: flex;
         align-items: center;
-        gap: 4px;
-        font-size: 12px;
+        gap: var(--space-1);
+        font-size: var(--text-xs);
     }
     .stoplinks a {
         color: var(--sec);

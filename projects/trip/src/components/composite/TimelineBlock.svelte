@@ -187,8 +187,8 @@
         display: flex;
         flex-direction: column;
         color: var(--ink);
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
     }
 
     /* 交通列 */
@@ -196,17 +196,17 @@
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-1);
         /* 編輯按鈕沒有外框，所以維持原本的高度 */
-        min-height: 28px;
+        min-height: var(--control-xs);
         box-sizing: border-box;
         margin: 0 0 0 28px;
-        padding: 0 0 0 16px;
+        padding: 0 0 0 var(--space-4);
         border: 0;
         border-left: 2px dotted var(--sep);
         background: transparent;
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         color: var(--ink2);
         text-align: left;
     }
@@ -232,10 +232,10 @@
     .kept {
         display: flex;
         align-items: center;
-        gap: 4px;
-        margin-left: 8px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: var(--space-1);
+        margin-left: var(--space-2);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         white-space: nowrap;
     }
     .bang {
@@ -246,7 +246,7 @@
         height: 24px;
         padding: 0;
         border: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-full);
         background: transparent;
         color: var(--warn);
         cursor: pointer;
@@ -264,9 +264,9 @@
         color: color-mix(in srgb, var(--warn), var(--ink) 45%);
     }
     .kb {
-        padding: 4px 8px;
+        padding: var(--space-1) var(--space-2);
         border: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-full);
         background: var(--sub);
         color: var(--ink);
         font: inherit;
@@ -295,7 +295,7 @@
     .compact {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         white-space: nowrap;
     }
     .travel.selected .total {
@@ -310,7 +310,7 @@
     }
     /* 向地圖服務查詢中：中性灰旋轉圈搭配「計算中」；結果寫入後平滑浮現 */
     .compact.loading {
-        gap: 4px;
+        gap: var(--space-1);
         color: var(--ink2);
     }
     .spin {
@@ -384,8 +384,8 @@
     .rows {
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        border-radius: 12px;
+        gap: var(--space-row);
+        border-radius: var(--radius-m);
         overflow: hidden;
         isolation: isolate;
         box-shadow: var(--card-shadow);

@@ -118,8 +118,8 @@
         align-items: center;
         justify-content: center;
         gap: 2px;
-        padding: 0 16px;
-        border-radius: 12px;
+        padding: 0 var(--space-4);
+        border-radius: var(--radius-m);
         border: 2px dashed var(--accent);
         background: color-mix(in srgb, var(--accent) 16%, transparent);
         pointer-events: none;
@@ -141,7 +141,7 @@
     .placeholder::before {
         content: "+";
         color: var(--ink);
-        font-size: 24px;
+        font-size: var(--text-h2);
         font-weight: var(--regular);
         line-height: 24px;
     }
@@ -154,15 +154,15 @@
         opacity: 1;
         background: none;
         color: var(--ink);
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
-        line-height: 16px;
+        line-height: var(--line-xs);
         text-align: center;
         white-space: pre-line;
     }
     .desk.shell {
         overflow: hidden;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--fill);
         box-shadow: var(--card-shadow);
         transition:
@@ -170,7 +170,7 @@
             transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     .phone.shell {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
     }
     /* 電腦：可以拖的滑過時往上浮（拖的提示）；可以點的提示和按鈕一樣，是下面的淡色 */
     @media (hover: hover) {

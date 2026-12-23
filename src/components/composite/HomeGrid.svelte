@@ -100,12 +100,12 @@
 
 <style>
     .filterbar {
-        margin-bottom: 20px;
+        margin-bottom: var(--space-5);
     }
     .grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-        gap: 20px;
+        gap: var(--space-5);
     }
     .cell {
         display: flex;
@@ -115,8 +115,8 @@
         flex-direction: column;
         width: 100%;
         min-height: 200px;
-        padding: 24px 24px 20px;
-        border-radius: 16px;
+        padding: var(--space-6) var(--space-6) var(--space-5);
+        border-radius: var(--radius-l);
         color: var(--ink);
         background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint, 0%));
         box-shadow: var(--card-shadow);
@@ -144,31 +144,31 @@
     .tags {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
-        margin-bottom: 12px;
+        gap: var(--space-1);
+        margin-bottom: var(--space-3);
     }
     .card h2 {
         margin: 0;
-        font-size: 24px;
+        font-size: var(--text-h2);
         font-weight: var(--bold);
         letter-spacing: -0.02em;
-        line-height: 32px;
+        line-height: var(--line-h2);
     }
     .card p {
-        margin: 8px 0 0;
-        font-size: 14px;
+        margin: var(--space-2) 0 0;
+        font-size: var(--text-s);
         color: var(--ink2);
-        line-height: 20px;
+        line-height: var(--line-s);
     }
     .card-foot {
         margin-top: auto;
-        padding-top: 20px;
+        padding-top: var(--space-5);
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .date {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }
@@ -202,24 +202,24 @@
     }
     .empty {
         grid-column: 1 / -1;
-        padding: 48px;
+        padding: var(--space-12);
         text-align: center;
         color: var(--ink2);
         background: var(--card);
-        border-radius: 16px;
+        border-radius: var(--radius-l);
         box-shadow: var(--card-shadow);
     }
     @media (max-width: 760px) {
         .grid {
             grid-template-columns: 1fr;
-            gap: 12px;
+            gap: var(--space-3);
         }
         .card {
             min-height: 0;
-            padding: 20px;
+            padding: var(--space-5);
         }
         .card h2 {
-            font-size: 20px;
+            font-size: var(--text-h3);
         }
     }
 </style>

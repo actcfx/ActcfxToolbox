@@ -130,18 +130,18 @@
     .detail {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         color: var(--ink);
-        font-size: 16px;
-        line-height: 24px;
-        --row-pad: 8px 12px;
-        --sub-pad: 16px 12px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
+        --row-pad: var(--space-2) var(--space-3);
+        --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1px;
         --tw: 44px;
     }
     .phone {
-        --row-pad: 12px 12px;
-        --sub-pad: 16px 12px;
+        --row-pad: var(--space-3) var(--space-3);
+        --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1.5px;
         --tw: 44px;
     }
@@ -151,10 +151,10 @@
         top: 0;
         z-index: 3;
         height: 0;
-        margin-bottom: -16px;
+        margin-bottom: calc(var(--space-4) * -1);
         display: flex;
         justify-content: flex-end;
-        gap: 4px;
+        gap: var(--space-1);
     }
     /* 標題右邊留出 × 與編輯按鈕的位置 */
     .closable .title,
@@ -168,22 +168,22 @@
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .title {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     h2 {
         margin: 0;
-        font-size: 20px;
-        line-height: 28px;
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
         font-weight: var(--bold);
     }
     .phone h2 {
-        font-size: 24px;
+        font-size: var(--text-h2);
     }
     .range .fixed {
         color: var(--accent-text);
@@ -191,71 +191,71 @@
     }
     .tools {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
     }
     section {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .sechead {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        min-height: 32px;
+        min-height: var(--control-s);
         padding: 0 2px;
     }
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         color: var(--ink2);
     }
     .list {
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        border-radius: 12px;
+        gap: var(--space-row);
+        border-radius: var(--radius-m);
         overflow: hidden;
     }
     /* 子行程、備案：一張一張分開的行程卡（TripCard），中間留 8px */
     .cards {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     /* 沒有子行程、備案時：灰色虛線框，提示可以拖進來 */
     .drop {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 44px;
+        height: var(--control-l);
         box-sizing: border-box;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         border: 2px dashed var(--sep);
-        font-size: 14px;
+        font-size: var(--text-s);
         color: var(--ink2);
     }
     .irow {
         position: relative;
         display: grid;
         grid-template-columns: 16px minmax(0, 1fr);
-        gap: 8px;
+        gap: var(--space-2);
         align-items: start;
         padding: var(--row-pad);
         background: var(--fill);
     }
     .ico {
         display: flex;
-        margin-top: 4px;
+        margin-top: var(--space-1);
         color: var(--ink2);
     }
     .tip {
         position: relative;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         padding: var(--sub-pad);
         background: var(--fill);
     }
@@ -291,7 +291,7 @@
        按鈕 44px 比標題列（32px）高，上下各收 6px，標題列的高度不變；右邊和每一列的編輯、刪除對齊 */
     .add {
         display: flex;
-        margin: -4px 2px -4px 0;
+        margin: calc(var(--space-1) * -1) 2px calc(var(--space-1) * -1) 0;
         opacity: 0;
     }
     .sec:has(:focus-visible) .add {

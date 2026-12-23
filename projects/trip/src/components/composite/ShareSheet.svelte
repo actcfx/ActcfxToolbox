@@ -274,31 +274,31 @@
     .sheet {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         color: var(--ink);
     }
     .card {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 12px;
-        border-radius: 12px;
+        gap: var(--space-2);
+        padding: var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--card);
     }
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .statusrow {
         display: flex;
         align-items: flex-start;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .dot {
         width: 8px;
         height: 8px;
-        margin-top: 4px;
+        margin-top: var(--space-1);
         border-radius: 50%;
         flex: none;
         background: var(--ok);
@@ -318,52 +318,52 @@
     .statushead {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .titlewrap {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .desc {
         margin: 0;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .err {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--warn);
     }
     .peers {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding-top: 8px;
+        gap: var(--space-2);
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .sub,
     .empty,
     .who {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .peerlist {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .peerchip {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 8px 4px 4px;
-        border-radius: 999px;
+        gap: var(--space-1);
+        padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+        border-radius: var(--radius-full);
         background: var(--sub);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .cta {
         display: flex;
@@ -371,8 +371,8 @@
     .linkrow {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding-top: 8px;
+        gap: var(--space-1);
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .linkrow:first-of-type {
@@ -383,52 +383,52 @@
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .linkmeta strong {
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .linkmeta span {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .copyrow {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .urlinput {
         flex: 1;
         min-width: 0;
-        height: 32px;
-        padding: 0 8px;
+        height: var(--control-s);
+        padding: 0 var(--space-2);
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--sub);
         color: var(--ink);
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-variant-numeric: tabular-nums;
     }
     .phone .urlinput {
         height: 40px;
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .idhead {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .nickrow {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .nickfield {
         flex: 1;

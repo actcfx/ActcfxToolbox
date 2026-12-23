@@ -715,15 +715,15 @@
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         box-sizing: border-box;
     }
     .card {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        padding: 16px;
-        border-radius: 12px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border-radius: var(--radius-m);
         background: var(--panel);
         box-shadow: var(--card-shadow);
         box-sizing: border-box;
@@ -736,36 +736,36 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
         flex-wrap: wrap;
     }
     .cardhead h2 {
         margin: 0;
-        font-size: 16px;
+        font-size: var(--text-m);
         font-weight: var(--bold);
     }
     .sub {
         margin: 2px 0 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .subhead {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     h3 {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         color: var(--ink2);
     }
     .settinggrid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .phone .settinggrid {
         grid-template-columns: 1fr;
@@ -773,34 +773,34 @@
     .subsection {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding-top: 8px;
+        gap: var(--space-2);
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .fieldblock {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .flabel {
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         color: var(--ink2);
     }
     .rategrid {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .raterow {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .ratecode {
         flex: none;
         width: 72px;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         font-variant-numeric: tabular-nums;
     }
@@ -811,16 +811,16 @@
     .memberchips {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .mchip {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 8px 4px 4px;
-        border-radius: 999px;
+        gap: var(--space-1);
+        padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+        border-radius: var(--radius-full);
         background: var(--panel);
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
     }
     .phone .mchip {
@@ -830,8 +830,8 @@
         border: 0;
         background: transparent;
         color: var(--ink2);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         padding: 0 2px;
         cursor: pointer;
     }
@@ -841,7 +841,7 @@
     .memberadd {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .flex1 {
         flex: 1;
@@ -854,12 +854,12 @@
     .warnbox {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding: 8px 12px;
-        border-radius: 8px;
+        gap: var(--space-1);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-s);
         background: var(--warn-bg, rgba(229, 72, 77, 0.12));
         color: var(--warn);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .warnbox p {
         margin: 0;
@@ -867,27 +867,27 @@
     .groupblock {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .groupblock + .groupblock {
-        padding-top: 8px;
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .balancelist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .balancerow {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
-        padding: 8px 8px;
-        border-radius: 8px;
+        padding: var(--space-2) var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--panel);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .phone .balancerow {
         background: var(--chip);
@@ -897,7 +897,7 @@
     }
     .bmeta {
         color: var(--ink2);
-        font-size: 12px;
+        font-size: var(--text-xs);
         flex: 1;
         min-width: 140px;
     }
@@ -915,17 +915,17 @@
     .transferlist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .transferrow {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 8px 8px;
-        border-radius: 8px;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--panel);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .phone .transferrow {
         background: var(--chip);
@@ -936,7 +936,7 @@
     .ttext {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
     }
     .tamt {
@@ -945,42 +945,42 @@
         color: var(--sec);
     }
     .tdate {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .formcard {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 12px;
-        border-radius: 12px;
+        gap: var(--space-2);
+        padding: var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--panel);
         box-shadow: var(--card-shadow);
     }
     .formrow2 {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .chiprow {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .memberamounts {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .marow {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .mname {
         flex: none;
         width: 72px;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -989,8 +989,8 @@
     .formactions {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding-top: 4px;
+        gap: var(--space-2);
+        padding-top: var(--space-1);
     }
     .spacer {
         flex: 1;
@@ -998,14 +998,14 @@
     .expenselist {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .exprow {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border-radius: 8px;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-s);
         background: var(--panel);
     }
     .phone .exprow {
@@ -1016,7 +1016,7 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         border: 0;
         background: transparent;
         color: var(--ink);
@@ -1030,38 +1030,38 @@
     .exptitle {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .expmeta {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .expright {
         flex: none;
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .expamt {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
         font-variant-numeric: tabular-nums;
     }
     .hint {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .okmsg {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--sec);
     }
     .errmsg {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--warn);
     }
 </style>

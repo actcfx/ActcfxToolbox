@@ -162,30 +162,30 @@
     .listsheet {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         color: var(--ink);
     }
     .sec {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .items {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .itemcard {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 8px 8px 8px 12px;
-        border-radius: 12px;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--card);
         border: 1.5px solid transparent;
     }
@@ -195,14 +195,14 @@
     .itemrow {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .pickbtn {
         flex: 1;
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         padding: 0;
         border: 0;
         background: transparent;
@@ -213,14 +213,14 @@
     .titleline {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
     }
     .titleline strong {
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .dates {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }
@@ -228,65 +228,65 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
-        padding-top: 8px;
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .warnmsg {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--warn);
     }
     .confirmbtns {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .createcard {
-        padding: 12px;
-        border-radius: 12px;
+        padding: var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--card);
-        gap: 8px;
+        gap: var(--space-2);
     }
     .fieldblock {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .flabel {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .dategrid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .dateinput {
-        height: 36px;
-        padding: 0 8px;
+        height: var(--control-m);
+        padding: 0 var(--space-2);
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--sub);
         color: var(--ink);
-        font-size: 14px;
+        font-size: var(--text-s);
         font-variant-numeric: tabular-nums;
         box-sizing: border-box;
         width: 100%;
     }
     .phone .dateinput {
-        height: 44px;
-        font-size: 16px;
+        height: var(--control-l);
+        font-size: var(--text-m);
     }
     .err {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--warn);
     }
     .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 4px;
+        gap: var(--space-2);
+        margin-top: var(--space-1);
     }
 </style>

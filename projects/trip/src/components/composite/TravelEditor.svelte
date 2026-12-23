@@ -703,52 +703,52 @@
     .editor {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         color: var(--ink);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
     }
     .head {
         position: sticky;
         top: 0;
         z-index: 2;
-        margin: -4px 0 0;
-        padding: 4px 0 8px;
+        margin: calc(var(--space-1) * -1) 0 0;
+        padding: var(--space-1) 0 var(--space-2);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         background: var(--editor-bg, var(--panel));
     }
     h2 {
         margin: 0;
-        font-size: 20px;
-        line-height: 28px;
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
         font-weight: var(--bold);
     }
     .phone h2 {
-        font-size: 20px;
+        font-size: var(--text-h3);
     }
     .headtitle {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .headacts {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
     }
     .route {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
         color: var(--ink2);
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .stop {
         min-width: 0;
@@ -763,11 +763,11 @@
     section {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         color: var(--ink2);
     }
@@ -775,57 +775,57 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .lbl {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .col {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .row3 {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .phone .row3 {
-        gap: 4px;
+        gap: var(--space-1);
     }
     .row2 {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .totalline {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
-        padding: 4px 2px 0;
+        gap: var(--space-2);
+        padding: var(--space-1) 2px 0;
     }
     .totright {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .totspan {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }
     .totval {
-        font-size: 16px;
+        font-size: var(--text-m);
         font-weight: var(--bold);
         color: var(--sec-text);
         font-variant-numeric: tabular-nums;
     }
     .autonote {
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .steplist {
@@ -837,12 +837,12 @@
     .linkbar {
         display: grid;
         grid-template-columns: 20px minmax(0, 1fr);
-        column-gap: 8px;
+        column-gap: var(--space-2);
     }
     .phone .step,
     .phone .linkbar {
         grid-template-columns: 16px minmax(0, 1fr);
-        column-gap: 8px;
+        column-gap: var(--space-2);
     }
     .rail {
         display: flex;
@@ -878,22 +878,22 @@
     .stepbody {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
     }
     .step.has-next:not(.before-link) .stepbody {
-        padding-bottom: 16px;
+        padding-bottom: var(--space-4);
         border-bottom: 1px solid var(--sep);
-        margin-bottom: 16px;
+        margin-bottom: var(--space-4);
     }
     .step.has-next.before-link .stepbody {
-        padding-bottom: 12px;
+        padding-bottom: var(--space-3);
         border-bottom: 1px solid var(--sep);
     }
     .stephead {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .stepic,
     .linkic {
@@ -912,60 +912,60 @@
     .nextsec {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .nexthead {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .nextlist {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .nextitem {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding-left: 8px;
+        gap: var(--space-1);
+        padding-left: var(--space-2);
         border-left: 2px solid var(--sep);
     }
     .nexttop {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: start;
     }
     .phone .nexttop {
-        gap: 4px;
+        gap: var(--space-1);
     }
     .delwrap {
-        height: 36px;
+        height: var(--control-m);
         display: flex;
         align-items: center;
     }
     .phone .delwrap {
-        height: 44px;
+        height: var(--control-l);
     }
     .linkbody {
         display: flex;
         flex-direction: column;
         min-width: 0;
-        padding: 12px 0;
+        padding: var(--space-3) 0;
         border-bottom: 1px solid var(--sep);
-        margin-bottom: 12px;
+        margin-bottom: var(--space-3);
     }
     .linkrow {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 80px;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: start;
     }
     .phone .linkrow {
         grid-template-columns: minmax(0, 1fr) 84px;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .linkrow.has-direct {
         grid-template-columns: auto minmax(0, 1fr) 76px;
@@ -977,35 +977,35 @@
         grid-template-columns: auto minmax(0, 1fr);
     }
     .linkchipwrap {
-        height: 36px;
+        height: var(--control-m);
         display: flex;
         align-items: center;
     }
     .phone .linkchipwrap {
-        height: 44px;
+        height: var(--control-l);
     }
     .unavailnote {
         margin: 0;
-        padding: 8px 8px;
-        border-radius: 8px;
+        padding: var(--space-2) var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--sub);
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .sourcenote {
         margin: 0;
         padding: 0 2px;
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .footer {
-        padding-top: 4px;
+        padding-top: var(--space-1);
         display: flex;
         align-items: center;
         justify-content: flex-start;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
 </style>

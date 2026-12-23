@@ -286,12 +286,12 @@
                 <div class="specs">
                     <Spec name="GlassSurface">
                         <div class="glass-stage">
-                            <GlassSurface radius="26px" class="demo-pill"><Icon d={ic.pin} size={24} shift /></GlassSurface>
+                            <GlassSurface radius="var(--radius-full)" class="demo-pill"><Icon d={ic.pin} size={24} shift /></GlassSurface>
                         </div>
                     </Spec>
                     <Spec name="GlassSurface" variant={'shadow="bar"'}>
                         <div class="glass-stage">
-                            <GlassSurface shadow="bar" radius="32px" class="demo-bar"><span class="t">分頁列的外層</span></GlassSurface>
+                            <GlassSurface shadow="bar" radius="var(--radius-full)" class="demo-bar"><span class="t">分頁列的外層</span></GlassSurface>
                         </div>
                     </Spec>
                 </div>
@@ -315,7 +315,7 @@
                     </Spec>
                     <Spec name="HoldTarget" variant="fill active">
                         <div class="hold-stage">
-                            <GlassSurface radius="26px" class="hold-pill on"><HoldTarget fill active progress={holdHover[1]} onpointerenter={() => (holdHover[1] = true)} onpointerleave={() => (holdHover[1] = false)}><Icon d={ic.pin} size={24} shift /></HoldTarget></GlassSurface>
+                            <GlassSurface radius="var(--radius-full)" class="hold-pill on"><HoldTarget fill active progress={holdHover[1]} onpointerenter={() => (holdHover[1] = true)} onpointerleave={() => (holdHover[1] = false)}><Icon d={ic.pin} size={24} shift /></HoldTarget></GlassSurface>
                         </div>
                     </Spec>
                 </div>
@@ -834,15 +834,15 @@
 <style>
     .filterpair {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .swipe-example {
-        padding: 16px;
+        padding: var(--space-4);
         background: var(--fill);
     }
     .motion-key {
-        margin-bottom: 16px;
-        font-size: 14px;
+        margin-bottom: var(--space-4);
+        font-size: var(--text-s);
     }
     .motion-stage {
         display: flex;
@@ -851,9 +851,9 @@
         position: relative;
         overflow: hidden;
         min-height: 88px;
-        padding: 12px;
+        padding: var(--space-3);
         box-sizing: border-box;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--bg);
     }
     .zoom-field {
@@ -871,12 +871,12 @@
     }
     .zoom-dialog {
         display: grid;
-        gap: 16px;
-        padding: 20px;
-        border-radius: 16px;
+        gap: var(--space-4);
+        padding: var(--space-5);
+        border-radius: var(--radius-l);
         background: var(--panel);
         box-shadow: var(--pop-shadow);
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .spring-track {
         position: relative;
@@ -905,7 +905,7 @@
     .ic-cell {
         width: 32px;
         height: 32px;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--sub);
         color: var(--ink);
         display: inline-flex;
@@ -917,9 +917,9 @@
     .hold-stage {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 16px;
-        border-radius: 12px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border-radius: var(--radius-m);
         background:
             radial-gradient(circle at 24% 40%, color-mix(in srgb, var(--accent) 42%, transparent) 0, transparent 48%),
             radial-gradient(circle at 76% 65%, color-mix(in srgb, var(--sec-soft) 90%, transparent) 0, transparent 52%),
@@ -934,10 +934,10 @@
     }
     .glass-stage :global(.demo-chip) {
         height: 44px;
-        padding: 0 16px;
+        padding: 0 var(--space-4);
         display: flex;
         align-items: center;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
     }
     .glass-stage :global(.demo-bar) {
@@ -946,7 +946,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
     }
     .hold-stage {
@@ -968,12 +968,12 @@
         transform: scale(1.08);
     }
     .hdn {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
-        line-height: 20px;
+        line-height: var(--line-s);
     }
     .hdd {
-        font-size: 12px;
+        font-size: var(--text-xs);
         line-height: 12px;
         color: var(--ink2);
     }
@@ -984,7 +984,7 @@
     /* 元件總覽的示範（Spec）：每個示範下面標出元件名稱和變體 */
     .ogcard {
         width: 280px;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         overflow: hidden;
         background: var(--card);
         box-shadow: var(--card-shadow);
@@ -997,28 +997,28 @@
     .ogtext {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding: 8px 12px 12px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: var(--space-1);
+        padding: var(--space-2) var(--space-3) var(--space-3);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         color: var(--ink2);
     }
     .ogtext strong {
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         color: var(--ink);
     }
     .specs {
         display: flex;
         flex-wrap: wrap;
         align-items: flex-end;
-        gap: 24px 32px;
+        gap: var(--space-6) var(--space-8);
     }
     .rows {
         width: 100%;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
     }
     .rowspecs {
         display: grid;
@@ -1029,10 +1029,10 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         color: var(--warn);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
     }
     .rowask span {
         flex: 1;
@@ -1043,7 +1043,7 @@
         width: 100%;
         height: 320px;
         overflow: hidden;
-        border-radius: 16px;
+        border-radius: var(--radius-l);
         transform: translateZ(0);
     }
     /* 輸入框類：每個示範一樣寬，輸入框填滿 */
@@ -1076,21 +1076,21 @@
     .swatches {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-        gap: 12px 16px;
+        gap: var(--space-3) var(--space-4);
     }
     .sw {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .pair {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .arrow {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     /* 色塊放在各自主題的區塊底色上（半透明的顏色才看得準） */
@@ -1099,34 +1099,34 @@
         place-items: center;
         width: 64px;
         height: 48px;
-        padding: 4px;
+        padding: var(--space-1);
         box-sizing: border-box;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
     }
     .colorchip {
         width: 100%;
         height: 100%;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.3);
     }
     .tagchip {
         display: flex;
         align-items: center;
         height: 20px;
-        padding: 0 8px;
-        border-radius: 999px;
-        font-size: 12px;
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-full);
+        font-size: var(--text-xs);
         font-weight: var(--regular);
         white-space: nowrap;
     }
     .shadowcard {
         width: 40px;
         height: 24px;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
     }
     .valuechip {
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
     }
     .swinfo {
@@ -1137,22 +1137,22 @@
     }
     .swname {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         color: var(--ink);
     }
     .swnote {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .swval {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         overflow-wrap: anywhere;
     }
     .swval .k {
-        margin-right: 4px;
+        margin-right: var(--space-1);
         font-family: var(--font);
         font-weight: var(--bold);
     }
@@ -1160,18 +1160,18 @@
         display: flex;
         align-items: stretch;
         height: 148px;
-        padding: 8px;
-        border-radius: 12px;
+        padding: var(--space-2);
+        border-radius: var(--radius-m);
         background: var(--bg);
         box-sizing: border-box;
     }
     .splitpane {
         flex: none;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
-        padding: 12px;
+        padding: var(--space-3);
         box-sizing: border-box;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         display: flex;
         align-items: center;

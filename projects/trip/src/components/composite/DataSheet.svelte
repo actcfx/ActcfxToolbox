@@ -319,41 +319,41 @@
     .datasheet {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .card {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 12px;
-        border-radius: 12px;
+        gap: var(--space-2);
+        padding: var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--chip);
     }
     .row {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .info strong {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .info p {
         margin: 2px 0 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .btns {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .previewhead,
     .importhead {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .hiddenfile {
@@ -363,11 +363,11 @@
         margin: 0;
         max-height: 260px;
         overflow: auto;
-        padding: 8px;
-        border-radius: 8px;
+        padding: var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--panel);
-        font-size: 12px;
-        line-height: 16px;
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         white-space: pre;
     }
@@ -375,17 +375,17 @@
         width: 100%;
         box-sizing: border-box;
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: var(--panel);
         color: var(--ink);
-        padding: 8px;
-        font-size: 12px;
-        line-height: 16px;
+        padding: var(--space-2);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         resize: vertical;
     }
     .phone .yamlarea {
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .yamlarea:focus {
         outline: 1.5px solid var(--sec);
@@ -393,12 +393,12 @@
     .errbox {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        padding: 8px;
-        border-radius: 8px;
+        gap: var(--space-1);
+        padding: var(--space-2);
+        border-radius: var(--radius-s);
         background: var(--warn-bg, rgba(229, 72, 77, 0.12));
         color: var(--warn);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .errbox p {
         margin: 0;
@@ -406,23 +406,23 @@
     .diffbox {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding-top: 4px;
+        gap: var(--space-2);
+        padding-top: var(--space-1);
         border-top: 1px solid var(--sep);
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
     .difflist {
         max-height: 220px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .diffrow {
         display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 12px;
+        gap: var(--space-2);
+        font-size: var(--text-xs);
     }
     .dlabel {
         min-width: 0;
@@ -431,12 +431,12 @@
     .notice,
     .hint {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .okmsg {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--sec);
     }
 </style>

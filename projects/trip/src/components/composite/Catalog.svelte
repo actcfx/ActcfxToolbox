@@ -639,12 +639,12 @@
 <style>
     .notes {
         margin: 0;
-        padding-left: 16px;
+        padding-left: var(--space-4);
         color: var(--ink2);
-        font-size: 12px;
+        font-size: var(--text-xs);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     /* Icon 基礎示範 */
     .slotdemo {
@@ -658,30 +658,30 @@
         height: 76px;
     }
     .map {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         overflow: hidden;
     }
     .rows {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
-        gap: 12px 16px;
+        gap: var(--space-3) var(--space-4);
     }
     .label {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .rowbox {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         overflow: hidden;
         box-shadow: var(--card-shadow);
     }
     .panel {
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
         overflow: hidden;
     }
     .panel.pad {
-        padding: 16px;
+        padding: var(--space-4);
     }
     .timeline {
         position: relative;
@@ -695,8 +695,8 @@
     .pop-stage {
         position: relative;
         overflow: hidden;
-        border-radius: 12px;
-        padding: 12px;
+        border-radius: var(--radius-m);
+        padding: var(--space-3);
         background: var(--bg);
     }
     .dock-stage {

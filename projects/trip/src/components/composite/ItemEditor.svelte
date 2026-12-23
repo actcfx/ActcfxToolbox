@@ -1012,18 +1012,18 @@
     .editor {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--space-4);
         color: var(--ink);
-        font-size: 14px;
-        line-height: 20px;
-        --row-pad: 8px 12px;
-        --sub-pad: 16px 12px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+        --row-pad: var(--space-2) var(--space-3);
+        --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1px;
         --tw: 44px;
     }
     .editor.phone {
-        --row-pad: 12px 12px;
-        --sub-pad: 16px 12px;
+        --row-pad: var(--space-3) var(--space-3);
+        --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1.5px;
         --tw: 44px;
     }
@@ -1031,74 +1031,74 @@
         position: sticky;
         top: 0;
         z-index: 2;
-        margin: -4px 0 0;
-        padding: 4px 0 8px;
+        margin: calc(var(--space-1) * -1) 0 0;
+        padding: var(--space-1) 0 var(--space-2);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
         background: var(--editor-bg, var(--panel));
     }
     h2 {
         margin: 0;
-        font-size: 20px;
-        line-height: 28px;
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
         font-weight: var(--bold);
     }
     .phone h2 {
-        font-size: 20px;
+        font-size: var(--text-h3);
     }
     .headtitle {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .headacts {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex: none;
     }
     section {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--regular);
         color: var(--ink2);
     }
     .lbl {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .col {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
     }
     .row3 {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .row2 {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
     }
     .phone .row3 {
-        gap: 4px;
+        gap: var(--space-1);
     }
     .bookrow {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
-        column-gap: 8px;
-        row-gap: 4px;
+        column-gap: var(--space-2);
+        row-gap: var(--space-1);
         align-items: start;
     }
     .bookbtn {
@@ -1109,10 +1109,10 @@
     }
     .bookrow.booked .bookbtn {
         grid-row: 2;
-        height: 36px;
+        height: var(--control-m);
     }
     .phone .bookrow.booked .bookbtn {
-        height: 44px;
+        height: var(--control-l);
     }
     .holdlbl {
         grid-column: 2;
@@ -1124,11 +1124,11 @@
         min-width: 0;
     }
     .footer {
-        padding-top: 4px;
+        padding-top: var(--space-1);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .footer.end {
         justify-content: flex-end;
@@ -1137,17 +1137,17 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .cards {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .editrow {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .editrow.top {
         align-items: flex-start;
@@ -1172,16 +1172,16 @@
     }
     .delwrap {
         flex: none;
-        height: 36px;
+        height: var(--control-m);
         display: flex;
         align-items: center;
     }
     .phone .delwrap {
-        height: 44px;
+        height: var(--control-l);
     }
     .placehint {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .placehint.err {
@@ -1190,9 +1190,9 @@
     .suglist {
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        padding: 4px;
-        border-radius: 12px;
+        gap: var(--space-row);
+        padding: var(--space-1);
+        border-radius: var(--radius-m);
         background: var(--card);
         box-shadow: var(--pop-shadow);
     }
@@ -1201,9 +1201,9 @@
         flex-direction: column;
         align-items: flex-start;
         gap: 2px;
-        padding: 8px 8px;
+        padding: var(--space-2) var(--space-2);
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         background: transparent;
         color: var(--ink);
         text-align: left;
@@ -1218,11 +1218,11 @@
         background: var(--ghost-press);
     }
     .sugname {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .sugaddr {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
 </style>

@@ -99,33 +99,33 @@ const items = Object.entries(pages).map(([key, page]) => ({
         position: sticky;
         top: var(--heading-offset, 68px);
         z-index: 5;
-        margin-top: 12px;
+        margin-top: var(--space-3);
         background: var(--bg);
-        padding-block: 8px;
+        padding-block: var(--space-2);
     }
     h1 {
-        margin: 32px 0 4px;
-        font-size: 24px;
+        margin: var(--space-8) 0 var(--space-1);
+        font-size: var(--text-h2);
     }
     p {
         margin: 0;
         max-width: 48em;
     }
     section {
-        margin-top: 32px;
+        margin-top: var(--space-8);
         background: var(--panel);
-        padding: 20px;
-        border-radius: 12px;
+        padding: var(--space-5);
+        border-radius: var(--radius-m);
     }
     h2 {
-        font-size: 20px;
-        margin: 0 0 8px;
+        font-size: var(--text-h3);
+        margin: 0 0 var(--space-2);
     }
     section p {
-        margin-bottom: 24px;
+        margin-bottom: var(--space-6);
     }
     section p.catalog-file {
-        margin-bottom: 8px;
+        margin-bottom: var(--space-2);
     }
     .verbs {
         overflow-x: auto;
@@ -134,11 +134,11 @@ const items = Object.entries(pages).map(([key, page]) => ({
         width: 100%;
         min-width: 740px;
         text-align: left;
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .verbs :global(:is(td, th)) {
         background: var(--fill);
-        padding: 12px;
+        padding: var(--space-3);
     }
     .verbs :global(svg) {
         width: 16px;
@@ -147,8 +147,8 @@ const items = Object.entries(pages).map(([key, page]) => ({
         color: var(--ink);
         background: var(--sub);
         border: 0;
-        border-radius: 8px;
-        padding: 4px;
+        border-radius: var(--radius-s);
+        padding: var(--space-1);
         cursor: pointer;
     }
     .verbs :global([aria-expanded="false"] svg) {

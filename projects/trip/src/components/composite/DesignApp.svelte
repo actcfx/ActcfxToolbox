@@ -129,7 +129,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 24px;
+        padding: var(--space-6);
         box-sizing: border-box;
         background: var(--bg);
         color: var(--ink);
@@ -139,25 +139,25 @@
         max-width: 420px;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 24px;
-        border-radius: 16px;
+        gap: var(--space-2);
+        padding: var(--space-6);
+        border-radius: var(--radius-l);
         background: var(--panel);
         box-shadow: var(--card-shadow);
     }
     .statecard h1 {
         margin: 0;
-        font-size: 18px;
+        font-size: var(--text-l);
         font-weight: var(--bold);
     }
     .statecard p {
         margin: 0;
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         color: var(--ink2);
     }
     .stateactions {
         display: flex;
-        margin-top: 4px;
+        margin-top: var(--space-1);
     }
 </style>

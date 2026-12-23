@@ -872,15 +872,15 @@
         position: relative;
         height: 100dvh;
         box-sizing: border-box;
-        padding: 12px;
+        padding: var(--space-3);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         overflow: hidden;
         background: var(--bg);
         color: var(--ink);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
     }
 
     /* 景點池和行程之間不用 gap，改放拖動邊界的 Splitter（寬 12px，剛好是原本的間距） */
@@ -912,7 +912,7 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
         overflow: hidden;
     }
@@ -922,15 +922,15 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 12px;
+        gap: var(--space-2);
+        padding: var(--space-3);
         overflow-y: auto;
     }
     /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
     .placelist {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     /* 放的位置：TripCard placeholder 填滿這一格（高度由拖移決定） */
     .slotwrap {
@@ -941,21 +941,21 @@
         align-items: center;
         justify-content: space-between;
         /* 和搜尋欄的距離（8 + 4）等於上面的 12px */
-        margin-bottom: 4px;
+        margin-bottom: var(--space-1);
     }
     .poolhead h2 {
         margin: 0;
-        font-size: 18px;
+        font-size: var(--text-l);
         font-weight: var(--bold);
     }
     .count {
-        font-size: 14px;
+        font-size: var(--text-s);
         color: var(--ink2);
     }
     .poolempty {
-        margin: 12px 0;
+        margin: var(--space-3) 0;
         text-align: center;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
 
@@ -966,7 +966,7 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
         overflow: hidden;
     }
@@ -989,7 +989,7 @@
         position: relative;
         z-index: 2;
         display: flex;
-        margin: 0 -4px;
+        margin: 0 calc(var(--space-1) * -1);
     }
     /* 浮窗左邊的邊界 */
     .popsplit {
@@ -1012,36 +1012,36 @@
     }
     /* 每天（和總覽）的標題列：左邊兩行字（標題、摘要）的文字框都切到字的大小，右邊的按鈕和這兩行置中 */
     .dayhead {
-        padding: 20px 24px;
+        padding: var(--space-5) var(--space-6);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .titlecol {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .title {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .dx {
-        font-size: 24px;
+        font-size: var(--text-h2);
         font-weight: var(--bold);
         color: var(--accent-text);
         text-box: trim-both cap alphabetic;
     }
     .dx.small,
     .label {
-        font-size: 16px;
+        font-size: var(--text-m);
         font-weight: var(--bold);
     }
     .dayhead h2 {
         margin: 0;
-        font-size: 24px;
+        font-size: var(--text-h2);
         font-weight: var(--bold);
         text-box: trim-both cap alphabetic;
     }
@@ -1050,7 +1050,7 @@
         flex: 1;
         min-height: 0;
         overflow: auto;
-        padding: 8px 24px 24px;
+        padding: var(--space-2) var(--space-6) var(--space-6);
     }
     .col {
         position: relative;
@@ -1075,7 +1075,7 @@
         min-height: 0;
         overflow-y: auto;
         box-sizing: border-box;
-        padding: 16px 16px 24px;
+        padding: var(--space-4) var(--space-4) var(--space-6);
         border-top: 1px solid var(--sep);
     }
     .detailscroll.editorscroll {
@@ -1092,7 +1092,7 @@
     }
     .columns {
         display: grid;
-        gap: 16px;
+        gap: var(--space-4);
         align-items: start;
     }
     .column {
@@ -1100,13 +1100,13 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
     }
     .colhead {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 0 2px 4px;
+        padding: 0 2px var(--space-1);
         border: 0;
         background: transparent;
         text-align: left;
@@ -1122,7 +1122,7 @@
         max-width: calc(100% - 32px);
         display: flex;
         flex-direction: column;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         overflow: hidden;
         background: var(--panel);
         box-shadow: var(--pop-shadow);
@@ -1132,8 +1132,8 @@
         flex: 1;
         min-height: 0;
         display: flex;
-        margin: 0 24px 24px;
-        border-radius: 12px;
+        margin: 0 var(--space-6) var(--space-6);
+        border-radius: var(--radius-m);
         overflow: hidden;
     }
     .mapchips {
@@ -1142,7 +1142,7 @@
         bottom: 16px;
         transform: translateX(-50%);
         display: flex;
-        border-radius: 8px;
+        border-radius: var(--radius-s);
         box-shadow: 0 2px 8px rgba(var(--shadow-rgb), 0.15);
     }
 
@@ -1151,7 +1151,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
     }
     .moneypanel {
@@ -1160,15 +1160,15 @@
         /* 內容從旁邊滑進來時，不出現水平捲軸 */
         overflow-x: hidden;
         overflow-y: auto;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--panel);
-        padding: 20px;
+        padding: var(--space-5);
         box-sizing: border-box;
     }
     .placeholder p {
         margin: 0;
-        padding: 40px 60px;
-        border-radius: 12px;
+        padding: var(--space-10) 60px;
+        border-radius: var(--radius-m);
         border: 1px dashed var(--sep);
         color: var(--ink2);
     }
@@ -1177,7 +1177,7 @@
         justify-content: center;
         overflow-x: hidden;
         overflow-y: auto;
-        padding: 32px 24px;
+        padding: var(--space-8) var(--space-6);
     }
     .morebox {
         width: 100%;
@@ -1185,26 +1185,26 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
-        gap: 12px;
+        gap: var(--space-3);
     }
     .morebox h2 {
         margin: 0;
-        font-size: 20px;
+        font-size: var(--text-h3);
         font-weight: var(--bold);
     }
     .morecards {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .morecard {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 12px 16px;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
         border: 0;
-        border-radius: 12px;
+        border-radius: var(--radius-m);
         background: var(--card);
         color: var(--ink);
         text-align: left;
@@ -1227,28 +1227,28 @@
         min-width: 0;
     }
     .mcmain strong {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
     }
     .mcmain span {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .mchint {
         flex: none;
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--bold);
         color: var(--accent-text);
     }
     .appver {
         text-align: center;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }
     .ovtools {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: var(--space-3);
     }
 </style>

@@ -238,51 +238,51 @@
     .history {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
         color: var(--ink);
     }
     .toolbar {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
     }
     .notice {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--accent-text);
     }
     .err {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--warn);
     }
     .emptycard {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 8px;
-        padding: 20px 16px;
-        border-radius: 12px;
+        gap: var(--space-2);
+        padding: var(--space-5) var(--space-4);
+        border-radius: var(--radius-m);
         background: var(--card);
         text-align: center;
     }
     .emptycard p {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .snaplist,
     .loglist {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .snapcard {
         display: flex;
         flex-direction: column;
-        padding: 12px 12px;
-        border-radius: 12px;
+        padding: var(--space-3) var(--space-3);
+        border-radius: var(--radius-m);
         background: var(--card);
         border: 1.5px solid transparent;
     }
@@ -292,7 +292,7 @@
     .snapbtn {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         padding: 0;
         border: 0;
         background: transparent;
@@ -304,36 +304,36 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        font-size: 12px;
+        gap: var(--space-2);
+        font-size: var(--text-xs);
     }
     .size,
     .summary,
     .muted {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
     }
     .diffbox {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        margin-top: 8px;
-        padding-top: 8px;
+        gap: var(--space-2);
+        margin-top: var(--space-2);
+        padding-top: var(--space-2);
         border-top: 1px solid var(--sep);
     }
     .difflist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         max-height: 220px;
         overflow-y: auto;
     }
     .diffline {
         display: flex;
         align-items: baseline;
-        gap: 4px;
-        font-size: 12px;
-        line-height: 16px;
+        gap: var(--space-1);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .diffline .sym {
         font-weight: var(--bold);
@@ -353,27 +353,27 @@
     .restoreact,
     .confirmbtns {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         justify-content: flex-end;
     }
     .confirmrestore {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
     }
     .logrow {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 8px 12px;
-        border-radius: 8px;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-s);
         background: var(--card);
     }
     .logsum {
-        font-size: 14px;
+        font-size: var(--text-s);
     }
     .logmeta {
-        font-size: 12px;
+        font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
     }

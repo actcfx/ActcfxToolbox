@@ -98,17 +98,17 @@
         grid-template-columns: 44px auto minmax(0, 1fr);
         column-gap: 0;
         row-gap: 0;
-        padding: 16px 12px 16px 8px;
+        padding: var(--space-4) var(--space-3) var(--space-4) var(--space-2);
         /* 可以點的提示：外層（TripCard）滑過、按下時給 --tint，底色混進一點 --tint-ink（和按鈕一樣變深） */
         background: color-mix(in srgb, var(--fill), var(--tint-ink) var(--tint, 0%));
         color: var(--ink);
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--text-m);
+        line-height: var(--line-m);
         cursor: pointer;
         transition:
             opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
             background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
-        --meta-gap: 16px;
+        --meta-gap: var(--space-4);
     }
     /* 電腦：可以拖的卡片（有 drag id）游標是手掌，其他是一般可以點的游標；手機用長按 */
     :global([data-drag-id]) .row:not(.phone) {
@@ -116,13 +116,13 @@
     }
     .phone {
         grid-template-columns: 44px auto minmax(0, 1fr);
-        padding: 16px 12px;
-        --meta-gap: 16px;
+        padding: var(--space-4) var(--space-3);
+        --meta-gap: var(--space-4);
     }
     /* 只有兩行的列（a 有小字、c 有結束時間）才有行距；一行的列第二列是空的，不留空間 */
     .a,
     .c {
-        row-gap: 16px;
+        row-gap: var(--space-4);
     }
     .time,
     .end,
@@ -137,8 +137,8 @@
     .time,
     .end,
     .warncol {
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         white-space: nowrap;
     }
     .time,
@@ -162,7 +162,7 @@
         grid-row: 1;
         align-self: center;
         min-width: 0;
-        margin-left: 12px;
+        margin-left: var(--space-3);
         font-weight: var(--bold);
     }
     /* 第二行：結束時間和小字一樣大，都在第二行置中，所以底部對齊（小字那行有標籤、比較高時也一樣） */
@@ -180,8 +180,8 @@
     .line {
         grid-column: 3;
         margin-left: var(--meta-gap);
-        font-size: 14px;
-        line-height: 20px;
+        font-size: var(--text-s);
+        line-height: var(--line-s);
         color: var(--ink2);
         text-box: trim-both cap alphabetic;
     }
@@ -218,7 +218,7 @@
     /* 沒有時間的列（景點池：還沒排進行程）：時間欄收起來，名稱和小字靠左 */
     .notime {
         grid-template-columns: 0 0 minmax(0, 1fr);
-        padding-left: 12px;
+        padding-left: var(--space-3);
     }
     .notime .name,
     .notime .meta {
@@ -271,19 +271,19 @@
     /* 飯店的床、班機的飛機：不往左貼，右邊留 6px（太近會黏在字上）；排隊的沙漏往左貼齊文字、右邊 2px；彈性時間的時鐘小一點 */
     .anchor .nicon {
         margin-left: 0 !important;
-        margin-right: 4px !important;
+        margin-right: var(--space-1) !important;
         color: var(--sec-text);
     }
     .nicon.small {
         margin-left: 0 !important;
-        margin-right: 4px !important;
+        margin-right: var(--space-1) !important;
     }
     /* 彈性時間被吃光：原本的時間畫掉，後面接「沒有了」（不畫掉） */
     .strike {
         text-decoration: line-through;
     }
     .after {
-        margin-left: 4px;
+        margin-left: var(--space-1);
         text-box: trim-both cap alphabetic;
     }
     .nicon {
@@ -292,7 +292,7 @@
         height: 0;
         flex: none;
         margin-left: 0;
-        margin-right: 4px;
+        margin-right: var(--space-1);
     }
     .wait .nicon {
         margin-left: -0.28em;
@@ -302,18 +302,18 @@
     /* 晚到：+15、延後的時間、來不及 */
     .warn {
         display: block;
-        margin: 0 0 0 4px;
+        margin: 0 0 0 var(--space-1);
         padding: 0;
         border: 0;
         background: transparent;
-        font-size: 14px;
+        font-size: var(--text-s);
         line-height: inherit;
         font-weight: var(--bold);
         color: var(--warn);
         cursor: pointer;
     }
     .warn.big {
-        margin-left: 4px;
+        margin-left: var(--space-1);
     }
     .warn.static {
         cursor: default;
@@ -359,7 +359,7 @@
         display: block;
         width: 36px;
         height: 12px;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         background: color-mix(in srgb, var(--ink2) 22%, transparent);
     }
     @keyframes time-pulse {

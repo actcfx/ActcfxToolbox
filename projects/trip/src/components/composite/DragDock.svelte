@@ -41,7 +41,7 @@
     aria-hidden="true"
 >
     {#if side === "left"}
-        <GlassSurface shadow="pop" radius="26px" class="pill {leftOn ? 'on' : ''}">
+        <GlassSurface shadow="pop" radius="var(--radius-full)" class="pill {leftOn ? 'on' : ''}">
             <HoldTarget active={leftOn} progress={hoverKey === "pool"} pop={leftPop} {holdMs} fill>
                 <Icon d={ic.pin} size={24} shift />
             </HoldTarget>
@@ -49,7 +49,7 @@
     {:else}
         <!-- 展開只靠固定尺寸毛玻璃層的 transform / opacity；[data-dock-day] 不縮放，從一開始就有最終命中座標 -->
         <div class="pill" class:exp={expanded} style:--days={days.length} style:--sy={collapseSY}>
-            <GlassSurface shadow="pop" radius="26px" class="fab {expanded ? 'hide' : ''}">
+            <GlassSurface shadow="pop" radius="var(--radius-full)" class="fab {expanded ? 'hide' : ''}">
                 <Icon d={ic.cal} size={24} />
             </GlassSurface>
             <GlassSurface shadow="pop" radius="20px" class="panel {expanded ? 'show' : ''}">{""}</GlassSurface>
@@ -180,8 +180,8 @@
         flex-direction: column;
         align-items: center;
         justify-content: safe center;
-        gap: 4px;
-        padding: 4px;
+        gap: var(--space-1);
+        padding: var(--space-1);
         opacity: 0;
         transition: opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
@@ -197,12 +197,12 @@
         }
     }
     .dn {
-        font-size: 14px;
+        font-size: var(--text-s);
         font-weight: var(--bold);
-        line-height: 20px;
+        line-height: var(--line-s);
     }
     .dd {
-        font-size: 12px;
+        font-size: var(--text-xs);
         font-weight: var(--regular);
         line-height: 12px;
         color: var(--ink2);

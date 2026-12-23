@@ -78,8 +78,8 @@
         display: inline-flex;
         align-items: center;
         border: 0;
-        padding: 4px 4px;
-        border-radius: 999px;
+        padding: var(--space-1) var(--space-1);
+        border-radius: var(--radius-full);
         background: transparent;
         cursor: pointer;
         flex: none;
