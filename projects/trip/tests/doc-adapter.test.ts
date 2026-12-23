@@ -6,13 +6,14 @@ import { importPlain, indexIn, list, mapFrom, patchYMap, rootMap } from "../src/
 import {
     designSampleDoc,
     docToDesignView,
+    endOfViewItem,
     itemResultToDocPatch,
     poolResultToSchema,
     seedTravelCacheFromDoc,
     travelResultToDocTravel,
 } from "../src/design/docAdapter";
 import { modeTravelKey, travelKey } from "../src/design/travel";
-import type { ItemEditorResult } from "../src/design/itemPatch";
+import { itemToDraft, type ItemEditorResult } from "../src/design/itemPatch";
 import type { TravelEditorResult } from "../src/design/travelPatch";
 
 describe("docAdapter", () => {
@@ -34,26 +35,27 @@ describe("docAdapter", () => {
         ]);
 
         const [d1, d2, d3, d4, d5] = view.days;
-        expect(d1.times).toBe("12:00 出發・18:53 回飯店");
+        expect([d1.count, d1.depart, d1.backTime]).toEqual([3, "12:00", "18:53"]);
         expect(d1.items.map((x) => x.id)).toEqual(["nrt", "in1", "sensoji", "skytree"]);
-        expect(d1.items[1].travel).toBe("大眾運輸 1 小時・13:00 出發");
+        expect(d1.items[1].travel).toEqual({ mode: "大眾運輸", minutes: 60, depart: "13:00" });
+        expect(d1.items[1].stayMin).toBeUndefined();
         expect(d1.items[1].travelMeta?.steps?.length).toBe(3);
         expect(d1.items[2].detail?.subs.length).toBe(7);
         expect(d1.items[2].detail?.backups?.[0][0]).toBe("合羽橋道具街");
         expect(d1.items[3].detail?.subs.length).toBe(3);
 
-        expect(d2.times).toBe("09:00 出發・13:10 回飯店");
+        expect([d2.count, d2.depart, d2.backTime]).toEqual([3, "09:00", "13:10"]);
         expect(d2.items.map((x) => x.id)).toEqual(["ueno", "ameyoko", "lunch"]);
         expect(d2.items[0].warn).toBe("+30");
         expect(d2.items[2].fixed).toBe(true);
-        expect(d2.items[2].lead).toBe("10 分");
+        expect(d2.items[2].leadMin).toBe(10);
 
-        expect(d3.times).toBe("11:15 出發・16:35 回飯店");
+        expect([d3.count, d3.depart, d3.backTime]).toEqual([1, "11:15", "16:35"]);
         expect(d3.items[0].pinned).toBe(true);
         expect(d3.items[0].time).toBe("15:00");
         expect(d3.items[1].travelPinned).toBe(true);
 
-        expect(d4.times).toBe("08:30 出發・18:48 回飯店");
+        expect([d4.count, d4.depart, d4.backTime]).toEqual([6, "08:30", "18:48"]);
         expect(d4.items.map((x) => x.id)).toEqual([
             "kamakura",
             "enoshima",
@@ -68,14 +70,14 @@ describe("docAdapter", () => {
         expect(d4.items[0].travelMeta?.steps?.[1].link?.kind).toBe("transfer");
         expect(d4.items[2].endPinned).toBe(true);
         expect(d4.items[2].travelPinned).toBe(true);
-        expect(d4.items[2].travel.startsWith("開車")).toBe(true);
+        expect(d4.items[2].travel?.mode).toBe("開車");
         expect(d4.items[3].travelMeta?.steps?.[0].mode).toBe("計程車");
         expect(d4.items[3].travelMeta?.steps?.[2].link?.kind).toBe("direct");
         expect(d4.items[3].warn).toBe("+10");
         expect(d4.items[4].fixed).toBe(true);
         expect(d4.items[4].hold).toBe(15);
 
-        expect(d5.times).toBe("07:15 出發・最後一天不回飯店");
+        expect([d5.count, d5.depart, d5.backTime]).toEqual([1, "07:15", undefined]);
         expect(d5.items[0].warn).toBe("+15");
 
         expect(view.pool.map((r) => r.id)).toEqual([
@@ -95,9 +97,19 @@ describe("docAdapter", () => {
 
     it("seeds travel cache only from non-pinned travel entries", () => {
         const cache = seedTravelCacheFromDoc(designSampleDoc());
-        expect(cache[travelKey("淺草站前飯店", "淺草寺")]).toBe("步行 8 分");
-        expect(cache[travelKey("淺草站前飯店", "新宿東口飯店")]).toBe("大眾運輸 30 分");
+        expect(cache[travelKey("淺草站前飯店", "淺草寺")]).toEqual({ mode: "步行", minutes: 8 });
+        expect(cache[travelKey("淺草站前飯店", "新宿東口飯店")]).toEqual({ mode: "大眾運輸", minutes: 30 });
         expect(cache[travelKey("新宿東口飯店", "一蘭拉麵 新宿")]).toBeUndefined();
+    });
+
+    it("keeps durations correct when a name contains a duration", () => {
+        const doc = designSampleDoc();
+        const it1 = doc.days[1].items[1];
+        it1.clear = { name: "30 分鐘按摩", minutes: 60 };
+        const [, after] = docToDesignView(doc).days[1].items.slice(0, 2);
+        expect(after.clear).toEqual({ name: "30 分鐘按摩", minutes: 60 });
+        expect(endOfViewItem(after)).toBe("12:32");
+        expect(itemToDraft(after, 1, "", after.detail)).toMatchObject({ clearName: "30 分鐘按摩", clearMin: "60" });
     });
 
     it("converts item and travel editor results back through docToDesignView", () => {
@@ -145,7 +157,7 @@ describe("docAdapter", () => {
 
         const sensoji = view.days[0].items[2];
         expect(sensoji.travelPinned).toBe(true);
-        expect(sensoji.travel).toBe("大眾運輸 25 分");
+        expect(sensoji.travel).toEqual({ mode: "大眾運輸", minutes: 25 });
         expect(sensoji.travelMeta?.steps?.[1].link).toEqual({ kind: "transfer", station: "新大阪", minutes: 5 });
     });
 
@@ -220,9 +232,9 @@ describe("docAdapter", () => {
             key: modeTravelKey("東京晴空塔", "代官山咖啡館", "walk"),
         });
         const addrStopView = view.days[0].items.find((x) => x.id === "addr_stop");
-        expect(addrStopView?.travel).toBe("步行 ？");
+        expect(addrStopView?.travel).toEqual({ mode: "步行", minutes: 0 });
         const missingView = view.days[0].items.find((x) => x.id === "missing_addr");
-        expect(missingView?.travel).toBe("大眾運輸 ？");
+        expect(missingView?.travel).toEqual({ mode: "大眾運輸", minutes: 0 });
         expect(missingView?.travelMeta).toEqual({ source: "unavailable", reason: "終點缺少地址" });
         expect(view.pendingEdges.find((e) => e.id === "missing_addr")).toBeUndefined();
 

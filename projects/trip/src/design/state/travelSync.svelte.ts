@@ -6,18 +6,19 @@ import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, rootMap } from "../../lib/ydoc";
 import type { Item as SchemaItem, Place as SchemaPlace, Travel as SchemaTravel, TripDoc } from "../../lib/schema";
 import { modeTravelKey, travelKey } from "../travel";
+import type { TravelInfo } from "../types";
 import {
     docToDesignView,
-    formatSchemaTravel,
-    parseTravelString,
     type PendingEdge,
+    schemaTravelToDesign,
     seedTravelCacheFromDoc,
     TRAVEL_MODE_TO_ZH,
+    ZH_TO_TRAVEL_MODE,
 } from "../docAdapter";
 import { docRef, ensureRoom, session } from "./base.svelte";
 
 // 交通時間非同步查詢快取與等待中狀態（供串接地圖服務時顯示「計算中」與完整轉乘段落）
-export const travelCache = $state<Record<string, string>>({});
+export const travelCache = $state<Record<string, TravelInfo>>({});
 
 export const travelDetailCache = new Map<string, SchemaTravel>();
 export const travelPending = $state<Record<string, boolean>>({});
@@ -61,19 +62,10 @@ export function syncTravelCacheFromActiveDoc(): void {
 function buildCachedTravelObj(edgeKey: string): SchemaTravel {
     const rich = travelDetailCache.get(edgeKey);
     if (rich) return { ...rich, key: edgeKey };
-    const parsed = parseTravelString(travelCache[edgeKey]);
-    if (travelCache[edgeKey]?.includes("？")) {
-        return {
-            mode: parsed.mode,
-            source: "unavailable",
-            key: edgeKey,
-        };
-    }
-    return {
-        mode: parsed.mode,
-        minutes: parsed.minutes,
-        key: edgeKey,
-    };
+    const { mode, minutes } = travelCache[edgeKey];
+    const schemaMode = ZH_TO_TRAVEL_MODE[mode];
+    if (minutes <= 0) return { mode: schemaMode, source: "unavailable", key: edgeKey };
+    return { mode: schemaMode, minutes, key: edgeKey };
 }
 
 function applyFetchedEdge(edgeKey: string, travelObj: SchemaTravel): void {
@@ -255,8 +247,8 @@ export function syncTravels(di: number): void {
                 if (edgeSeq.get(e.key) !== seq) return;
                 delete travelPending[e.key];
                 inflight.delete(e.key);
-                const text = formatSchemaTravel(travelObj).text;
-                if (text) travelCache[e.key] = text;
+                const { info } = schemaTravelToDesign(travelObj);
+                if (info) travelCache[e.key] = info;
                 travelDetailCache.set(e.key, travelObj);
                 applyFetchedEdge(e.key, travelObj);
             })

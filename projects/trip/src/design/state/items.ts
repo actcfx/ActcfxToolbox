@@ -3,9 +3,9 @@ import { parseTimeMin } from "@toolbox/shared/ui/timeInput";
 import { readDoc } from "../../lib/ops";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
-import { travelMin } from "../timeline";
+import { addMin } from "../timeline";
 import { emptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft } from "../itemPatch";
-import { hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
+import { endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
 import { dayItemsArr, docRef, nextId, session, stripNulls } from "./base.svelte";
 import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
 import { placeDetails, shownDays } from "./view.svelte";
@@ -111,21 +111,6 @@ function insertIndexBeforeDepart(di: number, isDepart = false): number {
     return dep === -1 ? items.length : dep;
 }
 
-const durMin = (t?: string) => (t ? travelMin(t) : 0);
-
-export const endOfViewItem = (it: { end?: string; time?: string; clear?: string }) => {
-    const end = it.end || it.time || "";
-    return it.clear && end ? addTimeMin(end, durMin(it.clear)) : end;
-};
-
-function addTimeMin(t: string, m: number): string {
-    const [h, min] = t.split(":").map(Number);
-    const total = h * 60 + min + m;
-    return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
-}
-
-const queueOfTag = (tag: string) => Number((tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
-
 export function autoStartOf(di: number, id?: string): string {
     const d = shownDays()[di];
     if (!d) return "09:00";
@@ -133,18 +118,16 @@ export function autoStartOf(di: number, id?: string): string {
     if (!id) {
         const at = insertIndexBeforeDepart(di);
         const prev = at > 0 ? d.items[at - 1] : null;
-        const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+        const prevEnd = prev ? endOfViewItem(prev) : d.start ? addMin(d.start.time, checkout ? 15 : 0) : "";
         return prevEnd || "09:00";
     }
     const idx = d.items.findIndex((x) => x.id === id);
     if (idx === -1) return "";
     const it = d.items[idx];
     const prev = idx > 0 ? d.items[idx - 1] : null;
-    const prevEnd = prev ? endOfViewItem(prev) : d.start ? addTimeMin(d.start.time, checkout ? 15 : 0) : "";
+    const prevEnd = prev ? endOfViewItem(prev) : d.start ? addMin(d.start.time, checkout ? 15 : 0) : "";
     if (!prevEnd) return idx === 0 && !d.start ? "09:00" : it.time || "09:00";
-    const tr = travelMin((it.travel || "").split("・")[0]);
-    const lead = durMin(it.lead) + queueOfTag(it.tag);
-    return addTimeMin(prevEnd, tr + lead);
+    return addMin(prevEnd, (it.travel?.minutes ?? 0) + (it.leadMin ?? 0) + (it.queueMin ?? 0));
 }
 
 export function draftForItem(di: number, id: string): ItemEditorDraft | null {
@@ -156,8 +139,7 @@ export function draftForItem(di: number, id: string): ItemEditorDraft | null {
         return hotelToDraft("hotel-am", di, d.start.name, d.start.time, checkout, pDets[d.start.name]);
     }
     if (id === "hotel-pm" && d.back) {
-        const backTime = ((d.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1] || "";
-        return hotelToDraft("hotel-pm", di, d.back.name, backTime, false, pDets[d.back.name]);
+        return hotelToDraft("hotel-pm", di, d.back.name, d.backTime ?? "", false, pDets[d.back.name]);
     }
     const it = d.items.find((x) => x.id === id);
     if (!it) return null;

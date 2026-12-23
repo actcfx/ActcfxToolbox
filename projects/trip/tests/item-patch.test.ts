@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
     backupToDraft,
-    buildItemTag,
+    clearOf,
     detailToDraftParts,
     draftPartsToDetail,
     emptyDraft,
     formatCategoryPair,
-    formatClear,
     hotelToDraft,
     itemToDraft,
     parseCategoryPair,
-    parseClear,
     patchToItemUpdate,
     poolEmptyDraft,
     poolEntryToDraft,
@@ -18,20 +16,13 @@ import {
     resultToSubDraft,
     subToDraft,
 } from "../src/design/itemPatch";
-import type { Detail, Item } from "../src/design/sample";
+import type { Detail, Item } from "../src/design/types";
 
 describe("itemPatch", () => {
-    it("formats and parses tags, clear entries, and category pairs", () => {
-        expect(buildItemTag(undefined, 90)).toBe("停留 1 小時 30 分");
-        expect(buildItemTag(30, 120)).toBe("排隊 30 分・停留 2 小時");
-        expect(buildItemTag(15, undefined)).toBe("排隊 15 分");
-
-        expect(parseClear("入關 1 小時")).toEqual({ clearName: "入關", clearMin: "60" });
-        expect(parseClear("逛藥妝 5 分")).toEqual({ clearName: "逛藥妝", clearMin: "5" });
-        expect(parseClear("")).toEqual({ clearName: "", clearMin: "" });
-        expect(formatClear("入關", 60)).toBe("入關 1 小時");
-        expect(formatClear("", 15)).toBe("附屬 15 分");
-        expect(formatClear("逛藥妝", 0)).toBe("");
+    it("builds clear entries and parses category pairs", () => {
+        expect(clearOf(" 入關 ", 60)).toEqual({ name: "入關", minutes: 60 });
+        expect(clearOf("", 15)).toEqual({ name: "附屬", minutes: 15 });
+        expect(clearOf("逛藥妝", 0)).toBeUndefined();
 
         expect(parseCategoryPair("景點・必去")).toEqual({ category: "景點", priority: "必去" });
         expect(parseCategoryPair("美食")).toEqual({ category: "美食", priority: "" });
@@ -45,15 +36,15 @@ describe("itemPatch", () => {
             time: "14:23",
             end: "15:53",
             name: "淺草寺",
-            tag: "停留 1 小時 30 分",
+            stayMin: 90,
             fixed: false,
-            travel: "步行 8 分",
+            travel: { mode: "步行", minutes: 8 },
         };
         const flexDetail: Detail = {
             cat: "景點・必去",
             subs: [
-                ["14:30", "天望甲板", "30 分", "建議日落前上去", { meet: "4F 入口", via: "官網" }, "景點"],
-                ["", "伴手禮商店", "", "買限定點心", null, "購物"],
+                ["14:30", "天望甲板", 30, "建議日落前上去", { meet: "4F 入口", via: "官網" }, "景點"],
+                ["", "伴手禮商店", 0, "買限定點心", null, "購物"],
             ],
             info: [["營業時間", "09:00–21:00"]],
             tips: [
@@ -98,8 +89,8 @@ describe("itemPatch", () => {
                 category: "景點",
                 priority: "必去",
                 subs: [
-                    { time: "08:30", name: "本堂", stay: "", note: "參觀", category: "景點", meet: "正門", via: "現場" },
-                    { time: "", name: "", stay: "", note: "空白列應濾除", category: "景點", meet: "", via: "" },
+                    { time: "08:30", name: "本堂", stay: 0, note: "參觀", category: "景點", meet: "正門", via: "現場" },
+                    { time: "", name: "", stay: 0, note: "空白列應濾除", category: "景點", meet: "", via: "" },
                 ],
                 backups: [{ name: "仲見世通", note: "提早結束" }],
                 info: [{ k: "地址", v: "東京都台東區" }, { k: "門票", v: "  " }],
@@ -116,12 +107,13 @@ describe("itemPatch", () => {
         expect(pFixed.fixed).toBe(true);
         expect(pFixed.pinned).toBe(false);
         expect(pFixed.hold).toBe(15);
-        expect(pFixed.tag).toBe("排隊 20 分・停留 45 分");
-        expect(pFixed.lead).toBe("10 分");
-        expect(pFixed.clear).toBe("買御守 10 分");
+        expect(pFixed.queueMin).toBe(20);
+        expect(pFixed.stayMin).toBe(45);
+        expect(pFixed.leadMin).toBe(10);
+        expect(pFixed.clear).toEqual({ name: "買御守", minutes: 10 });
         expect(pFixed.detail).toEqual({
             cat: "景點・必去",
-            subs: [["08:30", "本堂", "", "參觀", { meet: "正門", via: "現場" }, "景點"]],
+            subs: [["08:30", "本堂", 0, "參觀", { meet: "正門", via: "現場" }, "景點"]],
             backups: [["仲見世通", "提早結束"]],
             info: [["地址", "東京都台東區"]],
             tips: [["food", "門前炸肉餅好吃"]],
@@ -146,7 +138,8 @@ describe("itemPatch", () => {
         expect(pEnd.endPinned).toBe(true);
         expect(pEnd.fixed).toBe(false);
         expect(pEnd.pinned).toBe(false);
-        expect(pEnd.tag).toBe("停留 2 小時");
+        expect(pEnd.queueMin).toBeUndefined();
+        expect(pEnd.stayMin).toBe(120);
 
         const flight: Item = {
             id: "nrt",
@@ -155,10 +148,8 @@ describe("itemPatch", () => {
             end: "",
             name: "成田機場第 2 航廈",
             place: "成田機場第 2 航廈",
-            clear: "入關 1 小時",
-            tag: "",
+            clear: { name: "入關", minutes: 60 },
             fixed: true,
-            travel: "",
         };
         const dFlight = itemToDraft(flight, 0, "12:00");
         expect(dFlight.mode).toBe("flight");
@@ -184,8 +175,8 @@ describe("itemPatch", () => {
         expect(pFlight.flight).toBe("depart");
         expect(pFlight.fixed).toBe(false);
         expect(pFlight.pinned).toBe(true);
-        expect(pFlight.lead).toBe("2 小時");
-        expect(pFlight.clear).toBe("");
+        expect(pFlight.leadMin).toBe(120);
+        expect(pFlight.clear).toBeUndefined();
     });
 
     it("round-trips hotel details and skips blank entries in draftPartsToDetail", () => {
@@ -209,7 +200,7 @@ describe("itemPatch", () => {
         expect(parts).toEqual({ subs: [], backups: [], info: [], notes: [] });
 
         const built = draftPartsToDetail("美食", {
-            subs: [{ time: "", name: "  ", stay: "", note: "", category: "", meet: "", via: "" }],
+            subs: [{ time: "", name: "  ", stay: 0, note: "", category: "", meet: "", via: "" }],
             backups: [{ name: "  ", note: "忽略" }],
             info: [{ k: "", v: "24 小時" }],
             notes: [{ kind: "pitfall", text: "   " }],
@@ -243,7 +234,7 @@ describe("itemPatch", () => {
         const sEdit = subToDraft({
             time: "16:38",
             name: "天望甲板 350 m",
-            stay: "1 小時",
+            stay: 60,
             note: "日落前後景色最好",
             category: "景點",
             meet: "4F 售票處",
@@ -272,7 +263,7 @@ describe("itemPatch", () => {
         expect(sEnd).toEqual({
             time: "17:00",
             name: "天望迴廊",
-            stay: "45 分",
+            stay: 45,
             note: "高空風景",
             category: "景點",
             meet: "",
@@ -295,7 +286,7 @@ describe("itemPatch", () => {
         expect(sBooked).toEqual({
             time: "",
             name: "天望甲板",
-            stay: "1 小時 30 分",
+            stay: 90,
             note: "",
             category: "美食",
             meet: "B1 入口",
@@ -307,7 +298,7 @@ describe("itemPatch", () => {
         expect(bNew.duration).toBe("");
         expect(bNew.category).toBe("");
 
-        const bDraft = backupToDraft({ name: "墨田水族館", note: "下雨時", category: "景點", stay: "1 小時 30 分" });
+        const bDraft = backupToDraft({ name: "墨田水族館", note: "下雨時", category: "景點", stay: 90 });
         expect(bDraft.mode).toBe("backup-edit");
         expect(bDraft.duration).toBe("90");
         expect(bDraft.category).toBe("景點");
@@ -328,11 +319,11 @@ describe("itemPatch", () => {
             name: "東武博物館",
             note: "雨天方案",
             category: "景點",
-            stay: "45 分",
+            stay: 45,
         });
 
         const roundTrip = draftPartsToDetail("景點", { backups: [bRes] });
-        expect(roundTrip.backups).toEqual([["東武博物館", "雨天方案", "景點", "45 分"]]);
+        expect(roundTrip.backups).toEqual([["東武博物館", "雨天方案", "景點", 45]]);
         expect(detailToDraftParts(roundTrip).backups).toEqual([bRes]);
     });
 

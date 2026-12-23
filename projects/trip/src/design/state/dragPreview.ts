@@ -1,6 +1,6 @@
 // 拖曳時的模擬預覽：只在記憶體裡計算，不會寫入 Yjs 和 IndexedDB。
 import type { Item as SchemaItem, TripDoc } from "../../lib/schema";
-import type { Day } from "../sample";
+import type { Day } from "../types";
 import { docToDesignView } from "../docAdapter";
 import { docRef, dragging, session } from "./base.svelte";
 import { travelCache } from "./travelSync.svelte";
@@ -21,7 +21,7 @@ function cloneDocForSim(doc: TripDoc, dayIndices: number[]): TripDoc {
 
 export function withoutItem(di: number, id: string): Day {
     const ref = docRef();
-    if (!ref) return { n: `D${di + 1}`, label: "", count: "0 個行程", times: "", items: [] };
+    if (!ref) return { n: `D${di + 1}`, label: "", count: 0, depart: "", items: [] };
     const simDoc = cloneDocForSim(ref.doc, [di]);
     simDoc.days[di].items = simDoc.days[di].items.filter((x) => x.id !== id);
     return docToDesignView(simDoc, { travelCache, sim: true }).days[di];

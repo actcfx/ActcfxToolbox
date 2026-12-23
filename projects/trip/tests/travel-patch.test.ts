@@ -9,30 +9,20 @@ import {
     formatNextTrain,
     formatStepRoute,
     formatStepTitle,
-    formatTravelString,
-    parseTravelString,
     stepEffectiveMinutes,
     stepToDraft,
     travelResultToUpdate,
     travelToDraft,
 } from "../src/design/travelPatch";
+import { travelText } from "../src/design/timeline";
 
 describe("travelPatch", () => {
-    it("parses and formats top-level travel strings across 4 modes", () => {
-        expect(parseTravelString("")).toEqual({ mode: "大眾運輸", minutes: "", depart: "" });
-        expect(parseTravelString("步行 8 分")).toEqual({ mode: "步行", minutes: "8", depart: "" });
-        expect(parseTravelString("大眾運輸 1 小時・13:00 出發")).toEqual({
-            mode: "大眾運輸",
-            minutes: "60",
-            depart: "13:00",
-        });
-        expect(parseTravelString("開車 1 小時 30 分")).toEqual({ mode: "開車", minutes: "90", depart: "" });
-        expect(parseTravelString("飛機 2 小時 15 分")).toEqual({ mode: "飛機", minutes: "135", depart: "" });
-
-        expect(formatTravelString("步行", 0)).toBe("");
-        expect(formatTravelString("步行", -5)).toBe("");
-        expect(formatTravelString("開車", 12)).toBe("開車 12 分");
-        expect(formatTravelString("大眾運輸", 80)).toBe("大眾運輸 1 小時 20 分");
+    it("formats travel text from the mode and minutes", () => {
+        expect(travelText(undefined)).toBe("");
+        expect(travelText({ mode: "步行", minutes: 8 })).toBe("步行 8 分");
+        expect(travelText({ mode: "大眾運輸", minutes: 60, depart: "13:00" })).toBe("大眾運輸 1 小時・13:00 出發");
+        expect(travelText({ mode: "飛機", minutes: 135 })).toBe("飛機 2 小時 15 分");
+        expect(travelText({ mode: "大眾運輸", minutes: 0, depart: "13:00" })).toBe("大眾運輸 ？");
     });
 
     it("enforces vehicle-only transfers, rail-only direct links, and formats route and next trains", () => {
@@ -138,7 +128,7 @@ describe("travelPatch", () => {
         const draft = travelToDraft(
             "成田機場第 2 航廈",
             "淺草站前飯店",
-            "大眾運輸 1 小時",
+            { mode: "大眾運輸", minutes: 60 },
             false,
             "大眾運輸 1 小時",
             {
@@ -156,7 +146,7 @@ describe("travelPatch", () => {
         expect(draft.steps[1].from).toBe("機場");
         expect(draft.steps[1].to).toBe("淺草");
 
-        const fallbackDraft = travelToDraft("阿美橫町", "淺草站前飯店", "", false, "步行 15 分", undefined, "步行");
+        const fallbackDraft = travelToDraft("阿美橫町", "淺草站前飯店", undefined, false, "步行 15 分", undefined, "步行");
         expect(fallbackDraft.mode).toBe("步行");
         expect(fallbackDraft.steps).toEqual([]);
     });
@@ -205,7 +195,7 @@ describe("travelPatch", () => {
                 },
             ],
         });
-        expect(transitUpdate.travel).toBe("大眾運輸 1 小時 25 分");
+        expect(transitUpdate.travel).toEqual({ mode: "大眾運輸", minutes: 85 });
         expect(transitUpdate.travelPinned).toBe(true);
         expect(transitUpdate.travelMeta?.steps?.[0].link).toBeUndefined();
         expect(transitUpdate.travelMeta?.steps?.[1].link).toEqual({ kind: "transfer", station: "東京站", minutes: 5 });
@@ -270,7 +260,7 @@ describe("travelPatch", () => {
             steps: [{ mode: "電車", minutes: 15 }],
         });
         expect(carUpdate).toEqual({
-            travel: "開車 25 分",
+            travel: { mode: "開車", minutes: 25 },
             travelPinned: true,
             travelMeta: { depart: "09:10" },
             legs: [["car", "開車・09:10–09:35・25 分"]],
@@ -284,7 +274,7 @@ describe("travelPatch", () => {
             steps: [],
         });
         expect(bareWalkUpdate).toEqual({
-            travel: "步行 10 分",
+            travel: { mode: "步行", minutes: 10 },
             travelPinned: true,
             travelMeta: undefined,
             legs: undefined,
@@ -293,7 +283,7 @@ describe("travelPatch", () => {
 
     it("preserves auto travel source, clears source when pinned, and builds directions mapsUrl", () => {
         for (const src of ["google", "navitime", "estimate"] as const) {
-            const draft = travelToDraft("淺草寺", "東京晴空塔", "大眾運輸 18 分", false, "大眾運輸 18 分", { source: src });
+            const draft = travelToDraft("淺草寺", "東京晴空塔", { mode: "大眾運輸", minutes: 18 }, false, "大眾運輸 18 分", { source: src });
             expect(draft.source).toBe(src);
             const detail = buildTravelDetail({
                 ...draft,
@@ -306,7 +296,7 @@ describe("travelPatch", () => {
             );
         }
 
-        const pinnedDraft = travelToDraft("淺草寺", "東京晴空塔", "大眾運輸 18 分", true, "大眾運輸 18 分", {
+        const pinnedDraft = travelToDraft("淺草寺", "東京晴空塔", { mode: "大眾運輸", minutes: 18 }, true, "大眾運輸 18 分", {
             source: "navitime",
         });
         expect(pinnedDraft.source).toBeUndefined();
@@ -314,10 +304,10 @@ describe("travelPatch", () => {
         expect(pinnedDetail.source).toBeUndefined();
         expect(pinnedDetail.mapsUrl).toContain("https://www.google.com/maps/dir/?api=1");
 
-        const flightDetail = buildTravelDetail(travelToDraft("桃園機場", "成田機場", "飛機 3 小時", false, ""));
+        const flightDetail = buildTravelDetail(travelToDraft("桃園機場", "成田機場", { mode: "飛機", minutes: 180 }, false, ""));
         expect(flightDetail.mapsUrl).toBeUndefined();
 
-        const unavailDraft = travelToDraft("淺草寺", "秘密景點", "大眾運輸 ？", false, "", {
+        const unavailDraft = travelToDraft("淺草寺", "秘密景點", { mode: "大眾運輸", minutes: 0 }, false, "", {
             source: "unavailable",
             reason: "終點缺少地址或座標，無法計算路線",
         });
@@ -327,7 +317,7 @@ describe("travelPatch", () => {
         expect(unavailDetail.unavailable).toBe(true);
         expect(unavailDetail.reason).toBe("終點缺少地址或座標，無法計算路線");
 
-        const pinnedUnavailDraft = travelToDraft("淺草寺", "秘密景點", "大眾運輸 15 分", true, "", {
+        const pinnedUnavailDraft = travelToDraft("淺草寺", "秘密景點", { mode: "大眾運輸", minutes: 15 }, true, "", {
             source: "unavailable",
             reason: "終點缺少地址或座標，無法計算路線",
         });

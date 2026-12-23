@@ -1,6 +1,6 @@
 // 給畫面讀取的資料：由目前的行程文件推算出來，只能讀取。
 import type { TripDoc } from "../../lib/schema";
-import type { Day, Detail } from "../sample";
+import type { Day, Detail } from "../types";
 import type { Row } from "../timeline";
 import { docToDesignView } from "../docAdapter";
 import { session } from "./base.svelte";

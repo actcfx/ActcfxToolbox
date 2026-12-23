@@ -15,26 +15,11 @@ import type {
     TravelStep as SchemaTravelStep,
     TripDoc,
 } from "../lib/schema";
-import type { Day, Detail, Item, Leg, Sub, TransitStepMode, TravelMeta, TravelStep } from "./sample";
-import { addMin, durText, poolRow, toMin, travelMin, type Row } from "./timeline";
-import { calcDurationMin, calcEndTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
-import {
-    buildItemTag,
-    draftPartsToDetail,
-    formatClear,
-    parseCategoryPair,
-    parseClear,
-    type ItemEditorResult,
-} from "./itemPatch";
-import {
-    buildTravelLegs,
-    calcStepsTotalMinutes,
-    formatTravelString,
-    parseTravelString as parseDesignTravelStr,
-    stepEffectiveMinutes,
-    type TravelEditorResult,
-    type TravelMode,
-} from "./travelPatch";
+import type { Backup, Day, Detail, Item, Leg, Sub, TransitStepMode, TravelInfo, TravelMeta, TravelMode, TravelStep } from "./types";
+import { addMin, poolRow, toMin, type Row } from "./timeline";
+import { calcDurationMin, parseTimeMin } from "@toolbox/shared/ui/timeInput";
+import { clearOf, type ItemEditorResult } from "./itemPatch";
+import { buildTravelLegs, calcStepsTotalMinutes, type TravelEditorResult } from "./travelPatch";
 import { modeTravelKey, travelKey } from "./travel";
 
 type Category = NonNullable<SchemaPlace["category"]>;
@@ -129,14 +114,6 @@ export function formatTripRange(start: string, end: string): string {
     const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(end);
     if (!a || !b) return start && end ? `${start}–${end}` : start || "";
     return `${Number(a[2])}/${Number(a[3])}–${Number(b[2])}/${Number(b[3])}`;
-}
-
-/** 將使用者看過的「步行 12 分」等字串解析為 Schema 用的英文交通方式與分鐘數。 */
-export function parseTravelString(raw: string): { mode: SchemaTravelMode; minutes: number } {
-    const parsed = parseDesignTravelStr(raw);
-    const mode = ZH_TO_TRAVEL_MODE[parsed.mode] ?? "transit";
-    const minutes = parsed.minutes ? Number(parsed.minutes) : 0;
-    return { mode, minutes: Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0 };
 }
 
 /** 將設計介面的全場景東京五日遊範例整理成合法的 schemaVersion 2 TripDoc。 */
@@ -912,14 +889,14 @@ function buildItemDetail(
     const subs: Sub[] = (it.subs ?? originItem?.subs ?? []).map((sb) => [
         sb.time ?? "",
         sb.name,
-        sb.duration ? durText(sb.duration) : "",
+        sb.duration ?? 0,
         sb.note ?? "",
         sb.meet || sb.via ? { meet: sb.meet ?? "", via: sb.via ?? "" } : null,
         sb.category ? CAT_TO_ZH[sb.category] : "",
     ]);
-    const backups = (it.backups ?? originItem?.backups ?? []).map((bk): [string, string, string?, string?] => {
+    const backups = (it.backups ?? originItem?.backups ?? []).map((bk): Backup => {
         const cat = bk.category ? CAT_TO_ZH[bk.category] : "";
-        const stay = bk.duration ? durText(bk.duration) : "";
+        const stay = bk.duration ?? 0;
         return cat || stay ? [bk.name, bk.note ?? "", cat, stay] : [bk.name, bk.note ?? ""];
     });
     const rawInfo = it.info ?? place?.info ?? originItem?.info ?? originPlace?.info ?? [];
@@ -932,14 +909,15 @@ function buildItemDetail(
     return { cat: catStr, subs, info, tips, more, ...(backups.length ? { backups } : {}) };
 }
 
-export function formatSchemaTravel(
+/** 將儲存的交通資料轉成畫面格式。沒有時間時（0 分鐘）沒有 info；查不到路線時 info 的 minutes 是 0。 */
+export function schemaTravelToDesign(
     travel: SchemaTravel,
-): { text: string; meta?: TravelMeta; legs?: Leg[]; modeZh: TravelMode } {
+): { info?: TravelInfo; meta?: TravelMeta; legs?: Leg[]; modeZh: TravelMode } {
     const modeZh = TRAVEL_MODE_TO_ZH[travel.mode] ?? "大眾運輸";
     const isUnavailable = !travel.pinned && (travel.source === "unavailable" || !!travel.reason);
     if (isUnavailable) {
         return {
-            text: `${modeZh} ？`,
+            info: { mode: modeZh, minutes: 0 },
             meta: {
                 source: "unavailable",
                 ...(travel.reason ? { reason: travel.reason } : {}),
@@ -960,10 +938,9 @@ export function formatSchemaTravel(
                   ...(src ? { source: src } : {}),
               }
             : undefined;
-    const base = min > 0 ? `${modeZh} ${durText(min)}` : "";
-    const text = base && travel.depart ? `${base}・${travel.depart} 出發` : base;
+    const info = min > 0 ? { mode: modeZh, minutes: min, ...(travel.depart ? { depart: travel.depart } : {}) } : undefined;
     const legs = buildTravelLegs(modeZh, min, meta);
-    return { text, meta, legs, modeZh };
+    return { info, meta, legs, modeZh };
 }
 
 function resolvePlaceName(it: SchemaItem, placeById: Map<string, SchemaPlace>): string {
@@ -1017,6 +994,12 @@ function resolveBackTarget(doc: TripDoc, day: SchemaDay, di: number, placeById: 
     return np ? { name: np.name, placeId: np.id } : undefined;
 }
 
+/** 行程真正結束的時間（包括結束後的附屬行程）；沒有結束時間時用開始時間 */
+export const endOfViewItem = (it: { end?: string; time?: string; clear?: Item["clear"] }): string => {
+    const end = it.end || it.time || "";
+    return it.clear && end ? addMin(end, it.clear.minutes) : end;
+};
+
 export interface PendingEdge {
     di: number;
     id: string;
@@ -1041,20 +1024,20 @@ export interface DesignView {
 }
 
 /** 從已存檔的 TripDoc 提取所有自動計算交通結果，預先填入記憶體快取。 */
-export function seedTravelCacheFromDoc(doc: TripDoc): Record<string, string> {
-    const out: Record<string, string> = {};
+export function seedTravelCacheFromDoc(doc: TripDoc): Record<string, TravelInfo> {
+    const out: Record<string, TravelInfo> = {};
     for (const d of doc.days) {
         for (const it of d.items) {
             const t = it.travel;
             if (t && !t.pinned && t.key && t.minutes !== undefined && t.minutes > 0) {
-                const { text } = formatSchemaTravel(t);
-                if (text) out[t.key] = text;
+                const { info } = schemaTravelToDesign(t);
+                if (info) out[t.key] = info;
             }
         }
         const bt = d.back?.travel;
         if (bt && !bt.pinned && bt.key && bt.minutes !== undefined && bt.minutes > 0) {
-            const { text } = formatSchemaTravel(bt);
-            if (text) out[bt.key] = text;
+            const { info } = schemaTravelToDesign(bt);
+            if (info) out[bt.key] = info;
         }
     }
     return out;
@@ -1066,7 +1049,7 @@ const DEFAULT_MEMBER_COLORS = ["#8575bf", "#76b1c0", "#e5484d", "#30a46c", "#f76
 export function docToDesignView(
     doc: TripDoc,
     opts: {
-        travelCache?: Record<string, string>;
+        travelCache?: Record<string, TravelInfo>;
         travelPending?: Record<string, boolean>;
         sim?: boolean;
     } = {},
@@ -1132,7 +1115,7 @@ export function docToDesignView(
             const hasExplicitAutoMode = !!st && !st.pinned && !st.key && !!st.mode;
             const effMode: SchemaTravelMode = st?.pinned || stMatchesEdge ? (st?.mode ?? "transit") : "transit";
             const edgeKey = baseKey ? modeTravelKey(prevPlace, placeStr, effMode) : "";
-            let travelStr = "";
+            let travel: TravelInfo | undefined;
             let travelMeta: TravelMeta | undefined;
             let legs: Leg[] | undefined;
             let travelPinned = false;
@@ -1141,8 +1124,8 @@ export function docToDesignView(
 
             if (!edgeKey) {
                 if (st?.pinned && st.key && prevPlace) {
-                    const fmt = formatSchemaTravel(st);
-                    travelStr = fmt.text;
+                    const fmt = schemaTravelToDesign(st);
+                    travel = fmt.info;
                     travelMeta = fmt.meta;
                     legs = fmt.legs;
                     travelPinned = true;
@@ -1150,8 +1133,8 @@ export function docToDesignView(
                     travelKept = st.kept === hintKey ? "" : hintKey;
                 }
             } else if (st?.pinned) {
-                const fmt = formatSchemaTravel(st);
-                travelStr = fmt.text;
+                const fmt = schemaTravelToDesign(st);
+                travel = fmt.info;
                 travelMeta = fmt.meta;
                 legs = fmt.legs;
                 travelPinned = true;
@@ -1160,13 +1143,13 @@ export function docToDesignView(
                     travelKept = st.kept === hintKey ? "" : hintKey;
                 }
             } else if (st && (st.minutes !== undefined || st.source === "unavailable" || !!st.reason) && (st.key === edgeKey || st.key === baseKey)) {
-                const fmt = formatSchemaTravel(st);
-                travelStr = fmt.text;
+                const fmt = schemaTravelToDesign(st);
+                travel = fmt.info;
                 travelMeta = fmt.meta;
                 legs = fmt.legs;
             } else if (sim) {
-                const cachedStr = travelCache[edgeKey] ?? (effMode === "transit" ? travelCache[baseKey] : undefined);
-                travelStr = cachedStr ?? `${TRAVEL_MODE_TO_ZH[effMode]} ？`;
+                const cached = travelCache[edgeKey] ?? (effMode === "transit" ? travelCache[baseKey] : undefined);
+                travel = cached ?? { mode: TRAVEL_MODE_TO_ZH[effMode], minutes: 0 };
             } else {
                 pendingEdges.push({
                     di,
@@ -1181,17 +1164,17 @@ export function docToDesignView(
                     mode: effMode,
                     ...(prevEnd ? { departTime: prevEnd } : {}),
                 });
-                const cachedStr = travelCache[edgeKey] ?? (effMode === "transit" ? travelCache[baseKey] : undefined);
-                if (cachedStr !== undefined) {
-                    travelStr = cachedStr;
+                const cached = travelCache[edgeKey] ?? (effMode === "transit" ? travelCache[baseKey] : undefined);
+                if (cached) {
+                    travel = cached;
                 } else if (travelPending[edgeKey]) {
                     travelLoading = true;
                 } else {
-                    travelStr = st && st.minutes !== undefined && !st.key ? formatSchemaTravel(st).text : `${TRAVEL_MODE_TO_ZH[effMode]} ？`;
+                    travel = st && st.minutes !== undefined && !st.key ? schemaTravelToDesign(st).info : { mode: TRAVEL_MODE_TO_ZH[effMode], minutes: 0 };
                 }
             }
 
-            const trMin = travelMin((travelStr || "").split("・")[0]);
+            const trMin = travel?.minutes ?? 0;
             const fixed = !!rawItem.booked || rawItem.flight === "arrive";
             const pinned = !fixed && (!!rawItem.start || rawItem.flight === "depart");
             const isFixedTime = fixed || pinned;
@@ -1242,9 +1225,8 @@ export function docToDesignView(
                 }
             }
 
-            const tag = isFlight || isStayItem ? "" : buildItemTag(queueMin || undefined, effDur > 0 ? effDur : undefined);
-            const clearStr = rawItem.clear ? formatClear(rawItem.clear.name, rawItem.clear.minutes) : undefined;
-            const leadStr = leadMin > 0 ? durText(leadMin) : undefined;
+            const regular = !isFlight && !isStayItem;
+            const clear = clearOf(rawItem.clear?.name, rawItem.clear?.minutes);
             const detail = buildItemDetail(rawItem, place, originItem, originPlace, catStr);
 
             const uiItem: Item = {
@@ -1253,20 +1235,21 @@ export function docToDesignView(
                 end,
                 name,
                 place: placeStr,
-                tag,
+                ...(regular && queueMin > 0 ? { queueMin } : {}),
+                ...(regular && effDur > 0 ? { stayMin: effDur } : {}),
                 fixed,
                 ...(pinned ? { pinned: true } : {}),
                 ...(endPinned ? { endPinned: true } : {}),
                 ...(travelPinned ? { travelPinned: true } : {}),
                 ...(travelKept ? { travelKept } : {}),
                 ...(rawItem.hold !== undefined ? { hold: rawItem.hold } : {}),
-                travel: travelStr,
+                ...(travel ? { travel } : {}),
                 ...(travelMeta ? { travelMeta } : {}),
                 ...(legs ? { legs } : {}),
                 ...(warn ? { warn } : {}),
                 ...(rawItem.flight ? { flight: rawItem.flight } : {}),
-                ...(clearStr ? { clear: clearStr } : {}),
-                ...(leadStr ? { lead: leadStr } : {}),
+                ...(clear ? { clear } : {}),
+                ...(leadMin > 0 ? { leadMin } : {}),
                 ...(catStr ? { cat: catStr } : {}),
                 ...(rawItem.origin ? { origin: rawItem.origin } : {}),
                 ...(travelLoading ? { travelLoading: true } : {}),
@@ -1274,9 +1257,7 @@ export function docToDesignView(
                 detail,
             };
 
-            const nextCursor = uiItem.clear && (uiItem.end || uiItem.time)
-                ? addMin(uiItem.end || uiItem.time, durMinOrZero(uiItem.clear))
-                : uiItem.end || uiItem.time;
+            const nextCursor = endOfViewItem(uiItem);
             if (!timeLoading && nextCursor) prevEnd = nextCursor;
             prevPlace = placeStr;
             prevPlaceId = rawItem.place ?? "";
@@ -1287,7 +1268,7 @@ export function docToDesignView(
         // 計算這天晚上回飯店的交通與時間摘要
         const last = outItems[outItems.length - 1];
         const rawLastItem = d.items[d.items.length - 1];
-        const lastEnd = last ? (last.clear && (last.end || last.time) ? addMin(last.end || last.time, durMinOrZero(last.clear)) : last.end || last.time) : "";
+        const lastEnd = last ? endOfViewItem(last) : "";
         let backObj: Day["back"];
         let backLoading = false;
         let backTimeLoading = false;
@@ -1307,7 +1288,7 @@ export function docToDesignView(
             void hasExplicitBackMode;
 
             if (bt?.pinned) {
-                const fmt = formatSchemaTravel(bt);
+                const fmt = schemaTravelToDesign(bt);
                 const min = bt.steps?.length ? calcStepsTotalMinutes(schemaStepsToDesign(bt.steps)!) : (bt.minutes ?? 0);
                 const hintKey = `${dayN}:hotel-pm:${last?.id ?? ""}`;
                 const travelKept = bt.key && backEdge && bt.key !== backEdge && bt.key !== baseBackKey && bt.kept !== hintKey ? hintKey : "";
@@ -1323,7 +1304,7 @@ export function docToDesignView(
                 if (last?.timeLoading || !lastEnd) backTimeLoading = true;
                 else backArrive = addMin(lastEnd, min);
             } else if (backEdge && bt && (bt.minutes !== undefined || bt.source === "unavailable" || !!bt.reason) && (bt.key === backEdge || bt.key === baseBackKey)) {
-                const fmt = formatSchemaTravel(bt);
+                const fmt = schemaTravelToDesign(bt);
                 backObj = {
                     name: backName,
                     mode: fmt.modeZh,
@@ -1336,10 +1317,9 @@ export function docToDesignView(
             } else if (backEdge) {
                 const cached = travelCache[backEdge] ?? (backMode === "transit" ? travelCache[baseBackKey] : undefined);
                 if (sim) {
-                    if (cached !== undefined) {
-                        const tr = travelMin(cached);
-                        const mode = cached.match(/^(\S+)/)?.[1] || modeLabel;
-                        if (cached.includes("？") || tr <= 0) {
+                    if (cached) {
+                        const { mode, minutes: tr } = cached;
+                        if (tr <= 0) {
                             backObj = { name: backName, mode, travelMeta: { source: "unavailable" } };
                             if (lastEnd) backArrive = lastEnd;
                         } else {
@@ -1363,10 +1343,9 @@ export function docToDesignView(
                         mode: backMode,
                         ...(lastEnd ? { departTime: lastEnd } : {}),
                     });
-                    if (cached !== undefined) {
-                        const tr = travelMin(cached);
-                        const mode = cached.match(/^(\S+)/)?.[1] || modeLabel;
-                        if (cached.includes("？") || tr <= 0) {
+                    if (cached) {
+                        const { mode, minutes: tr } = cached;
+                        if (tr <= 0) {
                             backObj = { name: backName, mode, travelMeta: { source: "unavailable" } };
                             if (last?.timeLoading || !lastEnd) backTimeLoading = true;
                             else backArrive = lastEnd;
@@ -1393,15 +1372,15 @@ export function docToDesignView(
             }
         }
 
-        const depTime = effStart ? addMin(effStart.time, checkout ? 15 : 0) : outItems[0]?.time || d.startTime || doc.trip.dayStart || "09:00";
-        const times = isLastDay || !backObj ? `${depTime} 出發・最後一天不回飯店` : `${depTime} 出發・${backArrive || depTime} 回飯店`;
+        const depart = effStart ? addMin(effStart.time, checkout ? 15 : 0) : outItems[0]?.time || d.startTime || doc.trip.dayStart || "09:00";
         const regularCount = outItems.filter((x) => !x.name.startsWith("入住") && !x.name.startsWith("退房")).length;
 
         return {
             n: dayN,
             label: formatDayLabel(d.date),
-            count: `${regularCount} 個行程`,
-            times,
+            count: regularCount,
+            depart,
+            ...(isLastDay || !backObj ? {} : { backTime: backArrive || depart }),
             ...(effStart ? { start: effStart } : {}),
             ...(backObj ? { back: backObj } : {}),
             ...(backLoading ? { backLoading: true } : {}),
@@ -1417,7 +1396,7 @@ export function docToDesignView(
         const pri = entry.priority ? PRI_TO_ZH[entry.priority] : p?.priority ? PRI_TO_ZH[p.priority] : "";
         const dur = entry.duration ?? p?.duration;
         const queue = entry.queue ?? p?.queue;
-        return poolRow(entry.id, [name, cat, pri, dur ? durText(dur) : "", queue ? durText(queue) : ""]);
+        return poolRow(entry.id, [name, cat, pri, dur ?? 0, queue ?? 0]);
     });
 
     return {
@@ -1428,10 +1407,6 @@ export function docToDesignView(
         placeDetails,
         pendingEdges,
     };
-}
-
-function durMinOrZero(s?: string): number {
-    return s ? travelMin(s) : 0;
 }
 
 /** 將編輯詳情區的子項目與備註、資訊轉成 schemaVersion 2 欄位。 */
@@ -1451,14 +1426,13 @@ export function editorPartsToSchema(res: {
             const name = s.name.trim();
             if (!name) return null;
             const time = parseTimeMin(s.time.trim()) !== null ? s.time.trim() : undefined;
-            const dur = travelMin(s.stay.trim());
             const cat = ZH_TO_CAT[s.category.trim()];
             const meet = s.meet.trim();
             const via = s.via.trim();
             const note = s.note.trim();
             const out: SubItem = { id: `sub_${i + 1}`, name };
             if (time) out.time = time;
-            if (dur > 0) out.duration = dur;
+            if (s.stay > 0) out.duration = s.stay;
             if (cat) out.category = cat;
             if (meet) out.meet = meet;
             if (via) out.via = via;
@@ -1472,11 +1446,10 @@ export function editorPartsToSchema(res: {
             const name = b.name.trim();
             if (!name) return null;
             const cat = b.category ? ZH_TO_CAT[b.category.trim()] : undefined;
-            const dur = b.stay ? travelMin(b.stay.trim()) : 0;
             const note = b.note.trim();
             const out: BackupItem = { id: `bk_${i + 1}`, name };
             if (cat) out.category = cat;
-            if (dur > 0) out.duration = dur;
+            if (b.stay) out.duration = b.stay;
             if (note) out.note = note;
             return out;
         })
@@ -1675,6 +1648,3 @@ export function poolResultToSchema(res: ItemEditorResult, resolvedPlaceId?: stri
     if (parts.tips?.length) out.tips = parts.tips;
     return out;
 }
-
-/** 計算新增空白項目的預設草稿時間並相容原本匯入的 helper。 */
-export { formatTravelString, parseDesignTravelStr, stepEffectiveMinutes, calcEndTime, parseCategoryPair, parseClear, draftPartsToDetail, buildItemTag };

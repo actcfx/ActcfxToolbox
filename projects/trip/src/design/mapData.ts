@@ -3,7 +3,7 @@ import type { Place, TravelMode, TripDoc } from "../lib/schema";
 import { appleMapsUrl, dayRouteUrl, directionsUrl, mapsPlaceUrl } from "../lib/links";
 import { formatDayLabel } from "./docAdapter";
 import { hotelsOf, stopsOf } from "./timeline";
-import type { Day } from "./sample";
+import type { Day } from "./types";
 
 export interface MapStop {
     id: string;
@@ -161,7 +161,7 @@ export function buildDayMapData(
         for (const it of stopsOf(dd)) {
             const schemaIt = schemaDay?.items.find((x) => x.id === it.id);
             const p = resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name);
-            const mode = toTravelMode(schemaIt?.travel?.mode ?? it.travel.split(" ")[0]);
+            const mode = toTravelMode(schemaIt?.travel?.mode ?? it.travel?.mode);
             rawStops.push({ id: it.id, name: it.name, place: p, mode });
         }
     } else if (schemaDay) {

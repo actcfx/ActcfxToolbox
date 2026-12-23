@@ -41,13 +41,13 @@ describe("mapData", () => {
             designDay: {
                 n: "D1",
                 label: "3/1（一）",
-                count: "",
-                times: "",
+                count: 2,
+                depart: "",
                 start: { time: "09:00", name: "淺草站前飯店" },
                 back: { name: "淺草站前飯店", mode: "步行" },
                 items: [
-                    { id: "noc1", time: "", end: "", name: "未知地點", tag: "", fixed: false, travel: "" },
-                    { id: "sensoji", time: "", end: "", name: "淺草寺", tag: "", fixed: false, travel: "" },
+                    { id: "noc1", time: "", end: "", name: "未知地點", fixed: false },
+                    { id: "sensoji", time: "", end: "", name: "淺草寺", fixed: false },
                 ],
             },
         });

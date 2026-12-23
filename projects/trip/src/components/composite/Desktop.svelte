@@ -371,7 +371,7 @@
         ["more", "更多", "more", "moreFill"],
     ];
     const allCards = $derived(shownPlaces());
-    const cards = $derived(filterPoolRows(allCards, filter, poolQuery));
+    const cards = $derived(filterPoolRows(allCards, filter, poolQuery, pDetails));
     // 拖移時景點池的放的位置（ui/reorder.ts 告訴這裡）：放在第幾個，被拖的那一張先藏起來
     let poolSlot = $state<Slot>(null);
     // 拖移時行程表的放的位置（ui/reorder.ts 告訴這裡）：哪一天、放在第幾個

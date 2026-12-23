@@ -6,8 +6,8 @@
     import { CAT_TO_ZH } from "../../design/docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
     import TripCard from "./TripCard.svelte";
-    import { catTag, priorityTag, remindTag, tipTag } from "../../design/sample";
-    import type { Row, RowKind } from "../../design/timeline";
+    import { catTag, priorityTag, remindTag, tipTag } from "../../design/tags";
+    import { durText, type Row, type RowKind } from "../../design/timeline";
     import {
         backupToDraft,
         resultToBackupDraft,
@@ -271,14 +271,13 @@
             id: "ed-sub-" + s._id,
             kind: "plain" as RowKind,
             place: s.name,
-            travel: "",
             time: s.time,
             end: "",
             name: s.name,
             fixed: !!(s.meet || s.via),
             keepTime: anySubTime,
             tags: s.category && catTag[s.category] ? [{ label: s.category, bg: catTag[s.category] }] : [],
-            meta: [s.stay && "停留 " + s.stay, s.note].filter(Boolean) as string[],
+            meta: [s.stay ? "停留 " + durText(s.stay) : "", s.note].filter(Boolean),
             lines: [...(s.meet ? [{ k: "集合地點", v: s.meet }] : []), ...(s.via ? [{ k: "預約方式", v: s.via, link: true }] : [])],
             actions: true,
             onPick: () => openEditSub(s._id),
@@ -291,13 +290,12 @@
             id: "ed-bk-" + b._id,
             kind: "plain" as RowKind,
             place: b.name,
-            travel: "",
             time: "",
             end: "",
             name: b.name,
             fixed: false,
             tags: b.category && catTag[b.category] ? [{ label: b.category, bg: catTag[b.category] }] : [],
-            meta: [b.stay && "停留 " + b.stay, b.note].filter(Boolean) as string[],
+            meta: [b.stay ? "停留 " + durText(b.stay) : "", b.note].filter(Boolean),
             actions: true,
             onPick: () => openEditBackup(b._id),
             op: 1,

@@ -337,7 +337,7 @@
     });
 
     const allCards = $derived(shownPlaces());
-    const shownCards = $derived(filterPoolRows(allCards, filter, poolQuery));
+    const shownCards = $derived(filterPoolRows(allCards, filter, poolQuery, pDetails));
     // 拖移時的放的位置（ui/reorder.ts 告訴這裡）：行程表（哪一天）和景點池；被拖的那一張藏起來，但留在頁面上（手指還按著它）
     let tlSlot = $state<{ di: number; s: NonNullable<Slot> } | null>(null);
     const setTl = (di: number) => (s: Slot) => {

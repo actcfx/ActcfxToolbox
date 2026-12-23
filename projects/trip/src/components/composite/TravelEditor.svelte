@@ -12,7 +12,7 @@
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
     import { ic } from "@toolbox/shared/icons";
     import { buildGoogleMapsDirectionsUrl } from "../../lib/mapsApi";
-    import type { TravelStep } from "../../design/sample";
+    import type { TravelStep } from "../../design/types";
     import { durText } from "../../design/timeline";
     import {
         allowedLinkKinds,

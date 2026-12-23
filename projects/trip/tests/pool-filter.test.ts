@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pool } from "../src/design/sample";
+import { details, placeInfo, pool } from "../src/design/sample";
 import { poolRow, poolRows } from "../src/design/timeline";
 import {
     filterPoolRows,
@@ -21,7 +21,7 @@ describe("poolFilter", () => {
     });
 
     it("matches any tag within a group and requires both groups", () => {
-        const rows = [...sampleRows, poolRow("淺草伴手禮店", ["淺草伴手禮店", "其他", "", "20 分", ""])];
+        const rows = [...sampleRows, poolRow("淺草伴手禮店", ["淺草伴手禮店", "其他", "", 20, 0])];
         const ids = (f: Partial<PoolFilter>) => filterPoolRows(rows, pick(f)).map((r) => r.id);
 
         expect(ids({ cat: ["其他"] })).toEqual(["淺草伴手禮店"]);
@@ -34,12 +34,15 @@ describe("poolFilter", () => {
         expect(ids({}).length).toBe(rows.length);
     });
 
+    // 用地點名稱找詳情，和正式畫面的 placeDetails() 一樣
+    const placeDetails = { ...placeInfo, 東京晴空塔: details.skytree };
+
     it("filters by name, detail address/tips, and combined search + tags", () => {
-        expect(filterPoolRows(sampleRows, pick({}), "晴空").map((r) => r.id)).toEqual(["東京晴空塔"]);
+        expect(filterPoolRows(sampleRows, pick({}), "晴空", placeDetails).map((r) => r.id)).toEqual(["東京晴空塔"]);
         // Matches placeInfo address for 成田機場第 2 航廈 ("千葉縣成田市古込 1-1")
-        expect(filterPoolRows(sampleRows, pick({}), "成田").map((r) => r.id)).toEqual(["成田機場第 2 航廈"]);
+        expect(filterPoolRows(sampleRows, pick({}), "千葉縣", placeDetails).map((r) => r.id)).toEqual(["成田機場第 2 航廈"]);
         // Matches details tips for 東京晴空塔 ("網路預購可以走比較短的隊伍")
-        expect(filterPoolRows(sampleRows, pick({}), "網路預購").map((r) => r.id)).toEqual(["東京晴空塔"]);
+        expect(filterPoolRows(sampleRows, pick({}), "網路預購", placeDetails).map((r) => r.id)).toEqual(["東京晴空塔"]);
         // Combined search + tag
         expect(filterPoolRows(sampleRows, pick({ cat: ["美食"] }), "拉麵").map((r) => r.id)).toEqual([
             "一蘭拉麵 新宿",

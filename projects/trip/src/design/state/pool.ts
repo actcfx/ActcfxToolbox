@@ -179,9 +179,7 @@ export function poolRowOf(di: number, id: string): Row | null {
     if (!it) return null;
     const det = it.detail;
     const [cat = "", pri = ""] = (det?.cat ?? it.cat ?? "").split("・");
-    const stay = (it.tag.match(/停留 ([^・]+)/) || [])[1] || "";
-    const queue = (it.tag.match(/排隊 ([^・]+)/) || [])[1] || "";
-    return poolRows([[it.name, cat, pri, stay, queue]])[0];
+    return poolRows([[it.name, cat, pri, it.stayMin ?? 0, it.queueMin ?? 0]])[0];
 }
 
 export function draftForPoolCreate(): ItemEditorDraft {

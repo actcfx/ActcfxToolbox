@@ -3,7 +3,7 @@
 import type { TripStore } from "../../lib/store.svelte";
 import { list, rootMap } from "../../lib/ydoc";
 import type { TripDoc } from "../../lib/schema";
-import type { Day } from "../sample";
+import type { Day } from "../types";
 
 export type SessionState = "loading" | "ready" | "waiting-sync" | "denied" | "invalid-link";
 

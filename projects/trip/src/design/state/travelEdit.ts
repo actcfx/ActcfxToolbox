@@ -2,23 +2,20 @@
 import type { DirectionsPoint } from "../../lib/mapsApi";
 import { indexIn, list, rootMap } from "../../lib/ydoc";
 import type { Item as SchemaItem, Place as SchemaPlace, Travel as SchemaTravel } from "../../lib/schema";
-import type { Day } from "../sample";
-import { durText } from "../timeline";
+import type { Day, TravelInfo } from "../types";
+import { travelText } from "../timeline";
 import { modeTravelKey } from "../travel";
 import {
     buildTravelDetail,
-    TRAVEL_MODES,
     type TravelDetailData,
     type TravelEditorDraft,
     type TravelEditorResult,
-    type TravelMode,
     travelToDraft,
 } from "../travelPatch";
-import { docToDesignView, travelResultToDocTravel, ZH_TO_TRAVEL_MODE } from "../docAdapter";
+import { docToDesignView, endOfViewItem, travelResultToDocTravel, ZH_TO_TRAVEL_MODE } from "../docAdapter";
 import { dayItemsArr, docRef, session } from "./base.svelte";
 import { clearEdgeCache, syncTravels, travelCache, travelPending } from "./travelSync.svelte";
 import { shownDays } from "./view.svelte";
-import { endOfViewItem } from "./items";
 
 export function travelHint(key: string, recalc: boolean): void {
     const ref = docRef();
@@ -101,15 +98,13 @@ export function draftForTravel(di: number, id: string): TravelEditorDraft | null
             doc.places.find((p) => p.name === to);
         const originPoint = directionsPointOf(originPlace, lastRaw, from);
         const destPoint = directionsPointOf(destPlace, undefined, to);
-        const backTime = ((d.times.split("・")[1] || "").match(/^(\d{1,2}:\d{2}) 回飯店$/) || [])[1] || "";
         const lastEnd = endOfViewItem(last);
-        const diff = d.back.min !== undefined ? d.back.min : backTime && lastEnd ? Math.max(0, calcEndDiff(lastEnd, backTime)) : 0;
-        const curTravel = diff > 0 ? d.back.mode + " " + durText(diff) : "";
+        const diff = d.back.min !== undefined ? d.back.min : d.backTime && lastEnd ? Math.max(0, calcEndDiff(lastEnd, d.backTime)) : 0;
+        const curTravel: TravelInfo | undefined = diff > 0 ? { mode: d.back.mode, minutes: diff } : undefined;
         const edge = from && to && from !== to ? `${from}→${to}` : "";
-        const autoText = edge ? travelCache[edge] || "" : "";
+        const autoText = travelText(edge ? travelCache[edge] : undefined);
         const pinned = !!d.back.travelPinned;
-        const fallbackMode = (TRAVEL_MODES.includes(d.back.mode as TravelMode) ? d.back.mode : "大眾運輸") as TravelMode;
-        const draft = travelToDraft(from, to, curTravel, pinned, autoText, d.back.travelMeta, fallbackMode);
+        const draft = travelToDraft(from, to, curTravel, pinned, autoText, d.back.travelMeta, d.back.mode);
         return {
             ...draft,
             ...(originPoint ? { originPoint } : {}),
@@ -135,7 +130,7 @@ export function draftForTravel(di: number, id: string): TravelEditorDraft | null
     const originPoint = directionsPointOf(originPlace, rawPrev, from);
     const destPoint = directionsPointOf(destPlace, rawIt, to);
     const edge = from && to && from !== to ? `${from}→${to}` : "";
-    const autoText = edge ? travelCache[edge] || "" : "";
+    const autoText = travelText(edge ? travelCache[edge] : undefined);
     const draft = travelToDraft(from, to, it.travel, !!it.travelPinned, autoText, it.travelMeta);
     return {
         ...draft,

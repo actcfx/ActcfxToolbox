@@ -8,7 +8,8 @@
     import Spec from "@toolbox/shared/Spec.svelte";
     import CatalogPanels from "./CatalogPanels.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
-    import { days, details, members, placeInfo, pool, trip, type Day } from "../../design/sample";
+    import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
+    import type { Day } from "../../design/types";
     import { toggleTheme } from "@toolbox/shared/theme";
     import { buildDay, detailOf, detailRows, pinsOf, poolRows, type Row } from "../../design/timeline";
     import { popSlide, reflow, slideIn, slideOut } from "../../design/ui/motion";
@@ -49,9 +50,9 @@
     let travelSavedNote = $state("");
     const demoTravelDraft = $derived(
         travelDemo === "auto"
-            ? travelToDraft("淺草寺", "東京晴空塔", "大眾運輸 15 分", false, "大眾運輸 15 分", days[0].items[3].travelMeta)
+            ? travelToDraft("淺草寺", "東京晴空塔", days[0].items[3].travel, false, "大眾運輸 15 分", days[0].items[3].travelMeta)
             : travelDemo === "pinned"
-              ? travelToDraft("成田機場第 2 航廈", "淺草站前飯店", "大眾運輸 1 小時 10 分", true, "大眾運輸 1 小時", {
+              ? travelToDraft("成田機場第 2 航廈", "淺草站前飯店", { mode: "大眾運輸", minutes: 70 }, true, "大眾運輸 1 小時", {
                     steps: [
                         {
                             mode: "電車",
@@ -92,7 +93,7 @@
                         },
                     ],
                 })
-              : travelToDraft("東京晴空塔", "淺草站前飯店", "步行 15 分", false, "步行 15 分"),
+              : travelToDraft("東京晴空塔", "淺草站前飯店", { mode: "步行", minutes: 15 }, false, "步行 15 分"),
     );
     const demoTravelDetail = $derived(buildTravelDetail(demoTravelDraft));
     function onDemoTravelSave(res: TravelEditorResult) {
@@ -125,7 +126,7 @@
             if (idx < 0) return;
             const next = mergeDay.items
                 .filter((x) => x.id !== id)
-                .map((x, j) => (j === idx ? { ...x, travel: "大眾運輸 18 分", legs: undefined, warn: undefined } : x));
+                .map((x, j) => (j === idx ? { ...x, travel: { mode: "大眾運輸", minutes: 18 }, legs: undefined, warn: undefined } : x));
             mergeDay = { ...mergeDay, items: next };
         });
     }

@@ -1,6 +1,7 @@
 import type { FilterOption } from "@toolbox/shared/ui";
-import { catTag, days, details, placeInfo, priorityTag, type Detail } from "./sample";
+import { catTag, priorityTag } from "./tags";
 import type { Row } from "./timeline";
+import type { Detail } from "./types";
 
 /** Option for places without a tag of that group (same label as "無" in ItemEditor). */
 export const NONE_VALUE = "__none__";
@@ -23,20 +24,7 @@ function optionsOf(tags: Record<string, string>): FilterOption[] {
 /** FilterGroup options of both groups. */
 export const poolFilterOptions: Record<keyof PoolFilter, FilterOption[]> = { cat: optionsOf(catTag), pri: optionsOf(priorityTag) };
 
-const detailByPlace: Record<string, Detail> = (() => {
-    const out: Record<string, Detail> = { ...placeInfo };
-    for (const d of days) {
-        for (const it of d.items) {
-            const det = it.detail ?? details[it.id];
-            const key = it.place || it.name;
-            if (det && !(key in out)) out[key] = det;
-        }
-    }
-    return out;
-})();
-
-function detailTexts(placeName: string): string[] {
-    const det = details[placeName] ?? detailByPlace[placeName];
+function detailTexts(det?: Detail): string[] {
     if (!det) return [];
     const texts: string[] = [];
     for (const pair of det.info) texts.push(pair[0], pair[1]);
@@ -52,10 +40,11 @@ export function matchesPoolGroup(row: Pick<Row, "tags">, group: keyof PoolFilter
     return selected.some((v) => (v === NONE_VALUE ? own.length === 0 : own.some((t) => t.label === v)));
 }
 
-/** Match a pool row against a search query across name, metadata, tags, and detail fields. */
+/** Match a pool row against a search query across name, metadata, tags, and the details of its place. */
 export function matchesPoolQuery(
     row: Pick<Row, "name" | "place" | "meta" | "tags">,
     query: string,
+    placeDetails: Record<string, Detail> = {},
 ): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -64,7 +53,7 @@ export function matchesPoolQuery(
         row.place,
         ...row.meta,
         ...row.tags.map((t) => t.label),
-        ...detailTexts(row.place),
+        ...detailTexts(placeDetails[row.place]),
     ];
     return fields.some((f) => f.toLowerCase().includes(q));
 }
@@ -74,10 +63,11 @@ export function filterPoolRows<T extends Pick<Row, "name" | "place" | "meta" | "
     rows: T[],
     filter: PoolFilter,
     query = "",
+    placeDetails?: Record<string, Detail>,
 ): T[] {
     if (filter.cat.length === 0 && filter.pri.length === 0 && !query.trim()) return rows;
     return rows.filter(
-        (r) => matchesPoolGroup(r, "cat", filter.cat) && matchesPoolGroup(r, "pri", filter.pri) && matchesPoolQuery(r, query),
+        (r) => matchesPoolGroup(r, "cat", filter.cat) && matchesPoolGroup(r, "pri", filter.pri) && matchesPoolQuery(r, query, placeDetails),
     );
 }
 
