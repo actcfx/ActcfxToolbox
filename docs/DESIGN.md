@@ -75,7 +75,7 @@
 
 - 不用 11、13、15、17px 這類奇數字級。小於 12px 的字不用。奇數字級改成小一級的偶數（13px 改成 12px），但不小於 12px。
 - 行高用 px 寫，不用 1.4、1.5 這類倍數，避免算出 19.6px 這種不是 4 的倍數的值。
-- 時間和小字一樣大（14px）。程式碼和元件名稱也用同一套字級，等寬字型只用在程式碼。
+- 時間和小字一樣大（14px）。程式碼和元件名稱也用同一套字級，等寬字體（`--font-mono`）只用在程式碼。
 - **對齊只用 CSS 的對齊**（grid 的 `align-self`、flex 的 `align-items`），不用 px 或 em 的位移。在 Chromium 調好的位移在 iPhone Safari 會偏。修正字體上下空隙不一樣的位移是例外（見[尺寸與間距](#4-尺寸與間距)的〈例外〉）。
 - 色塊和圖示旁的字用 `text-box: trim-both cap alphabetic`（class `.t`），讓字的框剛好是字的大小，再用 `align-items: center` 置中。
 - 優先使用[共用圖示](../packages/shared/icons.ts)。只有圖示的按鈕要提供可供螢幕報讀軟體讀取的操作名稱。
@@ -91,7 +91,7 @@
 |---|---|
 | 間距 | 4、8、12、16、20、24、32、40、48、64px。變數是 `--space-1` 到 `--space-16`，名稱的數字乘以 4px，例如 `--space-3` 是 12px。 |
 | 圓角 | 4px（小色塊，`--radius-xs`）、8px（一般按鈕、輸入欄，`--radius-s`）、12px（卡片、44px 的大按鈕，`--radius-m`）、16px（區塊、面板、頂欄，`--radius-l`）、高度的一半（膠囊和圓形，`--radius-full`）。**裡面的圓角 = 外面的圓角 − 兩者之間的距離**：例如外框 `padding: 4px`、裡面的按鈕圓角 8px，外框的圓角就是 12px。調整時先保留裡面元件自己的圓角，再算外框。 |
-| 控制項高度 | 28px（小選項、篩選，`--control-xs`）、32px（小按鈕、分頁、分段控制、選項，`--control-s`）、36px（一般按鈕、輸入欄，`--control-m`）、44px（大，手機，`--control-l`） |
+| 控制項高度 | 24px（跟著內容臨時出現的小按鈕，`--control-2xs`）、28px（小選項、篩選，`--control-xs`）、32px（小按鈕、分頁、分段控制、選項，`--control-s`）、36px（一般按鈕、輸入欄，`--control-m`）、44px（大，手機，`--control-l`） |
 | 按鈕的留白和圓角 | 依高度換算，再取 4 的倍數：左右留白約高度的 1/3，圓角約高度的 0.22。32px 和 36px 的按鈕是留白 12px、圓角 8px；44px 的按鈕是留白 16px、圓角 12px。沒有底色的按鈕（`link`、`plain`）留白比較小，避免字和旁邊的東西離太遠。 |
 | 圖示按鈕 | 32px（小，`--control-s`）、40px（一般，電腦頂欄，`--control-icon`）、44px（大，手機頂欄，`--control-l`）。圓角：32px 和 40px 用 8px（頂欄圓角 16px − 按鈕到邊緣的 8px），44px 用 12px。 |
 | 標籤高度 | 16px（小）、20px（一般） |
@@ -136,17 +136,17 @@
 
 | 要做的事 | 元件與用法 |
 |---|---|
-| 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。 |
+| 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。跟著內容臨時出現的按鈕用 `pill`，例如交通提示的「重新計算」和「保留」；一直都在的按鈕不用 `pill`。 |
 | 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
-| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。 |
+| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。搜尋結果用 `variant="result"`，放在 `role="listbox"` 的浮動清單裡。 |
 | 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
 | 需要按住才執行的操作 | `HoldTarget`，用在誤按代價高的操作。 |
 | 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
-| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。只能複製的內容用 `readonly`。 |
+| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。只能複製的內容用 `readonly`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。 |
 | 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。 |
 
 共用元件從 `@toolbox/shared/ui` 引入。版面差異先用現有的 `phone` 變種處理。平台專屬操作從 `@toolbox/shared/ui/desktop` 或 `@toolbox/shared/ui/phone` 引入。各工具的資料和業務規則留在工具內。
@@ -325,6 +325,8 @@
 | `--sec-soft` | `#bbdafa` | `#253456` |
 | `--warn` | `#c21f2c` | `#fe5c5c` |
 | `--ok` | `#aed056` | `（同淺色）` |
+| `--code-string` | `#3a5a1c` | `#bcd894` |
+| `--code-value` | `#8a3b12` | `#ffbd8a` |
 | `--shadow-rgb` | `37, 52, 86` | `0, 0, 0` |
 | `--tag-ink` | `#1d1d1f` | `#e5e5ea` |
 | `--tag-none` | `#bdbfc8` | `#5e5e60` |
@@ -338,4 +340,4 @@
 | `--tag-want` | `#d5e7e7` | `#465656` |
 | `--tag-booked` | `#d4def7` | `#323d5e` |
 
-其他：字體 `--font`：`"M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`。字重 `--regular` 400、`--bold` 700。動畫 `--ease-smooth-out`、`--ease-in-out`、`--motion-scale`。
+其他：字體 `--font`：`"M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`。等寬字體 `--font-mono`：`ui-monospace, SFMono-Regular, Menlo, monospace`，後面接 `--font`。字重 `--regular` 400、`--bold` 700。動畫 `--ease-smooth-out`、`--ease-in-out`、`--motion-scale`。

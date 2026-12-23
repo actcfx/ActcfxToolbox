@@ -87,6 +87,8 @@ const notes: Record<string, string> = {
     "swipe-edit": "往左滑開的「編輯」",
     scrim: "底部面板後面的暗色",
     "shadow-rgb": "陰影的顏色（rgb 數字）",
+    "code-string": "字串、多行文字",
+    "code-value": "數字、日期、時間、true／false",
     "tag-ink": "標籤的字",
     "tag-none": "無標籤",
     "tag-sight": "景點",
@@ -106,7 +108,7 @@ const notes: Record<string, string> = {
 
 const shadows = ["card-shadow", "card-lift", "card-float", "pop-shadow"];
 // 不放進色表的：深淺色的開關、字體、字重、曲線（不是顏色，已經在其他區塊）
-const skip = new Set(["if-light", "if-dark", "font", "regular", "bold", "ease-smooth-out", "ease-in-out", "motion-scale"]);
+const skip = new Set(["if-light", "if-dark", "font", "font-mono", "regular", "bold", "ease-smooth-out", "ease-in-out", "motion-scale"]);
 const kindOf = (name: string, v: string): Swatch["kind"] => (shadows.includes(name) ? "shadow" : /^(#|rgb|hsl|color)/.test(v) ? "color" : "value");
 const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fallback?: Map<string, string>): Swatch => {
     const lv = l.get(name) ?? fallback?.get(name) ?? "";
@@ -115,12 +117,13 @@ const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fa
 
 // 依名稱分組
 const groupOf = (n: string) =>
-    shadows.includes(n) ? "shadow" : n.startsWith("tag-") ? "tag" : /-(hover|press)$|^tint-|^chip-on-|^tab-on$|^scrim$|^swipe-/.test(n) ? "state" : /^(accent|sec|warn|ok|pin-off)/.test(n) ? "accent" : "base";
+    shadows.includes(n) ? "shadow" : n.startsWith("tag-") ? "tag" : n.startsWith("code-") ? "code" : /-(hover|press)$|^tint-|^chip-on-|^tab-on$|^scrim$|^swipe-/.test(n) ? "state" : /^(accent|sec|warn|ok|pin-off)/.test(n) ? "accent" : "base";
 const order: [string, string, string][] = [
     ["base", "底色和文字", "越上層越淺（深色模式越上層越亮）；手機另外覆寫的值在最後一組"],
     ["accent", "主色和強調", "黃色只給可以點的東西；藍色的色階只給不能點的強調"],
     ["state", "狀態（滑過、按下）", "每一個狀態都有自己的顏色；行程卡和分頁列用 --tint-* 混進自己的底色，不疊遮罩"],
     ["tag", "標籤", "淺色的底加深色的字；深色模式是低彩度的暗底加淺灰字"],
+    ["code", "程式碼", "TextField 的 type=\"code\"；名稱用 --sec-text，註解用 --ink2，其他文字用 --ink"],
     ["shadow", "陰影", "淺色帶一點藍（rgb(37, 52, 86)），深色用黑色"],
 ];
 

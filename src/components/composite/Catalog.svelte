@@ -81,8 +81,27 @@
     let selCat = $state("景點");
     let selPhoneCat = $state("美食");
     let demoDate = $state("2027-03-01");
+    let demoCode = $state(`# 行程檔的一部分
+trip:
+  name: 東京五日遊
+  start: "2027-03-01"
+days:
+  - items:
+      - place: 淺草寺
+        stay: 90 # 分鐘
+        reserved: true
+        tags: [景點, 必去]
+        note: |
+          大燈籠前拍照
+          人多時往旁邊站`);
     // 列表列示範：點了會選取；刪除要再確認一次（只改這裡的示範）
     let rowSel = $state("tokyo");
+    let resultSel = $state("");
+    const demoResults = [
+        ["新宿御苑", "東京都新宿區內藤町 11"],
+        ["新宿中央公園", "東京都新宿區西新宿 2 丁目 11"],
+        ["新宿站", ""],
+    ];
     let rowAsk = $state(false);
     const catOpts = [
         { value: "", label: "無" },
@@ -207,6 +226,7 @@
                     <Spec name="Button" variant={'variant="link"'}><Button variant="link" label="＋ 新增" /></Spec>
                     <Spec name="Button" variant={'variant="plain"'}><Button variant="plain" label="行程清單" icon={ic.back} /></Spec>
                     <Spec name="Button" variant={'variant="plain" tone="warn"'}><Button variant="plain" tone="warn" label="刪除行程" /></Spec>
+                    <Spec name="Button" variant={'variant="pill"'} note="跟著內容臨時出現的按鈕，例如交通提示的重新計算、保留"><span class="pills"><Button variant="pill" label="重新計算" /><Button variant="pill" label="保留" /></span></Spec>
                     <Spec name="Button" variant="disabled"><Button label="停用" disabled /></Spec>
                 </div>
             </section>
@@ -353,6 +373,8 @@
                     <Spec name="TextField" variant="readonly"><TextField value="https://tool.actcfx.net/trip/#/k/demo.view" readonly label="唯讀示範" /></Spec>
                     <Spec name="TextField" variant="disabled"><TextField value="由住宿設定自動產生" label="停用示範" disabled /></Spec>
                     <Spec name="TextField" variant="invalid"><TextField value="abc" unit="分" align="right" label="錯誤示範" invalid hint="請輸入數字" /></Spec>
+                    <Spec name="TextField" variant={'type="code"'} wide><TextField type="code" rows={8} bind:value={demoCode} label="程式碼示範" /></Spec>
+                    <Spec name="TextField" variant={'type="code" readonly phone'} wide><div class="phone frame short padpanel"><TextField type="code" phone rows={6} value={demoCode} readonly label="手機程式碼示範" /></div></Spec>
                     <Spec name="TextField" variant="phone">
                         <div class="phone frame short padpanel stack">
                             <TextField phone type="search" value="" label="手機搜尋示範" placeholder="搜尋名稱、地址、筆記" />
@@ -555,6 +577,15 @@
                             <div class="rows">
                                 <ListRow title="淺草午餐" sub="華先付 · D1" value="JPY 3,000" />
                                 <ListRow title="快照 #1" sub="目前離線，無法讀取" disabled onclick={() => {}} />
+                            </div>
+                        </div>
+                    </Spec>
+                    <Spec name="ListRow" variant={'variant="result"'} note="搜尋結果，例如地點建議" wide>
+                        <div class="framebg demo">
+                            <div class="results" role="listbox" aria-label="搜尋結果示範">
+                                {#each demoResults as [name, address] (name)}
+                                    <ListRow variant="result" title={name} sub={address} selected={resultSel === name} onclick={() => (resultSel = resultSel === name ? "" : name)} />
+                                {/each}
                             </div>
                         </div>
                     </Spec>
@@ -1019,6 +1050,19 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
+    }
+    .results {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-row);
+        padding: var(--space-1);
+        border-radius: var(--radius-m);
+        background: var(--card);
+        box-shadow: var(--pop-shadow);
+    }
+    .pills {
+        display: flex;
+        gap: var(--space-1);
     }
     .rowspecs {
         display: grid;

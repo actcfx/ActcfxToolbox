@@ -2,6 +2,8 @@
     import Icon from "./Icon.svelte";
     import { ic } from "../../icons";
     import { displayDate, formatDateInput, parseDateInput, weekdayOf } from "../../ui/dateInput";
+    import { highlightYaml } from "../../ui/highlight";
+    import { scrollHide } from "../../ui/scrollbar";
     import { formatTimeInput, isTimePartiallyInvalid, normalizeTime, parseTimeMin } from "../../ui/timeInput";
 
     // 通用無框輸入元件：統一搜尋欄與編輯表單輸入，支援 search、text、time、number、textarea、autogrow 與 wrap 自動折行變體。
@@ -13,6 +15,7 @@
     //   type="date" 的值是 ISO（2026-12-21），一律顯示成 2026/12/21，不受瀏覽器語言影響：
     //     電腦可以直接打 20261221、1221 或 12/21，也可以按日曆圖示選；手機（phone）點一下開啟系統的日期選擇器。
     //     min、max 用 ISO 日期。
+    //   type="code" 是程式碼（YAML）：等寬字體、不換行，名稱、字串、數值和註解有不同的顏色；高度是 rows 行，可以往下拉高。
     //   readonly 只能看和複製：點一下選取全部的字（例如共用連結）。
     //   英文非數字顯示「請輸入數字」，非英數輸入法顯示「請切換為英數輸入」。
     let {
@@ -44,7 +47,7 @@
         onkeydown,
     }: {
         value?: string;
-        type?: "text" | "search" | "time" | "date" | "number" | "textarea";
+        type?: "text" | "search" | "time" | "date" | "number" | "textarea" | "code";
         label: string;
         placeholder?: string;
         unit?: string;
@@ -90,10 +93,13 @@
     const isTime = $derived(type === "time");
     const isNumber = $derived(type === "number");
     const isDate = $derived(type === "date");
+    const isCode = $derived(type === "code");
+    // 上色的文字；換行統一成 \n，和 textarea 一樣
+    const codeTokens = $derived(isCode ? highlightYaml(value.replace(/\r\n?/g, "\n")) : []);
     // 輸入錯誤時 value 是空的，欄位保留打過的字；外面給了新的值就改顯示新的
     const dateText = $derived(dateDraft !== null && (dateEditing || value === "") ? dateDraft : displayDate(value));
     const isAutoExpand = $derived(autogrow || wrap);
-    const isMultiline = $derived(type === "textarea" || isAutoExpand);
+    const isMultiline = $derived(type === "textarea" || isCode || isAutoExpand);
     const isNumericField = $derived(isTime || isNumber);
     const htmlType = $derived(isTime || isDate ? "text" : type);
     const displayValue = $derived(
@@ -488,7 +494,33 @@
         class:invalid={isInvalid}
         role={type === "search" ? "search" : undefined}
     >
-        {#if isMultiline}
+        {#if isCode}
+            <!-- 上色的文字在下面，字是透明的 textarea 疊在上面；兩個一樣大，由外層一起捲動，所以不會錯開 -->
+            <div class="code inset-scroll" use:scrollHide style:--rows={rows}>
+                <div class="codebody">
+                    <!-- 最後多一個換行：文字用換行結尾時，最後的空行才有高度 -->
+                    <pre aria-hidden="true">{#each codeTokens as t, i (i)}{#if t.kind}<span class="c-{t.kind}">{t.text}</span>{:else}{t.text}{/if}{/each}{"\n"}</pre>
+                    <textarea
+                        {id}
+                        {name}
+                        aria-label={label}
+                        aria-invalid={isInvalid || undefined}
+                        {placeholder}
+                        rows="1"
+                        wrap="off"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        {disabled}
+                        {readonly}
+                        {value}
+                        oninput={(e) => handleInput(e.currentTarget.value)}
+                        onchange={(e) => handleChange(e.currentTarget.value)}
+                        {onkeydown}
+                    ></textarea>
+                </div>
+            </div>
+        {:else if isMultiline}
             {#if isAutoExpand && leadIcon}
                 <span class="ico multiico"><span class="icocenter"><Icon d={leadIcon} size={16} /></span></span>
             {/if}
@@ -767,6 +799,78 @@
         min-height: var(--control-l);
         padding: var(--space-2) 0;
         line-height: var(--line-m);
+    }
+    /* 程式碼 */
+    .code {
+        --code-line: var(--line-s);
+        --scroll-inset: var(--space-2);
+        flex: 1;
+        min-width: 0;
+        box-sizing: border-box;
+        height: calc(var(--rows) * var(--code-line) + 2 * var(--space-2));
+        min-height: calc(var(--code-line) + 2 * var(--space-2));
+        overflow: auto;
+        resize: vertical;
+        border-radius: inherit;
+    }
+    .phone .code {
+        --code-line: var(--line-m);
+    }
+    .codebody {
+        display: grid;
+        width: max-content;
+        min-width: 100%;
+        min-height: 100%;
+    }
+    .codebody pre,
+    .codebody textarea {
+        grid-area: 1 / 1;
+        box-sizing: border-box;
+        margin: 0;
+        padding: var(--space-2);
+        font-family: var(--font-mono);
+        font-size: inherit;
+        line-height: var(--code-line);
+        letter-spacing: normal;
+        tab-size: 4;
+        white-space: pre;
+    }
+    .codebody pre {
+        color: var(--ink);
+        pointer-events: none;
+    }
+    .codebody textarea {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        resize: none;
+        -webkit-text-fill-color: transparent;
+    }
+    .codebody textarea::placeholder {
+        -webkit-text-fill-color: currentColor;
+        white-space: pre-wrap;
+    }
+    /* 選取的底色在字的上面，要半透明才看得到字 */
+    .codebody textarea::selection {
+        background: color-mix(in srgb, var(--sec) 40%, transparent);
+    }
+    /* iOS Safari 的 textarea 裡面固定多 3px，上色的文字跟著移過去 */
+    @supports (-webkit-touch-callout: none) {
+        .codebody pre {
+            translate: 3px 0;
+        }
+    }
+    .c-key {
+        color: var(--sec-text);
+    }
+    .c-string {
+        color: var(--code-string);
+    }
+    .c-value {
+        color: var(--code-value);
+    }
+    .c-comment {
+        color: var(--ink2);
     }
     .accent input,
     .accent textarea {

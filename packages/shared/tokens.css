@@ -10,6 +10,8 @@
     --if-light: initial;
     --if-dark: ;
     --font: "M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+    /* 等寬字體：只用在程式碼（TextField 的 type="code"） */
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace, var(--font);
     /* 字重只用兩級：一般 Regular、粗 Bold */
     --regular: 400;
     --bold: 700;
@@ -72,6 +74,9 @@
     --sec-soft: var(--if-light, #bbdafa) var(--if-dark, #253456);
     --warn: var(--if-light, #c21f2c) var(--if-dark, #fe5c5c);
     --ok: #aed056;
+    /* 程式碼：名稱用 --sec-text、註解用 --ink2，字串和數值另外有顏色；放在 --sub-hover 上對比也有 4.5:1 */
+    --code-string: var(--if-light, #3a5a1c) var(--if-dark, #bcd894);
+    --code-value: var(--if-light, #8a3b12) var(--if-dark, #ffbd8a);
     /* 陰影帶一點藍（藍色色階最深的一階 #253456） */
     --shadow-rgb: var(--if-light, 37, 52, 86) var(--if-dark, 0, 0, 0);
 
@@ -155,7 +160,8 @@
     --text-display: 56px;
     --line-display: 64px;
 
-    /* 控制項高度：小選項和篩選、小按鈕和分頁、一般按鈕和輸入欄、電腦的圖示按鈕、手機的大按鈕 */
+    /* 控制項高度：臨時出現的小按鈕、小選項和篩選、小按鈕和分頁、一般按鈕和輸入欄、電腦的圖示按鈕、手機的大按鈕 */
+    --control-2xs: 24px;
     --control-xs: 28px;
     --control-s: 32px;
     --control-m: 36px;

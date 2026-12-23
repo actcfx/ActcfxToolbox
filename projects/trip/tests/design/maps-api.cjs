@@ -288,8 +288,8 @@ const { chromium } = require('playwright');
         const nameIn2 = page.locator('.editor textarea[aria-label="行程名稱"]');
         await nameIn2.fill('新宿御苑');
         await page.waitForTimeout(550);
-        const sugVisible = await page.locator('.editor [role="listbox"] .sugitem', { hasText: '新宿御苑' }).isVisible();
-        await page.locator('.editor [role="listbox"] .sugitem', { hasText: '新宿御苑' }).click();
+        const sugVisible = await page.locator('.editor [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).isVisible();
+        await page.locator('.editor [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).click();
         await page.waitForTimeout(450);
         const pickedName = await nameIn2.inputValue();
         const pickedInfoValues = await page
@@ -318,7 +318,7 @@ const { chromium } = require('playwright');
         const poolNameIn = page.locator('.pane .editor textarea[aria-label="行程名稱"]');
         await poolNameIn.fill('新宿御苑');
         await page.waitForTimeout(550);
-        await page.locator('.pane .editor [role="listbox"] .sugitem', { hasText: '新宿御苑' }).click();
+        await page.locator('.pane .editor [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).click();
         await page.waitForTimeout(450);
         const poolInfoValues = await page
             .locator('.pane .editor [aria-label="資訊內容"]')
@@ -565,7 +565,7 @@ const { chromium } = require('playwright');
         const pNoDates = (await pp.locator('nav.dates:visible').count()) === 0;
         await pp.locator('[role="dialog"] .editor textarea[aria-label="行程名稱"]').fill('新宿御苑');
         await pp.waitForTimeout(550);
-        await pp.locator('[role="dialog"] .editor [role="listbox"] .sugitem', { hasText: '新宿御苑' }).click();
+        await pp.locator('[role="dialog"] .editor [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).click();
         await pp.waitForTimeout(400);
         await pp.locator('[role="dialog"] .editor button', { hasText: '加入' }).click();
         await pp.waitForTimeout(350);

@@ -10,7 +10,7 @@ const path = require('path');
     // tokens.css 的 :root 裡有幾個變數（扣掉深淺色的開關、字體、字重、曲線）
     const css = fs.readFileSync(path.join(__dirname, '../../../../packages/shared/tokens.css'), 'utf8');
     const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')));
-    const want = [...root.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]).filter((n) => !['if-light', 'if-dark', 'font', 'regular', 'bold', 'ease-smooth-out', 'ease-in-out', 'motion-scale'].includes(n));
+    const want = [...root.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]).filter((n) => !['if-light', 'if-dark', 'font', 'font-mono', 'regular', 'bold', 'ease-smooth-out', 'ease-in-out', 'motion-scale'].includes(n));
     const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(process.argv[2]);

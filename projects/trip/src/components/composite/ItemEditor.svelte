@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Button, ChoiceChip, IconButton, Segmented, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
+    import { Button, ChoiceChip, IconButton, ListRow, Segmented, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
     import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
@@ -551,10 +551,7 @@
         {#if suggestions.length > 0 && !placeBusy}
             <div class="suglist" role="listbox" aria-label="地點搜尋建議">
                 {#each suggestions as s (s.googlePlaceId)}
-                    <button type="button" class="sugitem" role="option" aria-selected="false" onclick={() => void pickSuggestion(s)}>
-                        <span class="sugname">{s.name}</span>
-                        {#if s.address}<span class="sugaddr">{s.address}</span>{/if}
-                    </button>
+                    <ListRow variant="result" title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
                 {/each}
             </div>
         {/if}
@@ -1195,34 +1192,5 @@
         border-radius: var(--radius-m);
         background: var(--card);
         box-shadow: var(--pop-shadow);
-    }
-    .sugitem {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
-        padding: var(--space-2) var(--space-2);
-        border: 0;
-        border-radius: var(--radius-s);
-        background: transparent;
-        color: var(--ink);
-        text-align: left;
-        cursor: pointer;
-    }
-    @media (hover: hover) {
-        .sugitem:hover {
-            background: var(--ghost-hover);
-        }
-    }
-    .sugitem:active {
-        background: var(--ghost-press);
-    }
-    .sugname {
-        font-size: var(--text-s);
-        font-weight: var(--bold);
-    }
-    .sugaddr {
-        font-size: var(--text-xs);
-        color: var(--ink2);
     }
 </style>

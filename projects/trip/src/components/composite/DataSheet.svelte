@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Button, Segmented, Tag } from "@toolbox/shared/ui";
+    import { Button, Segmented, Tag, TextField } from "@toolbox/shared/ui";
     import { aiPrompt } from "../../lib/ai";
     import { toIcs } from "../../lib/ics";
     import { toKml } from "../../lib/links";
@@ -231,7 +231,7 @@
                 />
             </div>
             {#if showYamlPreview}
-                <pre class="yamlpre">{yamlText}</pre>
+                <TextField type="code" {phone} rows={12} label="目前的 YAML" value={yamlText} readonly />
             {/if}
         </section>
     {:else if readonly}
@@ -253,10 +253,11 @@
                     <Button variant="soft" size="sm" label="選擇 .yaml 檔案" onclick={() => fileInput?.click()} />
                 </div>
             </div>
-            <textarea
-                class="yamlarea"
-                rows="8"
-                aria-label="YAML 內容"
+            <TextField
+                type="code"
+                {phone}
+                rows={8}
+                label="YAML 內容"
                 placeholder="在此貼上完整 YAML（支援 AI 回傳的 ```yaml 程式碼區塊）"
                 bind:value={importText}
                 oninput={() => {
@@ -265,7 +266,7 @@
                     parsedDoc = null;
                     importMsg = "";
                 }}
-            ></textarea>
+            />
             <div class="btns">
                 <Button variant="soft" size={phone ? "md" : "sm"} label="檢查並預覽差異" onclick={runPreview} />
                 {#if parsedDoc && diffLines !== null}
@@ -358,37 +359,6 @@
     }
     .hiddenfile {
         display: none;
-    }
-    .yamlpre {
-        margin: 0;
-        max-height: 260px;
-        overflow: auto;
-        padding: var(--space-2);
-        border-radius: var(--radius-s);
-        background: var(--panel);
-        font-size: var(--text-xs);
-        line-height: var(--line-xs);
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        white-space: pre;
-    }
-    .yamlarea {
-        width: 100%;
-        box-sizing: border-box;
-        border: 0;
-        border-radius: var(--radius-s);
-        background: var(--panel);
-        color: var(--ink);
-        padding: var(--space-2);
-        font-size: var(--text-xs);
-        line-height: var(--line-xs);
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        resize: vertical;
-    }
-    .phone .yamlarea {
-        font-size: var(--text-s);
-    }
-    .yamlarea:focus {
-        outline: 1.5px solid var(--sec);
     }
     .errbox {
         display: flex;

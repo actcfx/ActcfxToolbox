@@ -17,7 +17,9 @@
     //   children 接在下面（例如確認刪除、展開的內容）。
     // 相鄰的列合成一組：外層用 gap: 2px 排，第一列和最後一列自動加上大圓角。
     // 底色用 --row-bg（預設是卡片）；放在白色的底部面板上時，外層設成 var(--sub) 才看得出一列一列。
+    // variant="result" 是搜尋結果：放在外層的 role="listbox" 裡，沒有自己的底色，字小一級，每一列圓角相同。
     let {
+        variant = "row",
         title,
         sub = "",
         icon = "",
@@ -32,6 +34,7 @@
         actions,
         children,
     }: {
+        variant?: "row" | "result";
         title: string;
         sub?: string;
         icon?: string;
@@ -61,12 +64,22 @@
     {#if chevron}<span class="chev"><Icon d={ic.chev} size={12} /></span>{/if}
 {/snippet}
 
-<div class="lr" class:sel={selected} class:warn={tone === "warn"} class:disabled>
+<div class="lr" class:result={variant === "result"} class:sel={selected} class:warn={tone === "warn"} class:disabled>
     <div class="line">
         {#if href !== undefined && !disabled}
             <a class="hit can" {href} aria-current={selected ? "true" : undefined} {onclick}>{@render content()}</a>
         {:else if onclick}
-            <button type="button" class="hit can" {disabled} aria-current={selected ? "true" : undefined} {onclick}>{@render content()}</button>
+            <button
+                type="button"
+                class="hit can"
+                role={variant === "result" ? "option" : undefined}
+                aria-selected={variant === "result" ? selected : undefined}
+                aria-current={variant === "row" && selected ? "true" : undefined}
+                {disabled}
+                {onclick}
+            >
+                {@render content()}
+            </button>
         {:else}
             <div class="hit">{@render content()}</div>
         {/if}
@@ -91,6 +104,10 @@
         border-bottom-left-radius: var(--radius-m);
         border-bottom-right-radius: var(--radius-m);
     }
+    .lr.result {
+        --lr-bg: transparent;
+        border-radius: var(--radius-s);
+    }
     /* 選中：深色混得比較少，補充資訊的對比才有 4.5:1 */
     .lr.sel {
         --lr-bg: color-mix(in srgb, var(--accent) var(--if-light, 24%) var(--if-dark, 12%), var(--row-bg, var(--card)));
@@ -102,6 +119,14 @@
     }
     .lr:has(.can:active:not(:disabled)) {
         background: color-mix(in srgb, var(--lr-bg), var(--tint-ink) var(--tint-press));
+    }
+    @media (hover: hover) {
+        .lr.result:not(.sel):has(.can:hover:not(:disabled)) {
+            background: var(--ghost-hover);
+        }
+    }
+    .lr.result:not(.sel):has(.can:active:not(:disabled)) {
+        background: var(--ghost-press);
     }
     .line {
         display: flex;
@@ -128,6 +153,12 @@
     .hit.can {
         cursor: pointer;
         border-radius: var(--radius-m);
+    }
+    .result .hit {
+        min-height: var(--control-m);
+        gap: var(--space-2);
+        padding: var(--space-2);
+        border-radius: inherit;
     }
     .hit.can:disabled {
         cursor: not-allowed;
@@ -171,6 +202,17 @@
         font-size: var(--text-s);
         line-height: var(--line-s);
         font-variant-numeric: tabular-nums;
+    }
+    .result .text {
+        gap: var(--space-1);
+    }
+    .result .name {
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+    }
+    .result .note {
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
     }
     .value {
         flex: none;

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Icon } from "@toolbox/shared/ui";
+    import { Button, Icon } from "@toolbox/shared/ui";
     import { scaleMs } from "@toolbox/shared/ui/motion";
     import { ic } from "@toolbox/shared/icons";
     import TimelineRow from "./TimelineRow.svelte";
@@ -120,8 +120,8 @@
                         <Icon d={ic.warn} size={16} />
                     </button>
                     {#if keptOpen}
-                        <button class="kb" onclick={() => ((keptOpen = false), onTravelHint?.(travel.kept, true))}>重新計算</button>
-                        <button class="kb" onclick={() => ((keptOpen = false), onTravelHint?.(travel.kept, false))}>保留</button>
+                        <span class="kb"><Button variant="pill" label="重新計算" onclick={() => ((keptOpen = false), onTravelHint?.(travel.kept, true))} /></span>
+                        <span class="kb"><Button variant="pill" label="保留" onclick={() => ((keptOpen = false), onTravelHint?.(travel.kept, false))} /></span>
                     {/if}
                 </span>
             {/if}
@@ -263,25 +263,10 @@
         background: var(--ghost-press);
         color: color-mix(in srgb, var(--warn), var(--ink) 45%);
     }
+    /* 按鈕進場的動畫放在外層，按鈕本身不改 */
     .kb {
-        padding: var(--space-1) var(--space-2);
-        border: 0;
-        border-radius: var(--radius-full);
-        background: var(--sub);
-        color: var(--ink);
-        font: inherit;
-        font-weight: var(--bold);
-        cursor: pointer;
+        display: flex;
         animation: kept-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
-        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
-    }
-    @media (hover: hover) {
-        .kb:hover {
-            background: var(--sub-hover);
-        }
-    }
-    .kb:active {
-        background: var(--sub-press);
     }
     @keyframes kept-in {
         from {

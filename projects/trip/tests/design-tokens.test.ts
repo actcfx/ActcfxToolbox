@@ -58,12 +58,10 @@ const pending: Record<string, string[]> = {
     [`${T}/DragDock.svelte`]: ["border-radius: 20px", "border-radius: 20px", "line-height: 12px"],
     [`${T}/HistorySheet.svelte`]: ["gap: 2px"],
     [`${T}/ItemDetail.svelte`]: ["padding-right: 44px", "padding-right: 80px", "padding: 0 2px", "margin: calc(var(--space-1) * -1) 2px calc(var(--space-1) * -1) 0"],
-    [`${T}/ItemEditor.svelte`]: ["gap: 2px"],
     [`${T}/MapView.svelte`]: ["margin: 0 0 2px"],
     [`${T}/Phone.svelte`]: [
         "padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom))",
         "padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom))",
-        "padding: 2px var(--space-1)",
         "padding-bottom: calc(112px + env(safe-area-inset-bottom))",
         "gap: 2px",
     ],

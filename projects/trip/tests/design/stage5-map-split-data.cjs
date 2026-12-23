@@ -199,7 +199,7 @@ const offline = require('./lib/offline.cjs');
         await page.waitForTimeout(200);
 
         await page.locator('.datasheet button', { hasText: '展開' }).click();
-        const yamlPreview = await page.locator('.yamlpre').innerText();
+        const yamlPreview = await page.getByLabel('目前的 YAML').inputValue();
         report('data: YAML preview renders schemaVersion 2', yamlPreview.includes('schemaVersion: 2'));
 
         const downloads = [];

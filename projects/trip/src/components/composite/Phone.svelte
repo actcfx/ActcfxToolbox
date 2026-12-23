@@ -5,6 +5,7 @@
         DateStrip,
         FilterGroup,
         HistorySheet,
+        IconButton,
         ItemDetail,
         ItemEditor,
         MapView,
@@ -810,7 +811,7 @@
                             <div class="mapfocuscard">
                                 <div class="mfhead">
                                     <strong>{focusedMapStop.name}</strong>
-                                    <button type="button" class="mfclose" aria-label="關閉地點卡" onclick={() => (mapFocus = null)}>×</button>
+                                    <IconButton icon={ic.close} size="sm" label="關閉地點卡" onclick={() => (mapFocus = null)} />
                                 </div>
                                 <div class="mfactions">
                                     <a href={focusedMapStop.mapsUrl} target="_blank" rel="noopener noreferrer">Google</a>
@@ -1322,15 +1323,6 @@
         font-size: var(--text-s);
         font-weight: var(--bold);
     }
-    .mfclose {
-        border: 0;
-        background: transparent;
-        color: var(--ink2);
-        font-size: var(--text-l);
-        line-height: var(--line-l);
-        cursor: pointer;
-        padding: 2px var(--space-1);
-    }
     .mfactions {
         display: flex;
         align-items: center;
@@ -1339,7 +1331,7 @@
     .mfactions a {
         font-size: var(--text-xs);
         font-weight: var(--bold);
-        color: var(--sec);
+        color: var(--accent-text);
         text-decoration: none;
     }
     .mfactions a:hover {

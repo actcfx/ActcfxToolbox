@@ -2,7 +2,7 @@
     import Icon from "./Icon.svelte";
     import { swapLabel } from "../../ui/motion";
 
-    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字；提供 href 時以連結呈現
+    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字、pill 灰底小膠囊（跟著內容臨時出現的按鈕，高 24px，不分 size）；提供 href 時以連結呈現
     // label 改變時（例如「複製」變成「已複製」），文字和寬度會自動播放替換動畫；回到原本的文字時方向相反
     let {
         label,
@@ -18,7 +18,7 @@
     }: {
         label: string;
         icon?: string;
-        variant?: "primary" | "soft" | "link" | "floating" | "plain";
+        variant?: "primary" | "soft" | "link" | "floating" | "plain" | "pill";
         size?: "sm" | "md" | "lg";
         tone?: "default" | "warn";
         href?: string;
@@ -30,7 +30,7 @@
     } = $props();
 
     const fs = $derived({ sm: 14, md: 14, lg: 16 }[size]);
-    const glyph = $derived(size === "lg" ? 20 : 16);
+    const glyph = $derived(variant === "pill" ? 12 : size === "lg" ? 20 : 16);
     // plain 是一般粗細，其他都是粗體；圖示跟著粗體加描邊（700 時線條多約 0.7px）
     const stroke = $derived(variant === "plain" ? 0 : (0.7 * 56) / glyph);
 
@@ -126,6 +126,14 @@
         color: var(--ink);
         font-weight: var(--regular);
     }
+    .btn.pill {
+        height: var(--control-2xs);
+        padding: 0 var(--space-2);
+        border-radius: var(--radius-full);
+        background: var(--sub);
+        color: var(--ink);
+        font-size: var(--text-xs);
+    }
     .lg.primary,
     .lg.soft,
     .lg.link,
@@ -149,12 +157,15 @@
         background: var(--accent-press);
     }
     @media (hover: hover) {
-        .soft:hover {
+        .soft:hover,
+        .btn.pill:hover {
             background: var(--sub-hover);
         }
     }
     .soft:active,
-    .soft.open {
+    .soft.open,
+    .btn.pill:active,
+    .btn.pill.open {
         background: var(--sub-press);
     }
     .soft.warn {
