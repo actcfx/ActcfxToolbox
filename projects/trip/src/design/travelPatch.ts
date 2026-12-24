@@ -2,10 +2,10 @@
 import type { IconName } from "@toolbox/shared/icons";
 import { calcDurationMin, calcEndTime, normalizeTime } from "@toolbox/shared/ui/timeInput";
 import { buildGoogleMapsDirectionsUrl, type DirectionsPoint } from "../lib/mapsApi";
-import type { Leg, NextTrain, TransitStepMode, TravelLink, TravelMeta, TravelStep } from "./sample";
-import { durText, travelMin } from "./timeline";
+import type { Leg, NextTrain, TransitStepMode, TravelInfo, TravelLink, TravelMeta, TravelMode, TravelStep } from "./types";
+import { durText } from "./timeline";
 
-export type TravelMode = "大眾運輸" | "步行" | "開車" | "飛機";
+export type { TravelMode };
 
 export const TRAVEL_MODES: TravelMode[] = ["大眾運輸", "步行", "開車", "飛機"];
 
@@ -235,34 +235,6 @@ export function formatLinkPrefix(link?: TravelLink): string {
 }
 
 /**
- * 解析交通字串（例如「大眾運輸 1 小時・13:00 出發」→ { mode: "大眾運輸", minutes: "60", depart: "13:00" }）。
- */
-export function parseTravelString(raw?: string): { mode: TravelMode; minutes: string; depart: string } {
-    const src = raw || "";
-    const head = src.split("・")[0].trim();
-    const depMatch = src.match(/(\d{1,2}:\d{2})\s*出發/);
-    const depNorm = depMatch ? normalizeTime(depMatch[1]) : null;
-    const depart = depNorm && depNorm.valid ? depNorm.value : "";
-    if (!head) return { mode: "大眾運輸", minutes: "", depart };
-    const matchedMode = TRAVEL_MODES.find((m) => head.startsWith(m)) ?? "大眾運輸";
-    const hasDur = /\d+\s*(小時|分)/.test(head);
-    const min = travelMin(head);
-    return {
-        mode: matchedMode,
-        minutes: hasDur ? String(min) : "",
-        depart,
-    };
-}
-
-/**
- * 格式化交通方式與分鐘數為標準顯示字串。
- */
-export function formatTravelString(mode: TravelMode, minutes: number): string {
-    if (!Number.isFinite(minutes) || minutes <= 0) return "";
-    return `${mode} ${durText(Math.round(minutes))}`;
-}
-
-/**
  * 將單一下班車資訊轉為表單草稿。
  */
 export function nextTrainToDraft(nt?: NextTrain | null): NextTrainDraft {
@@ -414,24 +386,24 @@ export function draftToStep(draft: TravelStepDraft, prevMode: TransitStepMode | 
 export function travelToDraft(
     from: string,
     to: string,
-    travel: string,
+    travel: TravelInfo | undefined,
     pinned: boolean,
     autoText: string,
     meta?: TravelMeta,
     fallbackMode: TravelMode = "大眾運輸",
 ): TravelEditorDraft {
-    const parsed = parseTravelString(travel);
-    const mode = (travel || "").trim() ? parsed.mode : fallbackMode;
+    const mode = travel?.mode ?? fallbackMode;
+    const travelMin = travel && travel.minutes > 0 ? String(travel.minutes) : "";
     const steps = (meta?.steps ?? []).map((s) => stepToDraft(s));
-    const depart = meta?.depart ?? parsed.depart;
+    const depart = meta?.depart ?? travel?.depart ?? "";
     const arrive = meta?.arrive ?? "";
     const calcMin = depart && arrive ? calcDurationMin(depart, arrive) : null;
     const minutes =
         steps.length > 0
-            ? parsed.minutes
-            : calcMin !== null && (!parsed.minutes || calcMin === Number(parsed.minutes))
+            ? travelMin
+            : calcMin !== null && (!travelMin || calcMin === Number(travelMin))
               ? ""
-              : parsed.minutes;
+              : travelMin;
     return {
         from,
         to,
@@ -653,13 +625,13 @@ export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): Trave
  */
 export function travelResultToUpdate(
     res: TravelEditorResult,
-): { travel: string; travelPinned: boolean; travelMeta?: TravelMeta; legs?: Leg[] } {
+): { travel?: TravelInfo; travelPinned: boolean; travelMeta?: TravelMeta; legs?: Leg[] } {
     if (res.mode === "大眾運輸" && res.steps.length > 0) {
         const cleanSteps = res.steps.map((s, i) => normalizeStepData(s, i > 0 ? res.steps[i - 1].mode : null));
         const totalMin = calcStepsTotalMinutes(cleanSteps);
         const travelMeta: TravelMeta = { steps: cleanSteps };
         return {
-            travel: formatTravelString(res.mode, totalMin),
+            travel: totalMin > 0 ? { mode: res.mode, minutes: totalMin } : undefined,
             travelPinned: true,
             travelMeta,
             legs: buildTravelLegs(res.mode, totalMin, travelMeta),
@@ -674,7 +646,7 @@ export function travelResultToUpdate(
     const travelMeta = Object.keys(cleanMeta).length ? cleanMeta : undefined;
     const min = Math.max(0, Math.round(res.minutes));
     return {
-        travel: formatTravelString(res.mode, min),
+        travel: min > 0 ? { mode: res.mode, minutes: min } : undefined,
         travelPinned: true,
         travelMeta,
         legs: buildTravelLegs(res.mode, min, travelMeta),

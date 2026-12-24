@@ -1,5 +1,6 @@
 // 改變行程後重新計算交通和時間；手動調整過的時間、交通是固定的（藍色），交通沒跟著重算時旁邊出現提示；行程卡拖回景點池
 const { chromium } = require('playwright');
+const offline = require('./lib/offline.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -7,6 +8,7 @@ const { chromium } = require('playwright');
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     p.on('pageerror', (e) => errs.push(e.message));
+    await offline(p);
     await p.goto(process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     await p.locator('nav.dates button', { hasText: 'D3' }).click();
@@ -17,13 +19,15 @@ const { chromium } = require('playwright');
     const travels = () => p.evaluate(() => [...document.querySelectorAll('.col .block')].map((bk) => { const t = bk.querySelector('.travel'); return t ? (t.textContent.replace(/\s+/g, ' ').trim() + (t.classList.contains('pinned') ? ' [pinned]' : '') + (bk.querySelector('.kept') ? ' [hint]' : '')) : ''; }).filter(Boolean));
     const t0 = await travels();
     report('manually adjusted travel (一蘭 步行 5 分) is blue', t0.some((t) => t.includes('5 分 [pinned]')), JSON.stringify(t0));
+    // 按在卡片左邊的文字上：右邊滑過時有新增、複製這些按鈕，從按鈕開始不會拖曳
+    const GRAB = 100;
     const drag = async (from, to, below) => {
         const a = await p.locator(from).boundingBox();
         const t = await p.locator(to).boundingBox();
         const y1 = below ? t.y + t.height - 6 : t.y + 6;
-        await p.mouse.move(a.x + 150, a.y + a.height / 2);
+        await p.mouse.move(a.x + GRAB, a.y + a.height / 2);
         await p.mouse.down();
-        for (let i = 1; i <= 15; i++) { await p.mouse.move(a.x + 150 + ((t.x + 150 - a.x - 150) * i) / 15, a.y + a.height / 2 + ((y1 - a.y - a.height / 2) * i) / 15); await p.waitForTimeout(16); }
+        for (let i = 1; i <= 15; i++) { await p.mouse.move(a.x + GRAB + ((t.x - a.x) * i) / 15, a.y + a.height / 2 + ((y1 - a.y - a.height / 2) * i) / 15); await p.waitForTimeout(16); }
         await p.waitForTimeout(500);
         await p.mouse.up();
         await p.waitForTimeout(900);
@@ -70,6 +74,7 @@ const { chromium } = require('playwright');
 
     // 手機：行程卡拖到分頁列的「景點」上停一下 → 景點頁，放進景點池（原本不在景點池的地點會加進去）
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    await offline(ctx);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(process.argv[2] + '?layout=phone');

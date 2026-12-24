@@ -1,5 +1,6 @@
 // 驗證階段 5：地圖投影與外部連結、分帳與匯率更新、YAML / .ics / KML / AI 匯入匯出、唯讀權限保護。
 const { chromium } = require('playwright');
+const offline = require('./lib/offline.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -14,6 +15,7 @@ const { chromium } = require('playwright');
     try {
         // 1. Desktop checks
         const ctx = await browser.newContext({ viewport: { width: 1500, height: 960 }, acceptDownloads: true });
+        await offline(ctx);
         const page = await ctx.newPage();
         page.on('pageerror', (e) => {
             errs.push('desktop: ' + e.message);
@@ -75,19 +77,23 @@ const { chromium } = require('playwright');
             JSON.stringify(stopLinks.slice(0, 4)),
         );
 
-        await page.locator('.pane .map .stoplist .stoppick').first().click();
+        await page.locator('.pane .map .stoplist button').first().click();
         await page.waitForTimeout(200);
         const detailShown = await page.locator('.pane .detail').count();
         report('desktop map: clicking stop opens item detail', detailShown === 1);
 
-        // Pool filter tags include 其他 and 無標籤 with non-zero counts
-        const otherChipText = await page.locator('.pool button', { hasText: '其他' }).innerText();
-        const untaggedChipText = await page.locator('.pool button', { hasText: '無標籤' }).innerText();
-        report(
-            'desktop pool: filter group includes 其他 and 無標籤 with non-zero counts',
-            /[1-9]/.test(otherChipText) && /[1-9]/.test(untaggedChipText),
-            JSON.stringify({ otherChipText, untaggedChipText }),
-        );
+        // Pool filter: 分類 and 優先度 are separate groups; a place must match both
+        const group = (l) => page.locator(`.pool [role="group"][aria-label="${l}"]`);
+        const groups = await Promise.all(['分類', '優先度'].map(async (l) => (await group(l).locator('button').allInnerTexts()).join(' ')));
+        report('desktop pool: separate 分類 and 優先度 filters without counts', groups[0] === '全部 景點 美食 購物 其他 無' && groups[1] === '全部 必去 想去 無', JSON.stringify(groups));
+        const poolTags = () => page.locator('.pool .placelist .pi').evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.tag')].map((t) => t.textContent.trim()).join('・')));
+        await group('分類').locator('button', { hasText: '景點' }).click();
+        await group('優先度').locator('button', { hasText: '必去' }).click();
+        await page.waitForTimeout(700);
+        const both = await poolTags();
+        report('desktop pool: 景點 and 必去 together show only places with both tags', both.length > 0 && both.every((t) => t.includes('景點') && t.includes('必去')), JSON.stringify(both));
+        for (const l of ['分類', '優先度']) await group(l).locator('button', { hasText: '全部' }).click();
+        await page.waitForTimeout(700);
 
         // D4 full-scenario showcase: 勉強 warning on SHIBUYA SKY & 無座標 tag in MapView stop list
         await page.locator('nav.dates button', { hasText: 'D4' }).click();
@@ -193,7 +199,7 @@ const { chromium } = require('playwright');
         await page.waitForTimeout(200);
 
         await page.locator('.datasheet button', { hasText: '展開' }).click();
-        const yamlPreview = await page.locator('.yamlpre').innerText();
+        const yamlPreview = await page.getByLabel('目前的 YAML').inputValue();
         report('data: YAML preview renders schemaVersion 2', yamlPreview.includes('schemaVersion: 2'));
 
         const downloads = [];
@@ -237,6 +243,7 @@ const { chromium } = require('playwright');
 
         // Read-only viewKey check (seeded from IndexedDB snapshot like sync-share.cjs)
         const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
+        await offline(roCtx);
         const roPage = await roCtx.newPage();
         roPage.on('pageerror', (e) => {
             errs.push('readonly: ' + e.message);
@@ -245,7 +252,8 @@ const { chromium } = require('playwright');
         await roCtx.route('**/trip/api/room/rostage5trip1**', async (route) => {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
         });
-        await roPage.goto(baseUrl + 'components/?layout=desktop');
+        // 先寫入本機資料：用同一個網域、但不會開啟 App 的檔案（元件目錄在入口網站，開發時是另一個埠號）
+        await roPage.goto(baseUrl + 'trip.schema.json');
         await roPage.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:rostage5trip1', 1);
@@ -296,6 +304,7 @@ const { chromium } = require('playwright');
 
         // 2. Phone checks: Map tab without nav.dates, day chip switch, focus card jump to trip
         const pCtx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true });
+        await offline(pCtx);
         const pPage = await pCtx.newPage();
         pPage.on('pageerror', (e) => errs.push('phone: ' + e.message));
         await pPage.goto(baseUrl + '?layout=phone');

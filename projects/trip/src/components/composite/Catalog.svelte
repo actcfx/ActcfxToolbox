@@ -1,0 +1,740 @@
+<script lang="ts">
+    import { onMount } from "svelte";
+    import {
+        AddMenuButton, Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
+        TimelineRow, TopBar, TravelDetail, TravelEditor, TripCard,
+    } from "../../design/ui";
+    import { BottomSheet, DragDock } from "../../design/ui/phone";
+    import Spec from "@toolbox/shared/Spec.svelte";
+    import CatalogPanels from "./CatalogPanels.svelte";
+    import { ic, type IconName } from "@toolbox/shared/icons";
+    import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
+    import type { Day } from "../../design/types";
+    import { toggleTheme } from "@toolbox/shared/theme";
+    import { buildDay, detailOf, detailRows, pinsOf, poolRows, type Row } from "../../design/timeline";
+    import { popSlide, reflow, slideIn, slideOut } from "../../design/ui/motion";
+    import { deleteWithMerge } from "../../design/ui/motion";
+    import { backupToDraft, detailToDraftParts, emptyDraft, hotelToDraft, itemToDraft, subToDraft, type ItemEditorResult } from "../../design/itemPatch";
+    import { buildTravelDetail, travelToDraft, type TravelEditorResult } from "../../design/travelPatch";
+    let nav = $state("trip");
+    let dayOn = $state(0);
+    let overviewOn = $state(false);
+    let demoDir = $state(1);
+    let slideFrom = $state(0);
+    let late = $state<Record<string, boolean>>({});
+    let travelLoadingDemo = $state(true);
+    let travelKeptDemo = $state(true);
+    let sheet = $state(false);
+    let popDemo = $state(true);
+    let delayShown = $state(true);
+    type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "flight" | "hotel";
+    let editorDemo = $state<EditorDemoKind>("edit");
+    let editorSavedNote = $state("");
+    const demoEditorDraft = $derived.by(() =>
+        editorDemo === "edit"
+            ? itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"])
+            : editorDemo === "create"
+              ? emptyDraft(0, "18:38")
+              : editorDemo === "sub"
+                ? subToDraft(detailToDraftParts(details["skytree"]).subs[0])
+                : editorDemo === "backup"
+                  ? backupToDraft(detailToDraftParts(details["sensoji"]).backups[0])
+                  : editorDemo === "flight"
+                    ? itemToDraft(days[0].items[0], 0, "12:00", placeInfo["成田機場第 2 航廈"])
+                    : hotelToDraft("hotel-am", 1, days[1].start!.name, days[1].start!.time, false, placeInfo["淺草站前飯店"]),
+    );
+    function onDemoEditorSave(res: ItemEditorResult) {
+        editorSavedNote = `已套用：${res.name}${res.start ? `・${res.start}` : "・自動計算"}${res.booked ? "（預約）" : ""}`;
+    }
+    type TravelDemoKind = "auto" | "pinned" | "hotel";
+    let travelDemo = $state<TravelDemoKind>("auto");
+    let travelSavedNote = $state("");
+    const demoTravelDraft = $derived(
+        travelDemo === "auto"
+            ? travelToDraft("淺草寺", "東京晴空塔", days[0].items[3].travel, false, "大眾運輸 15 分", days[0].items[3].travelMeta)
+            : travelDemo === "pinned"
+              ? travelToDraft("成田機場第 2 航廈", "淺草站前飯店", { mode: "大眾運輸", minutes: 70 }, true, "大眾運輸 1 小時", {
+                    steps: [
+                        {
+                            mode: "電車",
+                            line: "成田 Sky Access 線",
+                            trainType: "Access 特急",
+                            trainNo: "1304K",
+                            from: "成田機場第 2 航廈",
+                            to: "押上",
+                            depart: "13:05",
+                            arrive: "13:55",
+                            minutes: 50,
+                            nextTrains: [
+                                {
+                                    depart: "13:20",
+                                    arrive: "14:10",
+                                    trainType: "Access 特急",
+                                    trainNo: "1306K",
+                                },
+                            ],
+                        },
+                        {
+                            mode: "地鐵",
+                            line: "都營淺草線",
+                            trainType: "普通",
+                            from: "押上",
+                            to: "淺草",
+                            depart: "13:55",
+                            arrive: "14:05",
+                            minutes: 10,
+                            link: { kind: "direct", station: "押上站" },
+                        },
+                        {
+                            mode: "計程車",
+                            from: "淺草站",
+                            to: "淺草站前飯店",
+                            minutes: 5,
+                            link: { kind: "transfer", station: "淺草站", minutes: 5 },
+                        },
+                    ],
+                })
+              : travelToDraft("東京晴空塔", "淺草站前飯店", { mode: "步行", minutes: 15 }, false, "步行 15 分"),
+    );
+    const demoTravelDetail = $derived(buildTravelDetail(demoTravelDraft));
+    function onDemoTravelSave(res: TravelEditorResult) {
+        travelSavedNote = `已套用：${res.mode} ${res.minutes} 分${res.steps.length ? `（${res.steps.length} 段路線）` : ""}`;
+    }
+
+    // 手機 DragDock 側邊捷徑示範
+    type DockMode = "off" | "right-collapsed" | "right-expanded" | "right-hover" | "right-drop" | "left-pool";
+    let dockMode = $state<DockMode>("right-expanded");
+
+    const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
+    const noop = () => () => {};
+    const built = (di: number, d: Day = days[di], isLast = di === days.length - 1) => buildDay(d, noop, dayState, isLast);
+
+    function pickDateDemo(ov: boolean, di: number) {
+        const nextOrder = ov ? -1 : di;
+        const prevOrder = overviewOn ? -1 : dayOn;
+        demoDir = nextOrder === prevOrder ? 0 : nextOrder > prevOrder ? 1 : -1;
+        slideFrom = demoDir * 40;
+        overviewOn = ov;
+        if (!ov) dayOn = di;
+    }
+
+    // 刪除融合示範（使用真資料複製，點刪除時觸發真實的 deleteWithMerge(99, id, ...)）
+    let mergeDay = $state<Day>(days[1]);
+    const mergeBuilt = $derived(buildDay(mergeDay, noop, dayState, false));
+    function removeMergeDemo(id: string) {
+        deleteWithMerge(99, id, () => {
+            const idx = mergeDay.items.findIndex((x) => x.id === id);
+            if (idx < 0) return;
+            const next = mergeDay.items
+                .filter((x) => x.id !== id)
+                .map((x, j) => (j === idx ? { ...x, travel: { mode: "大眾運輸", minutes: 18 }, legs: undefined, warn: undefined } : x));
+            mergeDay = { ...mergeDay, items: next };
+        });
+    }
+
+    // 行程列的每一種變化（包括計算中與骨架狀態）
+    const rowVariants = $derived.by(() => {
+        const all = days.flatMap((_, di) => built(di).rows);
+        const find = (f: (r: Row) => boolean) => all.find(f);
+        const sensoji = find((r) => r.id === "sensoji" && r.kind === "plain")!;
+        const list: [string, Row | undefined][] = [
+            ["有小字", sensoji],
+            ["只有開始時間", { ...sensoji, end: "", meta: [], tags: [], name: "離開 晴空塔", time: "19:30" }],
+            ["有結束時間", find((r) => r.id === "in1")],
+            ["預約", { ...find((r) => r.id === "lunch" && r.kind === "plain")!, missed: false, tight: false, missBy: undefined, warn: undefined, onWarn: undefined }],
+            ["附屬行程（前）", find((r) => r.name === "排隊等候")],
+            ["附屬行程（後）", find((r) => r.name.startsWith("入關"))],
+            ["彈性時間", find((r) => !!r.gap)],
+            ["飯店", find((r) => r.id === "hotel-pm")],
+            ["班機", find((r) => r.id === "nrt" && r.kind === "anchor")],
+            ["會晚到", find((r) => r.id === "ueno")],
+            ["來不及", find((r) => !!r.missed)],
+            ["計算中（有舊時間）", { ...sensoji, timeLoading: true }],
+            ["計算中（骨架）", { ...sensoji, time: "", end: "", timeLoading: true }],
+        ];
+        return list.filter((x): x is [string, Row] => !!x[1]);
+    });
+    const delayedRow = $derived(buildDay(days[1], noop, { late: { "D2:ueno": true }, toggleLate: () => {} }).rows.find((r) => r.id === "ueno"));
+
+    const cards = poolRows(pool);
+    // 動畫 reflow 的示範：打亂順序時每一張卡片滑到新的位置
+    let demo = $state(poolRows(pool).slice(0, 4));
+    const sel = $derived(detailOf(days[0], built(0).extra, "sensoji")!);
+    const route = { left: 90, top: 40, w: 220, h: 90 };
+    const pins = pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26, route);
+
+    // 行程表區塊狀態示範（計算中、手動交通警示）
+    const loadingDemoBlock = $derived.by(() => {
+        const base = built(0).blocks[2];
+        return {
+            ...base,
+            travel: travelLoadingDemo ? { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true } : base.travel,
+            rows: base.rows.map((r) => ({ ...r, timeLoading: travelLoadingDemo })),
+        };
+    });
+    const keptDemoBlock = $derived.by(() => {
+        const base = built(0).blocks[3];
+        return {
+            ...base,
+            travel: base.travel
+                ? {
+                      ...base.travel,
+                      pinned: true,
+                      kept: travelKeptDemo ? "demo-kept" : "",
+                  }
+                : null,
+        };
+    });
+
+    const navTabs: [string, string, IconName, IconName][] = [
+        ["trip", "行程", "cal", "cal"],
+        ["stays", "住宿", "bed", "bed"],
+        ["money", "分帳", "card", "cardFill"],
+        ["more", "更多", "more", "moreFill"],
+    ];
+
+    onMount(() => {
+        if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    });
+</script>
+
+<div class="catalog">
+    <h2 class="catalog-h2" id="timeline">行程列與地圖</h2>
+    <p class="intro">固定時間用藍色粗體。晚到仍在保留時間內顯示「勉強」，超過時顯示「來不及」。兩者都只放在開始時間旁。</p>
+    <div class="stack">
+        <section class="card" data-comp="MapView">
+            <h3 class="catalog-h3">地圖 MapView</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/MapView.svelte</code></p>
+            <p class="catalog-p">選中的點放大（<code class="catalog-code">--ease-smooth-out</code>）；拖移中的點使用主題黃色並壓淡其他點位</p>
+            <Spec name="MapView" wide>
+                <div class="map"><MapView height="148px" {pins} {route} /></div>
+            </Spec>
+            <Spec name="MapView" variant="pins（拖移中）" wide>
+                <div class="map"><MapView height="148px" pins={pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26, route, true)} {route} /></div>
+            </Spec>
+        </section>
+
+        <section class="card wide" data-comp="TimelineRow">
+            <h3 class="catalog-h3">行程列 TimelineRow ＋ 時間等待動畫（<code class="catalog-code">time-pulse</code>）</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TimelineRow.svelte</code></p>
+            <p class="catalog-p">卡片裡共用的列表模板；交通等待地圖回傳時時間欄會閃爍或顯示骨架方塊</p>
+            <div class="rows">
+                {#each rowVariants as [name, r], i (name)}
+                    <Spec name="TimelineRow" variant={i ? name : ""} note={i ? "" : name} wide><div class="rowbox"><TimelineRow row={r} /></div></Spec>
+                {/each}
+                {#if delayedRow}
+                    <Spec name="TimelineRow" variant="延後後" wide><div class="rowbox"><TimelineRow row={delayedRow} /></div></Spec>
+                {/if}
+            </div>
+        </section>
+    </div>
+
+    <h2 class="catalog-h2" id="navigation">頂欄與日期切換</h2>
+    <div class="stack">
+        <section class="card" data-comp="TopBar">
+            <h3 class="catalog-h3">頂欄 TopBar ＋ 主題擴散動畫（<code class="catalog-code">revealCircle</code>）</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TopBar.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">NavBar</code>、<code class="catalog-code">Avatar</code>、<code class="catalog-code">IconButton</code> 與 <code class="catalog-code">Button</code> 組成，按主題按鈕觸發 <code class="catalog-code">revealCircle</code> 圓形擴散</p>
+            <div class="stack">
+                <Spec name="TopBar" note="revealCircle" wide>
+                    <h4 class="catalog-h4">電腦版（預設）</h4>
+                    <div class="framebg"><TopBar title={trip.title} {members} tabs={navTabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: nav === id, pick: () => (nav = id) }))} onTheme={toggleTheme} /></div>
+                </Spec>
+                <Spec name="TopBar" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
+                    <div class="phone frame short"><TopBar phone title={trip.title} {members} /></div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card" data-comp="DateStrip">
+            <h3 class="catalog-h3">日期列 DateStrip ＋ 換頁滑動（<code class="catalog-code">slideIn</code> / <code class="catalog-code">slideOut</code> / <code class="catalog-code">page-in</code>）</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DateStrip.svelte</code></p>
+            <p class="catalog-p">電腦版在溢出時顯示左右箭頭按鈕；<code class="catalog-code">phone</code> 變體加寬兩側留白以利手指滑動。點下方日期可直接預覽切換方向</p>
+            <div class="grid two">
+                <Spec name="DateStrip" note="page-in" wide>
+                    <h4 class="catalog-h4">電腦版 ＋ <code class="catalog-code">page-in</code> 切換效果</h4>
+                    <div class="panel">
+                        <DateStrip {days} {overviewOn} {dayOn} onOverview={() => pickDateDemo(true, dayOn)} onDay={(i) => pickDateDemo(false, i)} />
+                        <div class="slide-stage compact">
+                            {#key overviewOn ? "ov" : dayOn}
+                                <div class="slide-pane page-in" style:--page-from="{slideFrom}px">
+                                    <strong>{overviewOn ? "總覽（所有天數）" : `${days[dayOn].n} ${days[dayOn].label}`}</strong>
+                                    <span>電腦換頁：從位移 {slideFrom}px 滑入（<code class="catalog-code">--ease-smooth-out</code>）</span>
+                                </div>
+                            {/key}
+                        </div>
+                    </div>
+                </Spec>
+                <Spec name="DateStrip" variant="phone" note="slideIn / slideOut" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>） ＋ 水平滑頁（<code class="catalog-code">slideIn</code> / <code class="catalog-code">slideOut</code>）</h4>
+                    <div class="phone frame short">
+                        <DateStrip phone {days} {overviewOn} {dayOn} onOverview={() => pickDateDemo(true, dayOn)} onDay={(i) => pickDateDemo(false, i)} />
+                        <div class="slide-stage">
+                            {#key overviewOn ? "m-ov" : "m-" + dayOn}
+                                <div class="slide-pane" in:slideIn={demoDir} out:slideOut={() => ({ dir: demoDir })}>
+                                    <strong>{overviewOn ? "總覽" : `${days[dayOn].n} ${days[dayOn].label}`}</strong>
+                                    <span>往後從右進（dir = 1）、往前從左進（dir = -1），短距離 36px 水平滑動搭配淡入淡出</span>
+                                </div>
+                            {/key}
+                        </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+    </div>
+
+    <h2 class="catalog-h2" id="cards">行程卡與拖移動畫</h2>
+    <div class="stack">
+        <!-- 保留「行程卡 TripCard」標題以維持 catalog-shot 檢查 -->
+        <section class="card" data-comp="TripCard">
+            <h3 class="catalog-h3">行程卡 TripCard</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TripCard.svelte</code></p>
+            <p class="catalog-p">景點池、行程表、子行程、備案與放的位置都共用這一張卡片，切換 <code class="catalog-code">phone</code> 變體會啟用 <code class="catalog-code">SwipeRow</code> 左滑手勢</p>
+            <div class="grid two">
+                <div class="stack">
+                    <Spec name="TripCard" variant="shell" note="景點池" wide>
+                        <h4 class="catalog-h4">景點池：電腦版</h4>
+                        <div class="panel pad stack">
+                            {#each cards.slice(0, 2) as p (p.name)}<TripCard key={"dc" + p.name} what="景點" shell row={p} oncopy={noop} />{/each}
+                        </div>
+                    </Spec>
+                    <Spec name="TripCard" variant="shell phone" note="SwipeRow" wide>
+                        <h4 class="catalog-h4">景點池：手機變體（左滑操作）</h4>
+                        <div class="phone frame short padpanel stack">
+                            {#each cards.slice(2, 4) as p (p.name)}<TripCard key={"mc" + p.name} phone what="景點" shell row={p} oncopy={noop} />{/each}
+                        </div>
+                    </Spec>
+                </div>
+                <Spec name="TripCard" variant="shell" note="子行程、備案" wide>
+                    <h4 class="catalog-h4">子行程與備案</h4>
+                    <div class="panel pad stack">
+                        {#each detailRows(sel).subs.slice(0, 2) as r (r.id)}<TripCard key={"s" + r.id} what="子行程" shell row={r} />{/each}
+                        {#each detailRows(sel).backups as r (r.id)}<TripCard key={"b" + r.id} what="備案" shell row={r} />{/each}
+                    </div>
+                </Spec>
+                <Spec name="TripCard" variant="placeholder" wide>
+                    <h4 class="catalog-h4">放的位置（<code class="catalog-code">placeholder</code>）：加入、帶提示、排序</h4>
+                    <div class="panel pad stack">
+                        <div class="slotdemo"><TripCard key="slot-add" placeholder slotMode="add" /></div>
+                        <div class="slotdemo"><TripCard key="slot-add2" placeholder slotMode="add" slotLabel={"午餐訂位 晚 30 分"} /></div>
+                        <div class="slotdemo tall"><TripCard key="slot-sort" placeholder slotMode="sort" /></div>
+                    </div>
+                </Spec>
+                <Spec name="TripCard" variant="shell" note="reflow" wide>
+                    <h4 class="catalog-h4">動畫：<code class="catalog-code">reflow</code> 排序滑動 ＋ 拖移動畫說明</h4>
+                    <p class="catalog-p">列表順序改變時使用 <code class="catalog-code">animate:reflow</code>；所有拖移轉場集中在 <code class="catalog-code">ui/motion.ts</code>：</p>
+                    <ul class="notes">
+                        <li><code class="catalog-code">shrinkToPool</code>：拖起行程卡時，時間欄與附屬行程同步收合為景點池變種大小</li>
+                        <li><code class="catalog-code">growIn</code>：從景點池放進行程表時，名稱對齊並向左伸出時間與交通</li>
+                        <li><code class="catalog-code">land</code>：放回景點池或清單時，沿單一曲線（和列表排序相同）直接滑入新位置（不再二段下沉）</li>
+                        <li><code class="catalog-code">returnHome</code>：沒有落點時回彈原位</li>
+                        <li><code class="catalog-code">landAfterJump</code>：手機直接放在側邊捷徑上時，先跳到那一天或景點池，新頁滑好後再落進最後一張卡片（需要時先捲過去）</li>
+                    </ul>
+                    <div class="demo"><Button size="sm" label="打亂順序" onclick={() => (demo = [...demo].sort(() => Math.random() - 0.5))} /></div>
+                    <div class="panel pad stack">
+                        {#each demo as p (p.name)}<div animate:reflow><TripCard key={"m" + p.name} what="景點" shell row={p} /></div>{/each}
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card" data-comp="TimelineBlock">
+            <h3 class="catalog-h3">行程表區塊 TimelineBlock</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TimelineBlock.svelte</code></p>
+            <p class="catalog-p">上方交通列搭配底下同地點的群組卡片；支援電腦／手機變體、插槽、等待時間隱藏、計算中與刪除交通融合</p>
+            <div class="grid two">
+                <div class="stack">
+                    <Spec name="TimelineBlock" wide>
+                        <h4 class="catalog-h4">電腦版（點交通列開啟交通詳情）</h4>
+                        <div class="panel pad">
+                            {#each built(0).blocks.slice(1, 3) as b, i (i)}<TimelineBlock block={b} onTravel={noop} />{/each}
+                        </div>
+                    </Spec>
+                    <Spec name="TimelineBlock" variant="phone" wide>
+                        <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
+                        <div class="phone frame short padpanel">
+                            {#each built(0).blocks.slice(1, 3) as b, i (i)}<TimelineBlock block={b} phone onTravel={noop} />{/each}
+                        </div>
+                    </Spec>
+                </div>
+                <Spec name="TimelineBlock" variant="slot / pending" wide>
+                    <h4 class="catalog-h4">變體：插槽（<code class="catalog-code">slot</code>）、<code class="catalog-code">pending</code> 與手動交通提示（<code class="catalog-code">kept-in</code>）</h4>
+                    <div class="panel pad">
+                        <TimelineBlock slot={{ height: 56, mode: "add", label: "", topLine: true, bottomLine: false }} />
+                        <TimelineBlock block={built(0).blocks[3]} pending />
+                        <TimelineBlock
+                            block={keptDemoBlock}
+                            onTravelHint={() => (travelKeptDemo = false)}
+                        />
+                        {#if !travelKeptDemo}
+                            <div class="demo top"><Button size="sm" label="恢復手動交通提示「!」" onclick={() => (travelKeptDemo = true)} /></div>
+                        {/if}
+                    </div>
+                </Spec>
+                <Spec name="TimelineBlock" variant="計算中" note="travel-spin / travel-reveal" wide>
+                    <h4 class="catalog-h4">交通計算中狀態（<code class="catalog-code">travel-spin</code> / <code class="catalog-code">travel-reveal</code>）</h4>
+                    <div class="demo">
+                        <Button size="sm" label={travelLoadingDemo ? "模擬計算完成" : "切回計算中"} onclick={() => (travelLoadingDemo = !travelLoadingDemo)} />
+                    </div>
+                    <div class="panel pad">
+                        <TimelineBlock block={loadingDemoBlock} />
+                    </div>
+                </Spec>
+                <Spec name="TimelineBlock" note="deleteWithMerge" wide>
+                    <h4 class="catalog-h4">動畫：<code class="catalog-code">deleteWithMerge</code> 刪除行程與前後交通融合</h4>
+                    <p class="catalog-p">滑過或點開任一張行程卡片的刪除鈕，被刪卡片收起並將前後兩段交通時間融合成新的交通列</p>
+                    <div class="demo">
+                        <Button size="sm" label="重置示範行程" onclick={() => (mergeDay = days[1])} />
+                    </div>
+                    <div class="panel pad timeline" data-day="99">
+                        {#each mergeBuilt.blocks as b (b.ids.join(",") || b.place)}
+                            <div animate:reflow>
+                                <TimelineBlock block={b} ondelete={removeMergeDemo} />
+                            </div>
+                        {/each}
+                    </div>
+                </Spec>
+            </div>
+        </section>
+    </div>
+
+    <h2 class="catalog-h2" id="details">行程與交通詳情</h2>
+    <div class="stack">
+        <!-- 保留「行程詳情 ItemDetail」標題以維持 catalog-shot 檢查 -->
+        <section class="card" data-comp="ItemDetail">
+            <h3 class="catalog-h3">行程詳情 ItemDetail</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/ItemDetail.svelte</code></p>
+            <p class="catalog-p">電腦放在側欄或右側滑出浮窗（<code class="catalog-code">popSlide</code>）；手機放入 <code class="catalog-code">BottomSheet</code> 由底部滑入</p>
+            <div class="grid two">
+                <Spec name="ItemDetail" note="popSlide" wide>
+                    <h4 class="catalog-h4">電腦版（預設） ＋ 右側浮窗進出（<code class="catalog-code">popSlide</code>）</h4>
+                    <div class="demo">
+                        <Button size="sm" label={popDemo ? "關閉詳情浮窗" : "打開詳情浮窗"} onclick={() => (popDemo = !popDemo)} />
+                    </div>
+                    <div class="pop-stage">
+                        <div class="panel pad detail"><ItemDetail {sel} onpart={noop} onpartdelete={noop} /></div>
+                        {#if popDemo}
+                            <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" transition:popSlide>
+                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} onclose={() => (popDemo = false)} />
+                            </div>
+                        {/if}
+                    </div>
+                </Spec>
+                <Spec name="ItemDetail" variant="phone" note="放在 BottomSheet 裡" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>） ＋ <code class="catalog-code">BottomSheet</code>（<code class="catalog-code">sheetIn</code> / <code class="catalog-code">sheetOut</code> / <code class="catalog-code">scrimIn</code> / <code class="catalog-code">scrimOut</code>）</h4>
+                    <div class="phone frame">
+                        <div class="scrollpad">
+                            <div class="demo"><Button label="打開底部面板" onclick={() => (sheet = true)} /></div>
+                            <div class="stack top"><ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} /></div>
+                        </div>
+                        {#if sheet}
+                            <BottomSheet label="行程資訊" onclose={() => (sheet = false)}>
+                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} />
+                            </BottomSheet>
+                        {/if}
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="AddMenuButton">
+            <h3 class="catalog-h3">加入行程選單 AddMenuButton</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/AddMenuButton.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、班機或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
+            <div class="grid two">
+                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></Spec>
+                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></div></Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="ItemEditor">
+            <h3 class="catalog-h3">行程編輯表單 ItemEditor</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/ItemEditor.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">TextField</code>、<code class="catalog-code">SelectField</code>、<code class="catalog-code">ChoiceChip</code>、<code class="catalog-code">Button</code>、<code class="catalog-code">IconButton</code>、<code class="catalog-code">Segmented</code> 與 <code class="catalog-code">TripCard</code> 組成；子行程與備案在主頁顯示為卡片，點擊或按新增後切入對應的專屬編輯表單</p>
+            <div class="demo">
+                {#each [
+                    ["edit", "編輯行程"],
+                    ["create", "新增行程"],
+                    ["sub", "子行程"],
+                    ["backup", "備案"],
+                    ["flight", "班機"],
+                    ["hotel", "飯店出發"],
+                ] as [kind, text] (kind)}
+                    <ChoiceChip
+                        label={text}
+                        size="sm"
+                        on={editorDemo === kind}
+                        onclick={() => {
+                            editorDemo = kind as EditorDemoKind;
+                            editorSavedNote = "";
+                        }}
+                    />
+                {/each}
+                {#if editorSavedNote}<span class="label">{editorSavedNote}</span>{/if}
+            </div>
+            <div class="grid two">
+                <Spec name="ItemEditor" wide>
+                    <h4 class="catalog-h4">電腦版（右側欄／浮窗）</h4>
+                    <div class="panel pad detail">
+                        {#key editorDemo}
+                            <ItemEditor
+                                draft={demoEditorDraft}
+                                {days}
+                                onsave={onDemoEditorSave}
+                                oncancel={() => (editorSavedNote = "已取消編輯")}
+                                ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
+                                ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                            />
+                        {/key}
+                    </div>
+                </Spec>
+                <Spec name="ItemEditor" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code> 底部面板內）</h4>
+                    <div class="phone frame short padpanel">
+                        <div class="sheetcard">
+                            {#key editorDemo}
+                                <ItemEditor
+                                    phone
+                                    draft={demoEditorDraft}
+                                    {days}
+                                    onsave={onDemoEditorSave}
+                                    oncancel={() => (editorSavedNote = "已取消編輯")}
+                                    ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
+                                    ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                                />
+                            {/key}
+                        </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="DelayDialog">
+            <h3 class="catalog-h3">延誤彈窗 DelayDialog</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DelayDialog.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">ModalDialog</code>、<code class="catalog-code">TextField</code> 與 <code class="catalog-code">Button</code> 組成，電腦和手機都是置中的對話框。輸入分鐘數時預覽新的時間；已經有延誤時才有「清除延誤」，按紅色的時間會切換「+30」和新的時間。這裡放在框裡示範，按鈕不會關掉它。</p>
+            <div class="grid two">
+                <Spec name="DelayDialog" wide>
+                    <div class="dialogframe"><DelayDialog name="上野公園" time="09:20" minutes={30} applied={delayShown} ontoggle={() => (delayShown = !delayShown)} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
+                </Spec>
+                <Spec name="DelayDialog" variant="phone" wide>
+                    <div class="dialogframe"><DelayDialog phone name="成田機場第 2 航廈" time="12:00" minutes={0} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="TravelDetail">
+            <h3 class="catalog-h3">交通詳情 TravelDetail</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TravelDetail.svelte</code></p>
+            <p class="catalog-p">點時間軸交通列後於右側欄／浮窗或手機 <code class="catalog-code">BottomSheet</code> 顯示：彙整總時間、平面多段路線與虛線銜接、段間轉乘／直通運轉、起點終點、備註與下班車，並從頂部進入編輯</p>
+            <div class="demo">
+                {#each [
+                    ["auto", "多段大眾運輸"],
+                    ["pinned", "手動設定"],
+                    ["hotel", "單一運具"],
+                ] as [kind, text] (kind)}
+                    <ChoiceChip
+                        label={text}
+                        size="sm"
+                        on={travelDemo === kind}
+                        onclick={() => {
+                            travelDemo = kind as TravelDemoKind;
+                            travelSavedNote = "";
+                        }}
+                    />
+                {/each}
+            </div>
+            <div class="grid two">
+                <Spec name="TravelDetail" wide>
+                    <h4 class="catalog-h4">電腦版（右側欄／浮窗）</h4>
+                    <div class="panel pad detail">
+                        <TravelDetail detail={demoTravelDetail} closable={false} onedit={() => (travelSavedNote = "觸發編輯交通")} />
+                    </div>
+                </Spec>
+                <Spec name="TravelDetail" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code> 底部面板內）</h4>
+                    <div class="phone frame short padpanel">
+                        <div class="sheetcard">
+                            <TravelDetail phone closable={false} detail={demoTravelDetail} onedit={() => (travelSavedNote = "觸發編輯交通")} />
+                        </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="TravelEditor">
+            <h3 class="catalog-h3">交通編輯表單 TravelEditor</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/TravelEditor.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">Segmented</code>、<code class="catalog-code">SelectField</code>、<code class="catalog-code">TextField</code>、<code class="catalog-code">ChoiceChip</code>、<code class="catalog-code">Button</code>、<code class="catalog-code">IconButton</code> 與 <code class="catalog-code">Icon</code> 組成；上方切換大眾運輸／步行／開車／飛機，選擇大眾運輸時可在同一頁直接編輯多段路線與段間轉乘／直通運轉，並自動加總時間</p>
+            <div class="demo">
+                {#each [
+                    ["auto", "多段大眾運輸"],
+                    ["pinned", "手動設定"],
+                    ["hotel", "單一運具"],
+                ] as [kind, text] (kind)}
+                    <ChoiceChip
+                        label={text}
+                        size="sm"
+                        on={travelDemo === kind}
+                        onclick={() => {
+                            travelDemo = kind as TravelDemoKind;
+                            travelSavedNote = "";
+                        }}
+                    />
+                {/each}
+                {#if travelSavedNote}<span class="label">{travelSavedNote}</span>{/if}
+            </div>
+            <div class="grid two">
+                <Spec name="TravelEditor" wide>
+                    <h4 class="catalog-h4">電腦版（右側欄／浮窗）</h4>
+                    <div class="panel pad detail">
+                        {#key travelDemo}
+                            <TravelEditor
+                                draft={demoTravelDraft}
+                                onsave={onDemoTravelSave}
+                                oncancel={() => (travelSavedNote = "已取消編輯")}
+                                onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                            />
+                        {/key}
+                    </div>
+                </Spec>
+                <Spec name="TravelEditor" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code> 底部面板內）</h4>
+                    <div class="phone frame short padpanel">
+                        <div class="sheetcard">
+                            {#key travelDemo}
+                                <TravelEditor
+                                    phone
+                                    draft={demoTravelDraft}
+                                    onsave={onDemoTravelSave}
+                                    oncancel={() => (travelSavedNote = "已取消編輯")}
+                                    onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                                />
+                            {/key}
+                        </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+    </div>
+
+    <h2 class="catalog-h2" id="panels">行程管理與分帳</h2>
+    <p class="intro">電腦用 ModalDialog 集中顯示一項工作，手機改用底部面板。以下用一份只存在這個頁面的範例行程，按鈕可以操作，但不連線、不跳轉，也不打開其他面板。</p>
+    <CatalogPanels />
+    <h2 class="catalog-h2" id="dock">跨日拖移</h2>
+    <div class="grid">
+        <section class="card wide" data-comp="DragDock">
+            <h3 class="catalog-h3">側邊拖移捷徑 DragDock（手機） ＋ <code class="catalog-code">dockSlide</code> / <code class="catalog-code">landAfterJump</code></h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DragDock.svelte</code></p>
+            <p class="catalog-p">完全由基礎元件 <code class="catalog-code">GlassSurface</code>、<code class="catalog-code">HoldTarget</code> 與 <code class="catalog-code">Icon</code> 組成；拖進右側行程圖示展開天數並停 0.35 秒切換頁面（直接放開則加到那一天最後，跳到那一天後卡片落進去）</p>
+            <div class="demo">
+                {#each [
+                    ["off", "隱藏"],
+                    ["right-collapsed", "右側行程圖示"],
+                    ["right-expanded", "右側展開天數"],
+                    ["right-hover", "右側停 D2 (0.35s 進度)"],
+                    ["right-drop", "右側放開彈跳"],
+                    ["left-pool", "左側景點池停 0.35s"],
+                ] as [mode, text] (mode)}
+                    <ChoiceChip label={text} size="sm" on={dockMode === mode} onclick={() => (dockMode = mode as DockMode)} />
+                {/each}
+            </div>
+            <Spec name="DragDock" note="由 GlassSurface、HoldTarget、Icon 組成" wide>
+                <div class="phone frame short dock-stage">
+                    <div class="scrollpad compact">
+                        <div class="stack">{#each cards.slice(0, 2) as p (p.name)}<TripCard key={"dk" + p.name} phone what="景點" shell row={p} />{/each}</div>
+                    </div>
+                    {#if dockMode !== "off"}
+                        <DragDock
+                            side={dockMode === "left-pool" ? "left" : "right"}
+                            {days}
+                            expanded={dockMode === "right-expanded" || dockMode === "right-hover" || dockMode === "right-drop"}
+                            hoverKey={dockMode === "right-hover" ? "day:1" : dockMode === "left-pool" ? "pool" : ""}
+                            droppedKey={dockMode === "right-drop" ? "day:1" : ""}
+                        />
+                    {/if}
+                </div>
+            </Spec>
+        </section>
+
+    </div>
+</div>
+
+<style>
+    .notes {
+        margin: 0;
+        padding-left: var(--space-4);
+        color: var(--ink2);
+        font-size: var(--text-xs);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+    }
+    /* Icon 基礎示範 */
+    .slotdemo {
+        display: grid;
+        height: 56px;
+    }
+    .slotdemo:nth-child(2) {
+        height: 84px;
+    }
+    .slotdemo.tall {
+        height: 76px;
+    }
+    .map {
+        border-radius: var(--radius-m);
+        overflow: hidden;
+    }
+    .rows {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+        gap: var(--space-3) var(--space-4);
+    }
+    .label {
+        font-size: var(--text-xs);
+        color: var(--ink2);
+    }
+    .rowbox {
+        border-radius: var(--radius-m);
+        overflow: hidden;
+        box-shadow: var(--card-shadow);
+    }
+    .panel {
+        border-radius: var(--radius-m);
+        background: var(--panel);
+        overflow: hidden;
+    }
+    .panel.pad {
+        padding: var(--space-4);
+    }
+    .timeline {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+    }
+    .detail {
+        max-width: 480px;
+    }
+    /* 日期列水平換頁預覽區 */
+    .pop-stage {
+        position: relative;
+        overflow: hidden;
+        border-radius: var(--radius-m);
+        padding: var(--space-3);
+        background: var(--bg);
+    }
+    /* 對話框的背景是 position: fixed；外層加 transform，讓它固定在這個框裡，不蓋住整頁 */
+    .dialogframe {
+        position: relative;
+        width: 100%;
+        height: 320px;
+        overflow: hidden;
+        border-radius: var(--radius-l);
+        transform: translateZ(0);
+    }
+    .dock-stage {
+        min-height: 360px;
+        transform: translateZ(0);
+    }
+</style>

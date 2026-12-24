@@ -3,8 +3,10 @@
 //   POST /trip/api/trips                      建立行程，回傳可編輯和唯讀的 key（格式 <tripId>.<secret>）
 //   GET  /trip/api/room/<id>?k=<secret>       WebSocket：Yjs 同步（轉給 TripRoom）
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容
+//   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（不能用 WebSocket 時的備用讀取）
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
+//   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；目前只能在本機使用，見 mcp.ts
 //   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）
 //   GET  /trip/api/rates?base=TWD             匯率（open.er-api.com，快取 12 小時）
 //   GET  /trip/api/config                     伺服器功能旗標（routes、places、jpTransit）
@@ -120,6 +122,18 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             const key = splitKey(parts[1]);
             if (!key) return json({ error: "bad key" }, 400);
             return forward(env, key[0], request, "/yaml", key[1]);
+        }
+
+        if (kind === "mcp") {
+            // 工具和 SDK 只有這裡用到，需要時才載入
+            const { bearerKey, isLocalHost, serveMcp, unauthorized } = await import("./mcp");
+            if (!isLocalHost(url.hostname)) return json({ error: "not found" }, 404);
+            const key = splitKey(bearerKey(request));
+            if (!key) return unauthorized();
+            const stub = await room(env, key[0]);
+            const ask = (path: string) => stub.fetch(new Request(`https://room${path}`, { headers: { "x-trip-key": key[1] } }));
+            if (!(await ask("/auth")).ok) return unauthorized();
+            return serveMcp(request, () => ask("/state"));
         }
 
         if (kind === "route" && request.method === "POST") {

@@ -1,81 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { pool } from "../src/design/sample";
+import { details, placeInfo, pool } from "../src/design/sample";
 import { poolRow, poolRows } from "../src/design/timeline";
 import {
-    buildPoolFilterOptions,
     filterPoolRows,
     mapFilteredPoolIndex,
-    UNTAGGED_VALUE,
+    NONE_VALUE,
+    poolFilterOptions,
+    type PoolFilter,
 } from "../src/design/poolFilter";
+
+const pick = (f: Partial<PoolFilter>): PoolFilter => ({ cat: [], pri: [], ...f });
 
 describe("poolFilter", () => {
     const sampleRows = poolRows(pool);
 
-    it("builds options for all categories, priorities, and untagged items with accurate counts", () => {
-        const opts = buildPoolFilterOptions(sampleRows);
-        expect(opts.map((o) => [o.value, o.label, o.count])).toEqual([
-            ["景點", "景點", 4],
-            ["美食", "美食", 1],
-            ["購物", "購物", 1],
-            ["其他", "其他", 0],
-            ["必去", "必去", 1],
-            ["想去", "想去", 1],
-            [UNTAGGED_VALUE, "無標籤", 1],
-        ]);
-        expect(opts.every((o) => typeof o.bg === "string" && o.bg.length > 0)).toBe(true);
+    it("has separate options for categories and priorities, each ending with 無", () => {
+        expect(poolFilterOptions.cat.map((o) => o.label)).toEqual(["景點", "美食", "購物", "其他", "無"]);
+        expect(poolFilterOptions.pri.map((o) => o.label)).toEqual(["必去", "想去", "無"]);
+        expect([...poolFilterOptions.cat, ...poolFilterOptions.pri].every((o) => !!o.bg)).toBe(true);
     });
 
-    it("updates option counts dynamically according to the active search query", () => {
-        const opts = buildPoolFilterOptions(sampleRows, "晴空");
-        expect(opts.map((o) => [o.label, o.count])).toEqual([
-            ["景點", 1],
-            ["美食", 0],
-            ["購物", 0],
-            ["其他", 0],
-            ["必去", 0],
-            ["想去", 1],
-            ["無標籤", 0],
-        ]);
+    it("matches any tag within a group and requires both groups", () => {
+        const rows = [...sampleRows, poolRow("淺草伴手禮店", ["淺草伴手禮店", "其他", "", 20, 0])];
+        const ids = (f: Partial<PoolFilter>) => filterPoolRows(rows, pick(f)).map((r) => r.id);
+
+        expect(ids({ cat: ["其他"] })).toEqual(["淺草伴手禮店"]);
+        expect(ids({ cat: [NONE_VALUE] })).toEqual(["成田機場第 2 航廈"]);
+        expect(ids({ cat: ["美食", "購物"] })).toEqual(["合羽橋道具街", "一蘭拉麵 新宿"]);
+        expect(ids({ pri: ["必去", "想去"] })).toEqual(["淺草寺", "東京晴空塔"]);
+        expect(ids({ cat: ["景點"], pri: ["必去"] })).toEqual(["淺草寺"]);
+        expect(ids({ cat: ["景點"], pri: [NONE_VALUE] })).toEqual(["上野公園", "墨田水族館"]);
+        expect(ids({ cat: ["美食"], pri: ["必去"] })).toEqual([]);
+        expect(ids({}).length).toBe(rows.length);
     });
 
-    it("filters by categories including 其他, priorities 必去/想去, 無標籤, and multi-select union", () => {
-        const withOther = [
-            ...sampleRows,
-            poolRow("淺草伴手禮店", ["淺草伴手禮店", "其他", "", "20 分", ""]),
-        ];
-
-        expect(filterPoolRows(withOther, ["其他"]).map((r) => r.id)).toEqual(["淺草伴手禮店"]);
-        expect(filterPoolRows(withOther, ["必去"]).map((r) => r.id)).toEqual(["淺草寺"]);
-        expect(filterPoolRows(withOther, ["想去"]).map((r) => r.id)).toEqual(["東京晴空塔"]);
-        expect(filterPoolRows(withOther, [UNTAGGED_VALUE]).map((r) => r.id)).toEqual([
-            "成田機場第 2 航廈",
-        ]);
-
-        // Union across priority and category without duplicating rows that match both
-        expect(filterPoolRows(withOther, ["必去", "想去"]).map((r) => r.id)).toEqual([
-            "淺草寺",
-            "東京晴空塔",
-        ]);
-        expect(filterPoolRows(withOther, ["景點", "必去"]).map((r) => r.id)).toEqual([
-            "淺草寺",
-            "東京晴空塔",
-            "上野公園",
-            "墨田水族館",
-        ]);
-        expect(filterPoolRows(withOther, []).length).toBe(withOther.length);
-    });
+    // 用地點名稱找詳情，和正式畫面的 placeDetails() 一樣
+    const placeDetails = { ...placeInfo, 東京晴空塔: details.skytree };
 
     it("filters by name, detail address/tips, and combined search + tags", () => {
-        expect(filterPoolRows(sampleRows, [], "晴空").map((r) => r.id)).toEqual(["東京晴空塔"]);
+        expect(filterPoolRows(sampleRows, pick({}), "晴空", placeDetails).map((r) => r.id)).toEqual(["東京晴空塔"]);
         // Matches placeInfo address for 成田機場第 2 航廈 ("千葉縣成田市古込 1-1")
-        expect(filterPoolRows(sampleRows, [], "成田").map((r) => r.id)).toEqual(["成田機場第 2 航廈"]);
+        expect(filterPoolRows(sampleRows, pick({}), "千葉縣", placeDetails).map((r) => r.id)).toEqual(["成田機場第 2 航廈"]);
         // Matches details tips for 東京晴空塔 ("網路預購可以走比較短的隊伍")
-        expect(filterPoolRows(sampleRows, [], "網路預購").map((r) => r.id)).toEqual(["東京晴空塔"]);
+        expect(filterPoolRows(sampleRows, pick({}), "網路預購", placeDetails).map((r) => r.id)).toEqual(["東京晴空塔"]);
         // Combined search + tag
-        expect(filterPoolRows(sampleRows, ["美食"], "拉麵").map((r) => r.id)).toEqual([
+        expect(filterPoolRows(sampleRows, pick({ cat: ["美食"] }), "拉麵").map((r) => r.id)).toEqual([
             "一蘭拉麵 新宿",
         ]);
-        expect(filterPoolRows(sampleRows, ["購物"], "拉麵")).toEqual([]);
+        expect(filterPoolRows(sampleRows, pick({ cat: ["購物"] }), "拉麵")).toEqual([]);
     });
 
     it("maps filtered drop indices back to the full pool order", () => {

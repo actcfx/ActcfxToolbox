@@ -14,7 +14,7 @@
 //   - 所有的動畫都在 ui/motion.ts（這裡只呼叫）
 import { flushSync, mount, unmount } from "svelte";
 import { swipe } from "@toolbox/shared/ui/swipe.svelte";
-import { cancelGrowIn, cssVar, landAfterJump, landInto, liftScale, returnHome, shrinkToPool } from "./motion";
+import { FAST_MS, MOVE_MS, SMOOTH_OUT, cancelGrowIn, landAfterJump, landInto, liftScale, returnHome, shrinkToPool } from "./motion";
 import type { Row } from "../timeline";
 
 export type DockTarget = {
@@ -220,10 +220,10 @@ export function reorder(node: HTMLElement, opts: Opts) {
             background: "var(--fill)",
             transform: "translate3d(0, 0, 0)",
             boxShadow: phone() ? "var(--card-lift)" : "var(--card-float)",
-            transition: `transform ${cssVar("--ease-time", "0.47s")} ${cssVar("--ease", "ease-out")}`,
+            transition: `transform ${MOVE_MS}ms ${SMOOTH_OUT}`,
             willChange: "transform",
         });
-        opTr = `opacity 0.2s ${cssVar("--ease", "ease-out")}`;
+        opTr = `opacity ${FAST_MS}ms ${SMOOTH_OUT}`;
         ghostTr = "";
         (node.closest(".phone") ?? document.body).appendChild(ghost);
         if (poolRow) {

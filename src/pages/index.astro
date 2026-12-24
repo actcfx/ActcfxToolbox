@@ -1,7 +1,7 @@
 ---
 // Home page: one card for every project that has projects/<slug>/project.json
 import Site from "../layouts/Site.astro";
-import HomeGrid, { type HubPage } from "../components/HomeGrid.svelte";
+import HomeGrid, { type HubPage } from "../components/composite/HomeGrid.svelte";
 import site from "@toolbox/shared/site.json";
 import { appVersion } from "@toolbox/shared/appVersion";
 
@@ -11,6 +11,7 @@ interface Meta {
     date?: string;
     tags?: string[];
     hidden?: boolean;
+    private?: string;
 }
 
 const metas = import.meta.glob<Meta>("../../projects/*/project.json", { eager: true, import: "default" });
@@ -22,14 +23,15 @@ const pages: HubPage[] = Object.entries(metas)
         date: meta.date,
         tags: meta.tags,
         hidden: meta.hidden,
+        private: meta.private,
     }))
     .filter((p) => !p.slug.startsWith("_") && !p.hidden)
     .map(({ hidden: _h, ...rest }) => rest)
-    .sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")) || a.title.localeCompare(b.title));
+    // 只有自己使用的專案排在最後
+    .sort((a, b) => Number(!!a.private) - Number(!!b.private) || String(b.date ?? "").localeCompare(String(a.date ?? "")) || a.title.localeCompare(b.title));
 const year = new Date().getFullYear();
 ---
-<Site description={site.subtitle}>
-    <span class="bar-meta" slot="bar">{pages.length} 個頁面</span>
+<Site description={site.subtitle} meta={`${pages.length} 個頁面`}>
     <section class="hero">
         <h1>{site.title}</h1>
         <p class="sub">{site.subtitle}</p>

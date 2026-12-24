@@ -1,8 +1,9 @@
 ---
-// Shared shell for the home page and the 404 page.
+// Shared hub layout.
 import site from "@toolbox/shared/site.json";
 import PageMeta from "@toolbox/shared/PageMeta.astro";
-import ThemeToggle from "../components/ThemeToggle.svelte";
+import { ClientRouter } from "astro:transitions";
+import { NavBar, TopBar } from "@toolbox/shared/ui";
 import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
@@ -12,9 +13,12 @@ interface Props {
     title?: string;
     description?: string;
     image?: string;
+    noindex?: boolean;
+    meta?: string;
+    tabs?: { label: string; icon: string; href: string; on: boolean }[];
 }
 
-const { title, description, image } = Astro.props;
+const { title, description, image, noindex, tabs, meta } = Astro.props;
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
 const chBadge = channelBadge();
 ---
@@ -22,35 +26,49 @@ const chBadge = channelBadge();
 <html lang={site.lang || "zh-Hant"}>
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        {noindex && <meta name="robots" content="noindex" />}
+        {tabs && <ClientRouter />}
         <title>{pageTitle}</title>
         <PageMeta title={pageTitle} description={description} image={image} />
-        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+        <script is:inline>
+            try {
+                const theme = localStorage.getItem("theme");
+                if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+            } catch {}
+        </script>
     </head>
     <body>
-        <header class="bar">
-            <div class="bar-in">
-                <div class="bar-brand">
-                    <a class="bar-title" href="/">{site.title}</a>
-                    {chBadge && (
-                        <span class="ch-mark" title={appVersion.tag} aria-label={appVersion.tag}>
-                            {chBadge}
-                        </span>
-                    )}
-                </div>
-                <span class="grow"></span>
-                <div class="bar-right">
-                    <slot name="bar" />
-                    <ThemeToggle client:load />
-                </div>
+        {/* 電腦和手機用不同的頂欄變體，和旅攜歸一樣；依寬度只顯示其中一個 */}
+        <div class="site-head">
+            <div class="only-desktop">
+                <TopBar
+                    title={site.title}
+                    href="/"
+                    badge={chBadge}
+                    badgeTitle={appVersion.tag}
+                    navLabel="元件分類"
+                    tabs={tabs}
+                    meta={meta}
+                    transition:persist="site-top-bar"
+                    client:load
+                />
             </div>
-        </header>
+            <div class="only-phone">
+                <TopBar phone title={site.title} href="/" meta={meta} transition:persist="site-top-bar-phone" client:load />
+            </div>
+        </div>
+        {/* 手機的分頁固定在畫面底部；電腦的分頁在頂欄裡 */}
+        {tabs && (
+            <div class="only-phone site-tabs">
+                <NavBar phone label="元件分類" items={tabs} transition:persist="site-tab-bar" client:load />
+            </div>
+        )}
         <main>
             <slot />
         </main>
         <slot name="footer" />
-        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
     </body>
 </html>

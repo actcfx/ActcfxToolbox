@@ -6,7 +6,7 @@
     const coarse = matchMedia("(pointer: coarse)");
     const ease = "cubic-bezier(.2,.8,.2,1)";
     const modes = [
-        ["mid", matchMedia("(min-width:761px) and (max-width:1160px)")],
+        ["mid", matchMedia("(width > 760px) and (max-width:1160px)")],
         ["m", matchMedia("(max-width:760px)")],
     ];
     const pending = () => modes.some(([c, q]) => root.classList.contains(c) !== q.matches);

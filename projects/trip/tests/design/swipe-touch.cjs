@@ -1,4 +1,4 @@
-// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑整張卡片有橡皮筋、放開彈回、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
+// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑打開延誤（不能延誤的整張卡片有橡皮筋、放開彈回）、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
 const { chromium } = require('playwright');
 (async () => {
     const out = process.argv[3];
@@ -33,17 +33,32 @@ const { chromium } = require('playwright');
     await drag(box.x + 100, box.y + box.height / 2, 150, 0);
     await page.waitForTimeout(700);
     report('touch swipe right closes', (await tx(g.locator('.slide'))) === 0, await tx(g.locator('.slide')));
-    // 收起時再往右滑：整張卡片跟著手指（有阻力），放開後彈回
+    // 收起時再往右滑：打開左邊的延誤；再往左滑只會收回，不會直接打開右邊的按鈕
+    const lead = g.locator('.acts.lead');
     box = await g.boundingBox();
-    const rows = g.locator('xpath=ancestor::div[contains(@class,"rows")][1]');
+    await drag(box.x + 60, box.y + box.height / 2, 120, 0);
+    await page.waitForTimeout(700);
+    report('right swipe when closed opens delay', (await tx(g.locator('.slide'))) === 72 && (await lead.isVisible()), await tx(g.locator('.slide')));
+    const [slideL, leadR] = [(await g.locator('.slide').boundingBox()).x, await lead.evaluate((el) => el.getBoundingClientRect().right)];
+    report('delay button sits flush left of the card', Math.abs(slideL - leadR) <= 0.5, `${leadR} / ${slideL}`);
+    box = await g.boundingBox();
+    await drag(box.x + 300, box.y + box.height / 2, -220, 0);
+    await page.waitForTimeout(700);
+    report('left swipe from delay only closes', (await tx(g.locator('.slide'))) === 0 && !(await lead.isVisible()), await tx(g.locator('.slide')));
+    // 不能延誤的行程（預約）往右滑：整張卡片跟著手指（有阻力），放開後彈回
+    const fixed = page.locator('.group', { hasText: '午餐訂位' }).first();
+    await fixed.scrollIntoViewIfNeeded();
+    box = await fixed.boundingBox();
+    const rows = fixed.locator('xpath=ancestor::div[contains(@class,"rows")][1]');
     await drag(box.x + 60, box.y + box.height / 2, 120, 0, 12, true);
     await page.waitForTimeout(50);
     const pulled = await tx(rows);
     await touch('touchEnd');
     await page.waitForTimeout(700);
-    report('right swipe when closed: whole card moves with resistance', pulled > 10 && pulled < 120, pulled);
+    report('right swipe on a fixed item: whole card moves with resistance', pulled > 10 && pulled < 120, pulled);
     report('...and springs back', (await tx(rows)) === 0, await tx(rows));
     // 斜著往上滑（直向比較多）：頁面捲動，卡片不動
+    await g.scrollIntoViewIfNeeded();
     const y0 = await page.evaluate(() => scrollY);
     box = await g.boundingBox();
     await drag(box.x + 200, box.y + box.height / 2, -60, -200);
@@ -70,7 +85,7 @@ const { chromium } = require('playwright');
         const actsEl = el.querySelector('.acts');
         const acts = actsEl?.getBoundingClientRect();
         const actsVisible = actsEl ? getComputedStyle(actsEl).visibility === 'visible' : false;
-        const btns = [...el.querySelectorAll('.acts .sw')].map((btn) => {
+        const btns = [...el.querySelectorAll('.acts:not(.lead) .sw')].map((btn) => {
             const r = btn.getBoundingClientRect();
             return { cls: btn.className, left: r.left, right: r.right, w: r.width };
         });
@@ -169,7 +184,8 @@ const { chromium } = require('playwright');
     await page.getByRole('button', { name: '景點', exact: true }).tap();
     await page.waitForTimeout(700);
     const poolSr = page.locator('.placelist .sr', { has: page.locator('[data-drag-id="墨田水族館"]') });
-    await poolSr.scrollIntoViewIfNeeded();
+    // 先捲到畫面中間，卡片才不會被底部的分頁列蓋住
+    await poolSr.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(150);
     const pBox = await poolSr.boundingBox();
     await drag(pBox.x + pBox.width - 20, pBox.y + pBox.height / 2, -150, 0);
@@ -180,8 +196,8 @@ const { chromium } = require('playwright');
     const poolLeft = await page.locator('.placelist [data-drag-id="墨田水族館"]').count();
     report('real pool swipe delete removes item cleanly', poolLeft === 0, `count=${poolLeft}`);
 
-    // 未傳 ondelete 時（例如 /trip/components/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
-    const compUrl = new URL('components/', process.argv[2]).toString();
+    // 未傳 ondelete 時（例如 /components/shared/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
+    const compUrl = new URL('/components/shared/', process.argv[2]).toString();
     await page.goto(compUrl);
     await page.waitForTimeout(700);
     const demoSr = page.locator('[data-comp="SwipeRow"] .sr').first();

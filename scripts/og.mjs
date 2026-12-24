@@ -1,7 +1,8 @@
 // npm run og —— 產生連結預覽圖（Open Graph，1200×630）
-// public/og/site.png：首頁實拍（404 也用這張）
+// public/og/site.png：首頁深色空物件示意圖（404 也用這張；僅在頂欄保留網站圖示與網站名稱）
 // public/og/trip.png：旅攜歸深色空物件示意圖（僅在頂欄保留網站圖示與標題「旅攜歸」）
-// public/og/<slug>.png：其他 projects/<slug>/ 頁面實拍
+// 兩張示意圖的圖示都用 assets/favicon.svg（為小尺寸放大狐頭的版本，28px 時比較好認）
+// public/og/<slug>.png：其他 projects/<slug>/ 頁面實拍（需要密碼的專案不拍，用首頁的圖）
 // 截圖時會將字體覆寫為 PingFang TC（Linux 退回 Noto Sans CJK TC）避免缺字混排；網站本體維持 M PLUS 2。
 // 流程：npm run build（入口網站和全部專案）→ 在本機開預覽伺服器 → 用 Chromium 截圖。
 // 需要 Playwright 的 Chromium：第一次先跑 npx playwright install chromium
@@ -17,7 +18,7 @@ const port = 4329;
 const OG_FONT = '"PingFang TC", -apple-system, BlinkMacSystemFont, "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 const OG_JA_FONT = '"Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", sans-serif';
 
-const shots = [{ name: "site", path: "/" }, ...listProjects().map((p) => ({ name: p.slug, path: `/${p.slug}/` }))];
+const shots = [{ name: "site", path: "/" }, ...listProjects().filter((p) => !p.meta.private).map((p) => ({ name: p.slug, path: `/${p.slug}/` }))];
 
 function escapeHtml(text) {
     return String(text)
@@ -979,18 +980,207 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
 </html>`;
 }
 
-const iconSvg = await readFile(join(root, "assets", "icon.svg"), "utf8");
+// 首頁的空物件示意圖：版面照首頁（頂欄、大標題、副標、篩選、專案卡片），文字都換成色條，只有頂欄留圖示和網站名稱
+function renderSiteSchematicHtml({ title, iconSvg, tokensHref, cards }) {
+    const cleanIcon = iconSvg.replace(/<title[^>]*>[\s\S]*?<\/title>/, "");
+    const safeTitle = escapeHtml(title);
+    const chips = [56, 56, 48, 48, 48, 48, 64]
+        .map((w, i) => `<span class="chip${i === 0 ? " on" : ""}" style="width: ${w}px;"></span>`)
+        .join("");
+    const cardHtml = cards
+        .map(
+            (c) => `
+            <div class="card">
+                <div class="tags">${c.tags.map((t) => `<span class="pill" style="width: ${t.w}px; background: ${t.bg};"></span>`).join("")}</div>
+                <span class="bar strong" style="width: ${c.title}px; height: 16px; margin-top: 16px;"></span>
+                <div class="desc">${c.desc.map((w) => `<span class="bar dim" style="width: ${w}px;"></span>`).join("")}</div>
+                <span class="bar soft" style="width: 64px; margin-top: auto;"></span>
+            </div>`,
+        )
+        .join("");
+    return `<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1200, initial-scale=1" />
+    <title>${safeTitle}</title>
+    <link rel="stylesheet" href="${tokensHref}" />
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            width: 1200px;
+            height: 630px;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: ${OG_FONT};
+        }
+        .app {
+            width: 1200px;
+            height: 630px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+        }
+        .bar {
+            display: block;
+            height: 8px;
+            border-radius: 999px;
+            flex: none;
+        }
+        .bar.strong {
+            background: rgba(245, 245, 247, 0.72);
+        }
+        .bar.mid {
+            background: rgba(245, 245, 247, 0.44);
+        }
+        .bar.dim {
+            background: rgba(245, 245, 247, 0.22);
+        }
+        .bar.soft {
+            background: rgba(245, 245, 247, 0.13);
+        }
+        .top {
+            height: 56px;
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            border-radius: 16px;
+            background: var(--panel);
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .brand-icon {
+            width: 28px;
+            height: 28px;
+        }
+        .brand-icon svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .brand h1 {
+            margin: 0;
+            font-size: 18px;
+            line-height: 24px;
+            font-weight: var(--bold);
+            white-space: nowrap;
+        }
+        .top-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .ib {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(245, 245, 247, 0.44);
+        }
+        .hero {
+            padding: 64px 48px 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .chips {
+            display: flex;
+            gap: 8px;
+            margin-top: 40px;
+        }
+        .chip {
+            height: 32px;
+            border-radius: 999px;
+            background: var(--sub);
+        }
+        .chip.on {
+            background: color-mix(in srgb, var(--accent) 40%, var(--panel));
+        }
+        .cards {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .card {
+            width: 344px;
+            height: 232px;
+            padding: 24px;
+            border-radius: 16px;
+            background: var(--panel);
+            display: flex;
+            flex-direction: column;
+        }
+        .tags {
+            display: flex;
+            gap: 8px;
+        }
+        .pill {
+            height: 20px;
+            border-radius: 999px;
+        }
+        .desc {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="top">
+            <div class="brand">
+                <span class="brand-icon" aria-hidden="true">${cleanIcon}</span>
+                <h1>${safeTitle}</h1>
+            </div>
+            <div class="top-right" aria-hidden="true">
+                <span class="bar dim" style="width: 48px;"></span>
+                <span class="ib"></span>
+            </div>
+        </header>
+        <div class="hero" aria-hidden="true">
+            <span class="bar strong" style="width: 360px; height: 40px;"></span>
+            <span class="bar mid" style="width: 192px; height: 14px; margin-top: 20px;"></span>
+            <div class="chips">${chips}</div>
+            <div class="cards">${cardHtml}</div>
+        </div>
+    </div>
+</body>
+</html>`;
+}
+
+const iconSvg = await readFile(join(root, "assets", "favicon.svg"), "utf8");
 const tripMeta = JSON.parse(await readFile(join(root, "projects", "trip", "project.json"), "utf8"));
+const siteMeta = JSON.parse(await readFile(join(root, "packages", "shared", "site.json"), "utf8"));
+// 首頁卡片的色條：標籤顏色照 HomeGrid 的 FIXED_TAG_BG（旅遊、工具；日語、學習）
+const siteCards = [
+    { tags: [{ w: 44, bg: "var(--tag-sight)" }, { w: 44, bg: "var(--tag-booked)" }], title: 96, desc: [280, 288, 64] },
+    { tags: [{ w: 44, bg: "var(--tag-food)" }, { w: 44, bg: "var(--tag-info)" }], title: 144, desc: [272, 200] },
+];
 
 const built = spawnSync("node", [join(root, "scripts", "build.mjs")], { cwd: root, stdio: "inherit" });
 if (built.status !== 0) process.exit(built.status ?? 1);
 
 const tripIndexHtml = await readFile(join(root, "dist", "trip", "index.html"), "utf8");
-const tokensMatch = tripIndexHtml.match(/href="(\/trip\/_astro\/tokens\.[^"]+\.css)"/);
-if (!tokensMatch) {
-    throw new Error("Could not find bundled tokens stylesheet link in dist/trip/index.html");
+// 建置後 tokens.css 會被併進某個 CSS 檔（檔名不固定）：找出含有設計 token 的那一個
+let tokensHref = "";
+for (const [, href] of tripIndexHtml.matchAll(/href="(\/trip\/_astro\/[^"]+\.css)"/g)) {
+    const css = await readFile(join(root, "dist", href), "utf8");
+    if (css.includes("--tag-booked:")) {
+        tokensHref = href;
+        break;
+    }
 }
-const tokensHref = tokensMatch[1];
+if (!tokensHref) {
+    throw new Error("Could not find the stylesheet with the design tokens in dist/trip/index.html");
+}
 
 // The preview server serves dist/, which holds the hub and every project
 const server = await preview({ root, server: { port }, logLevel: "warn" });
@@ -1000,9 +1190,12 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, colorScheme: "dark", deviceScaleFactor: 1 });
 try {
     for (const s of shots) {
-        if (s.name === "trip") {
-            const html = renderTripSchematicHtml({ title: tripMeta.title, iconSvg, tokensHref });
-            const target = `http://localhost:${port}/__og/trip`;
+        if (s.name === "trip" || s.name === "site") {
+            const html =
+                s.name === "trip"
+                    ? renderTripSchematicHtml({ title: tripMeta.title, iconSvg, tokensHref })
+                    : renderSiteSchematicHtml({ title: siteMeta.title, iconSvg, tokensHref, cards: siteCards });
+            const target = `http://localhost:${port}/__og/${s.name}`;
             await page.route(target, (route) =>
                 route.fulfill({
                     status: 200,

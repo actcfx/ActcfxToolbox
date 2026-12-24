@@ -8,11 +8,15 @@
 //   landInto        放下時選一個：growIn 或 land
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
-import { SLIDE_IN_MS, cssVar, dur, ease, easeOf, reducedMotion } from "@toolbox/shared/ui/motion";
-import TripCard from "./TripCard.svelte";
+import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion } from "@toolbox/shared/ui/motion";
+import TripCard from "../../components/composite/TripCard.svelte";
 import type { Row } from "../timeline";
 
 export * from "@toolbox/shared/ui/motion";
+
+// 拖移、放下、刪除和列表排序（reflow）同時播放：都用同一條曲線（SMOOTH_OUT）和同樣的時間（MOVE_MS），卡片才不會錯開
+const MOVE_MS = SHARED_MOVE_MS;
+const MOVE = `${MOVE_MS}ms ${SMOOTH_OUT}`;
 
 // 拖起來的卡片放大多少：電腦 1.05（比較明顯），手機 1.03（卡片已經很寬）
 export const liftScale = (phone: boolean) => (phone ? 1.03 : 1.05);
@@ -87,7 +91,7 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
         swap(mount(TripCard, { target: g, props: { key: "drag-ghost", row, phone, shell: true, actions: false } }));
         return "none";
     }
-    const tr = easeOf();
+    const tr = MOVE;
     const copy = g.firstElementChild as HTMLElement | null;
     const rows = copy ? [...copy.querySelectorAll<HTMLElement>(".row")] : [];
     const main = rows.find((x) => !x.classList.contains("wait")) ?? null;
@@ -119,7 +123,7 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     for (const x of copy ? copy.querySelectorAll<HTMLElement>(".time, .end, .warncol") : []) Object.assign(x.style, { transition: `opacity ${tr}`, opacity: "0", overflow: "hidden", minWidth: "0", minHeight: "0", justifySelf: "stretch", textAlign: "right" });
     if (main) {
         const mainTrans = [`grid-template-columns ${tr}`, `padding ${tr}`];
-        const mainTarget: Partial<CSSStyleDeclaration> = { gridTemplateColumns: "0px 0px minmax(0, 1fr)", paddingLeft: "14px" };
+        const mainTarget: Partial<CSSStyleDeclaration> = { gridTemplateColumns: "0px 0px minmax(0, 1fr)", paddingLeft: "12px" };
         if (collapseRow2) {
             mainTrans.push(`grid-template-rows ${tr}`, `row-gap ${tr}`, `height ${tr}`);
             mainTarget.gridTemplateRows = [targetRowH, ...mainRows.slice(1).map(() => "0px")].join(" ");
@@ -157,7 +161,7 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
         if (!g.isConnected || g.dataset.landing) return;
         g.replaceChildren();
         swap(mount(TripCard, { target: g, props: { key: "drag-ghost", row, phone, shell: true, actions: false } }));
-    }, dur() + 30);
+    }, MOVE_MS + 30);
     return sizing;
 }
 
@@ -184,7 +188,7 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
     const startTop = gn && dn ? gn.top - (dn.top - r.top) : gr.top + (gr.height - r.height) / 2;
     const dx = r.left - startLeft;
     const dy = r.top - startTop;
-    const total = dur();
+    const total = MOVE_MS;
     Object.assign(g.style, {
         transition: "none",
         left: startLeft + "px",
@@ -200,7 +204,7 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
             { transform: "translate3d(0, 0, 0)" },
             { transform: `translate3d(${dx}px, ${dy}px, 0)` },
         ],
-        { duration: total, easing: ease(), fill: "forwards" },
+        { duration: total, easing: SMOOTH_OUT, fill: "forwards" },
     );
     let finished = false;
     const done = () => {
@@ -224,19 +228,19 @@ export function cancelGrowIn(el: Element | null | undefined) {
 // ---- 放進行程表（景點池變種 → 行程卡）：新的卡片從浮起來的卡片的位置出來 ----
 //   名稱和小字從浮起來的卡片上的位置，同步移到新的卡片上該在的位置（新的卡片整張移動，名稱對齊浮起來的卡片的名稱）
 //   一開始只露出浮起來的卡片那麼大（從名稱左邊開始），然後向左伸出時間、向右填滿（新的卡片比較窄時，向右內縮）
-//   附屬行程的列從 0 長出來；時間、+N 和小字的變化在移動後半（--ease-time 內完成）才出現
+//   附屬行程的列從 0 長出來；時間、+N 和小字的變化在移動後半（MOVE_MS 內完成）才出現
 export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     activeGrowIns.get(rows)?.();
     if (reducedMotion()) {
         g.remove();
         return;
     }
-    const tr = easeOf();
-    const total = dur();
-    const fade = Math.min(250, total);
+    const tr = MOVE;
+    const total = MOVE_MS;
+    const fade = Math.min(FAST_MS, total);
     const delay = total - fade;
-    const fadeTr = `${fade}ms var(--ease) ${delay}ms`;
-    const subFadeTr = `${fade}ms var(--ease) ${Math.round(delay * 0.6)}ms`;
+    const fadeTr = `${fade}ms ${SMOOTH_OUT} ${delay}ms`;
+    const subFadeTr = `${fade}ms ${SMOOTH_OUT} ${Math.round(delay * 0.6)}ms`;
     // 附屬行程的列：先收成 0，等一下從 0 長出來；名稱的位置照收起來的樣子算
     const subs = [...dest.querySelectorAll<HTMLElement>(".row.wait")];
     const gap = parseFloat(dest.style.gap) || 0;
@@ -286,7 +290,7 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     rows.style.transition = "none";
     rows.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     rows.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round 12px)`;
-    for (const e of texts) Object.assign(e.style, { transition: "none", opacity: "0", transform: "translate3d(10px, 0, 0)" });
+    for (const e of texts) Object.assign(e.style, { transition: "none", opacity: "0", transform: "translate3d(8px, 0, 0)" });
     if (travel) Object.assign(travel.style, { transition: "none", opacity: "0" });
     void rows.offsetWidth;
     rows.style.transition = `transform ${tr}, clip-path ${tr}`;
@@ -322,9 +326,9 @@ export function returnHome(g: HTMLElement, fade: boolean) {
         g.remove();
         return;
     }
-    const tr = easeOf();
+    const tr = MOVE;
     Object.assign(g.style, { transition: `transform ${tr}, opacity ${tr}`, transform: "translate3d(0, 0, 0) scale(1)", opacity: fade ? "0" : "" });
-    setTimeout(() => g.remove(), dur() + 50);
+    setTimeout(() => g.remove(), MOVE_MS + 50);
 }
 
 // ---- 手機側邊捷徑直接放開：呼叫前資料已經改好、頁面已經換到那一天或景點池（新頁正在滑進來） ----
@@ -453,6 +457,7 @@ function cloneTravel(el: HTMLElement, keepBorder = false) {
     return copy;
 }
 
+// 每一段淡入淡出的時間點（offset）配合 SMOOTH_OUT：卡片走到定位附近時，兩段舊的交通淡出、新的淡入
 export function deleteWithMerge(di: number, id: string, mutate: () => void) {
     if (reducedMotion()) {
         mutate();
@@ -524,8 +529,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
 
     const t2Clone = t2El ? cloneTravel(t2El, !tNewEl) : null;
 
-    const total = dur();
-    const springEaseName = ease();
+    const total = MOVE_MS;
     const collapseDur = Math.round(total * 0.58);
 
     const overlay = document.createElement("div");
@@ -569,7 +573,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                     { clipPath: `inset(0px 0px ${Math.max(0, maxH - startH)}px 0px)` },
                     { clipPath: `inset(0px 0px ${Math.max(0, maxH - endH)}px 0px)` },
                 ],
-                { duration: total, easing: springEaseName, fill: "forwards" },
+                { duration: total, easing: SMOOTH_OUT, fill: "forwards" },
             ),
         );
     }
@@ -594,7 +598,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                     { clipPath: "inset(0px 0px 0px 0px)", opacity: 1 },
                     { clipPath: `inset(0px 0px ${rowsBR.height}px 0px)`, opacity: 0 },
                 ],
-                { duration: collapseDur, easing: springEaseName, fill: "forwards" },
+                { duration: collapseDur, easing: SMOOTH_OUT, fill: "forwards" },
             ),
         );
     }
@@ -628,7 +632,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                         { clipPath: "inset(0px 0px 0px 0px)", opacity: t1Op },
                         { clipPath: `inset(0px 0px ${t1R.height}px 0px)`, opacity: 0 },
                     ],
-                    { duration: collapseDur, easing: springEaseName, fill: "forwards" },
+                    { duration: collapseDur, easing: SMOOTH_OUT, fill: "forwards" },
                 ),
             );
         } else if (t1Has) {
@@ -637,8 +641,8 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                     t1Wrap.animate(
                         [
                             { opacity: t1Op, offset: 0 },
-                            { opacity: t1Op, offset: 0.55 },
-                            { opacity: 0, offset: 0.85 },
+                            { opacity: t1Op, offset: 0.45 },
+                            { opacity: 0, offset: 0.63 },
                             { opacity: 0, offset: 1 },
                         ],
                         { duration: total, fill: "forwards" },
@@ -650,9 +654,9 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                 anims.push(
                     t1Wrap.animate(
                         [
-                            { transform: "translate3d(0, 0, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0 },
-                            { transform: "translate3d(0, 5px, 0) scale(1)", opacity: t1Op, easing: springEaseName, offset: 0.24 },
-                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 0.62 },
+                            { transform: "translate3d(0, 0, 0) scale(1)", opacity: t1Op, easing: SMOOTH_OUT, offset: 0 },
+                            { transform: "translate3d(0, 4px, 0) scale(1)", opacity: t1Op, easing: SMOOTH_OUT, offset: 0.17 },
+                            { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 0.5 },
                             { transform: `translate3d(0, ${toMergeY}px, 0) scale(0.88)`, opacity: 0, offset: 1 },
                         ],
                         { duration: total, fill: "forwards" },
@@ -689,7 +693,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         anims.push(
             t2Carrier.animate(
                 [{ transform: "translate3d(0, 0, 0)" }, { transform: `translate3d(0, ${dy2}px, 0)` }],
-                { duration: total, easing: springEaseName, fill: "forwards" },
+                { duration: total, easing: SMOOTH_OUT, fill: "forwards" },
             ),
         );
         if (!tNewEl) {
@@ -697,8 +701,8 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                 t2Inner.animate(
                     [
                         { transform: "scale(1)", opacity: t2Op, offset: 0 },
-                        { transform: "scale(1)", opacity: t2Op, offset: 0.15 },
-                        { transform: "scale(0.88)", opacity: 0, offset: 0.6 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0.09 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 0.48 },
                         { transform: "scale(0.88)", opacity: 0, offset: 1 },
                     ],
                     { duration: total, fill: "forwards" },
@@ -709,8 +713,8 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
                 t2Inner.animate(
                     [
                         { transform: "scale(1)", opacity: t2Op, offset: 0 },
-                        { transform: "scale(1)", opacity: t2Op, offset: 0.24 },
-                        { transform: "scale(0.88)", opacity: 0, offset: 0.62 },
+                        { transform: "scale(1)", opacity: t2Op, offset: 0.1 },
+                        { transform: "scale(0.88)", opacity: 0, offset: 0.36 },
                         { transform: "scale(0.88)", opacity: 0, offset: 1 },
                     ],
                     { duration: total, fill: "forwards" },
@@ -719,19 +723,19 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
         }
     }
 
-    // 5. 新的交通時間（tNew 與保留提示 .kept）：從匯合點放大淡入浮現
+    // 5. 新的交通時間（tNew 與保留提示 .kept）：舊的文字淡完後，從匯合點放大淡入浮現（同時出現時文字會疊在一起）
     if (tNewEl && (tNewHas || tNewKept) && !keepT2) {
         if (tNewHas) tNewTargets.push(...([...tNewEl.children] as HTMLElement[]));
         if (tNewKept) tNewTargets.push(tNewKept);
-        const tIn0 = keepT1 ? 0.5 : 0.34;
-        const tIn1 = keepT1 ? 0.85 : 0.88;
+        const tIn0 = keepT1 ? 0.4 : 0.34;
+        const tIn1 = keepT1 ? 0.63 : 0.66;
         for (const el of tNewTargets) {
             el.style.transformOrigin = "left center";
             anims.push(
                 el.animate(
                     [
                         { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", offset: 0 },
-                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", easing: springEaseName, offset: tIn0 },
+                        { opacity: 0, transform: keepT1 ? "scale(1)" : "scale(0.86)", easing: SMOOTH_OUT, offset: tIn0 },
                         { opacity: 1, transform: "scale(1)", offset: tIn1 },
                         { opacity: 1, transform: "scale(1)", offset: 1 },
                     ],

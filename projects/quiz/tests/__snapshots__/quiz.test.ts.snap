@@ -1,0 +1,121 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`answers and export > exports the questions with the answers 1`] = `
+"# Group theory 小考
+
+每題都要說明理由。
+
+## 第 1 題（單選）
+
+下列哪個 group 是 cyclic group？
+
+- (x) $\\mathbb{Z}_6$
+- ( ) $S_3$
+
+## 第 2 題（多選）
+
+下列哪些是 abelian group？
+
+- [x] $\\mathbb{Z}_4$
+- [ ] $D_4$
+- [x] $V_4$
+
+## 第 3 題（填空）
+
+$\\mathbb{Z}_{12}$ 有 ____ 個 generator。
+
+最小的正 generator 是 ____。
+
+**我的答案：**
+
+1. 4
+2. （沒有填）
+
+## 第 4 題（問答）
+
+證明每個 cyclic group 都是 abelian group。
+
+**我的答案：**
+
+> ## Proof
+>
+> Let $G$ be cyclic.
+"
+`;
+
+exports[`grading > exports the results and answers only after grading 1`] = `
+"# T
+
+## 第 1 題（單選）
+
+a
+
+- ( ) 1
+- (x) 2
+
+**網頁批改：** 答錯
+
+**參考解答：**
+
+- 1
+
+## 第 2 題（多選）
+
+b
+
+- [ ] 1
+- [ ] 2
+- [ ] 3
+
+**我的答案：**
+
+（沒有作答）
+
+**網頁批改：** 答錯
+
+**參考解答：**
+
+- 1
+- 2
+
+## 第 3 題（填空）
+
+c ____ ____ ____
+
+**我的答案：**
+
+1. 2
+2. x
+3. （沒有填）
+
+**網頁批改：** 第 2、3 格答錯
+
+**參考解答：**
+
+1. II / 2
+2. 食べて / たべて
+3. に
+
+## 第 4 題（問答）
+
+d
+
+**我的答案：**
+
+> 雨ですか。
+
+**網頁批改：** 和參考解答不同
+
+**參考解答：**
+
+> 今、雨が 降って いますか。
+
+## 第 5 題（問答）
+
+e
+
+**我的答案：**
+
+> x
+"
+`;

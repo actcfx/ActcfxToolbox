@@ -1,221 +1,186 @@
-/* 旅攜歸新版面的顏色和字型（和畫布「色票」一致）。
+/* 全站共用的設計 token：顏色、字型、動畫、尺寸。元件只引用這裡的變數。
    層次：頁面底色 → 區塊 → 卡片，越上層越淺。手機版沒有區塊這一層（.phone 覆寫）。
    主題：跟著系統；html 加上 data-theme="light" 或 "dark" 可以手動指定。 */
 
 :root {
-    color-scheme: light;
+    /* 深淺色的值寫在同一行：var(--if-light, 淺色的值) var(--if-dark, 深色的值)。
+       生效的那個開關是 initial，會使用後面的值；另一個是空白，不會留下任何內容。
+       不用 light-dark()：它只能放顏色，不能放陰影和百分比 */
+    color-scheme: light dark;
+    --if-light: initial;
+    --if-dark: ;
     --font: "M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+    /* 等寬字體：只用在程式碼（TextField 的 type="code"） */
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace, var(--font);
     /* 字重只用兩級：一般 Regular、粗 Bold */
     --regular: 400;
     --bold: 700;
 
-    /* 動畫的速度曲線：所有動畫都用同一條（Apple 的 spring，bounce 0，只用 duration 和 bounce 兩個參數）
-       duration 0.35（比 SwiftUI 預設的 0.5 快一點）；bounce 0 的 spring 形狀固定，duration 只影響時間，所以 linear() 的點不變
-       用 linear() 把 spring 的位置曲線取 41 個點；--ease-time 是 spring 停下來（誤差 < 0.2%）的時間（0.35 × 1.348）
-       移動（滑塊、往左滑、底部面板、換頁、深淺切換）用 --ease-time；顏色、透明度、陰影的變化用比較短的時間（滑過 0.15s、淡入淡出 0.25s），曲線一樣 */
-    --ease: linear(0, 0.019, 0.068, 0.134, 0.208, 0.286, 0.363, 0.436, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.795, 0.826, 0.852, 0.874, 0.894, 0.91, 0.924, 0.936, 0.946, 0.955, 0.962, 0.968, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.997, 0.997, 0.998, 1);
-    --ease-time: 0.47s;
+    /* 動畫的標準曲線（規則在 docs/DESIGN.md 第 7 節）：預設用 --ease-smooth-out；--ease-in-out 只用在同一個位置的內容替換
+       基準時間：滑過和關閉 0.15s，選單和對話框開啟、滑動底色、換頁和淡入淡出 0.25s，排序和拖移 0.3s，關閉浮窗 0.35s，開啟浮窗和底部面板、切換主題 0.4s（transitions.dev 的數值）
+       每一個動畫時間都寫成 calc(基準時間 * var(--motion-scale, 1))；--motion-scale 要和 motion.ts 的 MOTION_SCALE 相同（單元測試會檢查） */
+    --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: ease-in-out;
+    --motion-scale: 1.5;
 
-    /* 中性色（淺色） */
-    --bg: #e5e5ea;
-    --panel: #f2f2f7;
-    --panel-clear: rgba(242, 242, 247, 0);
-    --card: #ffffff;
-    --fill: #ffffff;
-    --sub: #e9e9eb;
-    --ink: #1d1d1f;
-    --ink2: #6e6e73;
-    --sep: #d2d2d7;
-    --map-bg: #eeebe5;
+    /* 中性色 */
+    --bg: var(--if-light, #e5e5ea) var(--if-dark, #000000);
+    --panel: var(--if-light, #f2f2f7) var(--if-dark, #1c1c1e);
+    --panel-clear: var(--if-light, rgba(242, 242, 247, 0)) var(--if-dark, rgba(28, 28, 30, 0));
+    --card: var(--if-light, #ffffff) var(--if-dark, #1c1c1e);
+    --fill: var(--if-light, #ffffff) var(--if-dark, #2c2c2e);
+    --sub: var(--if-light, #e9e9eb) var(--if-dark, #2c2c2e);
+    --ink: var(--if-light, #1d1d1f) var(--if-dark, #f5f5f7);
+    --ink2: var(--if-light, #5a5a5f) var(--if-dark, #aeaeb2);
+    --sep: var(--if-light, #d2d2d7) var(--if-dark, #38383a);
+    --map-bg: var(--if-light, #eeebe5) var(--if-dark, #242426);
     /* 可以拖動的元件（行程卡）的陰影 */
-    --card-shadow: 0 1px 2px rgba(37, 52, 86, 0.08), 0 2px 8px rgba(37, 52, 86, 0.08);
+    --card-shadow: var(--if-light, 0 1px 2px rgba(37, 52, 86, 0.08), 0 2px 8px rgba(37, 52, 86, 0.08)) var(--if-dark, 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35));
     /* 可以拖動的卡片：滑鼠移上去時陰影變大，像被拿起來 */
     /* --card-lift：滑鼠移上去（像被拿起來）；--card-float：拖起來的時候（浮得更高、影子更遠） */
-    --card-lift: 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14);
-    --card-float: 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24);
-    /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；白底的選項變淺灰；卡片和行程列疊一層淡色 */
-    --accent-hover: #eac002;
-    --accent-press: #d0aa00;
-    --sub-hover: #e0e0e4;
-    --sub-press: #d6d6db;
-    --chip-on-hover: #f8f8fb;
-    --chip-on-press: #efeff4;
+    --card-lift: var(--if-light, 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14)) var(--if-dark, 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5));
+    --card-float: var(--if-light, 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)) var(--if-dark, 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6));
+    /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；透明的按鈕疊半透明色（--ghost-*），放在哪種底色上都看得出來；白底的選項變淺灰；卡片和行程列疊一層淡色 */
+    --accent-hover: var(--if-light, #dfb700) var(--if-dark, #ffd940);
+    --accent-press: #c19d00;
+    --sub-hover: var(--if-light, #d9d9de) var(--if-dark, #424245);
+    --sub-press: var(--if-light, #c5c5cc) var(--if-dark, #565659);
+    --ghost-hover: var(--if-light, rgba(37, 52, 86, 0.1)) var(--if-dark, rgba(255, 255, 255, 0.12));
+    --ghost-press: var(--if-light, rgba(37, 52, 86, 0.2)) var(--if-dark, rgba(255, 255, 255, 0.22));
+    --chip-on-hover: var(--if-light, #f1f1f5) var(--if-dark, #4a4a4d);
+    --chip-on-press: var(--if-light, #e3e3e8) var(--if-dark, #5a5a5d);
     /* 可以點的提示（行程卡）：自己的底色混進一點這個顏色（滑過 --tint-hover、按下 --tint-press） */
-    --tint-ink: rgb(37, 52, 86);
-    --tint-hover: 5%;
-    --tint-press: 10%;
-    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「複製」藍底、「編輯」灰底；底部面板後面的暗色 */
-    --glass: rgba(255, 255, 255, 0.72);
-    --glass-edge: rgba(0, 0, 0, 0.06);
-    --tab-on: rgba(37, 52, 86, 0.08);
+    --tint-ink: var(--if-light, rgb(37, 52, 86)) var(--if-dark, #ffffff);
+    --tint-hover: var(--if-light, 5%) var(--if-dark, 6%);
+    --tint-press: var(--if-light, 10%) var(--if-dark, 11%);
+    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「複製」藍底、「編輯」灰底，往右滑開的「延誤」棕底；底部面板後面的暗色 */
+    --glass: var(--if-light, rgba(255, 255, 255, 0.72)) var(--if-dark, rgba(44, 44, 46, 0.72));
+    --glass-edge: var(--if-light, rgba(0, 0, 0, 0.06)) var(--if-dark, rgba(255, 255, 255, 0.08));
+    --tab-on: var(--if-light, rgba(37, 52, 86, 0.08)) var(--if-dark, rgba(255, 255, 255, 0.14));
     --swipe-copy: #4c6293;
     --swipe-edit: #8e8e93;
-    --scrim: rgba(0, 0, 0, 0.25);
+    --swipe-delay: #a0622a;
+    --scrim: var(--if-light, rgba(0, 0, 0, 0.25)) var(--if-dark, rgba(0, 0, 0, 0.5));
     /* 選中的選項（日期、篩選）：白底 */
-    --chip-on: #ffffff;
-    --pin-off: #c7c7cc;
-    --pop-shadow: 0 8px 28px rgba(37, 52, 86, 0.18), 0 1px 3px rgba(37, 52, 86, 0.12);
+    --chip-on: var(--if-light, #ffffff) var(--if-dark, #3a3a3c);
+    --pin-off: var(--if-light, #c7c7cc) var(--if-dark, #48484a);
+    --pop-shadow: var(--if-light, 0 8px 28px rgba(37, 52, 86, 0.18), 0 1px 3px rgba(37, 52, 86, 0.12)) var(--if-dark, 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12));
 
     /* 色票（依〈Color for Designers〉：主色黃只給可以點的東西；藍色 #8BA4DA 的色階只給不能點的強調） */
-    --accent: #f7cb0d;
+    --accent: var(--if-light, #f7cb0d) var(--if-dark, #e4bf3d);
     --accent-ink: #1d1d1f;
-    --accent-text: #4c6293;
+    --accent-text: var(--if-light, #4c6293) var(--if-dark, #8ba4da);
     --sec: #8ba4da;
-    --sec-text: #354a79;
-    --sec-soft: #bbdafa;
-    --warn: #d42734;
+    --sec-text: var(--if-light, #354a79) var(--if-dark, #aac4fc);
+    --sec-soft: var(--if-light, #bbdafa) var(--if-dark, #253456);
+    --warn: var(--if-light, #c21f2c) var(--if-dark, #fe5c5c);
     --ok: #aed056;
+    /* 程式碼：名稱用 --sec-text、註解用 --ink2，字串和數值另外有顏色；放在 --sub-hover 上對比也有 4.5:1 */
+    --code-string: var(--if-light, #3a5a1c) var(--if-dark, #bcd894);
+    --code-value: var(--if-light, #8a3b12) var(--if-dark, #ffbd8a);
     /* 陰影帶一點藍（藍色色階最深的一階 #253456） */
-    --shadow-rgb: 37, 52, 86;
+    --shadow-rgb: var(--if-light, 37, 52, 86) var(--if-dark, 0, 0, 0);
 
-    /* 標籤：粉彩底＋黑字 */
-    --tag-ink: #1d1d1f;
-    --tag-sight: #c9eaf2;
-    --tag-food: #ffdcbc;
-    --tag-shop: #e3defe;
-    --tag-other: #e3e1eb;
-    --tag-pitfall: #fbb2bb;
-    --tag-info: #d9ecb5;
-    --tag-must: #fadadb;
-    --tag-want: #d5e7e7;
-    --tag-booked: #d4def7;
+    /* 標籤：淺色是粉彩底＋黑字；深色是低彩度的暗底＋淺灰字 */
+    --tag-ink: var(--if-light, #1d1d1f) var(--if-dark, #e5e5ea);
+    --tag-none: var(--if-light, #bdbfc8) var(--if-dark, #5e5e60);
+    --tag-sight: var(--if-light, #c9eaf2) var(--if-dark, #395860);
+    --tag-food: var(--if-light, #ffdcbc) var(--if-dark, #6d4a26);
+    --tag-shop: var(--if-light, #e3defe) var(--if-dark, #544b74);
+    --tag-other: var(--if-light, #e3e1eb) var(--if-dark, #53515a);
+    --tag-pitfall: var(--if-light, #fbb2bb) var(--if-dark, #6e323c);
+    --tag-info: var(--if-light, #d9ecb5) var(--if-dark, #4b592b);
+    --tag-must: var(--if-light, #fadadb) var(--if-dark, #664a4c);
+    --tag-want: var(--if-light, #d5e7e7) var(--if-dark, #465656);
+    --tag-booked: var(--if-light, #d4def7) var(--if-dark, #323d5e);
 }
 
+/* 切換深淺色：新增顏色時不用改這裡 */
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-        color-scheme: dark;
-        --bg: #000000;
-        --panel: #1c1c1e;
-        --panel-clear: rgba(28, 28, 30, 0);
-        --card: #1c1c1e;
-        --fill: #2c2c2e;
-        --sub: #2c2c2e;
-        --ink: #f5f5f7;
-        --ink2: #a1a1a6;
-        --sep: #38383a;
-        --map-bg: #242426;
-        --chip-on: #3a3a3c;
-        --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
-        --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
-        --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
-        --pin-off: #48484a;
-        --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
-        --accent: #e4bf3d;
-        --accent-text: #8ba4da;
-        --sec-text: #aac4fc;
-        --sec-soft: #253456;
-        --warn: #fe5c5c;
-        --shadow-rgb: 0, 0, 0;
-        /* 標籤：低彩度的暗底＋淺灰字 */
-        --tag-ink: #e5e5ea;
-        --tag-sight: #395860;
-        --tag-food: #6d4a26;
-        --tag-shop: #544b74;
-        --tag-other: #53515a;
-        --tag-pitfall: #6e323c;
-        --tag-info: #4b592b;
-        --tag-must: #664a4c;
-        --tag-want: #465656;
-        --tag-booked: #323d5e;
-        --accent-hover: #f7cb0d;
-        --accent-press: #d0aa00;
-        --sub-hover: #38383a;
-        --sub-press: #444446;
-        --chip-on-hover: #444446;
-        --chip-on-press: #4a4a4c;
-        --tint-ink: #ffffff;
-        --tint-hover: 6%;
-        --tint-press: 11%;
-        --glass: rgba(44, 44, 46, 0.72);
-        --glass-edge: rgba(255, 255, 255, 0.08);
-        --tab-on: rgba(255, 255, 255, 0.14);
-        --scrim: rgba(0, 0, 0, 0.5);
+        --if-light: ;
+        --if-dark: initial;
     }
 }
-
+:root[data-theme="light"] {
+    color-scheme: light;
+}
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #000000;
-    --panel: #1c1c1e;
-    --panel-clear: rgba(28, 28, 30, 0);
-    --card: #1c1c1e;
-    --fill: #2c2c2e;
-    --sub: #2c2c2e;
-    --ink: #f5f5f7;
-    --ink2: #a1a1a6;
-    --sep: #38383a;
-    --map-bg: #242426;
-    --chip-on: #3a3a3c;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
-    --card-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5);
-    --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
-    --pin-off: #48484a;
-    --pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12);
-    --accent: #e4bf3d;
-    --accent-text: #8ba4da;
-    --sec-text: #aac4fc;
-    --sec-soft: #253456;
-    --warn: #fe5c5c;
-    --shadow-rgb: 0, 0, 0;
-    /* 標籤：低彩度的暗底＋淺灰字 */
-    --tag-ink: #e5e5ea;
-    --tag-sight: #395860;
-    --tag-food: #6d4a26;
-    --tag-shop: #544b74;
-    --tag-other: #53515a;
-    --tag-pitfall: #6e323c;
-    --tag-info: #4b592b;
-    --tag-must: #664a4c;
-    --tag-want: #465656;
-    --tag-booked: #323d5e;
-    --accent-hover: #f7cb0d;
-    --accent-press: #d0aa00;
-    --sub-hover: #38383a;
-    --sub-press: #444446;
-    --chip-on-hover: #444446;
-    --chip-on-press: #4a4a4c;
-    --tint-ink: #ffffff;
-    --tint-hover: 6%;
-    --tint-press: 11%;
-    --glass: rgba(44, 44, 46, 0.72);
-    --glass-edge: rgba(255, 255, 255, 0.08);
-    --tab-on: rgba(255, 255, 255, 0.14);
-    --scrim: rgba(0, 0, 0, 0.5);
+    --if-light: ;
+    --if-dark: initial;
+}
+
+/* 尺寸（規則在 docs/DESIGN.md 第 3、4 節）：電腦和手機一樣，和深淺色無關。
+   顏色要寫在上面的 :root，尺寸寫在這裡；元件總覽的色表只讀上面那一段 */
+:root {
+    /* 間距：名稱的數字 × 4px */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --space-16: 64px;
+    /* 同一組裡，相鄰的列或選項之間的距離（唯一不是 4 的倍數的間距） */
+    --space-row: 2px;
+
+    /* 圓角：小色塊、一般按鈕和輸入欄、卡片和 44px 的大按鈕、區塊和面板、膠囊 */
+    --radius-xs: 4px;
+    --radius-s: 8px;
+    --radius-m: 12px;
+    --radius-l: 16px;
+    --radius-full: 999px;
+
+    /* 字級和行高：同一個名稱的 --text-* 和 --line-* 一起使用 */
+    /* 標籤、小選項、計數 */
+    --text-xs: 12px;
+    --line-xs: 16px;
+    /* 補充資訊、時間、按鈕 */
+    --text-s: 14px;
+    --line-s: 20px;
+    /* 內文、列表名稱 */
+    --text-m: 16px;
+    --line-m: 24px;
+    /* 頂欄標題 */
+    --text-l: 18px;
+    --line-l: 24px;
+    /* 小標題（h3） */
+    --text-h3: 20px;
+    --line-h3: 28px;
+    /* 區塊標題（h2） */
+    --text-h2: 24px;
+    --line-h2: 32px;
+    /* 頁面標題（h1） */
+    --text-h1: 32px;
+    --line-h1: 40px;
+    /* 首頁大標 */
+    --text-display: 56px;
+    --line-display: 64px;
+
+    /* 控制項高度：臨時出現的小按鈕、小選項和篩選、小按鈕和分頁、一般按鈕和輸入欄、電腦的圖示按鈕、手機的大按鈕 */
+    --control-2xs: 24px;
+    --control-xs: 28px;
+    --control-s: 32px;
+    --control-m: 36px;
+    --control-icon: 40px;
+    --control-l: 44px;
 }
 
 /* 手機：頁面底色上直接放卡片，沒有區塊這一層。
    卡片都可以拖（長按拖移、往左滑），所以陰影比電腦明顯一點；--card-lift 是長按浮起來時 */
 .phone {
-    --bg: #f2f2f7;
-    --panel: #ffffff;
-    --card: #ffffff;
-    --fill: #ffffff;
-    --card-shadow: 0 1px 2px rgba(37, 52, 86, 0.1), 0 3px 12px rgba(37, 52, 86, 0.12);
-    --card-lift: 0 4px 8px rgba(37, 52, 86, 0.12), 0 12px 32px rgba(37, 52, 86, 0.2);
-    --card-float: 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24);
-}
-
-@media (prefers-color-scheme: dark) {
-    /* 深色：底色不用純黑，用很深的灰（#111113）：純黑上面黑色的陰影看不到，卡片可以拖，要看得出浮在上面 */
-    :root:not([data-theme="light"]) .phone {
-        --bg: #111113;
-        --panel: #1c1c1e;
-        --card: #1c1c1e;
-        --fill: #1c1c1e;
-        --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.75);
-        --card-lift: 0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85);
-        --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
-    }
-}
-
-:root[data-theme="dark"] .phone {
-    --bg: #111113;
-    --panel: #1c1c1e;
-    --card: #1c1c1e;
-    --fill: #1c1c1e;
-    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.75);
-    --card-lift: 0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85);
-    --card-float: 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6);
+    /* 深色的底色不用純黑，用很深的灰（#111113）：純黑上面黑色的陰影看不到，卡片可以拖，要看得出浮在上面 */
+    --bg: var(--if-light, #f2f2f7) var(--if-dark, #111113);
+    --panel: var(--if-light, #ffffff) var(--if-dark, #1c1c1e);
+    --card: var(--if-light, #ffffff) var(--if-dark, #1c1c1e);
+    --fill: var(--if-light, #ffffff) var(--if-dark, #1c1c1e);
+    --card-shadow: var(--if-light, 0 1px 2px rgba(37, 52, 86, 0.1), 0 3px 12px rgba(37, 52, 86, 0.12)) var(--if-dark, 0 1px 3px rgba(0, 0, 0, 0.7), 0 4px 16px rgba(0, 0, 0, 0.75));
+    --card-lift: var(--if-light, 0 4px 8px rgba(37, 52, 86, 0.12), 0 12px 32px rgba(37, 52, 86, 0.2)) var(--if-dark, 0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85));
+    --card-float: var(--if-light, 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)) var(--if-dark, 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6));
 }
 
 html,
@@ -227,6 +192,69 @@ body {
     font-family: var(--font);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+/* 捲軸：全站用細的，滑塊是分隔線的顏色，軌道透明（深淺色跟著 --sep 換） */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sep) transparent;
+}
+
+/* 圓角區塊裡的捲軸（電腦）：樣子和上面的細捲軸一樣，兩端各留 --scroll-inset（預設 12px，等於區塊的圓角），不會排到圓角外面。
+   只有 ::-webkit-scrollbar 能讓軌道內縮（Chrome、Edge、Safari）；元素有 scrollbar-width 或 scrollbar-color 時 Chrome 不看它，所以先改回 auto。
+   Firefox 不支援內縮，沿用上面的細捲軸。
+   平常隱藏，捲動時才出現：ui/scrollbar.ts 的 scrollHide 在捲動中加上 data-scrollbar。
+   捲軸本身不能用 transition，所以改成讓登記過的顏色變數（--scroll-thumb）漸變 */
+@property --scroll-thumb {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+}
+.inset-scroll {
+    --scroll-thumb: transparent;
+    scrollbar-color: var(--scroll-thumb) transparent;
+    transition: --scroll-thumb calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+}
+.inset-scroll[data-scrollbar] {
+    --scroll-thumb: var(--sep);
+    transition-duration: calc(0.15s * var(--motion-scale, 1));
+}
+@supports selector(::-webkit-scrollbar) {
+    .inset-scroll {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+    }
+    .inset-scroll::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+    .inset-scroll::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .inset-scroll::-webkit-scrollbar-track:vertical {
+        margin-block: var(--scroll-inset, 12px);
+    }
+    .inset-scroll::-webkit-scrollbar-track:horizontal {
+        margin-inline: var(--scroll-inset, 12px);
+    }
+    /* 滑塊看起來 6px 寬：透明的框把底色往內縮 */
+    .inset-scroll::-webkit-scrollbar-thumb {
+        min-height: 32px;
+        min-width: 32px;
+        border: 2px solid transparent;
+        border-radius: 5px;
+        background: var(--scroll-thumb) padding-box;
+    }
+    /* 滑過時變深，抓住時更深（拖到旁邊時也維持） */
+    .inset-scroll::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(in srgb, var(--sep), var(--ink) 30%);
+    }
+    .inset-scroll::-webkit-scrollbar-thumb:active {
+        background-color: color-mix(in srgb, var(--sep), var(--ink) 55%);
+    }
+    .inset-scroll::-webkit-scrollbar-corner {
+        background: transparent;
+    }
 }
 
 button,
@@ -247,6 +275,25 @@ textarea {
     animation: none;
     mix-blend-mode: normal;
 }
+/* 切換主題：新畫面從按鈕的位置展開（圓心和半徑由 motion.ts 的 revealCircle 設定）。both 讓第一格和最後一格都維持在起點和終點 */
+@keyframes reveal-circle {
+    from {
+        clip-path: var(--reveal-from);
+    }
+    to {
+        clip-path: var(--reveal-to);
+    }
+}
+:root[data-reveal]::view-transition-new(root) {
+    animation: reveal-circle calc(0.4s * var(--motion-scale, 1)) var(--ease-smooth-out) both;
+}
+/* 切換主題的瞬間：所有顏色直接換好，不播元件自己的換色動畫 */
+:root[data-instant],
+:root[data-instant] *,
+:root[data-instant] *::before,
+:root[data-instant] *::after {
+    transition: none !important;
+}
 /* 動畫中也可以點：擴散的那一層不接收點擊，點擊直接到下面的頁面 */
 ::view-transition {
     pointer-events: none;
@@ -258,15 +305,16 @@ button {
     user-select: none;
 }
 
-/* 換日期（和總覽）時，新的內容從旁邊滑進來：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定）；曲線和其他動畫一樣 */
+/* 換分頁、換日期（和總覽）時，新的內容從旁邊滑進來 8px、模糊 3px 變清楚並淡入（transitions.dev 的 page side-by-side），舊的內容用 motion.ts 的 pageOut 同時離開：往後一天從右邊進來，往前一天從左邊進來（--page-from 由頁面決定） */
 @keyframes page-in {
     from {
         transform: translateX(var(--page-from, 0px));
         opacity: 0;
+        filter: blur(3px);
     }
 }
 .page-in {
-    animation: page-in var(--ease-time) var(--ease) backwards;
+    animation: page-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
     .page-in {
@@ -274,7 +322,7 @@ button {
     }
 }
 
-/* 手機（手指操作）：按鈕的觸碰範圍比看起來大一點，往外多 6px，小按鈕也按得到 */
+/* 手機（手指操作）：按鈕的觸碰範圍比看起來大一點，往外多 8px，小按鈕也按得到 */
 @media (pointer: coarse) {
     button {
         position: relative;
@@ -282,6 +330,6 @@ button {
     button::before {
         content: "";
         position: absolute;
-        inset: -6px;
+        inset: -8px;
     }
 }

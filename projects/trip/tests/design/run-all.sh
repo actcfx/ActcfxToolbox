@@ -7,8 +7,12 @@ DIR="$(dirname "$0")"
 mkdir -p "$OUT"
 for f in "$DIR"/*.cjs; do
     name="$(basename "$f" .cjs)"
-    # 元件總覽的截圖用另一個網址
-    if [ "$name" = "catalog-shot" ] || [ "$name" = "palette" ]; then u="${URL}components/"; else u="$URL"; fi
+    # 元件目錄在入口網站，用另外的網址（開發伺服器會轉過去）：色表在共用元件，行程卡在旅攜歸
+    case "$name" in
+        palette | site-nav) u="${URL%trip/}components/shared/" ;;
+        catalog-shot) u="${URL%trip/}components/trip/" ;;
+        *) u="$URL" ;;
+    esac
     r="$(NODE_PATH="$PWD/node_modules" node "$f" "$u" "$OUT" 2>&1)"
     echo "$name: $(echo "$r" | grep -c '^PASS') pass, $(echo "$r" | grep -c '^FAIL') fail"
     echo "$r" | grep -E '^FAIL|Error' | head -3

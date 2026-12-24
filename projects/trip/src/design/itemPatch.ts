@@ -1,6 +1,6 @@
 // 行程編輯表單的資料轉換與純邏輯：方便元件與 Vitest 單元測試共用。
-import type { Backup, Detail, Item, Sub } from "./sample";
-import { durText, toMin, travelMin } from "./timeline";
+import type { Backup, Detail, Item, Sub } from "./types";
+import { toMin } from "./timeline";
 import { calcDurationMin, calcEndTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
 
 export type ItemEditorMode =
@@ -21,7 +21,8 @@ export type NoteKind = "info" | "pitfall" | "food" | "remind";
 export interface SubDraft {
     time: string;
     name: string;
-    stay: string;
+    // 停留的分鐘數，0 是沒有填
+    stay: number;
     note: string;
     category: string;
     meet: string;
@@ -32,7 +33,7 @@ export interface BackupDraft {
     name: string;
     note: string;
     category?: string;
-    stay?: string;
+    stay?: number;
 }
 
 export interface InfoDraft {
@@ -112,40 +113,6 @@ const CATEGORIES = new Set(["景點", "美食", "購物", "其他"]);
 const PRIORITIES = new Set(["必去", "想去"]);
 
 /**
- * 組合行程標籤文字（「排隊 N 分・停留 …」），保留既有的正則匹配格式。
- */
-export function buildItemTag(queue?: number, duration?: number): string {
-    const q = queue && queue > 0 ? `排隊 ${Math.round(queue)} 分` : "";
-    const s = duration && duration > 0 ? `停留 ${durText(Math.round(duration))}` : "";
-    return [q, s].filter(Boolean).join("・");
-}
-
-/**
- * 解析結束後的附屬行程字串（例如「入關 1 小時」→ { clearName: "入關", clearMin: "60" }）。
- */
-export function parseClear(clear?: string): { clearName: string; clearMin: string } {
-    const raw = (clear || "").trim();
-    if (!raw) return { clearName: "", clearMin: "" };
-    const m = raw.match(/^(.*?)\s+(\d+\s*小時(?:\s*\d+\s*分)?|\d+\s*分)$/);
-    if (m) {
-        const min = travelMin(m[2]);
-        return { clearName: m[1].trim(), clearMin: min > 0 ? String(min) : "" };
-    }
-    const min = travelMin(raw);
-    if (min > 0) return { clearName: "", clearMin: String(min) };
-    return { clearName: raw, clearMin: "" };
-}
-
-/**
- * 將結束後的附屬行程名稱與分鐘數組成顯示字串。
- */
-export function formatClear(clearName?: string, clearMin?: number): string {
-    if (!clearMin || clearMin <= 0) return "";
-    const label = (clearName || "").trim() || "附屬";
-    return `${label} ${durText(Math.round(clearMin))}`;
-}
-
-/**
  * 從「類別・優先度」字串拆出類別與優先度。
  */
 export function parseCategoryPair(cat?: string): { category: string; priority: string } {
@@ -185,7 +152,7 @@ export function detailToDraftParts(det?: Detail): {
             meet: bk?.meet || "",
             via: bk?.via || "",
         })),
-        backups: (det?.backups || []).map(([name, note, category = "", stay = ""]) => ({
+        backups: (det?.backups || []).map(([name, note, category = "", stay = 0]) => ({
             name,
             note,
             ...(category ? { category } : {}),
@@ -210,7 +177,7 @@ export function draftPartsToDetail(
         .map((s) => ({
             time: s.time.trim(),
             name: s.name.trim(),
-            stay: s.stay.trim(),
+            stay: s.stay,
             note: s.note.trim(),
             meet: s.meet.trim(),
             via: s.via.trim(),
@@ -223,7 +190,7 @@ export function draftPartsToDetail(
             name: b.name.trim(),
             note: b.note.trim(),
             category: (b.category || "").trim(),
-            stay: (b.stay || "").trim(),
+            stay: b.stay ?? 0,
         }))
         .filter((b) => !!b.name)
         .map((b) => (b.category || b.stay ? [b.name, b.note, b.category, b.stay] : [b.name, b.note]));
@@ -236,6 +203,16 @@ export function draftPartsToDetail(
         .map((n) => [n.kind, n.text]);
     const more: Detail["more"] = cleanedNotes.filter((n) => n.kind === "remind").map((n) => ["bell", "提醒", n.text]);
     return { cat, subs, info, tips, more, backups };
+}
+
+const minutesOf = (m?: number) => (m && m > 0 ? Math.round(m) : undefined);
+
+/**
+ * 結束後的附屬行程：沒有名稱時叫「附屬」；沒有時間時就沒有附屬行程。
+ */
+export function clearOf(name?: string, minutes?: number): Item["clear"] {
+    const m = minutesOf(minutes);
+    return m ? { name: (name || "").trim() || "附屬", minutes: m } : undefined;
 }
 
 /**
@@ -255,9 +232,10 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
             fixed: res.flight === "arrive",
             pinned: true,
             hold: undefined,
-            tag: "",
-            lead: res.flight === "depart" && res.lead && res.lead > 0 ? durText(Math.round(res.lead)) : "",
-            clear: res.flight === "arrive" && res.clearMin && res.clearMin > 0 ? formatClear(res.clearName || "入關", res.clearMin) : "",
+            queueMin: undefined,
+            stayMin: undefined,
+            leadMin: res.flight === "depart" ? minutesOf(res.lead) : undefined,
+            clear: res.flight === "arrive" ? clearOf(res.clearName || "入關", res.clearMin) : undefined,
             detail: draftPartsToDetail("交通", { info: res.info, notes: res.notes }),
         };
     }
@@ -282,9 +260,6 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
         end = dur && startBase ? calcEndTime(startBase, String(dur)) : "";
     }
 
-    const tag = buildItemTag(res.queue && res.queue > 0 ? res.queue : undefined, dur);
-    const lead = res.lead && res.lead > 0 ? durText(Math.round(res.lead)) : "";
-    const clear = formatClear(res.clearName, res.clearMin);
     const cat = formatCategoryPair(res.category, res.priority);
     const place = existing?.place && existing.name === name ? existing.place : name.replace(/^(入住|退房) /, "");
 
@@ -297,9 +272,10 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
         fixed,
         pinned,
         hold,
-        tag,
-        lead,
-        clear,
+        queueMin: minutesOf(res.queue),
+        stayMin: dur,
+        leadMin: minutesOf(res.lead),
+        clear: clearOf(res.clearName, res.clearMin),
         cat,
         detail: draftPartsToDetail(cat, res),
     };
@@ -312,11 +288,8 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
     const isFlight = !!it.flight;
     const isFixed = !!it.fixed || !!it.pinned || isFlight;
     const resolvedDet = it.detail || det;
-    const queue = Number((it.tag.match(/排隊 (\d+) 分/) || [])[1] || 0);
-    const stayMin = travelMin((it.tag.match(/停留 ([^・]+)/) || [])[1] || "") || (it.time && it.end ? Math.max(0, toMin(it.end) - toMin(it.time)) : 0);
+    const stayMin = it.stayMin || (it.time && it.end ? Math.max(0, toMin(it.end) - toMin(it.time)) : 0);
     const useEnd = !!it.endPinned && !!it.end && !isFlight;
-    const lead = travelMin(it.lead || "");
-    const clear = parseClear(it.clear);
     const cat = parseCategoryPair(it.cat !== undefined ? it.cat : resolvedDet?.cat);
     const parts = detailToDraftParts(resolvedDet);
 
@@ -330,10 +303,10 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
         hold: it.fixed && !isFlight ? String(it.hold ?? 10) : "10",
         end: useEnd ? it.end : "",
         duration: useEnd ? "" : stayMin ? String(stayMin) : "",
-        queue: queue ? String(queue) : "",
-        lead: lead ? String(lead) : "",
-        clearName: isFlight && !clear.clearName ? "入關" : clear.clearName,
-        clearMin: clear.clearMin,
+        queue: it.queueMin ? String(it.queueMin) : "",
+        lead: it.leadMin ? String(it.leadMin) : "",
+        clearName: it.clear?.name ?? (isFlight ? "入關" : ""),
+        clearMin: it.clear ? String(it.clear.minutes) : "",
         category: cat.category,
         priority: cat.priority,
         subs: isFlight ? [] : parts.subs,
@@ -432,7 +405,6 @@ export function flightEmptyDraft(dayIndex: number, flight: "arrive" | "depart" =
  * 將子行程資料轉為編輯表單初始值。
  */
 export function subToDraft(sub: SubDraft | null): ItemEditorDraft {
-    const stayMin = travelMin(sub?.stay || "");
     return {
         mode: sub ? "sub-edit" : "sub-create",
         dayIndex: 0,
@@ -442,7 +414,7 @@ export function subToDraft(sub: SubDraft | null): ItemEditorDraft {
         booked: !!(sub?.meet || sub?.via),
         hold: "10",
         end: "",
-        duration: stayMin > 0 ? String(stayMin) : "",
+        duration: sub?.stay ? String(sub.stay) : "",
         queue: "",
         lead: "",
         clearName: "",
@@ -464,12 +436,12 @@ export function subToDraft(sub: SubDraft | null): ItemEditorDraft {
  */
 export function resultToSubDraft(res: ItemEditorResult): SubDraft {
     const time = parseTimeMin(res.start) !== null ? res.start : "";
-    let stay = "";
+    let stay = 0;
     if (time && parseTimeMin(res.end) !== null) {
         const diff = calcDurationMin(time, res.end);
-        if (diff !== null && diff > 0) stay = durText(diff);
+        if (diff !== null && diff > 0) stay = diff;
     } else if (res.duration && res.duration > 0) {
-        stay = durText(Math.round(res.duration));
+        stay = Math.round(res.duration);
     }
     return {
         time,
@@ -486,7 +458,6 @@ export function resultToSubDraft(res: ItemEditorResult): SubDraft {
  * 將備案資料轉為編輯表單初始值。
  */
 export function backupToDraft(bk: BackupDraft | null): ItemEditorDraft {
-    const stayMin = travelMin(bk?.stay || "");
     return {
         mode: bk ? "backup-edit" : "backup-create",
         dayIndex: 0,
@@ -496,7 +467,7 @@ export function backupToDraft(bk: BackupDraft | null): ItemEditorDraft {
         booked: false,
         hold: "10",
         end: "",
-        duration: stayMin > 0 ? String(stayMin) : "",
+        duration: bk?.stay ? String(bk.stay) : "",
         queue: "",
         lead: "",
         clearName: "",
@@ -517,7 +488,7 @@ export function backupToDraft(bk: BackupDraft | null): ItemEditorDraft {
  * 將備案表單送出結果轉回 BackupDraft。
  */
 export function resultToBackupDraft(res: ItemEditorResult): BackupDraft {
-    const stay = res.duration && res.duration > 0 ? durText(Math.round(res.duration)) : "";
+    const stay = minutesOf(res.duration);
     const category = res.category.trim();
     return {
         name: res.name.trim(),

@@ -1,0 +1,22 @@
+{
+    "name": "trip",
+    "version": "0.1.0",
+    "description": "旅攜歸：讀取雲端共用的行程、一天的細節和景點池",
+    "author": { "name": "actcfx" },
+    "userConfig": {
+        "url": {
+            "type": "string",
+            "title": "MCP 網址",
+            "description": "npm run dev 列出的後端 API 網址，後面加上 /trip/api/mcp",
+            "default": "http://127.0.0.1:3999/trip/api/mcp",
+            "required": true
+        },
+        "key": {
+            "type": "string",
+            "title": "行程 key",
+            "description": "分享連結 #/k/ 後面的文字；只需要讀取時，用唯讀的連結",
+            "sensitive": true,
+            "required": true
+        }
+    }
+}

@@ -1,0 +1,334 @@
+// 景點池：排入行程、放回景點池、新增和修改景點。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
+import { readDoc } from "../../lib/ops";
+import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
+import type { PoolEntry as SchemaPoolEntry } from "../../lib/schema";
+import { poolRows, type Row } from "../timeline";
+import {
+    type ItemEditorDraft,
+    type ItemEditorResult,
+    type NoteDraft,
+    poolEmptyDraft,
+    poolEntryToDraft,
+} from "../itemPatch";
+import {
+    CAT_TO_ZH,
+    editorPartsToSchema,
+    itemToPoolEntryData,
+    poolResultToSchema,
+    PRI_TO_ZH,
+    ZH_TO_CAT,
+    ZH_TO_PRI,
+} from "../docAdapter";
+import { dayItemsArr, docRef, nextId, nextUid } from "./base.svelte";
+import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
+import { shownDays } from "./view.svelte";
+import { effectiveAddressOf, infoAddressOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
+
+export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string): Record<string, unknown> {
+    const item: Record<string, unknown> = { id: newId };
+    if (entry.place) item.place = entry.place;
+    else item.title = entry.name || "景點";
+    if (entry.category) item.category = entry.category;
+    if (entry.priority) item.priority = entry.priority;
+    if (entry.duration !== undefined) item.duration = entry.duration;
+    if (entry.queue !== undefined) item.queue = entry.queue;
+    if (entry.leadTime !== undefined) item.leadTime = entry.leadTime;
+    if (entry.info?.length) item.info = entry.info;
+    if (entry.tips?.length) item.tips = entry.tips;
+    return item;
+}
+
+/** 原子操作：從景點池移除並排入指定天數的指定位置，確保單次復原即同時回復兩側。 */
+export function movePoolToDay(di: number, poolId: string, to: number, newItemId = nextId("add")): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const poolIdx = doc.pool.findIndex((x) => x.id === poolId);
+    const entry = poolIdx >= 0 ? doc.pool[poolIdx] : undefined;
+    if (!entry) return undefined;
+    const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? poolId;
+    const newItem = buildPoolToDayItem(entry, newItemId);
+
+    store.transact(`將「${placeName}」排入第 ${di + 1} 天`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const curIdx = indexIn(poolArr, entry.id);
+        if (curIdx >= 0) poolArr.delete(curIdx, 1);
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(newItem)]);
+        }
+    });
+    syncTravels(di);
+    return newItemId;
+}
+
+export function addPlace(di: number, placeId: string, to: number, newItemId = nextId("add")): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const entry = doc.pool.find((x) => x.id === placeId) ?? doc.pool.find((x) => x.name === placeId);
+    if (!entry) return undefined;
+    const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? placeId;
+    const newItem = buildPoolToDayItem(entry, newItemId);
+    store.transact(`加入「${placeName}」至第 ${di + 1} 天`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const pos = Math.max(0, Math.min(to, itemsArr.length));
+            itemsArr.insert(pos, [mapFrom(newItem)]);
+        }
+    });
+    syncTravels(di);
+    return newItemId;
+}
+
+export function removePlace(id: string): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    if (!doc.pool.some((x) => x.id === id)) return;
+    store.transact(`從景點池刪除「${id}」`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const idx = indexIn(poolArr, id);
+        if (idx >= 0) poolArr.delete(idx, 1);
+    });
+}
+
+export function movePlace(id: string, to: number): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store } = ref;
+    store.transact("調整景點池順序", () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const curIdx = indexIn(poolArr, id);
+        if (curIdx < 0) return;
+        const data = poolArr.get(curIdx).toJSON();
+        poolArr.delete(curIdx, 1);
+        const pos = Math.max(0, Math.min(to, poolArr.length));
+        poolArr.insert(pos, [mapFrom(data)]);
+    });
+}
+
+export function duplicatePlace(id: string): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const idx = doc.pool.findIndex((x) => x.id === id);
+    if (idx < 0) return undefined;
+    const copyId = "pool-" + nextUid();
+    store.transact(`複製景點「${id}」`, () => {
+        const poolArr = list(rootMap(store.doc), "pool");
+        const at = indexIn(poolArr, id);
+        if (at < 0) return;
+        const data = { ...(poolArr.get(at).toJSON() as Record<string, unknown>), id: copyId };
+        poolArr.insert(at + 1, [mapFrom(data)]);
+    });
+    return copyId;
+}
+
+export function toPool(di: number, id: string, at: number): string | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const rawItem = doc.days[di]?.items.find((x) => x.id === id);
+    if (!rawItem) return undefined;
+
+    const placeById = new Map(doc.places.map((p) => [p.id, p]));
+    const resolvedName = (rawItem.title || (rawItem.place ? placeById.get(rawItem.place)?.name : "") || id).replace(/^(入住|退房) /, "");
+    const existingIds = new Set(doc.pool.map((x) => x.id));
+    const existingIdx = doc.pool.findIndex((e) => {
+        const n = e.name ?? (e.place ? placeById.get(e.place)?.name : "");
+        return n === resolvedName;
+    });
+
+    const targetPoolId =
+        existingIdx >= 0
+            ? doc.pool[existingIdx].id
+            : !existingIds.has(resolvedName)
+              ? resolvedName
+              : nextId("pool");
+
+    store.transact(`將「${resolvedName}」放回景點池`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        if (itemsArr) {
+            const idx = indexIn(itemsArr, id);
+            if (idx >= 0) itemsArr.delete(idx, 1);
+        }
+        const poolArr = list(rootMap(store.doc), "pool");
+        if (existingIdx >= 0) {
+            const curIdx = indexIn(poolArr, targetPoolId);
+            if (curIdx >= 0) {
+                const data = poolArr.get(curIdx).toJSON();
+                poolArr.delete(curIdx, 1);
+                const adjAt = curIdx < at ? at - 1 : at;
+                const pos = Math.max(0, Math.min(adjAt, poolArr.length));
+                poolArr.insert(pos, [mapFrom(data)]);
+            }
+        } else {
+            const entryData = itemToPoolEntryData(rawItem, placeById);
+            const pos = Math.max(0, Math.min(at, poolArr.length));
+            poolArr.insert(pos, [mapFrom({ ...entryData, id: targetPoolId })]);
+        }
+    });
+    syncTravels(di);
+    return targetPoolId;
+}
+
+export function poolRowOf(di: number, id: string): Row | null {
+    const it = shownDays()[di]?.items.find((x) => x.id === id);
+    if (!it) return null;
+    const det = it.detail;
+    const [cat = "", pri = ""] = (det?.cat ?? it.cat ?? "").split("・");
+    return poolRows([[it.name, cat, pri, it.stayMin ?? 0, it.queueMin ?? 0]])[0];
+}
+
+export function draftForPoolCreate(): ItemEditorDraft {
+    return poolEmptyDraft();
+}
+
+export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
+    const ref = docRef();
+    if (!ref) return null;
+    const { doc } = ref;
+    const entry = doc.pool.find((x) => x.id === poolId);
+    if (!entry) return null;
+    const place = entry.place ? doc.places.find((p) => p.id === entry.place) : undefined;
+    const name = entry.name ?? place?.name ?? "";
+    const cat = entry.category ?? place?.category;
+    const pri = entry.priority ?? place?.priority;
+    const rawInfo = entry.info?.length ? entry.info : place?.info ?? [];
+    const rawTips = entry.tips?.length ? entry.tips : place?.tips ?? [];
+    const notes: NoteDraft[] = rawTips.map((t) => ({
+        kind: t.kind === "reminder" ? "remind" : t.kind,
+        text: t.text,
+    }));
+    return poolEntryToDraft({
+        name,
+        duration: entry.duration ?? place?.duration,
+        queue: entry.queue ?? place?.queue,
+        leadTime: entry.leadTime ?? place?.leadTime,
+        category: cat ? CAT_TO_ZH[cat] : "",
+        priority: pri ? PRI_TO_ZH[pri] : "",
+        info: rawInfo.map((f) => ({ k: f.k, v: f.v })),
+        notes,
+    });
+}
+
+export function createPoolPlace(res: ItemEditorResult): string {
+    const ref = docRef();
+    const id = "pool-" + nextUid();
+    if (!ref) return id;
+    const { store } = ref;
+    const cleanName = res.name.trim();
+    const parts = editorPartsToSchema({ info: res.info, notes: res.notes });
+    const category = ZH_TO_CAT[res.category.trim()];
+    const priority = ZH_TO_PRI[res.priority.trim()];
+
+    store.transact(`新增景點「${cleanName || "新地點"}」`, () => {
+        let pid: string | undefined;
+        if (res.place) {
+            pid = upsertResolvedPlace(store, res.place, {
+                ...(parts.info?.length ? { info: parts.info } : {}),
+                ...(parts.tips?.length ? { tips: parts.tips } : {}),
+                ...(category ? { category } : {}),
+                ...(priority ? { priority } : {}),
+                ...(res.duration !== undefined && res.duration > 0 ? { duration: Math.round(res.duration) } : {}),
+                ...(res.queue !== undefined && res.queue > 0 ? { queue: Math.round(res.queue) } : {}),
+                ...(res.lead !== undefined && res.lead > 0 ? { leadTime: Math.round(res.lead) } : {}),
+            });
+        }
+        const entry = poolResultToSchema(res, pid);
+        const poolArr = list(rootMap(store.doc), "pool");
+        poolArr.insert(0, [mapFrom({ ...entry, id })]);
+    });
+    return id;
+}
+
+export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const existing = doc.pool.find((x) => x.id === poolId);
+    if (!existing) return;
+    const cleanName = res.name.trim();
+    const parts = editorPartsToSchema({ info: res.info, notes: res.notes });
+    const linkedPlace = existing.place ? doc.places.find((p) => p.id === existing.place) : undefined;
+    const oldAddr = effectiveAddressOf(existing.info, linkedPlace);
+    const newAddr = infoAddressOf(parts.info) || res.place?.address?.trim() || "";
+    const addrChanged = newAddr !== oldAddr || !!res.place;
+    const touchedDays = new Set<number>();
+    const pairsToClear: [string, string][] = [];
+
+    store.transact(`修改景點「${cleanName || linkedPlace?.name || poolId}」`, () => {
+        let pid: string | undefined;
+        if (res.place) {
+            pid = upsertResolvedPlace(store, res.place, {
+                info: parts.info ?? [],
+                tips: parts.tips ?? [],
+            });
+        } else if (existing.place && (!linkedPlace || cleanName === linkedPlace.name)) {
+            pid = existing.place;
+            if (addrChanged && newAddr) {
+                const placesArr = list(rootMap(store.doc), "places");
+                const pIdx = indexIn(placesArr, pid);
+                if (pIdx >= 0) patchYMap(placesArr.get(pIdx), { address: newAddr });
+            }
+        }
+        const built = poolResultToSchema(res, pid);
+        const patch: Record<string, unknown> = {
+            place: pid ?? null,
+            name: built.name ?? null,
+            category: built.category ?? null,
+            priority: built.priority ?? null,
+            duration: built.duration ?? null,
+            queue: built.queue ?? null,
+            leadTime: built.leadTime ?? null,
+            info: built.info ?? null,
+            tips: built.tips ?? null,
+        };
+        const poolArr = list(rootMap(store.doc), "pool");
+        const idx = indexIn(poolArr, poolId);
+        if (idx >= 0) patchYMap(poolArr.get(idx), patch);
+
+        if (pid && addrChanged) {
+            const latestDoc = readDoc(store.doc);
+            const placesById = new Map(latestDoc.places.map((p) => [p.id, p]));
+            const daysArr = list(rootMap(store.doc), "days");
+            for (let di = 0; di < latestDoc.days.length; di++) {
+                const d = latestDoc.days[di];
+                const dayMap = daysArr.get(di);
+                if (!dayMap) continue;
+                const itemsArr = list(dayMap, "items");
+                const startName = (d.startPlace ? placesById.get(d.startPlace)?.name : undefined) ?? d.startName ?? "";
+                const backName = (d.back?.place ? placesById.get(d.back.place)?.name : undefined) ?? d.back?.name ?? "";
+
+                if (d.startPlace === pid && d.items.length > 0) {
+                    const firstName = placeNameOfRawItem(d.items[0], placesById);
+                    pairsToClear.push([startName, firstName]);
+                    resetUnpinnedItemTravel(itemsArr.get(0));
+                    touchedDays.add(di);
+                }
+                if (d.back?.place === pid && d.items.length > 0) {
+                    const lastName = placeNameOfRawItem(d.items[d.items.length - 1], placesById);
+                    pairsToClear.push([lastName, backName]);
+                    resetUnpinnedBackTravel(dayMap);
+                    touchedDays.add(di);
+                }
+                for (let i = 0; i < d.items.length; i++) {
+                    if (d.items[i].place !== pid) continue;
+                    const curName = placeNameOfRawItem(d.items[i], placesById);
+                    const prevName = i > 0 ? placeNameOfRawItem(d.items[i - 1], placesById) : startName;
+                    const nextName = i + 1 < d.items.length ? placeNameOfRawItem(d.items[i + 1], placesById) : backName;
+                    if (prevName && curName) pairsToClear.push([prevName, curName]);
+                    if (curName && nextName) pairsToClear.push([curName, nextName]);
+                    resetUnpinnedItemTravel(itemsArr.get(i));
+                    if (i + 1 < d.items.length) resetUnpinnedItemTravel(itemsArr.get(i + 1));
+                    else if (d.back) resetUnpinnedBackTravel(dayMap);
+                    touchedDays.add(di);
+                }
+            }
+        }
+    });
+    for (const [from, to] of pairsToClear) clearEdgeCache(from, to);
+    for (const di of touchedDays) syncTravels(di);
+}

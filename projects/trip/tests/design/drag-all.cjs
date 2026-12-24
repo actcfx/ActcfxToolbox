@@ -31,10 +31,12 @@ const { chromium } = require('playwright');
         const a = await page.locator(`${list} [data-drag-id="${from}"]`).boundingBox();
         const t = await page.locator(`${list} [data-drag-id="${to}"]`).boundingBox();
         const up = t.y < a.y;
+        // 按在卡片左邊的文字上：右邊滑過時有新增、複製這些按鈕，從按鈕開始不會拖曳
+        const x = a.x + 100;
         const ty = up ? t.y + 6 : t.y + t.height - 6;
-        await page.mouse.move(a.x + 150, a.y + a.height / 2);
+        await page.mouse.move(x, a.y + a.height / 2);
         await page.mouse.down();
-        for (let i = 1; i <= 15; i++) { await page.mouse.move(a.x + 150, a.y + a.height / 2 + ((ty - a.y - a.height / 2) * i) / 15); await page.waitForTimeout(16); }
+        for (let i = 1; i <= 15; i++) { await page.mouse.move(x, a.y + a.height / 2 + ((ty - a.y - a.height / 2) * i) / 15); await page.waitForTimeout(16); }
         await page.waitForTimeout(600);
         const ov = await overlaps(page, list + ' .rows, ' + list + ' .card.shell');
         report(`${name}: dragging shows the dashed box, nothing overlaps`, ov.marker && ov.n === 0, JSON.stringify(ov));

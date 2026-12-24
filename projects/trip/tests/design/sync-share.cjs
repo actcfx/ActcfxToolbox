@@ -137,7 +137,16 @@ const { chromium } = require('playwright');
             JSON.stringify({ editUrl, viewUrl, calUrl, sharedHash }),
         );
 
-        await dp.locator('[role="dialog"] .linkrow button', { hasText: '複製' }).first().click();
+        // 文字替換時四周要有留白：Safari 播放模糊時只畫文字框內的部分，沒有留白時中文字的上下會被切掉
+        const copyBtn = dp.locator('[role="dialog"] .linkrow button').first();
+        const copyH = (await copyBtn.boundingBox()).height;
+        const swap = await copyBtn.evaluate(async (el) => {
+            const size = (e) => parseFloat(getComputedStyle(e).fontSize);
+            el.click();
+            for (let i = 0; i < 60 && !el.querySelector('[aria-hidden]'); i++) await new Promise((r) => setTimeout(r, 4));
+            return { h: el.offsetHeight, room: [...el.querySelectorAll('.t')].map((e) => +(e.offsetHeight / size(e)).toFixed(2)) };
+        });
+        report('desktop: label swap keeps room around the text and the button height', swap.room.length === 2 && swap.room.every((r) => r > 1.5) && swap.h === copyH, JSON.stringify(swap));
         await dp.waitForTimeout(150);
         const copiedShown = (await dp.locator('[role="dialog"] .linkrow button').first().innerText()).includes('已複製');
         await dp.locator('[role="dialog"] .idcard button', { hasText: '華' }).click();
@@ -214,7 +223,8 @@ const { chromium } = require('playwright');
             return route.fulfill({ status: 404, body: 'not found' });
         });
 
-        await rp.goto(baseUrl + 'components/?layout=desktop');
+        // 先寫入本機資料：用同一個網域、但不會開啟 App 的檔案（元件目錄在入口網站，開發時是另一個埠號）
+        await rp.goto(baseUrl + 'trip.schema.json');
         await rp.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:readonlytrip1', 1);
@@ -290,7 +300,7 @@ const { chromium } = require('playwright');
             return route.fulfill({ status: 404, body: 'not found' });
         });
 
-        await mp.goto(baseUrl + 'components/?layout=phone');
+        await mp.goto(baseUrl + 'trip.schema.json');
         await mp.evaluate(async (arr) => {
             await new Promise((resolve, reject) => {
                 const req = indexedDB.open('trip:readonlytrip1', 1);

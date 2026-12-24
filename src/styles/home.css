@@ -4,17 +4,21 @@
 
 body {
     margin: 0;
+    height: auto;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font);
-    font-size: 15px;
+    font-size: var(--text-s);
     font-weight: var(--regular);
-    line-height: 1.5;
+    line-height: var(--line-s);
     letter-spacing: -0.01em;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    /* iPhone 橫放時避開瀏海 */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
 a {
@@ -26,67 +30,20 @@ a:hover {
     text-decoration: underline;
 }
 
-.bar {
+.site-head {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: var(--space-3) var(--space-5) 0;
     position: sticky;
     top: 0;
     z-index: 10;
-    background: var(--glass);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
-    border-bottom: 0.5px solid var(--glass-edge);
+    background: var(--bg);
 }
 
-.bar-in {
-    max-width: 1120px;
-    margin: auto;
-    padding: 0 22px;
-    height: 52px;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.bar-title {
-    font-size: 19px;
-    font-weight: var(--bold);
-    letter-spacing: -0.02em;
-    color: var(--ink);
-}
-
-.bar-title:hover {
-    text-decoration: none;
-}
-
-.bar-brand {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-}
-
-.ch-mark {
-    flex: none;
-    font-size: 18px;
-    font-weight: var(--bold);
-    line-height: 1;
-    color: var(--ink2);
-    user-select: none;
-}
-
-.grow {
-    flex: 1;
-}
-
-.bar-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.bar-meta {
-    font-size: 13px;
-    color: var(--ink2);
-    font-variant-numeric: tabular-nums;
+/* 手機版的頂欄和分頁列（760px 以下才顯示） */
+.only-phone {
+    display: none;
 }
 
 main {
@@ -94,39 +51,39 @@ main {
     width: 100%;
     max-width: 1120px;
     margin: auto;
-    padding: 0 22px 120px;
+    padding: 0 var(--space-5) 120px;
 }
 
 .hero {
-    padding: 72px 0 32px;
+    padding: 72px 0 var(--space-8);
 }
 
 h1 {
     margin: 0;
-    font-size: 56px;
+    font-size: var(--text-display);
     font-weight: var(--bold);
     letter-spacing: -0.03em;
-    line-height: 1.07;
+    line-height: var(--line-display);
 }
 
 .sub {
-    margin: 14px 0 0;
-    font-size: 21px;
+    margin: var(--space-3) 0 0;
+    font-size: var(--text-h3);
     color: var(--ink2);
     font-weight: var(--regular);
     letter-spacing: 0.01em;
 }
 
 .notfound-act {
-    margin-top: 24px;
+    margin-top: var(--space-6);
 }
 
 footer {
     max-width: 1120px;
     width: 100%;
     margin: auto;
-    padding: 0 22px 40px;
-    font-size: 12px;
+    padding: 0 var(--space-5) var(--space-10);
+    font-size: var(--text-xs);
     color: var(--ink2);
 }
 
@@ -134,9 +91,9 @@ footer .in {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-3);
     border-top: 0.5px solid var(--sep);
-    padding-top: 16px;
+    padding-top: var(--space-4);
 }
 
 footer .ver {
@@ -144,31 +101,40 @@ footer .ver {
 }
 
 @media (max-width: 760px) {
-    .bar-in {
-        padding: 0 16px;
+    .site-head {
+        padding: env(safe-area-inset-top) 0 0;
     }
 
-    .ch-mark {
+    .only-desktop {
         display: none;
     }
 
+    .only-phone {
+        display: block;
+    }
+
     main {
-        padding: 0 16px 80px;
+        padding: 0 var(--space-4) 80px;
+    }
+
+    /* 最後的內容不會被分頁列擋住 */
+    .site-tabs ~ main {
+        padding-bottom: calc(120px + env(safe-area-inset-bottom));
     }
 
     footer {
-        padding: 0 16px 32px;
+        padding: 0 var(--space-4) var(--space-8);
     }
 
     .hero {
-        padding: 44px 0 24px;
+        padding: 44px 0 var(--space-6);
     }
 
     h1 {
-        font-size: 36px;
+        font-size: var(--text-h1);
     }
 
     .sub {
-        font-size: 16px;
+        font-size: var(--text-m);
     }
 }

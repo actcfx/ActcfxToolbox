@@ -1,11 +1,11 @@
 ---
 // 旅攜歸主頁：/trip/
-// 前端介面程式位於 src/design/，資料格式與同步層位於 src/lib/。
+// 介面元件位於 src/components/，互動邏輯位於 src/design/，資料格式與同步層位於 src/lib/。
 import PageMeta from "@toolbox/shared/PageMeta.astro";
 import meta from "../../project.json";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
-import DesignApp from "../design/DesignApp.svelte";
+import DesignApp from "../components/composite/DesignApp.svelte";
 ---
 <!doctype html>
 <html lang="zh-Hant">
@@ -24,7 +24,6 @@ import DesignApp from "../design/DesignApp.svelte";
     </head>
     <body>
         <DesignApp client:only="svelte" />
-        <noscript><p style="padding:16px">這個頁面需要 JavaScript。</p></noscript>
-        {import.meta.env.DEV && <script is:inline src="/__feedback.js"></script>}
+        <noscript><p style="padding: var(--space-4)">這個頁面需要 JavaScript。</p></noscript>
     </body>
 </html>

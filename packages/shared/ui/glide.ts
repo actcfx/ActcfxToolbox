@@ -1,4 +1,4 @@
-import { dur, ease, reducedMotion } from "./motion";
+import { FAST_MS, reducedMotion, SMOOTH_OUT } from "./motion";
 
 // 切換的動畫（日期列、導航欄、分頁列、分段控制共用）：
 // 選中的底色不畫在按鈕上，而是一塊「滑塊」，切換時從舊的位置滑到新的位置（iOS 分段控制的做法）。
@@ -57,7 +57,7 @@ export function glide(node: HTMLElement, opts: Opts) {
     }
 
     function selected() {
-        return node.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]');
+        return node.querySelector<HTMLElement>('[aria-current="page"], [aria-current="location"], [aria-pressed="true"]');
     }
 
     // 滑塊放在哪裡：選中的按鈕在可以捲的區塊（clip）裡，就放進那個區塊，捲動時瀏覽器直接一起移動（不用每一格用程式追，所以不會抖）；
@@ -79,8 +79,8 @@ export function glide(node: HTMLElement, opts: Opts) {
         }
         const home = homeOf(el);
         const now = performance.now();
-        const ms = dur();
-        const EASE = ease();
+        const ms = FAST_MS;
+        const EASE = SMOOTH_OUT;
         if (animate && placed && !reducedMotion()) slidingUntil = now + ms;
         const slide = now < slidingUntil;
         // 換區塊（例如從「總覽」到某一天）時，滑動中先放在整列上：捲動區塊會裁掉外面的部分，放進去的話一開始會被遮住；
@@ -120,11 +120,11 @@ export function glide(node: HTMLElement, opts: Opts) {
             const tr = [`transform ${ms}ms ${EASE}`];
             if (w !== curW) tr.push(`width ${ms}ms ${EASE}`);
             if (h !== curH) tr.push(`height ${ms}ms ${EASE}`);
-            tr.push("background-color 0.15s var(--ease)");
+            tr.push("background-color 0.15s var(--ease-smooth-out)");
             pill.style.transition = tr.join(", ");
             pill.style.willChange = "transform";
         } else {
-            pill.style.transition = "background-color 0.15s var(--ease)";
+            pill.style.transition = "background-color 0.15s var(--ease-smooth-out)";
             pill.style.willChange = "";
         }
         pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -165,7 +165,7 @@ export function glide(node: HTMLElement, opts: Opts) {
     function observeButtons() {
         ro.disconnect();
         ro.observe(node);
-        node.querySelectorAll("button").forEach((b) => ro.observe(b));
+        node.querySelectorAll("button, a[href]").forEach((b) => ro.observe(b));
     }
     observeButtons();
 

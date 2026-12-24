@@ -33,10 +33,19 @@ function varsOf(block: string): Map<string, string> {
     return out;
 }
 
-const light = varsOf(blockOf(":root {"));
-const dark = varsOf(blockOf(':root[data-theme="dark"] {'));
-const phoneLight = varsOf(blockOf(".phone {"));
-const phoneDark = varsOf(blockOf(':root[data-theme="dark"] .phone {'));
+// 一個值裡的淺色和深色：var(--if-light, 淺色) var(--if-dark, 深色)；不是這種寫法的話，兩邊相同
+function themesOf(value: string): [string, string] {
+    const m = value.match(/^var\(--if-light,\s*(.+)\) var\(--if-dark,\s*(.+)\)$/);
+    return m ? [m[1], m[2]] : [value, value];
+}
+const themeVars = (selector: string) => {
+    const all = [...varsOf(blockOf(selector))].map(([name, value]) => [name, ...themesOf(value)] as const);
+    return { light: new Map(all.map(([name, l]) => [name, l])), dark: new Map(all.map(([name, , d]) => [name, d])) };
+};
+
+// 顏色都寫在第一個 :root；尺寸在第二個 :root，不放進色表
+const { light, dark } = themeVars(":root {");
+const { light: phoneLight, dark: phoneDark } = themeVars(".phone {");
 
 // 每一個變數的用途（色表上的說明）；沒有寫的就只顯示名稱和值
 const notes: Record<string, string> = {
@@ -65,7 +74,9 @@ const notes: Record<string, string> = {
     "accent-hover": "主色按鈕滑過",
     "accent-press": "主色按鈕按下",
     "sub-hover": "灰底按鈕滑過",
-    "sub-press": "灰底按鈕按下",
+    "sub-press": "灰底按鈕按下、打開中",
+    "ghost-hover": "透明的按鈕滑過（疊在底色上）",
+    "ghost-press": "透明的按鈕按下、打開中（疊在底色上）",
     "chip-on-hover": "選中的選項滑過",
     "chip-on-press": "選中的選項按下",
     "tint-ink": "行程卡、分頁列按下時混進底色的顏色",
@@ -74,9 +85,13 @@ const notes: Record<string, string> = {
     "tab-on": "手機分頁列選中的淡底",
     "swipe-copy": "往左滑開的「複製」",
     "swipe-edit": "往左滑開的「編輯」",
+    "swipe-delay": "往右滑開的「延誤」",
     scrim: "底部面板後面的暗色",
     "shadow-rgb": "陰影的顏色（rgb 數字）",
+    "code-string": "字串、多行文字",
+    "code-value": "數字、日期、時間、true／false",
     "tag-ink": "標籤的字",
+    "tag-none": "無標籤",
     "tag-sight": "景點",
     "tag-food": "美食",
     "tag-shop": "購物",
@@ -93,8 +108,8 @@ const notes: Record<string, string> = {
 };
 
 const shadows = ["card-shadow", "card-lift", "card-float", "pop-shadow"];
-// 不放進色表的：字體、字重、曲線（不是顏色，已經在其他區塊）
-const skip = new Set(["font", "regular", "bold", "ease", "ease-time"]);
+// 不放進色表的：深淺色的開關、字體、字重、曲線（不是顏色，已經在其他區塊）
+const skip = new Set(["if-light", "if-dark", "font", "font-mono", "regular", "bold", "ease-smooth-out", "ease-in-out", "motion-scale"]);
 const kindOf = (name: string, v: string): Swatch["kind"] => (shadows.includes(name) ? "shadow" : /^(#|rgb|hsl|color)/.test(v) ? "color" : "value");
 const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fallback?: Map<string, string>): Swatch => {
     const lv = l.get(name) ?? fallback?.get(name) ?? "";
@@ -103,12 +118,13 @@ const swatch = (name: string, l: Map<string, string>, d: Map<string, string>, fa
 
 // 依名稱分組
 const groupOf = (n: string) =>
-    shadows.includes(n) ? "shadow" : n.startsWith("tag-") ? "tag" : /-(hover|press)$|^tint-|^chip-on-|^tab-on$|^scrim$|^swipe-/.test(n) ? "state" : /^(accent|sec|warn|ok|pin-off)/.test(n) ? "accent" : "base";
+    shadows.includes(n) ? "shadow" : n.startsWith("tag-") ? "tag" : n.startsWith("code-") ? "code" : /-(hover|press)$|^tint-|^chip-on-|^tab-on$|^scrim$|^swipe-/.test(n) ? "state" : /^(accent|sec|warn|ok|pin-off)/.test(n) ? "accent" : "base";
 const order: [string, string, string][] = [
     ["base", "底色和文字", "越上層越淺（深色模式越上層越亮）；手機另外覆寫的值在最後一組"],
     ["accent", "主色和強調", "黃色只給可以點的東西；藍色的色階只給不能點的強調"],
     ["state", "狀態（滑過、按下）", "每一個狀態都有自己的顏色；行程卡和分頁列用 --tint-* 混進自己的底色，不疊遮罩"],
     ["tag", "標籤", "淺色的底加深色的字；深色模式是低彩度的暗底加淺灰字"],
+    ["code", "程式碼", "TextField 的 type=\"code\"；名稱用 --sec-text，註解用 --ink2，其他文字用 --ink"],
     ["shadow", "陰影", "淺色帶一點藍（rgb(37, 52, 86)），深色用黑色"],
 ];
 

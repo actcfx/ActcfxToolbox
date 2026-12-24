@@ -23,6 +23,10 @@ const { chromium } = require('playwright');
         const redoBtn = dp.locator('header.top button[aria-label="重做"]');
         report('desktop: Undo/Redo start disabled on clean trip', (await undoBtn.isDisabled()) && (await redoBtn.isDisabled()));
 
+        const look = (l) => l.evaluate((e) => ({ opacity: +getComputedStyle(e).opacity, x: e.getBoundingClientRect().x }));
+        const undoOff = await look(undoBtn);
+        const redoOff = await look(redoBtn);
+
         // 從景點池拖「合羽橋道具街」到 D1 晴空塔前面
         const poolCard = await dp.locator('.placelist [data-drag-id="合羽橋道具街"]').boundingBox();
         const skytree = await dp.locator('.col [data-drag-id="skytree"]').boundingBox();
@@ -39,6 +43,9 @@ const { chromium } = require('playwright');
         });
         const poolGone1 = (await dp.locator('.placelist [data-drag-id="合羽橋道具街"]').count()) === 0;
         report('desktop: dragging pool card into D1 enables Undo', !!addedId && poolGone1 && !(await undoBtn.isDisabled()), JSON.stringify({ addedId, poolGone1 }));
+
+        const undoOn = await look(undoBtn);
+        report('desktop: disabled Undo/Redo stay in place and are clearly faded', undoOff.opacity === 0.2 && redoOff.opacity === 0.2 && undoOn.opacity === 1 && undoOn.x === undoOff.x, JSON.stringify({ undoOff, redoOff, undoOn }));
 
         // 按「復原」：應一步移除 D1 項目並放回景點池
         await undoBtn.click();

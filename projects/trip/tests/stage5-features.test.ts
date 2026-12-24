@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
 import { buildDayMapData, buildOverviewMapData, layoutMapPins, projectStopsToBox } from "../src/design/mapData";
-import { buildPoolFilterOptions } from "../src/design/poolFilter";
+import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
 import { buildDay } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
 import { settle } from "../src/lib/split";
@@ -41,13 +41,13 @@ describe("mapData", () => {
             designDay: {
                 n: "D1",
                 label: "3/1（一）",
-                count: "",
-                times: "",
+                count: 2,
+                depart: "",
                 start: { time: "09:00", name: "淺草站前飯店" },
                 back: { name: "淺草站前飯店", mode: "步行" },
                 items: [
-                    { id: "noc1", time: "", end: "", name: "未知地點", tag: "", fixed: false, travel: "" },
-                    { id: "sensoji", time: "", end: "", name: "淺草寺", tag: "", fixed: false, travel: "" },
+                    { id: "noc1", time: "", end: "", name: "未知地點", fixed: false },
+                    { id: "sensoji", time: "", end: "", name: "淺草寺", fixed: false },
                 ],
             },
         });
@@ -275,8 +275,9 @@ describe("designSampleDoc full scenario coverage", () => {
         const tipKinds = new Set(doc.places.flatMap((p) => (p.tips ?? []).map((t) => t.kind)));
         expect([...tipKinds].sort()).toEqual(["food", "info", "pitfall", "reminder"]);
 
-        const filterOpts = buildPoolFilterOptions(view.pool);
-        expect(filterOpts.every((o) => (o.count ?? 0) >= 1)).toBe(true);
+        // 每一個篩選選項都至少有一個地點
+        for (const o of poolFilterOptions.cat) expect(filterPoolRows(view.pool, { cat: [o.value], pri: [] }).length, o.label).toBeGreaterThan(0);
+        for (const o of poolFilterOptions.pri) expect(filterPoolRows(view.pool, { cat: [], pri: [o.value] }).length, o.label).toBeGreaterThan(0);
 
         expect(buildDayMapData(doc, 3).missingCoords).toBe(2);
         expect(doc.days[3].items.some((it) => !it.place && !!it.title)).toBe(true);

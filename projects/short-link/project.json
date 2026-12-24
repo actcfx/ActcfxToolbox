@@ -1,0 +1,10 @@
+{
+    "title": "短網址",
+    "description": "把很長的網址縮成容易分享的短網址",
+    "date": "2026-12-24",
+    "tags": [
+        "工具"
+    ],
+    "hidden": false,
+    "private": "api/links"
+}

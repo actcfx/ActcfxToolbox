@@ -5,8 +5,8 @@ node_modules/
 .git
 
 CLAUDE.md
-.feedback/
 .astro/
 .dev.vars
 .env
 projects/*/.env
+remainder.md

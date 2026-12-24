@@ -186,7 +186,7 @@ export const Item = z.object({
     endPinned: z.boolean().optional().describe("true：結束時間固定，由開始時間往回推算停留長度"),
     booked: z.boolean().optional().describe("true：已預約時間（延遲時依保留時間顯示來不及或勉強）"),
     hold: minutes.optional().describe("已預約項目的保留時間（分鐘），沒寫預設 10"),
-    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）"),
+    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；班機是延誤的分鐘數，start 保留原定的時間"),
     flight: FlightKind.optional(),
     window: z.object({ earliest: time.optional(), latest: time.optional() }).optional(),
     duration: minutes.optional(),

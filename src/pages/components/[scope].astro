@@ -1,0 +1,238 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/catalog.css";
+import TripCatalog from "../../../projects/trip/src/components/composite/Catalog.svelte";
+import { NavBar } from "@toolbox/shared/ui";
+import { ic } from "@toolbox/shared/icons";
+import QuizCatalog from "../../../projects/quiz/src/components/composite/Catalog.svelte";
+import Catalog from "../../components/composite/Catalog.svelte";
+import HomeGrid from "../../components/composite/HomeGrid.svelte";
+import Spec from "@toolbox/shared/Spec.svelte";
+import Lesson from "../../../projects/jp-verbs/src/components/composite/Lesson.astro";
+import data from "../../../projects/jp-verbs/src/data/jp-verbs.json";
+import type { VerbData } from "../../../projects/jp-verbs/src/pages/_types";
+import trip from "../../../projects/trip/project.json";
+import verbs from "../../../projects/jp-verbs/project.json";
+import shortLink from "../../../projects/short-link/project.json";
+import site from "@toolbox/shared/site.json";
+
+export function getStaticPaths() {
+    return ["shared", "hub", "trip", "quiz", "jp-verbs"].map(scope => ({ params: { scope } }));
+}
+
+const pages = {
+    shared: {
+        name: "共用元件",
+        icon: ic.list,
+        description: "基礎元件定義單一操作，組合元件整合多個操作。各工具沿用同一套色彩、字體與動態效果。",
+        links: { base: "基礎元件", composite: "組合元件", motion: "通用動畫", palette: "色表" },
+    },
+    hub: {
+        name: "入口網站",
+        icon: ic.home,
+        description: "使用者先依分類縮小範圍，再從卡片開啟工具。篩選和開啟工具各有獨立的操作區。",
+        links: {},
+    },
+    trip: {
+        name: "旅攜歸",
+        icon: ic.plane,
+        description: "以時間和地點安排閱讀順序。電腦並排顯示行程與詳情，手機用底部面板保留行程表的位置。",
+        links: { timeline: "行程列與地圖", navigation: "頂欄與日期", cards: "行程卡", details: "詳情與編輯", panels: "管理與分帳", dock: "跨日拖移" },
+    },
+    quiz: {
+        name: "題目練習",
+        icon: ic.edit,
+        description: "題目由 Markdown 產生。每種題型用同一個區塊，只換作答的部分。",
+        links: {},
+    },
+    "jp-verbs": {
+        name: "日語動詞整理",
+        icon: ic.edit,
+        description: "舊版例外。課次和動詞列沿用舊版圖示 Icon.astro，預計隨舊版移除。新工具使用共用圖示。",
+        links: {},
+    },
+};
+const scope = Astro.params.scope as keyof typeof pages;
+const current = pages[scope];
+const title = current.name + " · 元件總覽";
+const lesson = (data as VerbData).sections[0].lessons[0];
+const chapters = Object.entries(current.links).map(([id, label], index) => ({
+    label,
+    href: `#${id}`,
+    on: index === 0,
+}));
+const items = Object.entries(pages).map(([key, page]) => ({
+    label: page.name,
+    icon: page.icon,
+    on: scope === key,
+    href: `/components/${key}/`,
+}));
+---
+<Site title={title} description={current.description} noindex tabs={items}>
+    <h1>{current.name}</h1>
+    <p>{current.description}</p>
+    {chapters.length > 0 && (
+        <div class="sections">
+            <NavBar label="頁內章節" items={chapters} client:load />
+        </div>
+    )}
+    {scope === "shared" && (
+        <>
+            <Catalog section="base" {title} site={{ title: site.title, subtitle: site.subtitle }} projects={[{ slug: "trip", title: trip.title, description: trip.description }, { slug: "jp-verbs", title: verbs.title, description: verbs.description }]} client:load />
+            <Catalog section="composite" {title} client:visible={{ rootMargin: "400px" }} />
+            <Catalog section="motion" {title} client:visible={{ rootMargin: "400px" }} />
+            <Catalog section="palette" {title} />
+        </>
+    )}
+    {scope === "trip" && <TripCatalog client:only="svelte" />}
+    {scope === "quiz" && <QuizCatalog client:only="svelte" />}
+    {scope === "hub" && (
+        <section>
+            <h2>工具列表 HomeGrid</h2>
+            <p class="catalog-file"><code>src/components/composite/HomeGrid.svelte</code></p>
+            <p>上方的 FilterGroup 可以複選。卡片內的 Tag 只標示分類，點選卡片任一處都會前往工具（元件列表裡不會跳轉）。只有自己使用的專案顯示「尚未開放」，點這幾個字會換成密碼欄位。</p>
+            <Spec name="HomeGrid" wide><HomeGrid client:load pages={[{ ...trip, slug: "trip" }, { ...verbs, slug: "jp-verbs" }, { ...shortLink, slug: "short-link" }]} /></Spec>
+        </section>
+    )}
+    {scope === "jp-verbs" && (
+        <section>
+            <h2>課次 Lesson 與動詞列 VerbRow</h2>
+            <p class="catalog-file"><code>projects/jp-verbs/src/components/composite/Lesson.astro</code>、<code>projects/jp-verbs/src/components/composite/VerbRow.astro</code>、<code>projects/jp-verbs/src/components/base/Icon.astro</code></p>
+            <p>每課用一張表格對齊不同動詞變化。對照詞緊接在原詞下方，點選箭頭可收合對照列。</p>
+            <Spec name="Lesson" note="每一列是 VerbRow" wide><div class="verbs"><Lesson section="demo" lesson={lesson} /></div></Spec>
+        </section>
+    )}
+</Site>
+<style>
+    .sections {
+        position: sticky;
+        top: var(--heading-offset, 68px);
+        z-index: 5;
+        margin-top: var(--space-3);
+        background: var(--bg);
+        padding-block: var(--space-2);
+    }
+    h1 {
+        margin: var(--space-8) 0 var(--space-1);
+        font-size: var(--text-h2);
+    }
+    p {
+        margin: 0;
+        max-width: 48em;
+    }
+    section {
+        margin-top: var(--space-8);
+        background: var(--panel);
+        padding: var(--space-5);
+        border-radius: var(--radius-m);
+    }
+    h2 {
+        font-size: var(--text-h3);
+        margin: 0 0 var(--space-2);
+    }
+    section p {
+        margin-bottom: var(--space-6);
+    }
+    section p.catalog-file {
+        margin-bottom: var(--space-2);
+    }
+    .verbs {
+        overflow-x: auto;
+    }
+    .verbs :global(table) {
+        width: 100%;
+        min-width: 740px;
+        text-align: left;
+        font-size: var(--text-s);
+    }
+    .verbs :global(:is(td, th)) {
+        background: var(--fill);
+        padding: var(--space-3);
+    }
+    .verbs :global(svg) {
+        width: 16px;
+    }
+    .verbs :global(button) {
+        color: var(--ink);
+        background: var(--sub);
+        border: 0;
+        border-radius: var(--radius-s);
+        padding: var(--space-1);
+        cursor: pointer;
+    }
+    .verbs :global([aria-expanded="false"] svg) {
+        transform: rotate(-90deg);
+    }
+</style>
+<script>
+    // 元件範例可以操作，但不跳轉：範例裡（.spec-demo）的連結點了不換頁（例如 HomeGrid 的卡片、Lesson 的對照連結）。
+    // 用 capture 在其他處理之前擋下；這段只會執行一次，換頁後仍然有效
+    document.addEventListener(
+        "click",
+        (e) => {
+            const link = (e.target as Element | null)?.closest?.("a[href]");
+            if (link?.closest(".spec-demo")) e.preventDefault();
+        },
+        true,
+    );
+
+    function setupCatalog() {
+        const header = document.querySelector<HTMLElement>(".site-head");
+        if (header) {
+            const measure = () => {
+                document.body.style.setProperty("--heading-offset", header.offsetHeight + "px");
+            };
+            const observer = new ResizeObserver(measure);
+            observer.observe(header);
+            measure();
+            document.addEventListener("astro:before-swap", () => observer.disconnect(), { once: true });
+        }
+        setupLesson();
+    }
+
+    function setupLesson() {
+        const lesson = document.querySelector(".verbs");
+        if (lesson) {
+            const all = lesson.querySelector<HTMLButtonElement>(".lfold")!;
+            const toggles = Array.from(lesson.querySelectorAll<HTMLButtonElement>(".disc"));
+            function expand(button: HTMLButtonElement, open: boolean) {
+                const word = button.closest("tr")!.dataset.wordId;
+                button.setAttribute("aria-expanded", String(open));
+                lesson?.querySelectorAll<HTMLTableRowElement>(`[data-parent="${word}"]`).forEach(row => {
+                    row.hidden = !open;
+                });
+            }
+            for (const button of toggles) {
+                const toggle = () => {
+                    expand(button, button.getAttribute("aria-expanded") !== "true");
+                    all.setAttribute("aria-expanded", String(toggles.some(b => b.getAttribute("aria-expanded") === "true")));
+                };
+                button.addEventListener("click", toggle);
+                button.closest("tr")?.querySelector(".disc-n")?.addEventListener("click", toggle);
+            }
+            all.addEventListener("click", () => {
+                const open = all.getAttribute("aria-expanded") !== "true";
+                all.setAttribute("aria-expanded", String(open));
+                toggles.forEach(button => expand(button, open));
+            });
+            lesson.querySelectorAll<HTMLAnchorElement>('a[href^="#v"]').forEach(link => {
+                link.href = "/jp-verbs/" + link.hash;
+            });
+        }
+    }
+    // 讀取下一頁時允許深淺切換完成，避免同時擷取兩次全頁快照。
+    document.addEventListener("astro:before-preparation", (event) => {
+        const transition = document.activeViewTransition;
+        if (!transition) return;
+        const load = event.loader;
+        event.loader = async () => {
+            await load();
+            await transition.finished;
+        };
+    });
+    document.addEventListener("astro:before-swap", (event) => {
+        const theme = document.documentElement.dataset.theme;
+        if (theme) event.newDocument.documentElement.dataset.theme = theme;
+    });
+    document.addEventListener("astro:page-load", setupCatalog);
+</script>

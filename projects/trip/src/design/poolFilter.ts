@@ -1,40 +1,30 @@
 import type { FilterOption } from "@toolbox/shared/ui";
-import { catTag, days, details, placeInfo, priorityTag, type Detail } from "./sample";
+import { catTag, priorityTag } from "./tags";
 import type { Row } from "./timeline";
+import type { Detail } from "./types";
 
-export const UNTAGGED_VALUE = "__untagged__";
-export const UNTAGGED_BG = "color-mix(in srgb, var(--sub-press), var(--tint-ink) 14%)";
+/** Option for places without a tag of that group (same label as "無" in ItemEditor). */
+export const NONE_VALUE = "__none__";
 
-export interface PoolTagDef {
-    value: string;
-    label: string;
-    bg: string;
+/** Selected tags of the two pool filter groups: 分類 (cat) and 優先度 (pri). Empty means "全部". */
+export interface PoolFilter {
+    cat: string[];
+    pri: string[];
 }
 
-export const POOL_TAG_DEFS: PoolTagDef[] = [
-    { value: "景點", label: "景點", bg: catTag["景點"] },
-    { value: "美食", label: "美食", bg: catTag["美食"] },
-    { value: "購物", label: "購物", bg: catTag["購物"] },
-    { value: "其他", label: "其他", bg: catTag["其他"] },
-    { value: "必去", label: "必去", bg: priorityTag["必去"] },
-    { value: "想去", label: "想去", bg: priorityTag["想去"] },
-    { value: UNTAGGED_VALUE, label: "無標籤", bg: UNTAGGED_BG },
-];
+const POOL_TAGS: Record<keyof PoolFilter, Record<string, string>> = { cat: catTag, pri: priorityTag };
 
-const detailByPlace: Record<string, Detail> = (() => {
-    const out: Record<string, Detail> = { ...placeInfo };
-    for (const d of days) {
-        for (const it of d.items) {
-            const det = it.detail ?? details[it.id];
-            const key = it.place || it.name;
-            if (det && !(key in out)) out[key] = det;
-        }
-    }
-    return out;
-})();
+function optionsOf(tags: Record<string, string>): FilterOption[] {
+    return [
+        ...Object.entries(tags).map(([label, bg]) => ({ value: label, label, bg })),
+        { value: NONE_VALUE, label: "無", bg: "var(--tag-none)" },
+    ];
+}
 
-function detailTexts(placeName: string): string[] {
-    const det = details[placeName] ?? detailByPlace[placeName];
+/** FilterGroup options of both groups. */
+export const poolFilterOptions: Record<keyof PoolFilter, FilterOption[]> = { cat: optionsOf(catTag), pri: optionsOf(priorityTag) };
+
+function detailTexts(det?: Detail): string[] {
     if (!det) return [];
     const texts: string[] = [];
     for (const pair of det.info) texts.push(pair[0], pair[1]);
@@ -43,20 +33,18 @@ function detailTexts(placeName: string): string[] {
     return texts;
 }
 
-/** Match a single pool row against selected tag values (OR union). */
-export function matchesPoolTags(row: Pick<Row, "tags">, selected: string[]): boolean {
+/** Match a pool row against the selected tags of one group (OR within the group). */
+export function matchesPoolGroup(row: Pick<Row, "tags">, group: keyof PoolFilter, selected: string[]): boolean {
     if (selected.length === 0) return true;
-    return selected.some((v) =>
-        v === UNTAGGED_VALUE
-            ? row.tags.length === 0
-            : row.tags.some((t) => t.label === v),
-    );
+    const own = row.tags.filter((t) => t.label in POOL_TAGS[group]);
+    return selected.some((v) => (v === NONE_VALUE ? own.length === 0 : own.some((t) => t.label === v)));
 }
 
-/** Match a pool row against a search query across name, metadata, tags, and detail fields. */
+/** Match a pool row against a search query across name, metadata, tags, and the details of its place. */
 export function matchesPoolQuery(
     row: Pick<Row, "name" | "place" | "meta" | "tags">,
     query: string,
+    placeDetails: Record<string, Detail> = {},
 ): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -65,38 +53,22 @@ export function matchesPoolQuery(
         row.place,
         ...row.meta,
         ...row.tags.map((t) => t.label),
-        ...detailTexts(row.place),
+        ...detailTexts(placeDetails[row.place]),
     ];
     return fields.some((f) => f.toLowerCase().includes(q));
 }
 
-/** Filter pool rows by both selected tags and search query. */
+/** Filter pool rows: a row must match both tag groups and the search query. */
 export function filterPoolRows<T extends Pick<Row, "name" | "place" | "meta" | "tags">>(
     rows: T[],
-    selected: string[],
+    filter: PoolFilter,
     query = "",
+    placeDetails?: Record<string, Detail>,
 ): T[] {
-    const hasQuery = query.trim().length > 0;
-    if (selected.length === 0 && !hasQuery) return rows;
+    if (filter.cat.length === 0 && filter.pri.length === 0 && !query.trim()) return rows;
     return rows.filter(
-        (r) => matchesPoolTags(r, selected) && matchesPoolQuery(r, query),
+        (r) => matchesPoolGroup(r, "cat", filter.cat) && matchesPoolGroup(r, "pri", filter.pri) && matchesPoolQuery(r, query, placeDetails),
     );
-}
-
-/** Build FilterGroup options for all categories, priorities, and untagged items with live counts. */
-export function buildPoolFilterOptions(
-    rows: Pick<Row, "name" | "place" | "meta" | "tags">[],
-    query = "",
-): FilterOption[] {
-    const matched = query.trim()
-        ? rows.filter((r) => matchesPoolQuery(r, query))
-        : rows;
-    return POOL_TAG_DEFS.map((def) => ({
-        value: def.value,
-        label: def.label,
-        bg: def.bg,
-        count: matched.filter((r) => matchesPoolTags(r, [def.value])).length,
-    }));
 }
 
 /** Map a drop index within a filtered pool list back to an insertion index in the full pool. */

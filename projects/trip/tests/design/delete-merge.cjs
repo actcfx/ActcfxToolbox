@@ -184,7 +184,8 @@ const { chromium } = require('playwright');
     await dp.waitForTimeout(120);
     await dp.locator('.col [data-drag-id="ameyoko"]').hover();
     await dp.locator('.col [data-drag-id="ameyoko"] [aria-label="刪除行程"]').click({ force: true });
-    await dp.waitForTimeout(1100);
+    // 兩次刪除的動畫（時間都乘上 MOTION_SCALE 1.5）全部播完再檢查
+    await dp.waitForTimeout(1400);
     const d2Res = await dp.evaluate(() => {
         const leftover = document.querySelectorAll('.col [data-travel-merge], .col .compact.loading, .col .row.tload').length;
         const rem = [...document.querySelectorAll('.col [data-drag-id]')].map((x) => x.getAttribute('data-drag-id'));

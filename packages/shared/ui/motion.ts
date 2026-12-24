@@ -1,34 +1,59 @@
-// 跨工具共用的基礎動畫工具（曲線與時間對應 tokens.css 的 --ease、--ease-time）：
+// 跨工具共用的基礎動畫工具（曲線與時間的規則在 docs/DESIGN.md 第 7 節）：
 //   reflow                              列表排序位移（animate:reflow）
-//   popIn / popOut                      右欄浮窗水平滑入／滑出
+//   popSlide                            右欄浮窗水平滑入／滑出（transition:popSlide）
 //   sheetIn / sheetOut / scrimIn / scrimOut  手機底部面板與背景遮罩轉場
 //   dockSlide                           畫面側邊懸浮目標滑入／滑出
 //   revealCircle                        深淺主題切換的圓形擴散（View Transitions API）
 //   slideIn / slideOut / slideAway / slideBack  手機頁面與日期水平滑動轉場
+//   fadeZoom                            選單與對話框原地縮放淡入／淡出（transition:fadeZoom）
+//   swapLabel                           按鈕文字改變時，新文字從下方進入；回到原本的文字時從上方進入
 import { flushSync } from "svelte";
 import { flip } from "svelte/animate";
-import { easeTime, springEase, springOut } from "./spring";
+import { SETTLE_MS } from "./spring";
 
 export const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-// 曲線（CSS 的 linear()，不支援時退回 ease-out）、時間（毫秒）、「時間 曲線」（transition 用）
-export const ease = () => {
-    const s = cssVar("--ease", "");
-    return s && typeof CSS !== "undefined" && CSS.supports("transition-timing-function", s) ? s : "cubic-bezier(0.2, 0, 0, 1)";
-};
-export const dur = () => (parseFloat(cssVar("--ease-time", "0.47s")) || 0.47) * 1000;
-export const easeOf = () => `${cssVar("--ease-time", "0.47s")} ${ease()}`;
 export const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-// 手機原生合成曲線（對應 WebKit Core Animation 三次貝茲曲線，供底部面板、換頁、手機排序與側邊捷徑共用）
-export const SHEET_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+// 標準曲線（transitions.dev）：SMOOTH_OUT 是預設，SWAP_EASE 只用在同一個位置的內容替換；和 tokens.css 的 --ease-smooth-out、--ease-in-out 相同
+const SMOOTH_OUT_POINTS = [0.22, 1, 0.36, 1] as const;
+export const SMOOTH_OUT = `cubic-bezier(${SMOOTH_OUT_POINTS.join(", ")})`;
+export const SWAP_EASE = "ease-in-out";
+// 全部動畫的時間倍數：改這個數字就能一起調快或調慢（和 tokens.css 的 --motion-scale 相同，單元測試會檢查）
+export const MOTION_SCALE = 1.5;
+export const scaleMs = (ms: number) => Math.round(ms * MOTION_SCALE);
+// 標準時間（基準值是 transitions.dev 的 --duration-*，再乘上 MOTION_SCALE）：QUICK_MS 用在滑過、關閉和文字替換；FAST_MS 用在選單和對話框開啟、滑動底色、換頁和淡入淡出；
+//   MEDIUM_MS 用在關閉浮窗；SLOW_MS 用在開啟浮窗和底部面板、切換主題
+//   MOVE_MS 用在排序和拖移卡片（transitions.dev 的表格排序 --tsort-dur）
+export const QUICK_MS = scaleMs(150);
+export const FAST_MS = scaleMs(250);
+export const MEDIUM_MS = scaleMs(350);
+export const SLOW_MS = scaleMs(400);
+export const MOVE_MS = scaleMs(300);
+
+// 把 cubic-bezier 寫成 0～1 的函式（給 Svelte 的 transition 用）：用二分法找出時間 p 對應的曲線參數
+function bezier([x1, y1, x2, y2]: readonly [number, number, number, number]) {
+    const at = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
+    return (p: number) => {
+        if (p <= 0 || p >= 1) return Math.min(1, Math.max(0, p));
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 20; i++) {
+            const mid = (lo + hi) / 2;
+            if (at(x1, x2, mid) < p) lo = mid;
+            else hi = mid;
+        }
+        return at(y1, y2, (lo + hi) / 2);
+    };
+}
+export const smoothOut = bezier(SMOOTH_OUT_POINTS);
 
 const reflowAnims = new WeakMap<Element, Animation>();
 
 // 排序：列表的順序改變時，每一個項目從原本的位置滑到新的位置
 //   用法：{#each items as it (it.id)}<div animate:reflow>…</div>{/each}
-//   手機（.phone）改用原生兩端點 WAAPI 搭配 cubic-bezier，避免 Svelte flip 產生多組 60Hz 關鍵影格；電腦維持原本的 spring flip
+//   手機（.phone）改用原生兩端點 WAAPI 搭配 cubic-bezier，避免 Svelte flip 產生多組 60Hz 關鍵影格；電腦用 Svelte flip
 export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
     if (reducedMotion() || !rects.from.height || !rects.to.height) return { duration: 0 };
-    if (!node.closest(".phone")) return flip(node, rects, { duration: easeTime(), easing: springEase });
+    if (!node.closest(".phone")) return flip(node, rects, { duration: MOVE_MS, easing: smoothOut });
     const prev = reflowAnims.get(node);
     if (prev) {
         prev.cancel();
@@ -43,7 +68,7 @@ export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
             { transform: `translate3d(${dx}px, ${dy}px, 0)` },
             { transform: "translate3d(0, 0, 0)" },
         ],
-        { duration: dur(), easing: SHEET_EASE },
+        { duration: MOVE_MS, easing: SMOOTH_OUT },
     );
     reflowAnims.set(node, anim);
     const clear = () => {
@@ -54,28 +79,147 @@ export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
     return { duration: 0 };
 }
 
-function popSlide(node: HTMLElement, easing: (t: number) => number, out: boolean) {
-    return () => {
-        node.style.pointerEvents = out ? "none" : "";
-        const fromX = out ? new DOMMatrix(getComputedStyle(node).transform).m41 || 0 : 0;
-        if (out) for (const a of node.getAnimations()) a.cancel();
-        if (reducedMotion()) return { duration: 0 };
+// ---- 電腦資訊浮窗：從右邊滑進來／往右滑出去，關閉比開啟快 ----
+//   和 fadeZoom 一樣要用 transition:，中途反向時才會從目前的位置繼續；關閉期間 Svelte 會加上 inert，不擋點擊
+export function popSlide(node: HTMLElement) {
+    return (opts?: { direction: "in" | "out" }) => {
         const w = node.offsetWidth + 16;
         return {
-            duration: easeTime(),
-            easing,
-            css: (_t: number, u: number) => `transform: translate3d(${out ? fromX + (w - fromX) * u : u * w}px, 0, 0)`,
+            duration: reducedMotion() ? 0 : opts?.direction === "out" ? MEDIUM_MS : SLOW_MS,
+            easing: smoothOut,
+            css: (_t: number, u: number) => `transform: translate3d(${u * w}px, 0, 0)`,
         };
     };
 }
 
-// ---- 電腦資訊浮窗：從右邊滑進來／往右滑出去（滑出中不擋點擊，純合成屬性）----
-export const popIn = (node: HTMLElement) => popSlide(node, springEase, false);
-export const popOut = (node: HTMLElement) => popSlide(node, springOut, true);
+// ---- 下拉選單、對話框與背景：原地縮放並淡入淡出，關閉比開啟快 ----
+//   一定要用 transition:（不要拆成 in: 和 out:），關到一半再打開時才會從目前的大小和透明度繼續
+//   from：開啟時從多大開始；to：關閉時縮到多大（1 表示不縮放，沒有指定時和 from 相同）
+//   fade：是否改變透明度（外層已經淡出時設成 false，避免重複變淡）
+//   關閉期間 Svelte 會加上 inert，所以不會擋住底下的點擊
+export const ZOOM_IN_MS = FAST_MS;
+export const ZOOM_OUT_MS = QUICK_MS;
+export function fadeZoom(_node: Element, { from = 0.97, to = from, fade = true }: { from?: number; to?: number; fade?: boolean } = {}) {
+    // 目前這段動畫在進度 t 時的大小；中途反向時，新的一段從這個大小接著走
+    let scaleAt: ((t: number) => number) | undefined;
+    return (opts?: { direction: "in" | "out" }) => {
+        const out = opts?.direction === "out";
+        const prev = scaleAt;
+        const end = out ? to : 1;
+        let t0: number | undefined;
+        let s0 = 1;
+        const scale = (t: number) => {
+            // 第一次呼叫的 t 就是這一段的起點
+            if (t0 === undefined) {
+                t0 = t;
+                s0 = prev ? prev(t) : out ? 1 : from;
+            }
+            const span = (out ? 0 : 1) - t0;
+            return span ? s0 + ((end - s0) * (t - t0)) / span : end;
+        };
+        scaleAt = scale;
+        return {
+            duration: reducedMotion() ? 0 : out ? ZOOM_OUT_MS : ZOOM_IN_MS,
+            easing: smoothOut,
+            css: (t: number) => `${fade ? `opacity: ${t};` : ""}${from === 1 && to === 1 ? "" : `transform: scale(${scale(t)});`}`,
+        };
+    };
+}
 
-// ---- 手機底部面板（BottomSheet）：短距離上浮（40px）＋ 微縮放（0.97→1）＋ 淡入，搭配原生 Core Animation 曲線；手動拖移關閉維持跟手滑到底 ----
-export const SHEET_IN_MS = 440;
-export const SHEET_OUT_MS = 240;
+// ---- 按鈕文字替換：舊文字往上 4px 模糊淡出，完全離開後新文字才從下方 4px 進入；按鈕寬度在舊文字離開時跟著改變 ----
+//   back：回到原本的文字，方向相反（舊文字往下離開，新文字從上方進入）
+//   在畫面更新之後呼叫：label 是文字的元素（已經是新文字），before 是舊文字；label 的上一層要是 position: relative
+//   連續改變時，從目前的寬度和透明度接著播放
+export const SWAP_MS = QUICK_MS;
+const SWAP_SHIFT = 4;
+// 動畫期間文字四周的留白：.t 把文字框裁到大寫字母的高度，中文字會超出；Safari 播放 filter 時只畫框內的部分，沒有留白時上下會被切掉
+const SWAP_PAD = 8;
+const swaps = new WeakMap<HTMLElement, () => void>();
+
+// 按鈕寬度：沿著 SMOOTH_OUT 走，但每次只改變 2 個實體像素，和終點的差永遠是整數步
+//   按鈕置中時左右各走 1 個實體像素。直接用連續的寬度，邊緣會停在差不到 1px 的地方，到最後才跳過去
+function widthSteps(from: number, to: number, ms: number): Keyframe[] {
+    const step = 2 / (window.devicePixelRatio || 1);
+    const frames: Keyframe[] = [{ width: `${from}px`, offset: 0, easing: "steps(1)" }];
+    let last = NaN;
+    const n = Math.ceil(ms / 4);
+    for (let i = 1; i < n; i++) {
+        const left = Math.round(((from - to) * (1 - smoothOut(i / n))) / step);
+        if (left !== last) frames.push({ width: `${to + left * step}px`, offset: i / n, easing: "steps(1)" });
+        last = left;
+    }
+    frames.push({ width: `${to}px`, offset: 1 });
+    return frames;
+}
+
+export function swapLabel(label: HTMLElement, before: string, back = false) {
+    const shift = back ? -SWAP_SHIFT : SWAP_SHIFT;
+    const box = label.parentElement;
+    if (!box) return;
+    const running = swaps.has(label);
+    const op = running ? getComputedStyle(label).opacity : "1";
+    const midWidth = running ? box.getBoundingClientRect().width : 0;
+    swaps.get(label)?.();
+    if (reducedMotion() || !box.offsetWidth) return;
+
+    // 舊文字只用來播放離開的動畫，不讓螢幕報讀和點擊碰到
+    const ghost = label.cloneNode(false) as HTMLElement;
+    ghost.textContent = before;
+    ghost.setAttribute("aria-hidden", "true");
+    const toWidth = box.getBoundingClientRect().width;
+    label.style.display = "none";
+    label.after(ghost);
+    const fromWidth = midWidth || box.getBoundingClientRect().width;
+    label.style.display = "";
+    const alone = box.childElementCount === 2;
+    ghost.style.cssText = `position: absolute; pointer-events: none; padding: ${SWAP_PAD}px; left: ${alone ? "50%" : `${label.offsetLeft - SWAP_PAD}px`}; top: ${label.offsetTop - SWAP_PAD}px`;
+    // 負的 margin 抵銷留白，按鈕的大小和文字的位置都不變
+    Object.assign(label.style, { padding: `${SWAP_PAD}px`, margin: `${-SWAP_PAD}px` });
+
+    const x = alone ? "-50%" : "0";
+    const easing = SWAP_EASE;
+    const total = SWAP_MS * 2;
+    const anims = [
+        ghost.animate(
+            [
+                { opacity: op, transform: `translate(${x}, 0)`, filter: "blur(0)" },
+                { opacity: 0, transform: `translate(${x}, ${-shift}px)`, filter: "blur(2px)" },
+            ],
+            { duration: SWAP_MS, easing, fill: "forwards" },
+        ),
+        label.animate(
+            [
+                { opacity: 0, filter: "blur(2px)" },
+                { opacity: 1, filter: "blur(0)" },
+            ],
+            { duration: SWAP_MS, delay: SWAP_MS, easing, fill: "backwards" },
+        ),
+        // 位移用 SMOOTH_OUT：最後 1px 在文字還很淡時就走完，不會在變清楚之後才跳一下
+        label.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], {
+            duration: SWAP_MS,
+            delay: SWAP_MS,
+            easing: SMOOTH_OUT,
+            fill: "backwards",
+        }),
+    ];
+    if (Math.abs(fromWidth - toWidth) >= 0.5)
+        anims.push(box.animate(widthSteps(fromWidth, toWidth, total), { duration: total }));
+    const stop = () => {
+        for (const a of anims) a.cancel();
+        ghost.remove();
+        Object.assign(label.style, { padding: "", margin: "" });
+        if (swaps.get(label) === stop) swaps.delete(label);
+    };
+    swaps.set(label, stop);
+    anims[1].onfinish = stop;
+}
+
+// ---- 手機底部面板（BottomSheet）：短距離上浮（40px）＋ 微縮放（0.97→1）＋ 淡入；關閉是同一套動畫倒過來，時間比較短；手動拖移關閉維持跟手滑到底 ----
+export const SHEET_IN_MS = SLOW_MS;
+const SHEET_FADE_IN_MS = FAST_MS;
+export const SHEET_OUT_MS = FAST_MS;
+// 開啟時淡入在前面的 SHEET_FADE_IN_MS 完成；關閉時倒過來，淡出放在最後同樣比例的時間，才看得到面板沿原路退回
+const SHEET_FADE_OUT_MS = Math.round((SHEET_OUT_MS * SHEET_FADE_IN_MS) / SHEET_IN_MS);
 const SHEET_LIFT = 40;
 const SHEET_CLOSED_TR = `translate3d(0, ${SHEET_LIFT}px, 0) scale(0.97)`;
 
@@ -126,7 +270,7 @@ export function sheetIn(node: HTMLElement, opts: { fromTr: string | null; fromOp
         node.style.transform = opts.fromTr === "none" ? "translate3d(0, 0, 0)" : opts.fromTr;
         node.style.opacity = String(Math.max(0, Math.min(1, opts.fromOp)));
         void node.offsetWidth;
-        node.style.transition = `transform ${SHEET_IN_MS}ms ${SHEET_EASE}, opacity 320ms ${SHEET_EASE}`;
+        node.style.transition = `transform ${SHEET_IN_MS}ms ${SMOOTH_OUT}, opacity ${SHEET_FADE_IN_MS}ms ${SMOOTH_OUT}`;
         node.style.transform = "translate3d(0, 0, 0) scale(1)";
         node.style.opacity = "1";
         trackTransition(node, "transform", SHEET_IN_MS);
@@ -162,7 +306,7 @@ export function sheetIn(node: HTMLElement, opts: { fromTr: string | null; fromOp
         raf2 = requestAnimationFrame(() => {
             raf2 = 0;
             if (!node.isConnected) return;
-            node.style.transition = `transform ${SHEET_IN_MS}ms ${SHEET_EASE}, opacity 320ms ${SHEET_EASE}`;
+            node.style.transition = `transform ${SHEET_IN_MS}ms ${SMOOTH_OUT}, opacity ${SHEET_FADE_IN_MS}ms ${SMOOTH_OUT}`;
             node.style.transform = "translate3d(0, 0, 0) scale(1)";
             node.style.opacity = "1";
             stopTr = trackTransition(node, "transform", SHEET_IN_MS);
@@ -181,7 +325,7 @@ export function scrimIn(node: HTMLElement, opts: { fromOp: number; delayPaint?: 
         node.style.opacity = "";
         return { duration: 0 };
     }
-    const ms = 360;
+    const ms = SHEET_IN_MS;
     if (opts.delayPaint) {
         node.style.transition = "none";
         node.style.opacity = String(from);
@@ -211,7 +355,7 @@ export function scrimIn(node: HTMLElement, opts: { fromOp: number; delayPaint?: 
             raf2 = requestAnimationFrame(() => {
                 raf2 = 0;
                 if (!node.isConnected) return;
-                node.style.transition = `opacity ${ms}ms ${SHEET_EASE}`;
+                node.style.transition = `opacity ${ms}ms ${SMOOTH_OUT}`;
                 node.style.opacity = "1";
                 stopTr = trackTransition(node, "opacity", ms);
                 sheetMotions.set(node, cancel);
@@ -222,7 +366,7 @@ export function scrimIn(node: HTMLElement, opts: { fromOp: number; delayPaint?: 
     node.style.transition = "none";
     node.style.opacity = String(from);
     void node.offsetWidth;
-    node.style.transition = `opacity ${ms}ms ${SHEET_EASE}`;
+    node.style.transition = `opacity ${ms}ms ${SMOOTH_OUT}`;
     node.style.opacity = "1";
     trackTransition(node, "opacity", ms);
     return { duration: ms };
@@ -244,7 +388,7 @@ export function sheetOut(node: HTMLElement, get: () => { from: number; to: numbe
             node.style.transform = tr === "none" ? "translate3d(0, 0, 0)" : tr;
             node.style.opacity = String(Math.max(0, Math.min(1, op)));
             void node.offsetWidth;
-            node.style.transition = `transform ${SHEET_OUT_MS}ms ${SHEET_EASE}, opacity ${SHEET_OUT_MS}ms ${SHEET_EASE}`;
+            node.style.transition = `transform ${SHEET_OUT_MS}ms ${SMOOTH_OUT}, opacity ${SHEET_FADE_OUT_MS}ms ${SMOOTH_OUT} ${SHEET_OUT_MS - SHEET_FADE_OUT_MS}ms`;
             node.style.transform = SHEET_CLOSED_TR;
             node.style.opacity = "0";
             trackTransition(node, "transform", SHEET_OUT_MS);
@@ -260,7 +404,7 @@ export function sheetOut(node: HTMLElement, get: () => { from: number; to: numbe
             const w = (2 * Math.PI) / 0.35;
             const A = from - to;
             const B = v + w * A;
-            const maxT = easeTime() / 1000;
+            const maxT = SETTLE_MS / 1000;
             const yAt = (sec: number) => to + (A + B * sec) * Math.exp(-w * sec);
             let T = maxT;
             for (let s = 0.18; s <= maxT; s += 0.01) {
@@ -299,7 +443,7 @@ export function sheetOut(node: HTMLElement, get: () => { from: number; to: numbe
         node.style.transition = "none";
         node.style.transform = `translate3d(0, ${snapPx(from)}px, 0)`;
         void node.offsetWidth;
-        node.style.transition = `transform ${SHEET_IN_MS}ms ${SHEET_EASE}`;
+        node.style.transition = `transform ${SHEET_IN_MS}ms ${SMOOTH_OUT}`;
         node.style.transform = `translate3d(0, ${snapPx(to)}px, 0)`;
         trackTransition(node, "transform", SHEET_IN_MS);
         return { duration: SHEET_IN_MS };
@@ -322,7 +466,7 @@ export function scrimOut(node: HTMLElement, get: () => number | { op: number; ms
         node.style.transition = "none";
         node.style.opacity = String(from);
         void node.offsetWidth;
-        node.style.transition = `opacity ${ms}ms ${SHEET_EASE}`;
+        node.style.transition = `opacity ${ms}ms ${SMOOTH_OUT}`;
         node.style.opacity = "0";
         trackTransition(node, "opacity", ms);
         return { duration: ms };
@@ -330,7 +474,8 @@ export function scrimOut(node: HTMLElement, get: () => number | { op: number; ms
 }
 
 // ---- 畫面側邊懸浮目標（DragDock 等）：從畫面側邊水平滑入／滑出（原生兩端點 cubic-bezier 曲線與預先光柵化）----
-const DOCK_MS = 240;
+const DOCK_IN_MS = FAST_MS;
+const DOCK_OUT_MS = QUICK_MS;
 const DOCK_SHIFT = 20;
 const dockMotions = new WeakMap<HTMLElement, () => void>();
 
@@ -404,18 +549,18 @@ export function dockSlide(node: HTMLElement, opts: { dir: number; out: boolean }
         node.style.transform = fromTr === "none" ? restTr : fromTr;
         node.style.opacity = String(fromOp);
         void node.offsetWidth;
-        node.style.transition = `transform ${DOCK_MS}ms ${SHEET_EASE}, opacity ${DOCK_MS}ms ${SHEET_EASE}`;
+        node.style.transition = `transform ${DOCK_OUT_MS}ms ${SMOOTH_OUT}, opacity ${DOCK_OUT_MS}ms ${SMOOTH_OUT}`;
         node.style.transform = edgeTr;
         node.style.opacity = "0";
         trackDock(
             node,
-            DOCK_MS,
+            DOCK_OUT_MS,
             () => {},
             () => {
                 node.style.transition = "";
             },
         );
-        return { duration: DOCK_MS };
+        return { duration: DOCK_OUT_MS };
     }
     node.style.willChange = "transform, opacity";
     if (wasActive) {
@@ -423,18 +568,18 @@ export function dockSlide(node: HTMLElement, opts: { dir: number; out: boolean }
         node.style.transform = fromTr === "none" ? edgeTr : fromTr;
         node.style.opacity = String(fromOp);
         void node.offsetWidth;
-        node.style.transition = `transform ${DOCK_MS}ms ${SHEET_EASE}, opacity ${DOCK_MS}ms ${SHEET_EASE}`;
+        node.style.transition = `transform ${DOCK_IN_MS}ms ${SMOOTH_OUT}, opacity ${DOCK_IN_MS}ms ${SMOOTH_OUT}`;
         node.style.transform = restTr;
         node.style.opacity = "1";
         trackDock(
             node,
-            DOCK_MS,
+            DOCK_IN_MS,
             () => clearDockStyle(node),
             () => {
                 node.style.transition = "";
             },
         );
-        return { duration: DOCK_MS };
+        return { duration: DOCK_IN_MS };
     }
     // 首次出現先在畫面邊緣外完成一次排版與光柵化，下一個繪製幀再滑入淡入
     node.style.transition = "none";
@@ -470,12 +615,12 @@ export function dockSlide(node: HTMLElement, opts: { dir: number; out: boolean }
                 clearDockStyle(node);
                 return;
             }
-            node.style.transition = `transform ${DOCK_MS}ms ${SHEET_EASE}, opacity ${DOCK_MS}ms ${SHEET_EASE}`;
+            node.style.transition = `transform ${DOCK_IN_MS}ms ${SMOOTH_OUT}, opacity ${DOCK_IN_MS}ms ${SMOOTH_OUT}`;
             node.style.transform = restTr;
             node.style.opacity = "1";
             stopTr = trackDock(
                 node,
-                DOCK_MS,
+                DOCK_IN_MS,
                 () => {
                     stopTr = null;
                     if (dockMotions.get(node) === abort) dockMotions.delete(node);
@@ -490,14 +635,31 @@ export function dockSlide(node: HTMLElement, opts: { dir: number; out: boolean }
             dockMotions.set(node, abort);
         });
     });
-    return { duration: DOCK_MS + 40 };
+    return { duration: DOCK_IN_MS + 40 };
 }
 
 // ---- 深淺主題切換：從按下的元件往外擴散成圓形覆蓋全頁（View Transitions API）----
+//   apply 切換主題，再呼叫一次要能切回來。動畫中再按一次時，圓從目前的大小收回去（收完再 apply 一次），不會跳成整片新顏色
+const REVEAL = "::view-transition-new(root)";
+let revealing: (() => void) | null = null;
+
+// 切換的瞬間關掉元件自己的換色動畫（tokens.css 的 data-instant），不然新畫面裡的卡片和按鈕會從舊顏色慢慢變過來
+function applyInstant(apply: () => void) {
+    const root = document.documentElement;
+    root.dataset.instant = "";
+    apply();
+    void document.body.offsetWidth;
+    delete root.dataset.instant;
+}
+
 export function revealCircle(origin: Element | null | undefined, apply: () => void) {
     const root = document.documentElement;
+    if (revealing) {
+        revealing();
+        return;
+    }
     if (!document.startViewTransition || reducedMotion()) {
-        apply();
+        applyInstant(apply);
         return;
     }
     // 圓心：按鈕中心（鍵盤操作時一樣對齊按鈕）；沒有來源元素時從右上角展開
@@ -505,12 +667,63 @@ export function revealCircle(origin: Element | null | undefined, apply: () => vo
     const x = btn ? btn.left + btn.width / 2 : innerWidth;
     const y = btn ? btn.top + btn.height / 2 : 0;
     const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const t = document.startViewTransition(apply);
-    t.ready.then(() => {
-        root.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-            { duration: dur(), easing: ease(), pseudoElement: "::view-transition-new(root)" },
+    const circle = (radius: number) => `circle(${radius}px at ${x}px ${y}px)`;
+    // 展開由 CSS 的 reveal-circle 播放：新畫面第一次畫出來時就已經裁成 0，不會先閃一下整片新顏色
+    root.style.setProperty("--reveal-from", circle(0));
+    root.style.setProperty("--reveal-to", circle(r));
+    root.dataset.reveal = "";
+
+    let open = true;
+    let anim: Animation | null = null;
+    let ready = false;
+    const turn = () => {
+        const from = getComputedStyle(root, REVEAL).clipPath;
+        const prev = anim;
+        const cur = root.animate(
+            { clipPath: [from === "none" ? circle(open ? 0 : r) : from, circle(open ? r : 0)] },
+            { duration: SLOW_MS, easing: SMOOTH_OUT, fill: "forwards", pseudoElement: REVEAL },
         );
+        anim = cur;
+        prev?.cancel();
+        // 收完時畫面上全是舊畫面，這時把主題換回來，接著拿掉動畫層就看不出差別
+        cur.finished.then(() => {
+            if (anim !== cur) return;
+            if (!open) applyInstant(apply);
+            // fill 會讓動畫層一直留著，所以主動結束
+            t.skipTransition();
+        }, () => {});
+    };
+    revealing = () => {
+        open = !open;
+        if (ready) turn();
+    };
+    // 動畫中點擊會落在 <html> 上，不會到按鈕：點在按鈕的位置時轉給按鈕
+    const onClick = (e: MouseEvent) => {
+        if (!btn || e.target !== root) return;
+        if (e.clientX >= btn.left && e.clientX <= btn.right && e.clientY >= btn.top && e.clientY <= btn.bottom) (origin as HTMLElement).click();
+    };
+    document.addEventListener("click", onClick);
+
+    const t = document.startViewTransition(() => applyInstant(apply));
+    t.ready.then(
+        () => {
+            ready = true;
+            if (!open) turn();
+        },
+        (error) => {
+            // 分頁在背景等情況會略過動畫：主題已經切換；這段時間又按過一次的話，切回來
+            if (!open) applyInstant(apply);
+            if (error.name !== "AbortError" && error.name !== "InvalidStateError") throw error;
+        },
+    );
+    t.finished.finally(() => {
+        revealing = null;
+        // 反向時的動畫有 fill，不取消的話會留到下一次切換
+        anim?.cancel();
+        document.removeEventListener("click", onClick);
+        delete root.dataset.reveal;
+        root.style.removeProperty("--reveal-from");
+        root.style.removeProperty("--reveal-to");
     });
 }
 
@@ -530,12 +743,36 @@ function hideLeavingSlots(node: HTMLElement) {
     }
 }
 
-// ---- 手機換頁、換日期：短距離水平滑動（36px）搭配淡入淡出，原生兩端點 cubic-bezier 曲線與預先光柵化 ----
+// ---- 電腦換頁、換日期的舊內容（transitions.dev 的 page side-by-side）：固定在原本的位置，往反方向滑 8px、變模糊並淡出 ----
+//   新內容用 tokens.css 的 .page-in 同時進來；外層要 position: relative。dir：1 往後（舊內容往左），-1 往前，0 直接消失
+//   要用 out:（不要用 transition:），參數可以傳函式，換頁時才讀方向
+export function pageOut(node: HTMLElement, opts: { dir: number } | (() => { dir: number })) {
+    const { dir } = typeof opts === "function" ? opts() : opts;
+    if (!dir || reducedMotion()) return { duration: 0 };
+    Object.assign(node.style, {
+        position: "absolute",
+        top: `${node.offsetTop}px`,
+        left: `${node.offsetLeft}px`,
+        width: `${node.offsetWidth}px`,
+        height: `${node.offsetHeight}px`,
+        margin: "0",
+        pointerEvents: "none",
+    });
+    return {
+        duration: FAST_MS,
+        easing: smoothOut,
+        css: (t: number, u: number) => `opacity: ${t}; transform: translate3d(${-dir * PAGE_SHIFT * u}px, 0, 0); filter: blur(${PAGE_BLUR * u}px)`,
+    };
+}
+
+// ---- 手機換頁、換日期（transitions.dev 的 page side-by-side）：新頁滑進來 8px、模糊 3px 變清楚並淡入；舊頁同時往反方向滑 8px、變模糊並淡出 ----
 //   dir：1 往後（從右進、往左出），-1 往前（從左進、往右出），0 不滑
-const SLIDE_SHIFT = 36;
-export const SLIDE_IN_MS = 380;
-const SLIDE_IN_OP_MS = 300;
-export const SLIDE_OUT_MS = 280;
+export const PAGE_SHIFT = 8;
+export const PAGE_BLUR = 3;
+const SLIDE_SHIFT = PAGE_SHIFT;
+const BLUR = `blur(${PAGE_BLUR}px)`;
+export const SLIDE_IN_MS = FAST_MS;
+export const SLIDE_OUT_MS = FAST_MS;
 
 type SlideOutOpts = number | { dir: number; top?: number };
 
@@ -550,6 +787,7 @@ function clearSlideStyle(node: HTMLElement) {
     node.style.transition = "";
     node.style.transform = "";
     node.style.opacity = "";
+    node.style.filter = "";
     node.style.willChange = "";
     node.style.zIndex = "";
 }
@@ -583,13 +821,17 @@ function trackSlide(node: HTMLElement, total: number, onFinish: () => void, onCa
     return abort;
 }
 
+const slideTr = (ms: number) => `transform ${ms}ms ${SMOOTH_OUT}, opacity ${ms}ms ${SMOOTH_OUT}, filter ${ms}ms ${SMOOTH_OUT}`;
+
 function runSlideEnter(node: HTMLElement, dir: number, fromLeave: boolean) {
     let fromTr = "none";
     let fromOp = 0;
+    let fromBlur = BLUR;
     if (fromLeave) {
         const cs = getComputedStyle(node);
         fromTr = cs.transform;
         fromOp = Math.max(0, Math.min(1, parseFloat(cs.opacity) || 0));
+        fromBlur = cs.filter === "none" ? "blur(0px)" : cs.filter;
     }
     cancelSlide(node);
     node.classList.remove("leaving", "off");
@@ -599,16 +841,18 @@ function runSlideEnter(node: HTMLElement, dir: number, fromLeave: boolean) {
         clearSlideStyle(node);
         return 0;
     }
-    node.style.willChange = "transform, opacity";
+    node.style.willChange = "transform, opacity, filter";
     node.style.zIndex = "1";
     if (fromLeave) {
         node.style.transition = "none";
         node.style.transform = fromTr === "none" ? `translate3d(${dir * SLIDE_SHIFT}px, 0, 0)` : fromTr;
         node.style.opacity = String(fromOp);
+        node.style.filter = fromBlur;
         void node.offsetWidth;
-        node.style.transition = `transform ${SLIDE_IN_MS}ms ${SHEET_EASE}, opacity ${SLIDE_IN_OP_MS}ms ${SHEET_EASE}`;
+        node.style.transition = slideTr(SLIDE_IN_MS);
         node.style.transform = "translate3d(0, 0, 0)";
         node.style.opacity = "1";
+        node.style.filter = "blur(0px)";
         trackSlide(
             node,
             SLIDE_IN_MS,
@@ -619,10 +863,11 @@ function runSlideEnter(node: HTMLElement, dir: number, fromLeave: boolean) {
         );
         return SLIDE_IN_MS;
     }
-    // 初次掛載或自 off 恢復時，先在目標旁 36px 處完成一次排版與光柵化，下一個繪製幀再滑入淡入
+    // 初次掛載或自 off 恢復時，先在目標旁 8px 處完成一次排版與光柵化，下一個繪製幀再滑入淡入
     node.style.transition = "none";
     node.style.transform = `translate3d(${dir * SLIDE_SHIFT}px, 0, 0)`;
     node.style.opacity = "0";
+    node.style.filter = BLUR;
     let raf1 = 0;
     let raf2 = 0;
     let stopTr: (() => void) | null = null;
@@ -653,9 +898,10 @@ function runSlideEnter(node: HTMLElement, dir: number, fromLeave: boolean) {
                 clearSlideStyle(node);
                 return;
             }
-            node.style.transition = `transform ${SLIDE_IN_MS}ms ${SHEET_EASE}, opacity ${SLIDE_IN_OP_MS}ms ${SHEET_EASE}`;
+            node.style.transition = slideTr(SLIDE_IN_MS);
             node.style.transform = "translate3d(0, 0, 0)";
             node.style.opacity = "1";
+            node.style.filter = "blur(0px)";
             stopTr = trackSlide(
                 node,
                 SLIDE_IN_MS,
@@ -692,15 +938,16 @@ function runSlideLeave(node: HTMLElement, dir: number, top: number, onFinish?: (
         onFinish?.();
         return 0;
     }
-    node.style.willChange = "transform, opacity";
+    node.style.willChange = "transform, opacity, filter";
     node.style.zIndex = "0";
     node.style.transition = "none";
     node.style.transform = fromTr === "none" ? "translate3d(0, 0, 0)" : fromTr;
     node.style.opacity = String(fromOp);
     void node.offsetWidth;
-    node.style.transition = `transform ${SLIDE_OUT_MS}ms ${SHEET_EASE}, opacity ${SLIDE_OUT_MS}ms ${SHEET_EASE}`;
+    node.style.transition = slideTr(SLIDE_OUT_MS);
     node.style.transform = `translate3d(${-dir * SLIDE_SHIFT}px, 0, 0)`;
     node.style.opacity = "0";
+    node.style.filter = BLUR;
     trackSlide(
         node,
         SLIDE_OUT_MS,

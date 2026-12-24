@@ -1,9 +1,9 @@
-// 後端同步測試：建立行程 → 兩個可編輯連線互相同步 → 唯讀連線的修改不會傳出去 → 錯誤的 key 被拒絕 → 快照與行事曆
-// 用法：先開 npx wrangler dev --port 8787（在 repo 根目錄），再執行 node projects/trip/tests/e2e/sync-api.mjs [http://127.0.0.1:8787]
+// 後端同步測試：建立行程 → 兩個可編輯連線互相同步 → 唯讀連線的修改不會傳出去 → 錯誤的 key 被拒絕 → HTTP 備用讀取 → 快照與行事曆
+// 用法：先開 npx wrangler dev（在 repo 根目錄），再執行 node projects/trip/tests/e2e/sync-api.mjs [http://127.0.0.1:3999]
 import * as Y from "yjs";
 import YProvider from "y-partyserver/provider";
 
-const base = process.argv[2] ?? "http://127.0.0.1:8787";
+const base = process.argv[2] ?? "http://127.0.0.1:3999";
 const host = new URL(base).host;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -67,6 +67,15 @@ if (snaps.length) {
     const d = new Y.Doc();
     Y.applyUpdate(d, bin);
     check(d.getMap("trip").get("title") === "A 寫的", "快照內容正確");
+}
+// 不能用 WebSocket 時的備用讀取：HTTP 拿到的狀態和連線中的文件一樣
+{
+    const r = await fetch(`${base}/trip/api/room/${id}/state?k=${viewSecret}`);
+    const doc = new Y.Doc();
+    if (r.ok) Y.applyUpdate(doc, new Uint8Array(await r.arrayBuffer()));
+    check(r.ok && doc.getMap("trip").get("title") === a.doc.getMap("trip").get("title"), "唯讀 key 可以用 HTTP 讀到目前的文件（/state）");
+    const bad = await fetch(`${base}/trip/api/room/${id}/state?k=wrongwrongwrongwrong`);
+    check(bad.status === 403, "錯誤的 key 不能用 HTTP 讀文件");
 }
 const forbidden = await fetch(`${base}/trip/api/room/${id}/snapshots?k=wrongwrongwrongwrong`);
 check(forbidden.status === 403, "錯誤的 key 不能讀快照");

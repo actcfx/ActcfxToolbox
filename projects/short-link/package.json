@@ -1,0 +1,21 @@
+{
+    "name": "@toolbox/short-link",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "astro dev",
+        "build": "astro build",
+        "astro": "astro",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "@astrojs/svelte": "^9.1.6",
+        "@fontsource-variable/m-plus-2": "^5.3.1",
+        "@toolbox/shared": "*",
+        "astro": "^7.4.13",
+        "svelte": "^5.59.1"
+    },
+    "devDependencies": {
+        "vitest": "^5.1.2"
+    }
+}

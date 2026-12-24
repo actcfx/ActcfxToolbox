@@ -130,6 +130,13 @@ export class TripRoom extends YServer<Env> {
 
         if (path === "/auth") return Response.json({ role });
 
+        // 目前的 Yjs 狀態（二進位）：瀏覽器不能用 WebSocket 時的備用讀取方式（例如 AI 聊天服務內建的瀏覽器）
+        if (path === "/state") {
+            return new Response(Y.encodeStateAsUpdate(this.document), {
+                headers: { "content-type": "application/octet-stream", "cache-control": "no-store" },
+            });
+        }
+
         if (path === "/snapshots") {
             const rows = this.ctx.storage.sql
                 .exec<{ id: number; at: number; size: number; summary: string }>("SELECT id, at, size, summary FROM snapshots ORDER BY id DESC")

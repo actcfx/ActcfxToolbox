@@ -1,0 +1,732 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和摘要 1`] = `
+[
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
+        "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
+      ],
+      [
+        "{"text":"1 小時","legs":["步行・5 分","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K","步行・5 分"]}",
+        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true,"delayable":true}",
+      ],
+      [
+        "{"text":"8 分","legs":["步行 8 分"]}",
+        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
+      ],
+      [
+        "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
+        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
+        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
+      ],
+      [
+        "{"text":"15 分","legs":["大眾運輸 15 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"淺草站前飯店","time":"18:53","name":"淺草站前飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "淺草站前飯店",
+        "time": "18:53",
+      },
+    ],
+    "stats": [
+      "行程數 3",
+      "出發 12:00",
+      "回飯店 18:53",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"淺草站前飯店","time":"09:00","name":"淺草站前飯店","meta":["出發"],"actions":true,"editOnly":true}",
+      ],
+      [
+        "{"text":"20 分","legs":["步行 20 分"]}",
+        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","delayed":true,"newTime":"09:50","newEnd":"10:50","tags":["景點"],"canDelay":true}",
+      ],
+      [
+        "{"text":"12 分","legs":["步行 12 分"]}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"actions":true,"delayable":true,"delayed":true,"newTime":"11:02","newEnd":"12:02","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","delayed":true,"newTime":"12:07","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
+      ],
+      [
+        "{"text":"8 分","legs":["大眾運輸 8 分"]}",
+        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"提前 10 分到","pre":true}",
+        "{"id":"lunch","kind":"plain","place":"午餐訂位","time":"12:00","end":"13:00","name":"午餐訂位","fixed":true,"hold":10,"lead":10,"meta":["停留 1 小時"],"actions":true,"missBy":25,"missed":true,"lateKey":"D2:ueno","tags":["美食","預約"],"canDelay":true}",
+      ],
+      [
+        "{"text":"10 分","legs":["大眾運輸 10 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"淺草站前飯店","time":"13:10","name":"淺草站前飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "淺草站前飯店",
+        "time": "09:00",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "淺草站前飯店",
+        "time": "13:10",
+      },
+    ],
+    "stats": [
+      "行程數 3",
+      "出發 09:00",
+      "回飯店 13:10",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"淺草站前飯店","time":"11:00","name":"淺草站前飯店","meta":["退房"],"actions":true,"editOnly":true}",
+        "{"id":"hotel-am","kind":"wait","place":"淺草站前飯店","time":"11:15","name":"辦理退房 15 分"}",
+      ],
+      [
+        "{"text":"30 分","legs":["大眾運輸 30 分"]}",
+        "{"id":"in2","kind":"plain","place":"新宿東口飯店","time":"15:00","end":"15:15","name":"入住 新宿東口飯店","fixed":true,"lead":0,"actions":true}",
+      ],
+      [
+        "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
+        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
+        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
+      ],
+      [
+        "{"text":"5 分","legs":["步行 5 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"新宿東口飯店","time":"16:35","name":"新宿東口飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "淺草站前飯店",
+        "time": "11:00",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "新宿東口飯店",
+        "time": "16:35",
+      },
+    ],
+    "stats": [
+      "行程數 1",
+      "出發 11:15",
+      "回飯店 16:35",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"新宿東口飯店","time":"08:30","name":"新宿東口飯店","meta":["出發"],"actions":true,"editOnly":true}",
+      ],
+      [
+        "{"text":"1 小時 12 分","legs":["地鐵 東京 Metro 丸之內線・新宿三丁目 → 東京・08:30–08:46・16 分","東京轉乘 8 分 → 新幹線 東海道新幹線 こだま 709・東京 → 新橫濱・08:54–09:12・18 分・下班車 09:03–09:21 ひかり 505","橫濱轉乘 6 分 → 火車 JR 橫須賀線・橫濱 → 鎌倉・09:18–09:42・24 分"]}",
+        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
+      ],
+      [
+        "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
+        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
+        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
+      ],
+      [
+        "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
+        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:10","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
+        "{"id":"yokohama","kind":"wait","place":"橫濱紅磚倉庫","time":"15:20","name":"買伴手禮 10 分"}",
+      ],
+      [
+        "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
+        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"delayable":true,"lateKey":"D4:popup_shop","delayed":true,"newTime":"16:13","newEnd":"16:40","tags":["購物"],"canDelay":true}",
+        "{"id":"popup_shop","kind":"wait","place":"原宿快閃市集（待確認位置）","time":"16:35","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
+      ],
+      [
+        "{"text":"10 分","legs":["步行 10 分"]}",
+        "{"id":"shibuya_sky","kind":"plain","place":"SHIBUYA SKY 展望台","time":"16:45","end":"17:45","name":"SHIBUYA SKY 展望台","fixed":true,"hold":15,"lead":0,"meta":["停留 1 小時"],"actions":true,"missBy":5,"tight":true,"lateKey":"D4:popup_shop","tags":["景點","必去","預約"],"canDelay":true}",
+      ],
+      [
+        "{"text":"12 分","legs":["JR 山手線・澀谷 → 新宿・7 分","步行・5 分"]}",
+        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"delayable":true,"tags":["其他"]}",
+      ],
+      [
+        "{"text":"6 分","legs":["步行 6 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"新宿東口飯店","time":"18:48","name":"新宿東口飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "新宿東口飯店",
+        "time": "08:30",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "新宿東口飯店",
+        "time": "18:48",
+      },
+    ],
+    "stats": [
+      "行程數 6",
+      "出發 08:30",
+      "回飯店 18:48",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"新宿東口飯店","time":"07:00","name":"新宿東口飯店","meta":["退房"],"actions":true,"editOnly":true}",
+        "{"id":"hotel-am","kind":"wait","place":"新宿東口飯店","time":"07:15","name":"辦理退房 15 分"}",
+      ],
+      [
+        "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
+        "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","delayed":true,"newTime":"08:45","canDelay":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "新宿東口飯店",
+        "time": "07:00",
+      },
+    ],
+    "stats": [
+      "行程數 1",
+      "出發 07:15",
+    ],
+  },
+]
+`;
+
+exports[`範例行程的畫面內容 > 景點池，以及行程拖到景點池時的樣子 1`] = `
+[
+  "{"id":"淺草寺","kind":"plain","place":"淺草寺","name":"淺草寺","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","排隊 30 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"合羽橋道具街","kind":"plain","place":"合羽橋道具街","name":"合羽橋道具街","meta":["停留 40 分"],"actions":true,"tags":["購物"]}",
+  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","排隊 30 分"],"actions":true,"tags":["美食"]}",
+  "{"id":"成田機場第 2 航廈","kind":"plain","place":"成田機場第 2 航廈","name":"成田機場第 2 航廈","actions":true}",
+  "{"id":"上野公園","kind":"plain","place":"上野公園","name":"上野公園","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
+  "{"id":"墨田水族館","kind":"plain","place":"墨田水族館","name":"墨田水族館","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
+  "{"id":"築地場外市場","kind":"plain","place":"築地場外市場","name":"築地場外市場","meta":["停留 1 小時 15 分","排隊 20 分"],"actions":true,"tags":["美食","必去"]}",
+  "{"id":"東京車站一番街寄物","kind":"plain","place":"東京車站一番街寄物","name":"東京車站一番街寄物","meta":["停留 15 分"],"actions":true,"tags":["其他"]}",
+  "{"id":"自由散步採買","kind":"plain","place":"自由散步採買","name":"自由散步採買","meta":["停留 1 小時"],"actions":true}",
+]
+`;
+
+exports[`範例行程的畫面內容 > 景點池，以及行程拖到景點池時的樣子 2`] = `
+[
+  "{"id":"成田機場第 2 航廈","kind":"plain","place":"成田機場第 2 航廈","name":"成田機場第 2 航廈","actions":true}",
+  "{"id":"入住 淺草站前飯店","kind":"plain","place":"入住 淺草站前飯店","name":"入住 淺草站前飯店","actions":true}",
+  "{"id":"淺草寺","kind":"plain","place":"淺草寺","name":"淺草寺","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","排隊 30 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"上野公園","kind":"plain","place":"上野公園","name":"上野公園","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
+  "{"id":"阿美橫町","kind":"plain","place":"阿美橫町","name":"阿美橫町","meta":["停留 1 小時"],"actions":true}",
+  "{"id":"午餐訂位","kind":"plain","place":"午餐訂位","name":"午餐訂位","meta":["停留 1 小時"],"actions":true,"tags":["美食"]}",
+  "{"id":"入住 新宿東口飯店","kind":"plain","place":"入住 新宿東口飯店","name":"入住 新宿東口飯店","actions":true}",
+  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","排隊 30 分"],"actions":true,"tags":["美食"]}",
+  "{"id":"鎌倉大佛・長谷","kind":"plain","place":"鎌倉大佛・長谷","name":"鎌倉大佛・長谷","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+  "{"id":"江之島展望燈塔","kind":"plain","place":"江之島展望燈塔","name":"江之島展望燈塔","meta":["停留 1 小時 30 分","排隊 15 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"橫濱紅磚倉庫","kind":"plain","place":"橫濱紅磚倉庫","name":"橫濱紅磚倉庫","meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
+  "{"id":"原宿快閃市集（待確認位置）","kind":"plain","place":"原宿快閃市集（待確認位置）","name":"原宿快閃市集（待確認位置）","meta":["停留 27 分"],"actions":true,"tags":["購物"]}",
+  "{"id":"SHIBUYA SKY 展望台","kind":"plain","place":"SHIBUYA SKY 展望台","name":"SHIBUYA SKY 展望台","meta":["停留 1 小時"],"actions":true,"tags":["景點","必去"]}",
+  "{"id":"新宿藥妝補貨與整理行李","kind":"plain","place":"新宿藥妝補貨與整理行李","name":"新宿藥妝補貨與整理行李","meta":["停留 45 分"],"actions":true,"tags":["其他"]}",
+  "{"id":"成田機場第 2 航廈","kind":"plain","place":"成田機場第 2 航廈","name":"成田機場第 2 航廈","actions":true}",
+]
+`;
+
+exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
+[
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
+        "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
+      ],
+      [
+        "{"text":"1 小時","legs":["步行・5 分","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K","步行・5 分"]}",
+        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true,"delayable":true}",
+      ],
+      [
+        "{"text":"8 分","legs":["步行 8 分"]}",
+        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
+      ],
+      [
+        "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
+        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
+        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
+      ],
+      [
+        "{"text":"15 分","legs":["大眾運輸 15 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"淺草站前飯店","time":"18:53","name":"淺草站前飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "淺草站前飯店",
+        "time": "18:53",
+      },
+    ],
+    "stats": [
+      "行程數 3",
+      "出發 12:00",
+      "回飯店 18:53",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"淺草站前飯店","time":"09:00","name":"淺草站前飯店","meta":["出發"],"actions":true,"editOnly":true}",
+      ],
+      [
+        "{"text":"20 分","legs":["步行 20 分"]}",
+        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","tags":["景點"],"canDelay":true}",
+      ],
+      [
+        "{"text":"12 分","legs":["步行 12 分"]}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","warn":"+30","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
+      ],
+      [
+        "{"text":"8 分","legs":["大眾運輸 8 分"]}",
+        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"提前 10 分到","pre":true}",
+        "{"id":"lunch","kind":"plain","place":"午餐訂位","time":"12:00","end":"13:00","name":"午餐訂位","fixed":true,"hold":10,"lead":10,"meta":["停留 1 小時"],"actions":true,"missBy":25,"missed":true,"lateKey":"D2:ueno","tags":["美食","預約"],"canDelay":true}",
+      ],
+      [
+        "{"text":"10 分","legs":["大眾運輸 10 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"淺草站前飯店","time":"13:10","name":"淺草站前飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "淺草站前飯店",
+        "time": "09:00",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "淺草站前飯店",
+        "time": "13:10",
+      },
+    ],
+    "stats": [
+      "行程數 3",
+      "出發 09:00",
+      "回飯店 13:10",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"淺草站前飯店","time":"11:00","name":"淺草站前飯店","meta":["退房"],"actions":true,"editOnly":true}",
+        "{"id":"hotel-am","kind":"wait","place":"淺草站前飯店","time":"11:15","name":"辦理退房 15 分"}",
+      ],
+      [
+        "{"text":"30 分","legs":["大眾運輸 30 分"]}",
+        "{"id":"in2","kind":"plain","place":"新宿東口飯店","time":"15:00","end":"15:15","name":"入住 新宿東口飯店","fixed":true,"lead":0,"actions":true}",
+      ],
+      [
+        "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
+        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
+        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
+      ],
+      [
+        "{"text":"5 分","legs":["步行 5 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"新宿東口飯店","time":"16:35","name":"新宿東口飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "淺草站前飯店",
+        "time": "11:00",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "新宿東口飯店",
+        "time": "16:35",
+      },
+    ],
+    "stats": [
+      "行程數 1",
+      "出發 11:15",
+      "回飯店 16:35",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"新宿東口飯店","time":"08:30","name":"新宿東口飯店","meta":["出發"],"actions":true,"editOnly":true}",
+      ],
+      [
+        "{"text":"1 小時 12 分","legs":["地鐵 東京 Metro 丸之內線・新宿三丁目 → 東京・08:30–08:46・16 分","東京轉乘 8 分 → 新幹線 東海道新幹線 こだま 709・東京 → 新橫濱・08:54–09:12・18 分・下班車 09:03–09:21 ひかり 505","橫濱轉乘 6 分 → 火車 JR 橫須賀線・橫濱 → 鎌倉・09:18–09:42・24 分"]}",
+        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
+      ],
+      [
+        "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
+        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
+        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
+      ],
+      [
+        "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
+        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:10","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
+        "{"id":"yokohama","kind":"wait","place":"橫濱紅磚倉庫","time":"15:20","name":"買伴手禮 10 分"}",
+      ],
+      [
+        "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
+        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"delayable":true,"lateKey":"D4:popup_shop","tags":["購物"],"canDelay":true}",
+        "{"id":"popup_shop","kind":"wait","place":"原宿快閃市集（待確認位置）","time":"16:35","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
+      ],
+      [
+        "{"text":"10 分","legs":["步行 10 分"]}",
+        "{"id":"shibuya_sky","kind":"plain","place":"SHIBUYA SKY 展望台","time":"16:45","end":"17:45","name":"SHIBUYA SKY 展望台","fixed":true,"hold":15,"lead":0,"meta":["停留 1 小時"],"actions":true,"missBy":5,"tight":true,"lateKey":"D4:popup_shop","tags":["景點","必去","預約"],"canDelay":true}",
+      ],
+      [
+        "{"text":"12 分","legs":["JR 山手線・澀谷 → 新宿・7 分","步行・5 分"]}",
+        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"delayable":true,"tags":["其他"]}",
+      ],
+      [
+        "{"text":"6 分","legs":["步行 6 分"]}",
+        "{"id":"hotel-pm","kind":"anchor","place":"新宿東口飯店","time":"18:48","name":"新宿東口飯店","meta":["抵達"],"actions":true,"editOnly":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "新宿東口飯店",
+        "time": "08:30",
+      },
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-pm",
+        "name": "新宿東口飯店",
+        "time": "18:48",
+      },
+    ],
+    "stats": [
+      "行程數 6",
+      "出發 08:30",
+      "回飯店 18:48",
+    ],
+  },
+  {
+    "blocks": [
+      [
+        null,
+        "{"id":"hotel-am","kind":"anchor","place":"新宿東口飯店","time":"07:00","name":"新宿東口飯店","meta":["退房"],"actions":true,"editOnly":true}",
+        "{"id":"hotel-am","kind":"wait","place":"新宿東口飯店","time":"07:15","name":"辦理退房 15 分"}",
+      ],
+      [
+        "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
+        "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","canDelay":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
+      ],
+    ],
+    "extra": [
+      {
+        "end": "",
+        "fixed": false,
+        "id": "hotel-am",
+        "name": "新宿東口飯店",
+        "time": "07:00",
+      },
+    ],
+    "stats": [
+      "行程數 1",
+      "出發 07:15",
+    ],
+  },
+]
+`;
+
+exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
+[
+  [
+    {
+      "item": null,
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+    {
+      "item": "{"mode":"flight","dayIndex":0,"name":"成田機場第 2 航廈","autoStart":"09:00","start":"12:00","hold":"10","clearName":"入關","clearMin":"60","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"flight":"arrive"}",
+      "travel": "{"to":"成田機場第 2 航廈","mode":"大眾運輸","destPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929}}",
+      "travelDetail": "{"to":"成田機場第 2 航廈","mode":"大眾運輸"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":0,"name":"入住 淺草站前飯店","autoStart":"14:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}]}",
+      "travel": "{"from":"成田機場第 2 航廈","to":"淺草站前飯店","mode":"大眾運輸","minutes":"60","depart":"13:00","steps":[{"mode":"步行","minutes":"5","link":{"kind":"transfer"}},{"mode":"電車","depart":"13:05","arrive":"13:55","line":"成田 Sky Access 線","trainType":"Access 特急","trainNo":"1304K","from":"成田機場第 2 航廈","to":"淺草","nextTrains":[{"depart":"13:20","arrive":"14:10","trainType":"Access 特急","trainNo":"1306K"}],"link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 1 小時・13:00 出發","originPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929},"destPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963}}",
+      "travelDetail": "{"from":"成田機場第 2 航廈","to":"淺草站前飯店","mode":"大眾運輸","duration":"1 小時","autoText":"大眾運輸 1 小時・13:00 出發","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.772%2C140.3929&destination=35.7113%2C139.7963&travelmode=transit","steps":[{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"},{"mode":"電車","iconName":"tram","title":"成田 Sky Access 線 Access 特急 1304K","route":"成田機場第 2 航廈 → 淺草","timeSpan":"13:05–13:55","duration":"50 分","nextTrains":[{"span":"13:20–14:10","label":"Access 特急 1306K"}]},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["walk","步行・5 分"],["tram","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K"],["walk","步行・5 分"]]}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":0,"name":"淺草寺","autoStart":"14:23","hold":"10","duration":"90","category":"景點","priority":"必去","subs":[["14:23","雷門","10","大燈籠前拍照，人多時往旁邊站","景點",null,null],["14:33","仲見世通","30","伴手禮、小吃","購物",null,null],["15:03","本堂","20","抽籤 100 日圓","景點",null,null],["15:23","五重塔","10",null,"景點",null,null],[null,"淺草文化觀光中心",null,"8F 展望台，免費","景點",null,null],[null,"淺草メンチ",null,"炸肉餅","美食",null,null],[null,"木村家本店",null,"人形燒","美食",null,null]],"backups":[["合羽橋道具街","提早結束時・40 分",null,null]],"info":[{"k":"營業時間","v":"06:00–17:00"},{"k":"地址","v":"東京都台東區淺草 2-3-1"}],"notes":[{"kind":"pitfall","text":"雷門前的人力車會主動拉客，不搭就直接說不用"},{"kind":"food","text":"仲見世通現烤人形燒與炸肉餅"},{"kind":"remind","text":"開始前 10 分：準備零錢抽籤"},{"kind":"remind","text":"準備零錢抽籤"}]}",
+      "travel": "{"from":"淺草站前飯店","to":"淺草寺","mode":"步行","minutes":"8","autoText":"步行 8 分","originPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963},"destPoint":{"name":"淺草寺","address":"東京都台東區淺草 2-3-1","lat":35.7148,"lng":139.7967}}",
+      "travelDetail": "{"from":"淺草站前飯店","to":"淺草寺","mode":"步行","duration":"8 分","autoText":"步行 8 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7113%2C139.7963&destination=35.7148%2C139.7967&travelmode=walking"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":0,"name":"東京晴空塔","autoStart":"16:38","hold":"10","duration":"120","queue":"30","category":"景點","priority":"想去","subs":[["16:38","天望甲板 350 m","60","日落前後景色最好","景點","4F 天望甲板售票處","官網（電子票）"],["17:38","天望迴廊 450 m","30","要另外買票","景點",null,null],["18:08","晴空街道","30","伴手禮","購物",null,null]],"backups":[["墨田水族館","下雨時",null,null]],"info":[{"k":"營業時間","v":"10:00–21:00"},{"k":"門票","v":"天望甲板 2,100 日圓起"}],"notes":[{"kind":"info","text":"網路預購可以走比較短的隊伍"}]}",
+      "travel": "{"from":"淺草寺","to":"東京晴空塔","mode":"大眾運輸","minutes":"15","steps":[{"mode":"步行","minutes":"7","link":{"kind":"transfer"}},{"mode":"電車","minutes":"3","line":"東武晴空塔線","from":"淺草","to":"とうきょうスカイツリー","note":"1 站","link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 15 分","originPoint":{"name":"淺草寺","address":"東京都台東區淺草 2-3-1","lat":35.7148,"lng":139.7967},"destPoint":{"name":"東京晴空塔","lat":35.7101,"lng":139.8107}}",
+      "travelDetail": "{"from":"淺草寺","to":"東京晴空塔","mode":"大眾運輸","duration":"15 分","autoText":"大眾運輸 15 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7148%2C139.7967&destination=35.7101%2C139.8107&travelmode=transit","steps":[{"mode":"步行","iconName":"walk","title":"步行","duration":"7 分"},{"mode":"電車","iconName":"tram","title":"東武晴空塔線","route":"淺草 → とうきょうスカイツリー","duration":"3 分","note":"1 站"},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["walk","步行・7 分"],["tram","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站"],["walk","步行・5 分"]]}",
+    },
+    {
+      "item": "{"mode":"hotel-pm","dayIndex":0,"name":"淺草站前飯店","autoStart":"18:53","hold":"10","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}]}",
+      "travel": "{"from":"東京晴空塔","to":"淺草站前飯店","mode":"大眾運輸","minutes":"15","autoText":"大眾運輸 15 分","originPoint":{"name":"東京晴空塔","lat":35.7101,"lng":139.8107},"destPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963}}",
+      "travelDetail": "{"from":"東京晴空塔","to":"淺草站前飯店","mode":"大眾運輸","duration":"15 分","autoText":"大眾運輸 15 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7101%2C139.8107&destination=35.7113%2C139.7963&travelmode=transit"}",
+    },
+  ],
+  [
+    {
+      "item": "{"mode":"hotel-am","dayIndex":1,"name":"淺草站前飯店","autoStart":"09:00","start":"09:00","hold":"10","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}]}",
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":1,"name":"上野公園","autoStart":"09:20","hold":"10","duration":"60","category":"景點"}",
+      "travel": "{"from":"淺草站前飯店","to":"上野公園","mode":"步行","minutes":"20","autoText":"步行 20 分","originPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963},"destPoint":{"name":"上野公園","lat":35.7156,"lng":139.7745}}",
+      "travelDetail": "{"from":"淺草站前飯店","to":"上野公園","mode":"步行","duration":"20 分","autoText":"步行 20 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7113%2C139.7963&destination=35.7156%2C139.7745&travelmode=walking"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":1,"name":"阿美橫町","autoStart":"10:32","hold":"10","duration":"60","clearName":"逛藥妝","clearMin":"5"}",
+      "travel": "{"from":"上野公園","to":"阿美橫町","mode":"步行","minutes":"12","autoText":"步行 12 分","originPoint":{"name":"上野公園","lat":35.7156,"lng":139.7745},"destPoint":{"name":"阿美橫町","lat":35.7107,"lng":139.7746}}",
+      "travelDetail": "{"from":"上野公園","to":"阿美橫町","mode":"步行","duration":"12 分","autoText":"步行 12 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7156%2C139.7745&destination=35.7107%2C139.7746&travelmode=walking"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":1,"name":"午餐訂位","autoStart":"11:55","start":"12:00","booked":true,"hold":"10","duration":"60","lead":"10","category":"美食","info":[{"k":"集合地點","v":"店門口"},{"k":"預約方式","v":"TableCheck"}]}",
+      "travel": "{"from":"阿美橫町","to":"午餐訂位","mode":"大眾運輸","minutes":"8","autoText":"大眾運輸 8 分","originPoint":{"name":"阿美橫町","lat":35.7107,"lng":139.7746},"destPoint":{"name":"午餐訂位","lat":35.7125,"lng":139.776}}",
+      "travelDetail": "{"from":"阿美橫町","to":"午餐訂位","mode":"大眾運輸","duration":"8 分","autoText":"大眾運輸 8 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7107%2C139.7746&destination=35.7125%2C139.776&travelmode=transit"}",
+    },
+    {
+      "item": "{"mode":"hotel-pm","dayIndex":1,"name":"淺草站前飯店","autoStart":"13:10","hold":"10","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}]}",
+      "travel": "{"from":"午餐訂位","to":"淺草站前飯店","mode":"大眾運輸","minutes":"10","autoText":"大眾運輸 10 分","originPoint":{"name":"午餐訂位","lat":35.7125,"lng":139.776},"destPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963}}",
+      "travelDetail": "{"from":"午餐訂位","to":"淺草站前飯店","mode":"大眾運輸","duration":"10 分","autoText":"大眾運輸 10 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7125%2C139.776&destination=35.7113%2C139.7963&travelmode=transit"}",
+    },
+  ],
+  [
+    {
+      "item": "{"mode":"hotel-am","dayIndex":2,"name":"淺草站前飯店","autoStart":"11:00","start":"11:00","hold":"10","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}],"checkout":true}",
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":2,"name":"入住 新宿東口飯店","autoStart":"11:45","start":"15:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}]}",
+      "travel": "{"from":"淺草站前飯店","to":"新宿東口飯店","mode":"大眾運輸","minutes":"30","autoText":"大眾運輸 30 分","originPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963},"destPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034}}",
+      "travelDetail": "{"from":"淺草站前飯店","to":"新宿東口飯店","mode":"大眾運輸","duration":"30 分","autoText":"大眾運輸 30 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7113%2C139.7963&destination=35.6922%2C139.7034&travelmode=transit"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":2,"name":"一蘭拉麵 新宿","autoStart":"15:50","hold":"10","duration":"40","queue":"30","category":"美食"}",
+      "travel": "{"from":"新宿東口飯店","to":"一蘭拉麵 新宿","mode":"步行","minutes":"5","pinned":true,"originPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034},"destPoint":{"name":"一蘭拉麵 新宿","lat":35.6905,"lng":139.7021}}",
+      "travelDetail": "{"from":"新宿東口飯店","to":"一蘭拉麵 新宿","mode":"步行","duration":"5 分","pinned":true,"mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6922%2C139.7034&destination=35.6905%2C139.7021&travelmode=walking"}",
+    },
+    {
+      "item": "{"mode":"hotel-pm","dayIndex":2,"name":"新宿東口飯店","autoStart":"16:35","hold":"10","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}]}",
+      "travel": "{"from":"一蘭拉麵 新宿","to":"新宿東口飯店","mode":"步行","minutes":"5","autoText":"步行 5 分","originPoint":{"name":"一蘭拉麵 新宿","lat":35.6905,"lng":139.7021},"destPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034}}",
+      "travelDetail": "{"from":"一蘭拉麵 新宿","to":"新宿東口飯店","mode":"步行","duration":"5 分","autoText":"步行 5 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6905%2C139.7021&destination=35.6922%2C139.7034&travelmode=walking"}",
+    },
+  ],
+  [
+    {
+      "item": "{"mode":"hotel-am","dayIndex":3,"name":"新宿東口飯店","autoStart":"08:30","start":"08:30","hold":"10","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}]}",
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"鎌倉大佛・長谷","autoStart":"09:42","hold":"10","duration":"90","category":"景點","priority":"必去","subs":[["09:50","高德院大佛","40",null,"景點",null,null],[null,"長谷寺觀音堂","30","看海景平台","景點",null,null]],"backups":[["小町通商店街","下雨改逛騎樓商店街","60","購物"]],"info":[{"k":"門票","v":"300 日圓"},{"k":"營業時間","v":"08:00–17:30"}],"notes":[{"kind":"food","text":"長谷站前抹茶冰淇淋與吻仔魚蓋飯"}]}",
+      "travel": "{"from":"新宿東口飯店","to":"鎌倉大佛・長谷","mode":"大眾運輸","minutes":"72","depart":"08:30","arrive":"09:42","steps":[{"mode":"地鐵","depart":"08:30","arrive":"08:46","line":"東京 Metro 丸之內線","from":"新宿三丁目","to":"東京","link":{"kind":"transfer"}},{"mode":"新幹線","depart":"08:54","arrive":"09:12","line":"東海道新幹線","trainType":"こだま","trainNo":"709","from":"東京","to":"新橫濱","nextTrains":[{"depart":"09:03","arrive":"09:21","trainType":"ひかり","trainNo":"505"}],"link":{"kind":"transfer","station":"東京","minutes":"8"}},{"mode":"火車","depart":"09:18","arrive":"09:42","line":"JR 橫須賀線","from":"橫濱","to":"鎌倉","link":{"kind":"transfer","station":"橫濱","minutes":"6"}}],"autoText":"大眾運輸 1 小時 12 分・08:30 出發","originPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034},"destPoint":{"name":"鎌倉大佛・長谷","address":"神奈川縣鎌倉市長谷 4-2-28","lat":35.3167,"lng":139.5357}}",
+      "travelDetail": "{"from":"新宿東口飯店","to":"鎌倉大佛・長谷","mode":"大眾運輸","duration":"1 小時 12 分","timeSpan":"08:30–09:42","autoText":"大眾運輸 1 小時 12 分・08:30 出發","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6922%2C139.7034&destination=35.3167%2C139.5357&travelmode=transit","steps":[{"mode":"地鐵","iconName":"tram","title":"地鐵 東京 Metro 丸之內線","route":"新宿三丁目 → 東京","timeSpan":"08:30–08:46","duration":"16 分"},{"mode":"新幹線","iconName":"tram","title":"新幹線 東海道新幹線 こだま 709","route":"東京 → 新橫濱","timeSpan":"08:54–09:12","duration":"18 分","nextTrains":[{"span":"09:03–09:21","label":"ひかり 505"}],"link":{"kind":"transfer","station":"東京","duration":"8 分","label":"東京 8 分"}},{"mode":"火車","iconName":"tram","title":"火車 JR 橫須賀線","route":"橫濱 → 鎌倉","timeSpan":"09:18–09:42","duration":"24 分","link":{"kind":"transfer","station":"橫濱","duration":"6 分","label":"橫濱 6 分"}}],"legs":[["tram","地鐵 東京 Metro 丸之內線・新宿三丁目 → 東京・08:30–08:46・16 分"],["tram","東京轉乘 8 分 → 新幹線 東海道新幹線 こだま 709・東京 → 新橫濱・08:54–09:12・18 分・下班車 09:03–09:21 ひかり 505"],["tram","橫濱轉乘 6 分 → 火車 JR 橫須賀線・橫濱 → 鎌倉・09:18–09:42・24 分"]]}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"江之島展望燈塔","autoStart":"11:52","hold":"10","duration":"90","queue":"15","category":"景點","priority":"想去","info":[{"k":"門票","v":"海蠟燭套票 1,100 日圓"}]}",
+      "travel": "{"from":"鎌倉大佛・長谷","to":"江之島展望燈塔","mode":"大眾運輸","minutes":"25","steps":[{"mode":"公車","minutes":"15","line":"京急巴士","from":"長谷觀音","to":"江之島入口","link":{"kind":"transfer"}},{"mode":"步行","minutes":"10","link":{"kind":"transfer"}}],"autoText":"大眾運輸 25 分","originPoint":{"name":"鎌倉大佛・長谷","address":"神奈川縣鎌倉市長谷 4-2-28","lat":35.3167,"lng":139.5357},"destPoint":{"name":"江之島展望燈塔","address":"神奈川縣藤澤市江之島 2-3-28","lat":35.2998,"lng":139.4801}}",
+      "travelDetail": "{"from":"鎌倉大佛・長谷","to":"江之島展望燈塔","mode":"大眾運輸","duration":"25 分","autoText":"大眾運輸 25 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.3167%2C139.5357&destination=35.2998%2C139.4801&travelmode=transit","steps":[{"mode":"公車","iconName":"tram","title":"公車 京急巴士","route":"長谷觀音 → 江之島入口","duration":"15 分"},{"mode":"步行","iconName":"walk","title":"步行","duration":"10 分"}],"legs":[["tram","公車 京急巴士・長谷觀音 → 江之島入口・15 分"],["walk","步行・10 分"]]}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"橫濱紅磚倉庫","autoStart":"13:57","hold":"10","end":"15:10","clearName":"買伴手禮","clearMin":"10","category":"購物","priority":"想去","notes":[{"kind":"food","text":"2 號館海景早午餐與起司塔"}]}",
+      "travel": "{"from":"江之島展望燈塔","to":"橫濱紅磚倉庫","mode":"開車","minutes":"35","pinned":true,"originPoint":{"name":"江之島展望燈塔","address":"神奈川縣藤澤市江之島 2-3-28","lat":35.2998,"lng":139.4801},"destPoint":{"name":"橫濱紅磚倉庫","address":"神奈川縣橫濱市中區新港 1-1","lat":35.4526,"lng":139.6428}}",
+      "travelDetail": "{"from":"江之島展望燈塔","to":"橫濱紅磚倉庫","mode":"開車","duration":"35 分","pinned":true,"mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.2998%2C139.4801&destination=35.4526%2C139.6428&travelmode=driving"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"原宿快閃市集（待確認位置）","autoStart":"16:03","hold":"10","duration":"27","category":"購物"}",
+      "travel": "{"from":"橫濱紅磚倉庫","to":"原宿快閃市集（待確認位置）","mode":"大眾運輸","minutes":"43","steps":[{"mode":"計程車","minutes":"8","from":"橫濱紅磚倉庫","to":"元町・中華街","note":"車站前招呼站","link":{"kind":"transfer"}},{"mode":"電車","minutes":"28","line":"東急東橫線","trainType":"F Liner 特急","from":"元町・中華街","to":"澀谷","link":{"kind":"transfer","station":"元町・中華街","minutes":"4"}},{"mode":"地鐵","minutes":"3","line":"東京 Metro 副都心線","from":"澀谷","to":"明治神宮前","link":{"kind":"direct","station":"澀谷"}}],"autoText":"大眾運輸 43 分","originPoint":{"name":"橫濱紅磚倉庫","address":"神奈川縣橫濱市中區新港 1-1","lat":35.4526,"lng":139.6428},"destPoint":{"name":"原宿快閃市集（待確認位置）"}}",
+      "travelDetail": "{"from":"橫濱紅磚倉庫","to":"原宿快閃市集（待確認位置）","mode":"大眾運輸","duration":"43 分","autoText":"大眾運輸 43 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.4526%2C139.6428&destination=%E5%8E%9F%E5%AE%BF%E5%BF%AB%E9%96%83%E5%B8%82%E9%9B%86%EF%BC%88%E5%BE%85%E7%A2%BA%E8%AA%8D%E4%BD%8D%E7%BD%AE%EF%BC%89&travelmode=transit","steps":[{"mode":"計程車","iconName":"car","title":"計程車","route":"橫濱紅磚倉庫 → 元町・中華街","duration":"8 分","note":"車站前招呼站"},{"mode":"電車","iconName":"tram","title":"東急東橫線 F Liner 特急","route":"元町・中華街 → 澀谷","duration":"28 分","link":{"kind":"transfer","station":"元町・中華街","duration":"4 分","label":"元町・中華街 4 分"}},{"mode":"地鐵","iconName":"tram","title":"地鐵 東京 Metro 副都心線","route":"澀谷 → 明治神宮前","duration":"3 分","link":{"kind":"direct","station":"澀谷","label":"直通運轉（澀谷）"}}],"legs":[["car","計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站"],["tram","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分"],["tram","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]]}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"SHIBUYA SKY 展望台","autoStart":"16:40","start":"16:45","booked":true,"hold":"15","duration":"60","category":"景點","priority":"必去","info":[{"k":"預約方式","v":"官網電子票（含 15 分保留）"}],"notes":[{"kind":"pitfall","text":"頂樓禁止配戴帽子與使用腳架，需先寄物"}]}",
+      "travel": "{"from":"原宿快閃市集（待確認位置）","to":"SHIBUYA SKY 展望台","mode":"步行","minutes":"10","autoText":"步行 10 分","originPoint":{"name":"原宿快閃市集（待確認位置）"},"destPoint":{"name":"SHIBUYA SKY 展望台","address":"東京都澀谷區澀谷 2-24-12","lat":35.6585,"lng":139.7022}}",
+      "travelDetail": "{"from":"原宿快閃市集（待確認位置）","to":"SHIBUYA SKY 展望台","mode":"步行","duration":"10 分","autoText":"步行 10 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=%E5%8E%9F%E5%AE%BF%E5%BF%AB%E9%96%83%E5%B8%82%E9%9B%86%EF%BC%88%E5%BE%85%E7%A2%BA%E8%AA%8D%E4%BD%8D%E7%BD%AE%EF%BC%89&destination=35.6585%2C139.7022&travelmode=walking"}",
+    },
+    {
+      "item": "{"mode":"edit","dayIndex":3,"name":"新宿藥妝補貨與整理行李","autoStart":"17:57","hold":"10","duration":"45","category":"其他"}",
+      "travel": "{"from":"SHIBUYA SKY 展望台","to":"新宿藥妝補貨與整理行李","mode":"大眾運輸","minutes":"12","steps":[{"mode":"電車","minutes":"7","line":"JR 山手線","from":"澀谷","to":"新宿","link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 12 分","originPoint":{"name":"SHIBUYA SKY 展望台","address":"東京都澀谷區澀谷 2-24-12","lat":35.6585,"lng":139.7022},"destPoint":{"name":"新宿藥妝補貨與整理行李"}}",
+      "travelDetail": "{"from":"SHIBUYA SKY 展望台","to":"新宿藥妝補貨與整理行李","mode":"大眾運輸","duration":"12 分","autoText":"大眾運輸 12 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6585%2C139.7022&destination=%E6%96%B0%E5%AE%BF%E8%97%A5%E5%A6%9D%E8%A3%9C%E8%B2%A8%E8%88%87%E6%95%B4%E7%90%86%E8%A1%8C%E6%9D%8E&travelmode=transit","steps":[{"mode":"電車","iconName":"tram","title":"JR 山手線","route":"澀谷 → 新宿","duration":"7 分"},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["tram","JR 山手線・澀谷 → 新宿・7 分"],["walk","步行・5 分"]]}",
+    },
+    {
+      "item": "{"mode":"hotel-pm","dayIndex":3,"name":"新宿東口飯店","autoStart":"18:48","hold":"10","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}]}",
+      "travel": "{"from":"新宿藥妝補貨與整理行李","to":"新宿東口飯店","mode":"步行","minutes":"6","autoText":"步行 6 分","originPoint":{"name":"新宿藥妝補貨與整理行李"},"destPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034}}",
+      "travelDetail": "{"from":"新宿藥妝補貨與整理行李","to":"新宿東口飯店","mode":"步行","duration":"6 分","autoText":"步行 6 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=%E6%96%B0%E5%AE%BF%E8%97%A5%E5%A6%9D%E8%A3%9C%E8%B2%A8%E8%88%87%E6%95%B4%E7%90%86%E8%A1%8C%E6%9D%8E&destination=35.6922%2C139.7034&travelmode=walking"}",
+    },
+  ],
+  [
+    {
+      "item": "{"mode":"hotel-am","dayIndex":4,"name":"新宿東口飯店","autoStart":"07:00","start":"07:00","hold":"10","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}],"checkout":true}",
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+    {
+      "item": "{"mode":"flight","dayIndex":4,"name":"成田機場第 2 航廈","autoStart":"11:15","start":"11:00","hold":"10","lead":"150","clearName":"入關","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"flight":"depart"}",
+      "travel": "{"from":"新宿東口飯店","to":"成田機場第 2 航廈","mode":"大眾運輸","minutes":"90","steps":[{"mode":"步行","minutes":"5","link":{"kind":"transfer"}},{"mode":"電車","depart":"07:05","arrive":"08:25","line":"成田特快 N'EX","trainType":"特急","trainNo":"N'EX 9","from":"新宿","to":"成田機場第 2 航廈","link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 1 小時 30 分","originPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034},"destPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929}}",
+      "travelDetail": "{"from":"新宿東口飯店","to":"成田機場第 2 航廈","mode":"大眾運輸","duration":"1 小時 30 分","autoText":"大眾運輸 1 小時 30 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6922%2C139.7034&destination=35.772%2C140.3929&travelmode=transit","steps":[{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"},{"mode":"電車","iconName":"tram","title":"成田特快 N'EX 特急 N'EX 9","route":"新宿 → 成田機場第 2 航廈","timeSpan":"07:05–08:25","duration":"1 小時 20 分"},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["walk","步行・5 分"],["tram","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分"],["walk","步行・5 分"]]}",
+    },
+    {
+      "item": null,
+      "travel": "{}",
+      "travelDetail": "{}",
+    },
+  ],
+]
+`;
+
+exports[`範例行程的畫面內容 > 行程資訊 1`] = `
+[
+  [
+    null,
+    [
+      "{"name":"成田機場第 2 航廈","start":"12:00","fixed":true,"tags":["預約"],"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
+    ],
+    [
+      "{"name":"入住 淺草站前飯店","start":"14:00","end":"14:15","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
+    ],
+    [
+      "{"name":"淺草寺","start":"14:23","end":"15:53","tags":["景點","必去"],"places":true,"info":[["營業時間","06:00–17:00"],["地址","東京都台東區淺草 2-3-1"]],"notes":[["踩雷","雷門前的人力車會主動拉客，不搭就直接說不用"],["美食","仲見世通現烤人形燒與炸肉餅"],["提醒","開始前 10 分：準備零錢抽籤"],["提醒","準備零錢抽籤"]]}",
+      "{"id":"sub0","kind":"plain","place":"雷門","time":"14:23","name":"雷門","keepTime":true,"meta":["停留 10 分","大燈籠前拍照，人多時往旁邊站"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub1","kind":"plain","place":"仲見世通","time":"14:33","name":"仲見世通","keepTime":true,"meta":["停留 30 分","伴手禮、小吃"],"actions":true,"tags":["購物"]}",
+      "{"id":"sub2","kind":"plain","place":"本堂","time":"15:03","name":"本堂","keepTime":true,"meta":["停留 20 分","抽籤 100 日圓"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub3","kind":"plain","place":"五重塔","time":"15:23","name":"五重塔","keepTime":true,"meta":["停留 10 分"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub4","kind":"plain","place":"淺草文化觀光中心","name":"淺草文化觀光中心","keepTime":true,"meta":["8F 展望台，免費"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub5","kind":"plain","place":"淺草メンチ","name":"淺草メンチ","keepTime":true,"meta":["炸肉餅"],"actions":true,"tags":["美食"]}",
+      "{"id":"sub6","kind":"plain","place":"木村家本店","name":"木村家本店","keepTime":true,"meta":["人形燒"],"actions":true,"tags":["美食"]}",
+      "{"id":"bk0","kind":"plain","place":"合羽橋道具街","name":"合羽橋道具街","meta":["提早結束時・40 分"],"actions":true}",
+    ],
+    [
+      "{"name":"東京晴空塔","start":"16:38","end":"18:38","tags":["景點","想去","預約"],"places":true,"info":[["營業時間","10:00–21:00"],["門票","天望甲板 2,100 日圓起"]],"notes":[["資訊","網路預購可以走比較短的隊伍"]]}",
+      "{"id":"sub0","kind":"plain","place":"天望甲板 350 m","time":"16:38","name":"天望甲板 350 m","fixed":true,"keepTime":true,"meta":["停留 1 小時","日落前後景色最好"],"lines":[{"k":"集合地點","v":"4F 天望甲板售票處"},{"k":"預約方式","v":"官網（電子票）","link":true}],"actions":true,"tags":["景點"]}",
+      "{"id":"sub1","kind":"plain","place":"天望迴廊 450 m","time":"17:38","name":"天望迴廊 450 m","keepTime":true,"meta":["停留 30 分","要另外買票"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub2","kind":"plain","place":"晴空街道","time":"18:08","name":"晴空街道","keepTime":true,"meta":["停留 30 分","伴手禮"],"actions":true,"tags":["購物"]}",
+      "{"id":"bk0","kind":"plain","place":"墨田水族館","name":"墨田水族館","meta":["下雨時"],"actions":true}",
+    ],
+    [
+      "{"name":"淺草站前飯店","start":"18:53","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
+    ],
+  ],
+  [
+    [
+      "{"name":"淺草站前飯店","start":"09:00","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
+    ],
+    [
+      "{"name":"上野公園","start":"09:20","end":"10:20","tags":["景點"],"places":true}",
+    ],
+    [
+      "{"name":"阿美橫町","start":"10:32","end":"11:32","places":true}",
+    ],
+    [
+      "{"name":"午餐訂位","start":"12:00","end":"13:00","fixed":true,"tags":["美食","預約"],"places":true,"info":[["集合地點","店門口"],["預約方式","TableCheck"]]}",
+    ],
+    [
+      "{"name":"淺草站前飯店","start":"13:10","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
+    ],
+  ],
+  [
+    [
+      "{"name":"淺草站前飯店","start":"11:00","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
+    ],
+    [
+      "{"name":"入住 新宿東口飯店","start":"15:00","end":"15:15","fixed":true,"info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
+    ],
+    [
+      "{"name":"一蘭拉麵 新宿","start":"15:50","end":"16:30","tags":["美食"],"places":true}",
+    ],
+    [
+      "{"name":"新宿東口飯店","start":"16:35","info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
+    ],
+  ],
+  [
+    [
+      "{"name":"新宿東口飯店","start":"08:30","info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
+    ],
+    [
+      "{"name":"鎌倉大佛・長谷","start":"09:42","end":"11:12","tags":["景點","必去"],"places":true,"info":[["門票","300 日圓"],["營業時間","08:00–17:30"]],"notes":[["美食","長谷站前抹茶冰淇淋與吻仔魚蓋飯"]]}",
+      "{"id":"sub0","kind":"plain","place":"高德院大佛","time":"09:50","name":"高德院大佛","keepTime":true,"meta":["停留 40 分"],"actions":true,"tags":["景點"]}",
+      "{"id":"sub1","kind":"plain","place":"長谷寺觀音堂","name":"長谷寺觀音堂","keepTime":true,"meta":["停留 30 分","看海景平台"],"actions":true,"tags":["景點"]}",
+      "{"id":"bk0","kind":"plain","place":"小町通商店街","name":"小町通商店街","meta":["停留 1 小時","下雨改逛騎樓商店街"],"actions":true,"tags":["購物"]}",
+    ],
+    [
+      "{"name":"江之島展望燈塔","start":"11:52","end":"13:22","tags":["景點","想去"],"places":true,"info":[["門票","海蠟燭套票 1,100 日圓"]]}",
+    ],
+    [
+      "{"name":"橫濱紅磚倉庫","start":"13:57","end":"15:10","tags":["購物","想去"],"places":true,"notes":[["美食","2 號館海景早午餐與起司塔"]]}",
+    ],
+    [
+      "{"name":"原宿快閃市集（待確認位置）","start":"16:03","end":"16:30","tags":["購物"],"places":true}",
+    ],
+    [
+      "{"name":"SHIBUYA SKY 展望台","start":"16:45","end":"17:45","fixed":true,"tags":["景點","必去","預約"],"places":true,"info":[["預約方式","官網電子票（含 15 分保留）"]],"notes":[["踩雷","頂樓禁止配戴帽子與使用腳架，需先寄物"]]}",
+    ],
+    [
+      "{"name":"新宿藥妝補貨與整理行李","start":"17:57","end":"18:42","tags":["其他"],"places":true}",
+    ],
+    [
+      "{"name":"新宿東口飯店","start":"18:48","info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
+    ],
+  ],
+  [
+    [
+      "{"name":"新宿東口飯店","start":"07:00","info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
+    ],
+    [
+      "{"name":"成田機場第 2 航廈","start":"11:00","fixed":true,"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
+    ],
+    null,
+  ],
+]
+`;
