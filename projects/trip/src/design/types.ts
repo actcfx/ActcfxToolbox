@@ -88,6 +88,8 @@ export interface Item {
     anchor?: Anchor;
     // 班機：arrive 抵達（time 是降落）、depart 出發（time 是起飛）
     flight?: "arrive" | "depart";
+    // 班機延誤的分鐘數：time 還是原定的時間。抵達：後面的行程從延誤後的時間開始算；出發：到機場的時間跟著延後
+    delayMin?: number;
     // 所有行程都可以有（不只班機）：
     //   leadMin 要提前幾分鐘到（班機是提前到機場），放在行程前面，顯示開始時間
     //   clear 結束後的附屬行程（例如入關 60 分鐘），放在行程後面，顯示結束時間

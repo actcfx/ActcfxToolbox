@@ -995,8 +995,9 @@ function resolveBackTarget(doc: TripDoc, day: SchemaDay, di: number, placeById: 
 }
 
 /** 行程真正結束的時間（包括結束後的附屬行程）；沒有結束時間時用開始時間 */
-export const endOfViewItem = (it: { end?: string; time?: string; clear?: Item["clear"] }): string => {
-    const end = it.end || it.time || "";
+export const endOfViewItem = (it: { end?: string; time?: string; clear?: Item["clear"]; delayMin?: number }): string => {
+    const start = it.time && it.delayMin ? addMin(it.time, it.delayMin) : it.time;
+    const end = it.end || start || "";
     return it.clear && end ? addMin(end, it.clear.minutes) : end;
 };
 
@@ -1204,7 +1205,9 @@ export function docToDesignView(
                 if (travelLoading || dirtyTime) {
                     warn = undefined;
                 } else if (prevEnd) {
-                    const by = toMin(prevEnd) + trMin + leadMin + queueMin - toMin(time);
+                    // 出發的班機延誤時，到機場的時間跟著延後
+                    const delay = isFlight ? (rawItem.delay ?? 0) : 0;
+                    const by = toMin(prevEnd) + trMin + leadMin + queueMin - toMin(time) - delay;
                     if (by > 0) warn = "+" + by;
                 }
                 dirtyTime = false;
@@ -1248,6 +1251,7 @@ export function docToDesignView(
                 ...(legs ? { legs } : {}),
                 ...(warn ? { warn } : {}),
                 ...(rawItem.flight ? { flight: rawItem.flight } : {}),
+                ...(isFlight && rawItem.delay ? { delayMin: rawItem.delay } : {}),
                 ...(clear ? { clear } : {}),
                 ...(leadMin > 0 ? { leadMin } : {}),
                 ...(catStr ? { cat: catStr } : {}),
@@ -1372,7 +1376,7 @@ export function docToDesignView(
             }
         }
 
-        const depart = effStart ? addMin(effStart.time, checkout ? 15 : 0) : outItems[0]?.time || d.startTime || doc.trip.dayStart || "09:00";
+        const depart = effStart ? addMin(effStart.time, checkout ? 15 : 0) : (outItems[0]?.time && addMin(outItems[0].time, outItems[0].delayMin ?? 0)) || d.startTime || doc.trip.dayStart || "09:00";
         const regularCount = outItems.filter((x) => !x.name.startsWith("入住") && !x.name.startsWith("退房")).length;
 
         return {
@@ -1491,7 +1495,7 @@ export function itemResultToDocPatch(
             endPinned: null,
             booked: res.flight === "arrive" ? true : null,
             hold: null,
-            delay: null,
+            delay: res.delay && res.delay > 0 ? Math.round(res.delay) : null,
             duration: 0,
             queue: null,
             leadTime: res.flight === "depart" ? (res.lead && res.lead > 0 ? Math.round(res.lead) : 0) : 0,

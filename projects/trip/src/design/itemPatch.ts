@@ -70,6 +70,8 @@ export interface ItemEditorDraft {
     via?: string;
     flight?: "arrive" | "depart";
     checkout?: boolean;
+    // 班機延誤的分鐘數（只有班機有）
+    delay?: string;
 }
 
 export interface ResolvedPlaceData {
@@ -105,6 +107,7 @@ export interface ItemEditorResult {
     meet?: string;
     via?: string;
     flight?: "arrive" | "depart";
+    delay?: number;
     place?: ResolvedPlaceData;
 }
 
@@ -235,6 +238,7 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
             stayMin: undefined,
             leadMin: res.flight === "depart" ? minutesOf(res.lead) : undefined,
             clear: res.flight === "arrive" ? clearOf(res.clearName || "入關", res.clearMin) : undefined,
+            delayMin: minutesOf(res.delay),
             detail: draftPartsToDetail("交通", { info: res.info, notes: res.notes }),
         };
     }
@@ -313,6 +317,7 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
         info: parts.info,
         notes: parts.notes,
         flight: it.flight,
+        delay: it.delayMin ? String(it.delayMin) : "",
     };
 }
 

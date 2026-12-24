@@ -179,6 +179,7 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
         (patch.duration ?? undefined) !== rawItem.duration ||
         (patch.queue ?? undefined) !== rawItem.queue ||
         (patch.leadTime ?? undefined) !== rawItem.leadTime ||
+        (patch.delay ?? undefined) !== rawItem.delay ||
         JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
     const pairsToClear: [string, string][] = [];
     const curNameAfter = res.place?.name || res.name.trim() || oldCurName;

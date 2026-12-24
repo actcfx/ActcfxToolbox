@@ -45,18 +45,18 @@ export function unauthorized(): Response {
 const dayStateOff = { late: {}, toggleLate: () => {} };
 
 /** 每個項目的時間問題（沒有問題的項目不列出），判斷方式和畫面一樣 */
-function problemsOf(doc: TripDoc, view: DesignView, di: number): Map<string, string[]> {
+function problemsOf(view: DesignView, di: number): Map<string, string[]> {
     const day = view.days[di];
     const out = new Map<string, string[]>();
     const add = (id: string, text: string) => {
         const old = out.get(id) ?? [];
         if (!old.includes(text)) out.set(id, [...old, text]);
     };
-    // 班機本身的延誤：畫面目前不會把它算進後面的時間，所以要寫清楚
-    for (const it of doc.days[di].items) {
-        if (!it.flight || !it.delay) continue;
-        const time = day.items.find((x) => x.id === it.id)!.time;
-        add(it.id, `班機延誤 ${it.delay} 分鐘，預計 ${addMin(time, it.delay)} ${it.flight === "arrive" ? "降落" : "起飛"}（行程的時間還沒有把延誤算進去）`);
+    // 班機本身的延誤：項目的 time 是原定的時間，其他時間已經把延誤算進去
+    for (const it of day.items) {
+        if (!it.delayMin) continue;
+        const effect = it.flight === "arrive" ? "降落，後面的行程已經跟著延後" : "起飛，到機場的時間已經跟著延後";
+        add(it.id, `班機延誤 ${it.delayMin} 分鐘，預計 ${addMin(it.time, it.delayMin)} ${effect}`);
     }
     // 出發班機的「+N」是比預定到機場的時間晚，不是班機延誤
     const airportLead = new Map(day.items.filter((it) => it.flight === "depart" && it.warn).map((it) => [it.id, it.leadMin ?? 0]));
@@ -96,14 +96,14 @@ export function tripSummary(doc: TripDoc) {
         stays: doc.stays.map((s) => ({ id: s.id, name: placeName.get(s.place), checkIn: s.checkIn, checkOut: s.checkOut })),
         days: doc.days.map((d, di) => {
             const v = view.days[di];
-            const problems = problemsOf(doc, view, di);
+            const problems = problemsOf(view, di);
             return {
                 day: di + 1,
                 date: d.date,
                 title: d.title,
                 depart: v.depart,
                 backAtHotel: v.backTime,
-                items: v.items.map((it) => `${it.time}${it.end ? `-${it.end}` : ""} ${it.name}`),
+                items: v.items.map((it) => `${it.time}${it.delayMin ? `（延誤到 ${addMin(it.time, it.delayMin)}）` : ""}${it.end ? `-${it.end}` : ""} ${it.name}`),
                 ...(problems.size ? { problems: problems.size } : {}),
             };
         }),
@@ -125,7 +125,7 @@ export function dayDetail(doc: TripDoc, di: number) {
     const v = view.days[di];
     const places = new Map(doc.places.map((p) => [p.id, p]));
     const items = new Map(doc.days.flatMap((x) => x.items).map((it) => [it.id, it]));
-    const problems = problemsOf(doc, view, di);
+    const problems = problemsOf(view, di);
     const back = v.back;
     return {
         day: di + 1,

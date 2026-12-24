@@ -22,7 +22,7 @@
     const w2Text = $derived(r.delayed ? r.newEnd : "");
 
     function warnTitle() {
-        if (r.delayed) return "點一下換回原本的時間";
+        if (r.delayed) return r.onWarn ? "點一下換回原本的時間" : "班機延誤後的時間";
         if (r.missed) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，超過預約的保留時間，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，超過預約的保留時間`;
         if (r.tight) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，還在預約的保留時間內，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，還在預約的保留時間內`;
         return "會晚到（分鐘），點一下看延後的時間";
@@ -70,7 +70,7 @@
         {#if r.onWarn}
             <button class="warn" class:big class:hot={!!r.lateKey && hot.late === r.lateKey} title={warnTitle()} onclick={onWarn} onmouseenter={() => (hot.late = r.lateKey ?? "")} onmouseleave={() => (hot.late = "")}>{text}</button>
         {:else}
-            <span class="warn static" title={warnTitle()}>{text}</span>
+            <span class="warn static" class:big title={warnTitle()}>{text}</span>
         {/if}
     {/snippet}
     <!-- 還沒延後的「+N」：同時有開始與結束時間時置中在兩行之間，否則與開始時間對齊；來不及、勉強放在開始時間旁，不顯示 +N；延後的時間分別放在上下兩行 -->

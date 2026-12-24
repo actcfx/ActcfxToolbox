@@ -43,7 +43,7 @@
         <div class="title">
             {#if sel.tags.length}<MetaLine tags={sel.tags} gap={4} />{/if}
             <h2>{sel.name}</h2>
-            {#if sel.start}<span class="range"><span class:fixed={sel.fixed}>{sel.start}</span>{sel.end ? "–" + sel.end : ""}</span>{/if}
+            {#if sel.start}<span class="range"><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{sel.start}</span>{#if sel.delayed}<span class="late">{sel.delayed}</span>{/if}{sel.end ? "–" + sel.end : ""}</span>{/if}
         </div>
         <div class="tools">
             {#if phone}
@@ -188,6 +188,17 @@
     .range .fixed {
         color: var(--accent-text);
         font-weight: var(--bold);
+    }
+    /* 班機延誤：和行程列一樣，原定的時間畫掉，後面是延誤後的時間 */
+    .range .old {
+        font-weight: var(--regular);
+        color: var(--ink2);
+        text-decoration: line-through;
+    }
+    .late {
+        margin-left: var(--space-1);
+        font-weight: var(--bold);
+        color: var(--warn);
     }
     .tools {
         display: flex;

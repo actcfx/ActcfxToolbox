@@ -147,9 +147,13 @@ describe("MCP 的時間和畫面一樣", () => {
 
         const d = structuredClone(doc);
         d.days[0].items.find((x) => x.id === "nrt")!.delay = 40;
-        d.days[4].items.find((x) => x.id === "flight")!.delay = 90;
-        expect(problems(d, 0, "nrt")).toEqual(["班機延誤 40 分鐘，預計 12:40 降落（行程的時間還沒有把延誤算進去）"]);
-        expect(problems(d, 4, "flight")).toEqual(["班機延誤 90 分鐘，預計 12:30 起飛（行程的時間還沒有把延誤算進去）", late]);
+        d.days[4].items.find((x) => x.id === "flight")!.delay = 10;
+        expect(problems(d, 0, "nrt")).toEqual(["班機延誤 40 分鐘，預計 12:40 降落，後面的行程已經跟著延後"]);
+        expect(tripSummary(d).days[0].items.slice(0, 2)).toEqual(["12:00（延誤到 12:40） 成田機場第 2 航廈", "14:40-14:55 入住 淺草站前飯店"]);
+        expect(problems(d, 4, "flight")).toEqual([
+            "班機延誤 10 分鐘，預計 11:10 起飛，到機場的時間已經跟著延後",
+            "會比預定到機場的時間晚 5 分鐘（預定提前 150 分鐘到）",
+        ]);
     });
 
     it("沒有交通時間時會說明，不會當成 0 分鐘", () => {
