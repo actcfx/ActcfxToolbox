@@ -1,11 +1,10 @@
 <script lang="ts">
     import { Button, Icon, TextField } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { parseQuiz, type QuestionType } from "../../lib/quiz";
-    import { canGrade } from "../../lib/grade";
-    import { TYPE_NAME } from "../../lib/export";
-    import { copyText } from "../../lib/copy";
+    import { parseQuiz } from "../../lib/quiz";
+    import { copyText } from "@toolbox/shared/ui/copy";
     import { WRITE_GUIDE } from "../../lib/guide";
+    import QuizSummary from "./QuizSummary.svelte";
 
     // 匯入題目：貼上文字或選擇 .md 檔，馬上顯示題數和提醒。放在對話框、底部面板，或沒有題目時的頁面上。
     let { phone = false, sources = [], onadd, onsample }: { phone?: boolean; sources?: string[]; onadd: (title: string, source: string) => boolean; onsample?: () => void } = $props();
@@ -16,10 +15,6 @@
     let file: HTMLInputElement;
     let timer = 0;
     const quiz = $derived(text.trim() ? parseQuiz(text) : null);
-    const counts = $derived(
-        quiz ? (Object.keys(TYPE_NAME) as QuestionType[]).map((t) => [TYPE_NAME[t], quiz.questions.filter((q) => q.type === t).length] as const).filter(([, n]) => n) : [],
-    );
-    const gradable = $derived(quiz?.questions.filter(canGrade).length ?? 0);
     const warnings = $derived([...(quiz?.warnings ?? []), ...(quiz && sources.includes(text) ? ["清單裡已經有一份相同的題目。"] : [])]);
 
     async function pickFile() {
@@ -50,9 +45,7 @@
     {#if quiz || failed}
         <div class="result" role="status">
             {#if quiz?.questions.length}
-                <p class="name">{quiz.title || "未命名題目"}</p>
-                <p class="sum">共 {quiz.questions.length} 題：{counts.map(([name, n]) => `${name} ${n}`).join("、")}</p>
-                <p class="sum">{gradable ? `可以自動批改 ${gradable} 題` : "沒有附答案，不能自動批改"}</p>
+                <QuizSummary {quiz} />
             {/if}
             {#each failed ? [failed] : warnings as w, i (i)}
                 <p class="warn"><span class="ico"><Icon d={ic.warn} size={16} /></span>{w}</p>
@@ -96,14 +89,6 @@
         overflow-wrap: anywhere;
         font-size: var(--text-s);
         line-height: var(--line-s);
-    }
-    .name {
-        font-size: var(--text-m);
-        line-height: var(--line-m);
-        font-weight: var(--bold);
-    }
-    .sum {
-        color: var(--ink2);
     }
     .warn {
         display: flex;

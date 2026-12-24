@@ -26,6 +26,7 @@
         "./ui/dateInput": "./ui/dateInput.ts",
         "./Spec.svelte": "./components/composite/Spec.svelte",
         "./ui/highlight": "./ui/highlight.ts",
-        "./ui/scrollbar": "./ui/scrollbar.ts"
+        "./ui/scrollbar": "./ui/scrollbar.ts",
+        "./ui/copy": "./ui/copy.ts"
     }
 }

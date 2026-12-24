@@ -2,7 +2,7 @@
     import { Button, Segmented } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import type { Answers } from "../../lib/answers";
-    import { copyText } from "../../lib/copy";
+    import { copyText } from "@toolbox/shared/ui/copy";
     import { exportMarkdown } from "../../lib/export";
     import { needsCheck } from "../../lib/grade";
     import type { Quiz } from "../../lib/quiz";

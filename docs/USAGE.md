@@ -132,10 +132,11 @@
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
 **題目練習**（`projects/quiz/`）：
-- 匯入 Markdown 題目，在網頁上作答、批改，再把題目和作答匯出給 AI 檢查。沒有後端，題目和作答都存在瀏覽器的 localStorage（`quiz:list`、`quiz:answers:<id>`），清除瀏覽器資料就會消失，也不會同步到其他裝置。
-- 網址是 `/quiz/`，打開一份題目時是 `/quiz/#/<id>`。
-- 元件在 [src/components/composite](../projects/quiz/src/components/composite/)：入口 `QuizApp.svelte`、題目清單 `QuizList.svelte`、匯入 `ImportForm.svelte`、作答畫面 `QuizAnswer.svelte`、一題 `QuestionBlock.svelte`、匯出 `ExportForm.svelte`。元件總覽在 `/components/quiz/`。選項使用共用元件 `ChoiceRow`。
-- 資料邏輯在 [src/lib](../projects/quiz/src/lib/)：讀取題目 `quiz.ts`、批改 `grade.ts`、匯出 `export.ts`、把 Markdown 和數學式（KaTeX）轉成 HTML `render.ts`、儲存 `storage.ts`。`quiz.ts`、`grade.ts` 和 `export.ts` 不使用瀏覽器的功能，之後做 MCP 時可以在 Worker 裡使用。
+- 匯入 Markdown 題目，在網頁上作答、批改，再把題目和作答匯出給 AI 檢查。題目和作答都存在瀏覽器的 localStorage（`quiz:list`、`quiz:answers:<id>`），清除瀏覽器資料就會消失，也不會同步到其他裝置。
+- 網址是 `/quiz/`，打開一份題目時是 `/quiz/#/<id>`，打開分享連結時是 `/quiz/#/s/<代碼>`。
+- 分享：在對話框按「複製連結」時，才把題目（包括答案，不包括作答）存到伺服器，連結是 `/s/<代碼>`。對方按「加入並作答」後，題目才存進對方的瀏覽器。後端在短網址專案，限制見下面的「短網址」。
+- 元件在 [src/components/composite](../projects/quiz/src/components/composite/)：入口 `QuizApp.svelte`、題目清單 `QuizList.svelte`、匯入 `ImportForm.svelte`、作答畫面 `QuizAnswer.svelte`、一題 `QuestionBlock.svelte`、匯出 `ExportForm.svelte`、分享 `ShareForm.svelte`、打開分享連結 `SharedQuiz.svelte`、題目摘要 `QuizSummary.svelte`。元件總覽在 `/components/quiz/`。選項使用共用元件 `ChoiceRow`。
+- 資料邏輯在 [src/lib](../projects/quiz/src/lib/)：讀取題目 `quiz.ts`、批改 `grade.ts`、匯出 `export.ts`、把 Markdown 和數學式（KaTeX）轉成 HTML `render.ts`、儲存 `storage.ts`、分享 `share.ts`。`quiz.ts`、`grade.ts` 和 `export.ts` 不使用瀏覽器的功能，之後做 MCP 時可以在 Worker 裡使用。
 - 題目格式（給 AI 的說明在 `guide.ts`，改格式時要一起改）：
     ````md
     # 題目的名稱

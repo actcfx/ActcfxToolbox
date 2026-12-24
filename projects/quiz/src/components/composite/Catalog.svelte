@@ -8,6 +8,7 @@
     import ImportForm from "./ImportForm.svelte";
     import QuestionBlock from "./QuestionBlock.svelte";
     import QuizList from "./QuizList.svelte";
+    import ShareForm from "./ShareForm.svelte";
 
     // 題目練習的元件總覽（/components/quiz/）：每種題型各一題，都可以作答，答案不會儲存
     const quiz = parseQuiz(demo);
@@ -31,6 +32,8 @@
         { id: "b", title: "作業系統：process 與 thread", source: "", added: "2026-12-22T10:00:00", done: 0, total: 3 },
     ];
     let list = $state(seed);
+    // 示範用的連結，不會把題目傳到伺服器
+    const share = async () => "https://tool.actcfx.net/s/k7m2xq";
 </script>
 
 <section>
@@ -56,10 +59,10 @@
     <p class="catalog-file"><code>projects/quiz/src/components/composite/QuizList.svelte</code></p>
     <p>每一份題目一列，顯示題數、加入日期和作答進度。沒有題目時，直接顯示匯入表單。</p>
     <Spec name="QuizList" note="刪除前要再確認一次" wide>
-        <div class="stage"><QuizList items={list} phone={false} onopen={() => {}} onadd={() => true} ondelete={(id) => (list = list.filter((q) => q.id !== id))} onsample={() => (list = seed)} /></div>
+        <div class="stage"><QuizList {share} items={list} phone={false} onopen={() => {}} onadd={() => true} ondelete={(id) => (list = list.filter((q) => q.id !== id))} onsample={() => (list = seed)} /></div>
     </Spec>
     <Spec name="QuizList" variant="phone" note="外層要有 .phone" wide>
-        <div class="phone stage frame flush"><QuizList items={seed} phone onopen={() => {}} onadd={() => true} ondelete={() => {}} onsample={() => {}} /></div>
+        <div class="phone stage frame flush"><QuizList {share} items={seed} phone onopen={() => {}} onadd={() => true} ondelete={() => {}} onsample={() => {}} /></div>
     </Spec>
 </section>
 <section>
@@ -69,6 +72,16 @@
     <Spec name="ImportForm" wide><div class="stage panel"><ImportForm onadd={() => true} /></div></Spec>
     <Spec name="ImportForm" variant="phone" note="外層要有 .phone" wide>
         <div class="phone stage frame"><ImportForm phone onadd={() => true} onsample={() => {}} /></div>
+    </Spec>
+</section>
+
+<section>
+    <h2>分享表單 ShareForm</h2>
+    <p class="catalog-file"><code>projects/quiz/src/components/composite/ShareForm.svelte</code></p>
+    <p>建立短網址並複製，或下載題目。電腦放在對話框，手機放在底部面板。</p>
+    <Spec name="ShareForm" wide><div class="stage panel"><ShareForm {share} title="Group theory 小考" source={demo} /></div></Spec>
+    <Spec name="ShareForm" variant="phone" note="外層要有 .phone" wide>
+        <div class="phone stage frame"><ShareForm phone {share} title="Group theory 小考" source={demo} /></div>
     </Spec>
 </section>
 

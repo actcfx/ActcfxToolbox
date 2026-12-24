@@ -15,3 +15,19 @@ export async function copyText(text: string): Promise<boolean> {
         return ok;
     }
 }
+
+/**
+ * 複製還在等待的文字（例如伺服器產生的連結）。要在按下按鈕時馬上呼叫：
+ * Safari 只允許在按下的當下開始複製，等到文字回來才複製會被拒絕。
+ * text 失敗時，這裡也會失敗。
+ */
+export async function copyLater(text: Promise<string>): Promise<boolean> {
+    try {
+        const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
+        blob.catch(() => {}); // 失敗由下面的 await text 處理
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+        return true;
+    } catch {
+        return copyText(await text);
+    }
+}

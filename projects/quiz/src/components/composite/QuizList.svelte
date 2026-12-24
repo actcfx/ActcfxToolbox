@@ -5,12 +5,14 @@
     import { ic } from "@toolbox/shared/icons";
     import { reflow } from "@toolbox/shared/ui/motion";
     import ImportForm from "./ImportForm.svelte";
+    import ShareForm from "./ShareForm.svelte";
 
     // 題目清單：每一份題目一列，右邊是作答進度。沒有題目時，直接顯示匯入表單。
     export type Item = { id: string; title: string; source: string; added: string; done: number; total: number };
-    let { items, phone, onopen, onadd, ondelete, onsample }: { items: Item[]; phone: boolean; onopen: (id: string) => void; onadd: (title: string, source: string) => boolean; ondelete: (id: string) => void; onsample: () => void } = $props();
+    let { items, phone, onopen, onadd, ondelete, onsample, share }: { items: Item[]; phone: boolean; onopen: (id: string) => void; onadd: (title: string, source: string) => boolean; ondelete: (id: string) => void; onsample: () => void; share?: (source: string) => Promise<string> } = $props();
     let importing = $state(false);
     let asking = $state("");
+    let sharing = $state<Item | null>(null);
     const day = (iso: string) => new Date(iso).toLocaleDateString("zh-TW", { year: "numeric", month: "numeric", day: "numeric" });
     const sources = $derived(items.map((q) => q.source));
 </script>
@@ -45,7 +47,7 @@
                         </div>
                     {/snippet}
                     <ListRow title={q.title} sub={day(q.added)} value="{q.done} / {q.total}" onclick={() => onopen(q.id)} children={asking === q.id ? confirm : undefined}>
-                        {#snippet actions()}<IconButton icon={ic.trash} label="刪除「{q.title}」" size={phone ? "lg" : "sm"} onclick={() => (asking = asking === q.id ? "" : q.id)} />{/snippet}
+                        {#snippet actions()}<IconButton icon={ic.share} label="分享「{q.title}」" size={phone ? "lg" : "sm"} onclick={() => (sharing = q)} /><IconButton icon={ic.trash} label="刪除「{q.title}」" size={phone ? "lg" : "sm"} onclick={() => (asking = asking === q.id ? "" : q.id)} />{/snippet}
                     </ListRow>
                 </div>
             {/each}
@@ -65,6 +67,15 @@
         </BottomSheet>
     {:else}
         <ModalDialog title="匯入題目" width="600px" onclose={() => (importing = false)}><ImportForm {sources} {onadd} /></ModalDialog>
+    {/if}
+{/if}
+{#if sharing}
+    {#if phone}
+        <BottomSheet label="分享題目" onclose={() => (sharing = null)}>
+            <div class="sheet"><h2>分享題目</h2><ShareForm phone title={sharing.title} source={sharing.source} {share} /></div>
+        </BottomSheet>
+    {:else}
+        <ModalDialog title="分享題目" onclose={() => (sharing = null)}><ShareForm title={sharing.title} source={sharing.source} {share} /></ModalDialog>
     {/if}
 {/if}
 
