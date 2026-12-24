@@ -1,7 +1,8 @@
 <script lang="ts">
     import { Button, ChoiceChip, IconButton, ListRow, Segmented, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
+    import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
+    import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
     import { CAT_TO_ZH } from "../../design/docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
@@ -112,13 +113,15 @@
 
     const effStart = $derived(start ? (parseTimeMin(start) !== null ? start : "") : draft.autoStart);
     const endAuto = $derived(end ? "" : calcEndTime(effStart, duration));
-    const minCalc = $derived(end ? calcDurationMin(effStart, end) : null);
+    // 結束時間是凌晨、比開始時間早：當成隔天（22:00 → 01:00 是 25:00）
+    const effEnd = $derived(rollPastMidnight(effStart, end));
+    const minCalc = $derived(end ? calcDurationMin(effStart, effEnd) : null);
     const minAuto = $derived(duration ? "" : end ? (minCalc !== null ? String(minCalc) : "？") : "0");
     const endInvalid = $derived(!!end && parseTimeMin(end) !== null && parseTimeMin(effStart) !== null && minCalc === null);
 
-    const startValid = $derived(!start || normalizeTime(start).valid);
-    const endValid = $derived(!end || (normalizeTime(end).valid && !endInvalid));
-    const flightTimeValid = $derived(!isFlight || (parseTimeMin(start) !== null && normalizeTime(start).valid));
+    const startValid = $derived(!start || normalizeTime(start, isHotelAm ? 23 : MAX_HOUR).valid);
+    const endValid = $derived(!end || (normalizeTime(end, MAX_HOUR).valid && !endInvalid));
+    const flightTimeValid = $derived(!isFlight || (parseTimeMin(start) !== null && normalizeTime(start, MAX_HOUR).valid));
     const hotelTimeValid = $derived(!isHotelAm || (parseTimeMin(start) !== null && normalizeTime(start).valid));
     const nameInvalid = $derived(triedSave && !name.trim());
     const canSave = $derived(!!name.trim() && startValid && endValid && flightTimeValid && hotelTimeValid);
@@ -461,7 +464,7 @@
             start: isPool ? "" : start,
             booked: isPool ? false : isSub ? !!(meet.trim() || via.trim()) : start ? booked : false,
             hold: start && booked && isRegular ? (posInt(hold) ?? 10) : undefined,
-            end: isPool ? "" : end,
+            end: isPool ? "" : effEnd,
             duration: !isPool && end ? undefined : posInt(duration),
             queue: posInt(queue),
             lead: posInt(lead),
@@ -578,8 +581,9 @@
                         {phone}
                         bind:value={start}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
-                        placeholder={draft.autoStart || "HH:MM"}
+                        placeholder={fieldTime(draft.autoStart) || "HH:MM"}
                         tone={start ? "accent" : "default"}
                         label="開始時間"
                     />
@@ -590,8 +594,9 @@
                         {phone}
                         bind:value={end}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
-                        placeholder={endAuto || "HH:MM"}
+                        placeholder={fieldTime(endAuto) || "HH:MM"}
                         tone={end ? "accent" : "default"}
                         invalid={endInvalid}
                         hint={endInvalid ? "不可早於開始時間" : ""}
@@ -601,6 +606,7 @@
                         }}
                         onchange={(v) => {
                             if (v) duration = "";
+                            end = rollPastMidnight(effStart, v);
                         }}
                     />
                 </div>
@@ -770,6 +776,7 @@
                         {phone}
                         bind:value={start}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
                         placeholder="HH:MM"
                         tone={start ? "accent" : "default"}
@@ -782,8 +789,9 @@
                         {phone}
                         bind:value={end}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
-                        placeholder={endAuto || "HH:MM"}
+                        placeholder={fieldTime(endAuto) || "HH:MM"}
                         tone={end ? "accent" : "default"}
                         invalid={endInvalid}
                         hint={endInvalid ? "不可早於開始時間" : ""}
@@ -793,6 +801,7 @@
                         }}
                         onchange={(v) => {
                             if (v) duration = "";
+                            end = rollPastMidnight(effStart, v);
                         }}
                     />
                 </div>
@@ -896,6 +905,7 @@
                         {phone}
                         bind:value={start}
                         type="time"
+                        maxHour={MAX_HOUR}
                         tone="accent"
                         invalid={!flightTimeValid}
                         label={flight === "arrive" ? "降落時間" : "起飛時間"}
@@ -930,7 +940,7 @@
             <h3>抵達時間</h3>
             <TextField
                 {phone}
-                value={draft.autoStart ? `${draft.autoStart}（依最後行程自動計算）` : "依最後行程自動計算"}
+                value={draft.autoStart ? `${clockText(draft.autoStart)}（依最後行程自動計算）` : "依最後行程自動計算"}
                 label="飯店抵達時間"
                 disabled
             />

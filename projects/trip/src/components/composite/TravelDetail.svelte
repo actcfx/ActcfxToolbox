@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clockText } from "../../design/clock.svelte";
     import { Button, Icon, IconButton, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { travelSourceText, type TravelDetailData } from "../../design/travelPatch";
@@ -46,7 +47,7 @@
                 </div>
             {/if}
             {#if detail.timeSpan}
-                <span class="range" class:fixed={detail.pinned}>{detail.timeSpan}</span>
+                <span class="range" class:fixed={detail.pinned}>{clockText(detail.timeSpan)}</span>
             {/if}
         </div>
         {#if phone && onedit}
@@ -110,7 +111,7 @@
                                 <div class="sroute">{s.route}</div>
                             {/if}
                             {#if s.timeSpan}
-                                <div class="stime">{s.timeSpan}</div>
+                                <div class="stime">{clockText(s.timeSpan)}</div>
                             {/if}
                             {#if s.note}
                                 <div class="snote">{s.note}</div>
@@ -121,7 +122,7 @@
                                     <div class="ntlist">
                                         {#each s.nextTrains as nt, ni (ni)}
                                             <div class="ntrow">
-                                                {#if nt.span}<span class="ntspan">{nt.span}</span>{/if}
+                                                {#if nt.span}<span class="ntspan">{clockText(nt.span)}</span>{/if}
                                                 {#if nt.label}<span class="ntlabel">{nt.label}</span>{/if}
                                             </div>
                                         {/each}
@@ -156,7 +157,7 @@
                 {#if detail.timeSpan}
                     <div class="irow">
                         <span class="ico"><Icon d={ic.cal} size={16} label="時間" /></span>
-                        <span class="num">{detail.timeSpan}</span>
+                        <span class="num">{clockText(detail.timeSpan)}</span>
                     </div>
                 {/if}
             </div>

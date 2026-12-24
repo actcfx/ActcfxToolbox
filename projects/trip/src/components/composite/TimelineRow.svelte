@@ -3,6 +3,7 @@
     import { Icon, MetaLine } from "@toolbox/shared/ui";
     import type { Snippet } from "svelte";
     import type { Row } from "../../design/timeline";
+    import { clockParts } from "../../design/clock.svelte";
 
     // 行程卡片裡的一列（共用元件）：一般、固定時間、排隊、飯店／機場、會晚到（+15）、晚到、來不及都是這一個元件，只換資料。
     // 每段文字的框都切到 cap 和基線之間（框 ≈ 字），再只用 align-self 對齊，不手動位移：
@@ -18,8 +19,12 @@
     const hasLine = $derived(hasMeta || (r.lines?.length ?? 0) > 0);
 
     const statusText = $derived(r.missed ? "來不及" : r.tight ? "勉強" : "");
-    const w1Text = $derived(r.delayed ? r.newTime : statusText || r.warn);
-    const w2Text = $derived(r.delayed ? r.newEnd : "");
+    const start = $derived(clockParts(r.time));
+    const end = $derived(clockParts(r.end));
+    const newStart = $derived(clockParts(r.newTime ?? ""));
+    const newEnd = $derived(clockParts(r.newEnd ?? ""));
+    const w1Text = $derived(r.delayed ? newStart.text : statusText || r.warn);
+    const w2Text = $derived(r.delayed ? newEnd.text : "");
 
     function warnTitle() {
         if (r.delayed) return r.onWarn ? "點一下換回原本的時間" : "班機延誤後的時間";
@@ -64,7 +69,7 @@
             <span class="slot"><span aria-hidden="true" class="ghost">00:00</span><span class="mid"><Icon d={r.icon} size={12} /></span></span>
         {:else if r.timeLoading && !r.time}
             <span class="tskel" aria-hidden="true"></span>
-        {/if}{r.time}
+        {/if}{start.text}
     </span>
     {#snippet warnItem(text: string, big: boolean)}
         {#if r.onWarn}
@@ -74,15 +79,19 @@
         {/if}
     {/snippet}
     <!-- 還沒延後的「+N」：同時有開始與結束時間時置中在兩行之間，否則與開始時間對齊；來不及、勉強放在開始時間旁，不顯示 +N；延後的時間分別放在上下兩行 -->
-    <span class="warncol w1" class:span2={!!r.warn && !r.delayed && !statusText && !!r.time && !!r.end}>
+    <span class="warncol w1" class:span2={!!r.warn && !r.delayed && !statusText && !!r.time && !!r.end && !start.day && !end.day}>
+        {#if !r.delayed && start.day}<span class="nextday">{start.day}</span>{/if}
         {#if w1Text}{@render warnItem(w1Text, !!r.delayed)}{/if}
+        {#if r.delayed && newStart.day}<span class="nextday">{newStart.day}</span>{/if}
     </span>
     <span class="name" class:iconed={!!(r.icon && r.time)}>
         {#if r.icon && r.time}<span class="nicon" class:small={!!r.gap}><Icon d={r.icon} size={r.gap ? 16 : 20} /></span>{/if}<span class="ntext" class:strike={r.strike}>{r.name}</span>{#if r.nameAfter}<span class="after">{r.nameAfter}</span>{/if}
     </span>
-    <span class="end">{r.end}</span>
+    <span class="end">{end.text}</span>
     <span class="warncol w2">
+        {#if !r.delayed && end.day}<span class="nextday">{end.day}</span>{/if}
         {#if w2Text}{@render warnItem(w2Text, !!r.delayed)}{/if}
+        {#if r.delayed && newEnd.day}<span class="nextday">{newEnd.day}</span>{/if}
     </span>
     {#if hasMeta}<span class="meta"><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
     {#each r.lines ?? [] as ln (ln.k)}
@@ -151,6 +160,18 @@
         grid-column: 1;
         grid-row: 1;
         align-self: center;
+    }
+    /* 時間後面的「隔天」：灰色小字，和時間的底部對齊 */
+    .warncol {
+        display: flex;
+        align-items: flex-end;
+    }
+    .nextday {
+        margin-left: var(--space-1);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
+        color: var(--ink2);
+        text-box: trim-both cap alphabetic;
     }
     .w1 {
         grid-column: 2;

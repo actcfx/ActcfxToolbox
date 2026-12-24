@@ -9,7 +9,8 @@
         TextField,
         type SelectOption,
     } from "@toolbox/shared/ui";
-    import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
+    import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
+    import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import { ic } from "@toolbox/shared/icons";
     import { buildGoogleMapsDirectionsUrl } from "../../lib/mapsApi";
     import type { TravelStep } from "../../design/types";
@@ -20,6 +21,7 @@
         draftToStep,
         isScheduledStepMode,
         nextTrainToDraft,
+        rollStepTimes,
         STEP_MODE_TO_ICON,
         stepToDraft,
         TRANSIT_STEP_MODES,
@@ -80,8 +82,8 @@
             parseTimeMin(arriveRaw) !== null &&
             parseTimeMin(effDepart) !== null &&
             minCalc === null;
-        const departValid = !departRaw || normalizeTime(departRaw).valid;
-        const arriveValid = !arriveRaw || (normalizeTime(arriveRaw).valid && !arriveInvalid);
+        const departValid = !departRaw || normalizeTime(departRaw, MAX_HOUR).valid;
+        const arriveValid = !arriveRaw || (normalizeTime(arriveRaw, MAX_HOUR).valid && !arriveInvalid);
         const effMinutes =
             minutesRaw.trim() !== ""
                 ? Number.isFinite(Number(minutesRaw)) && Number(minutesRaw) >= 0
@@ -95,31 +97,33 @@
 
     function evalNextTrainTime(departRaw: string, arriveRaw: string) {
         const effDepart = departRaw && parseTimeMin(departRaw) !== null ? departRaw : "";
-        const departValid = !departRaw || normalizeTime(departRaw).valid;
+        const departValid = !departRaw || normalizeTime(departRaw, MAX_HOUR).valid;
         const arriveEarlier =
             !!arriveRaw &&
             parseTimeMin(arriveRaw) !== null &&
             parseTimeMin(effDepart) !== null &&
             calcDurationMin(effDepart, arriveRaw) === null;
-        const arriveValid = !arriveRaw || (normalizeTime(arriveRaw).valid && !arriveEarlier);
+        const arriveValid = !arriveRaw || (normalizeTime(arriveRaw, MAX_HOUR).valid && !arriveEarlier);
         return { departValid, arriveValid, arriveEarlier };
     }
 
     const hasSteps = $derived(mode === "大眾運輸" && steps.length > 0);
-    const stepsTotalMin = $derived(hasSteps ? calcStepsTotalMinutes(steps) : 0);
-    const stepTimes = $derived(steps.map((s) => evalTimeFields(s.depart, s.arrive, s.minutes)));
+    // 跨過半夜的分段：凌晨的時間當成隔天
+    const rolled = $derived(rollStepTimes(steps));
+    const stepsTotalMin = $derived(hasSteps ? calcStepsTotalMinutes(rolled) : 0);
+    const stepTimes = $derived(rolled.map((s) => evalTimeFields(s.depart, s.arrive, s.minutes)));
     const nextTrainTimes = $derived(
-        steps.map((s) => s.nextTrains.map((nt) => evalNextTrainTime(nt.depart, nt.arrive))),
+        rolled.map((s) => s.nextTrains.map((nt) => evalNextTrainTime(nt.depart, nt.arrive))),
     );
     const overallSpan = $derived.by(() => {
         if (!hasSteps) return "";
         const firstDep = stepTimes[0]?.effDepart || "";
         if (!firstDep) return "";
-        const last = steps[steps.length - 1];
+        const last = rolled[rolled.length - 1];
         const explicitLastArr = last?.arrive && parseTimeMin(last.arrive) !== null ? last.arrive : "";
         const computedLastArr =
             explicitLastArr || (stepsTotalMin > 0 ? calcEndTime(firstDep, String(stepsTotalMin)) : "");
-        return computedLastArr ? `${firstDep}–${computedLastArr}` : `${firstDep} 出發`;
+        return clockText(computedLastArr ? `${firstDep}–${computedLastArr}` : `${firstDep} 出發`);
     });
 
     const canAutoMode = $derived(mode !== "飛機");
@@ -137,7 +141,7 @@
             !hasSteps &&
             ((!manualEdited && mode !== draft.mode) || (minutes.trim() === "" && depart.trim() === "" && arrive.trim() === "")),
     );
-    const mainTime = $derived(evalTimeFields(depart, arrive, minutes));
+    const mainTime = $derived(evalTimeFields(depart, rollPastMidnight(depart, arrive), minutes));
     const canSave = $derived(
         hasSteps
             ? stepTimes.length > 0 &&
@@ -201,10 +205,23 @@
         steps = steps.map((s) => (s._id === id ? { ...s, link: { ...s.link, kind } } : s));
     }
 
+    // 離開時間欄位後：凌晨的時間換成 24:00–29:59，看得出來是隔天
+    function applyRolled() {
+        rolled.forEach((r, i) => {
+            const s = steps[i];
+            s.depart = r.depart;
+            s.arrive = r.arrive;
+            r.nextTrains.forEach((nt, j) => {
+                s.nextTrains[j].depart = nt.depart;
+                s.nextTrains[j].arrive = nt.arrive;
+            });
+        });
+    }
+
     function submit() {
         if (!canSave) return;
         if (hasSteps) {
-            const builtSteps: TravelStep[] = steps.map((s, i) => draftToStep(s, i > 0 ? steps[i - 1].mode : null));
+            const builtSteps: TravelStep[] = rolled.map((s, i) => draftToStep(s, i > 0 ? steps[i - 1].mode : null));
             onsave({
                 mode: "大眾運輸",
                 minutes: calcStepsTotalMinutes(builtSteps),
@@ -226,8 +243,8 @@
             return;
         }
         if (mainTime.effMinutes === null) return;
-        const depRes = depart.trim() ? normalizeTime(depart) : { value: "", valid: true };
-        const arrRes = arrive.trim() ? normalizeTime(arrive) : { value: "", valid: true };
+        const depRes = depart.trim() ? normalizeTime(depart, MAX_HOUR) : { value: "", valid: true };
+        const arrRes = arrive.trim() ? normalizeTime(rollPastMidnight(depart, arrive), MAX_HOUR) : { value: "", valid: true };
         if (!depRes.valid || !arrRes.valid) return;
         onsave({
             mode,
@@ -294,6 +311,7 @@
                         {phone}
                         bind:value={depart}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
                         tone={depart ? "accent" : "default"}
                         label="出發時間"
@@ -307,8 +325,9 @@
                         {phone}
                         bind:value={arrive}
                         type="time"
+                        maxHour={MAX_HOUR}
                         clearable
-                        placeholder={mainTime.arriveAuto || "HH:MM"}
+                        placeholder={fieldTime(mainTime.arriveAuto) || "HH:MM"}
                         tone={arrive ? "accent" : "default"}
                         invalid={mainTime.arriveInvalid}
                         hint={mainTime.arriveInvalid ? "不可早於出發時間" : ""}
@@ -320,6 +339,7 @@
                         onchange={(v) => {
                             manualEdited = true;
                             if (v) minutes = "";
+                            arrive = rollPastMidnight(depart, v);
                         }}
                     />
                 </div>
@@ -455,9 +475,11 @@
                                             {phone}
                                             bind:value={s.depart}
                                             type="time"
+                                            maxHour={MAX_HOUR}
                                             clearable
                                             tone={s.depart ? "accent" : "default"}
                                             label="出發時間"
+                                            onchange={applyRolled}
                                         />
                                     </div>
                                     <div class="col">
@@ -466,8 +488,9 @@
                                             {phone}
                                             bind:value={s.arrive}
                                             type="time"
+                                            maxHour={MAX_HOUR}
                                             clearable
-                                            placeholder={st.arriveAuto || "HH:MM"}
+                                            placeholder={fieldTime(st.arriveAuto) || "HH:MM"}
                                             tone={s.arrive ? "accent" : "default"}
                                             invalid={st.arriveInvalid}
                                             hint={st.arriveInvalid ? "不可早於出發時間" : ""}
@@ -477,6 +500,7 @@
                                             }}
                                             onchange={(v) => {
                                                 if (v) s.minutes = "";
+                                                applyRolled();
                                             }}
                                         />
                                     </div>
@@ -595,9 +619,11 @@
                                                                     {phone}
                                                                     bind:value={nt.depart}
                                                                     type="time"
+                                                                    maxHour={MAX_HOUR}
                                                                     clearable
                                                                     tone={nt.depart ? "accent" : "default"}
                                                                     label="下班車出發時間"
+                                                                    onchange={applyRolled}
                                                                 />
                                                             </div>
                                                             <div class="col">
@@ -606,12 +632,14 @@
                                                                     {phone}
                                                                     bind:value={nt.arrive}
                                                                     type="time"
+                                                                    maxHour={MAX_HOUR}
                                                                     clearable
                                                                     placeholder="HH:MM"
                                                                     tone={nt.arrive ? "accent" : "default"}
                                                                     invalid={ntt.arriveEarlier}
                                                                     hint={ntt.arriveEarlier ? "不可早於出發時間" : ""}
                                                                     label="下班車抵達時間"
+                                                                    onchange={applyRolled}
                                                                 />
                                                             </div>
                                                             <div class="col nextdel">

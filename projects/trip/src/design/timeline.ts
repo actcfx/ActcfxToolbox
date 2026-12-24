@@ -436,16 +436,16 @@ const backShift = (day: Day, late: Record<string, boolean>) => {
     return shift;
 };
 
-// 每天的摘要：行程數、出發、回飯店（延後時回飯店也跟著改）
-export function statsOf(day: Day, late: Record<string, boolean>): Stat[] {
+// 每天的摘要：行程數、出發、回飯店（延後時回飯店也跟著改）。clock 把時間轉成目前的顯示方式（clock.svelte.ts）
+export function statsOf(day: Day, late: Record<string, boolean>, clock: (t: string) => string = (t) => t): Stat[] {
     const s: Stat[] = [
         { icon: ic.list, text: String(day.count), label: "行程數" },
-        { icon: ic.out, text: day.depart, label: "出發" },
+        { icon: ic.out, text: clock(day.depart), label: "出發" },
     ];
     const back = day.backTime;
     if (back) {
         const shift = backShift(day, late);
-        s.push(shift ? { icon: ic.home, text: addMin(back, shift), old: back, label: "回飯店（延後）" } : { icon: ic.home, text: back, label: "回飯店" });
+        s.push(shift ? { icon: ic.home, text: clock(addMin(back, shift)), old: clock(back), label: "回飯店（延後）" } : { icon: ic.home, text: clock(back), label: "回飯店" });
     }
     return s;
 }

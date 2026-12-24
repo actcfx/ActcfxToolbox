@@ -39,6 +39,7 @@
         min,
         max,
         step,
+        maxHour = 23,
         inputmode,
         id,
         name,
@@ -66,6 +67,8 @@
         min?: number | string;
         max?: number | string;
         step?: number;
+        // type="time" 可以輸入的最大小時：23，或 29（30 小時制，25:30 是隔天 01:30）
+        maxHour?: number;
         inputmode?: "text" | "numeric" | "decimal" | "url" | "search";
         id?: string;
         name?: string;
@@ -108,7 +111,7 @@
     const activeTimeText = $derived(timeEditing ? timeDraft : value);
     const effectivePlaceholder = $derived(placeholder || (isTime ? "HH:MM" : isDate ? "2026/12/21" : ""));
     const effectiveInputmode = $derived(inputmode ?? (isNumber || isTime || isDate ? "numeric" : undefined));
-    const timeInvalid = $derived(isTime && (!timeEditing ? !normalizeTime(value).valid : timeBlurred ? !normalizeTime(timeDraft).valid : isTimePartiallyInvalid(activeTimeText)));
+    const timeInvalid = $derived(isTime && (!timeEditing ? !normalizeTime(value, maxHour).valid : timeBlurred ? !normalizeTime(timeDraft, maxHour).valid : isTimePartiallyInvalid(activeTimeText, maxHour)));
     const dateInvalid = $derived(isDate && !dateEditing && value === "" && !!dateDraft);
     const isInvalid = $derived(invalid || timeInvalid || dateInvalid || !!inputWarn);
     const activeHint = $derived(
@@ -119,7 +122,7 @@
               : hint
                 ? hint
                 : timeInvalid
-                  ? "時間須為 00:00–23:59"
+                  ? `時間須為 00:00–${maxHour}:59`
                   : dateInvalid
                     ? "請輸入日期，例如 2026/12/21"
                     : "",
@@ -232,7 +235,7 @@
             if (raw !== "") handleInput(raw);
             return;
         }
-        const next = formatTimeInput(raw, timeDraft);
+        const next = formatTimeInput(raw, timeDraft, maxHour);
         timeEditing = true;
         timeBlurred = false;
         timeDraft = next;
@@ -240,7 +243,7 @@
             el.value = next;
             el.setSelectionRange(next.length, next.length);
         }
-        if (parseTimeMin(next) !== null) {
+        if (parseTimeMin(next) !== null && !isTimePartiallyInvalid(next, maxHour)) {
             handleInput(next);
         }
         if (!bad && next !== "") inputWarn = "";
@@ -284,7 +287,7 @@
             inputWarn = "";
         }
         const atEnd = el.selectionStart === raw.length && el.selectionEnd === raw.length;
-        const next = formatTimeInput(raw, timeDraft);
+        const next = formatTimeInput(raw, timeDraft, maxHour);
         timeEditing = true;
         timeBlurred = false;
         timeDraft = next;
@@ -293,7 +296,7 @@
             if (atEnd) el.setSelectionRange(next.length, next.length);
         }
         // 輸入完成有效的 HH:MM 後再通知外部更新，避免未打完前自動重算閃動
-        if (parseTimeMin(next) !== null) {
+        if (parseTimeMin(next) !== null && !isTimePartiallyInvalid(next, maxHour)) {
             handleInput(next);
         }
     }
@@ -311,7 +314,7 @@
             el.value = timeSaved;
             return;
         }
-        const res = normalizeTime(timeDraft);
+        const res = normalizeTime(timeDraft, maxHour);
         timeBlurred = true;
         if (!fromEnter) timeEditing = false;
         if (res.valid) {

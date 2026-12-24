@@ -31,6 +31,7 @@
     import { swipe } from "@toolbox/shared/ui/swipe.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
+    import { clock, clockText, toggleClock } from "../../design/clock.svelte";
     import { shared } from "../../design/shared.svelte";
     import {
         activeEntry,
@@ -296,7 +297,7 @@
     const move = moveItem;
     const curShown = $derived(shown[safeDay]);
     const dayBlocks = $derived(curShown ? buildDay(curShown, openItem(safeDay), dayState, safeDay === last) : { blocks: [], extra: {} });
-    const overview = $derived(shown.map((d, di) => ({ d, stats: statsOf(d, late), blocks: buildDay(d, openItem(di), dayState, di === last).blocks })));
+    const overview = $derived(shown.map((d, di) => ({ d, stats: statsOf(d, late, clockText), blocks: buildDay(d, openItem(di), dayState, di === last).blocks })));
     const sel = $derived(sheet && curShown ? detailOf(curShown, dayBlocks.extra, sheet, pDetails) : null);
     const sheetOpen = $derived(
         !!activeModal ||
@@ -786,7 +787,7 @@
                                     <div class="dayhead">
                                         <div class="titlecol">
                                             <div class="title"><span class="dx">{curShown.n}</span><h2>{curShown.label}</h2></div>
-                                            <MetaLine items={statsOf(curShown, late)} gap={12} />
+                                            <MetaLine items={statsOf(curShown, late, clockText)} gap={12} />
                                         </div>
                                         {#if !ro}<Button size="md" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
                                     </div>
@@ -932,6 +933,13 @@
                                 <span>YAML、行事曆（.ics）、KML 與複製給 AI</span>
                             </span>
                             <span class="mchint">資料</span>
+                        </button>
+                        <button type="button" class="morecard" onclick={toggleClock}>
+                            <span class="mcmain">
+                                <strong>時間顯示</strong>
+                                <span>半夜過後的時間：{clock.hours === 30 ? "25:30" : "01:30 隔天"}</span>
+                            </span>
+                            <span class="mchint">{clock.hours} 小時制</span>
                         </button>
                         {#if onTheme}
                             <button type="button" class="morecard" onclick={(e) => onTheme(e)}>

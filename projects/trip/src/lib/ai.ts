@@ -3,7 +3,8 @@ export const AI_GUIDE = `以下是一份旅行行程（YAML）。請依照我的
 
 格式規則：
 - schemaVersion 請維持 2，保留所有既有項目的 id，不要改動；新增項目時自己取一個不重複的新 id（例如 p_ueno、pool_ueno、i_day2_lunch）。
-- 日期用 "YYYY-MM-DD"，時間用 "HH:MM"（24 小時制），都加上雙引號。
+- 日期用 "YYYY-MM-DD"，時間用 "HH:MM"，都加上雙引號。
+- 半夜過後仍屬於前一天的行程，時間繼續往上加：隔天凌晨 1:30 寫成 "25:30"，最多到 "29:59"。可以這樣寫的有 items、subs 和 travel 的時間；住宿（stays）、startTime 和 dayStart 只用 "00:00" 到 "23:59"。
 - places 是整份行程共用的地點主檔；pool 是尚未排進日程的景點池卡片清單（排入某日後請從 pool 移除）。
 - days[].items 是每天的行程，place 欄位填 places 的 id；morning 出發地點可用 startPlace 覆寫，晚上回飯店設定放在 back（{ stay, place, travel }）。
 - 有 start 的項目是固定或手動時間（搭配 booked: true 表示已預約與 hold 保留分鐘數）；沒有 start 的項目會依前一項結束時間加上 travel 交通時間自動推算，不要隨便加 start。

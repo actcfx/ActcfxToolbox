@@ -2,6 +2,7 @@
     import { Button, TextField } from "@toolbox/shared/ui";
     import { ModalDialog } from "@toolbox/shared/ui/desktop";
     import { addMin } from "../../design/timeline";
+    import { clockText } from "../../design/clock.svelte";
 
     // 延誤的彈窗（電腦和手機都是置中的對話框）：班機和時間不固定的行程共用。只改延誤的分鐘數，不動行程的其他內容
     let {
@@ -53,9 +54,9 @@
             <span class="name">{name}</span>
             {#if time}
                 <span class="time">
-                    <span class:old={applied && next > 0}>{time}</span>
+                    <span class:old={applied && next > 0}>{clockText(time)}</span>
                     {#if next}
-                        {@const text = applied ? addMin(time, next) : "+" + next}
+                        {@const text = applied ? clockText(addMin(time, next)) : "+" + next}
                         {#if ontoggle}
                             <button type="button" class="new" class:phone title={applied ? "點一下換回原本的時間" : "點一下看延後的時間"} onclick={ontoggle}>{text}</button>
                         {:else}

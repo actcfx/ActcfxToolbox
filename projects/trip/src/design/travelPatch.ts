@@ -1,6 +1,7 @@
 // 交通編輯表單的資料轉換與純邏輯：頂層交通分類、大眾運輸多段路線、轉乘／直通運轉限制與自動加總。
 import type { IconName } from "@toolbox/shared/icons";
-import { calcDurationMin, calcEndTime, normalizeTime } from "@toolbox/shared/ui/timeInput";
+import { calcDurationMin, calcEndTime, formatTimeMin, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
+import { MAX_HOUR } from "./clock";
 import { buildGoogleMapsDirectionsUrl, type DirectionsPoint } from "../lib/mapsApi";
 import type { Leg, NextTrain, TransitStepMode, TravelInfo, TravelLink, TravelMeta, TravelMode, TravelStep } from "./types";
 import { durText } from "./timeline";
@@ -133,7 +134,7 @@ export interface TravelEditorResult {
 function cleanTimeStr(raw?: string): string {
     const trimmed = (raw || "").trim();
     if (!trimmed) return "";
-    const norm = normalizeTime(trimmed);
+    const norm = normalizeTime(trimmed, MAX_HOUR);
     return norm.valid ? norm.value : trimmed;
 }
 
@@ -266,7 +267,7 @@ export function formatNextTrain(nt: NextTrain): string {
     const arrive = cleanTimeStr(nt.arrive);
     const trainType = (nt.trainType || "").trim();
     const trainNo = (nt.trainNo || "").trim();
-    const span = depart && arrive ? `${depart}–${arrive}` : depart || (arrive ? `${arrive} 抵達` : "");
+    const span = depart && arrive ? spanText(depart, arrive) : depart || (arrive ? `${arrive} 抵達` : "");
     const trainLabel = [trainType, trainNo].filter(Boolean).join(" ");
     return [span, trainLabel].filter(Boolean).join(" ");
 }
@@ -419,8 +420,33 @@ export function travelToDraft(
     };
 }
 
+/**
+ * 跨過半夜的分段：比前一個時間早的凌晨時間當成隔天（23:50 出發、00:20 抵達 → 24:20），一段接著一段往下看。
+ */
+export function rollStepTimes<N extends { depart?: string; arrive?: string }, S extends { depart?: string; arrive?: string; nextTrains?: N[] }>(steps: S[]): S[] {
+    let prev = "";
+    const roll = (base: string, t?: string) => (t ? rollPastMidnight(base, t) : t);
+    return steps.map((s) => {
+        const depart = roll(prev, s.depart);
+        const arrive = roll(depart || prev, s.arrive);
+        const nextTrains = s.nextTrains?.map((nt) => {
+            const nd = roll(depart || prev, nt.depart);
+            return { ...nt, ...(nd ? { depart: nd } : {}), ...(nt.arrive ? { arrive: roll(nd || depart || prev, nt.arrive) } : {}) };
+        });
+        prev = arrive || depart || prev;
+        return { ...s, ...(depart ? { depart } : {}), ...(arrive ? { arrive } : {}), ...(nextTrains ? { nextTrains } : {}) };
+    });
+}
+
+// 顯示用：抵達比出發早就是隔天（夜車 23:00 → 07:00 是 31:00，顯示成 07:00 隔天）
+function spanText(depart: string, arrive: string): string {
+    const d = parseTimeMin(depart);
+    const a = parseTimeMin(arrive);
+    return `${depart}–${d !== null && a !== null && a < d ? formatTimeMin(a + 1440) : arrive}`;
+}
+
 function formatTimeSpan(depart: string | undefined, arrive: string | undefined, minutes: number): string {
-    if (depart && arrive) return `${depart}–${arrive}`;
+    if (depart && arrive) return spanText(depart, arrive);
     if (depart && Number.isFinite(minutes) && minutes > 0) {
         const autoArr = calcEndTime(depart, String(Math.round(minutes)));
         return autoArr ? `${depart}–${autoArr}` : `${depart} 出發`;
@@ -536,7 +562,7 @@ export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): Trave
                       .map((nt) => ({
                           span:
                               nt.depart && nt.arrive
-                                  ? `${nt.depart}–${nt.arrive}`
+                                  ? spanText(nt.depart, nt.arrive)
                                   : nt.depart || (nt.arrive ? `${nt.arrive} 抵達` : ""),
                           label: [nt.trainType, nt.trainNo].filter(Boolean).join(" "),
                       }))
@@ -579,7 +605,7 @@ export function buildTravelDetail(draft: TravelEditorDraft, legs?: Leg[]): Trave
         if (firstDep) {
             const lastArr = cleanTimeStr(draft.steps[draft.steps.length - 1]?.arrive);
             const computedArr = lastArr || (totalMin > 0 ? calcEndTime(firstDep, String(totalMin)) : "");
-            timeSpan = computedArr ? `${firstDep}–${computedArr}` : `${firstDep} 出發`;
+            timeSpan = computedArr ? spanText(firstDep, computedArr) : `${firstDep} 出發`;
         }
         return {
             from: draft.from,

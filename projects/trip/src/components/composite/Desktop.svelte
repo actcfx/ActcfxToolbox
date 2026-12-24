@@ -26,6 +26,7 @@
     import { Splitter, loadRatio } from "@toolbox/shared/ui/desktop";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
+    import { clock, clockText, toggleClock } from "../../design/clock.svelte";
     import { shared } from "../../design/shared.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
     import {
@@ -339,7 +340,7 @@
             return {
                 d,
                 di,
-                stats: statsOf(d, late),
+                stats: statsOf(d, late, clockText),
                 blocks: applySelection(
                     b.blocks,
                     (x) => (travelSel ? travelSel.di === di && x.ids.includes(travelSel.id) : day === di && x.ids.includes(item)),
@@ -553,7 +554,7 @@
                             <div class="dayhead" onclick={closeOnBlank}>
                                 <div class="titlecol">
                                     <div class="title"><span class="dx">{cur.n}</span><h2>{cur.label}</h2></div>
-                                    <MetaLine items={statsOf(cur, late)} gap={12} />
+                                    <MetaLine items={statsOf(cur, late, clockText)} gap={12} />
                                 </div>
                                 {#if !ro}<Button size="sm" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
                             </div>
@@ -736,6 +737,13 @@
                             <span>YAML、行事曆（.ics）、KML 與複製給 AI</span>
                         </span>
                         <span class="mchint">資料</span>
+                    </button>
+                    <button type="button" class="morecard" onclick={toggleClock}>
+                        <span class="mcmain">
+                            <strong>時間顯示</strong>
+                            <span>半夜過後的時間：{clock.hours === 30 ? "25:30" : "01:30 隔天"}</span>
+                        </span>
+                        <span class="mchint">{clock.hours} 小時制</span>
                     </button>
                     <button type="button" class="morecard" onclick={onTheme}>
                         <span class="mcmain">

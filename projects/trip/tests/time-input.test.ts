@@ -7,12 +7,13 @@ import {
     isTimePartiallyInvalid,
     normalizeTime,
     parseTimeMin,
+    rollPastMidnight,
 } from "@toolbox/shared/ui/timeInput";
 
-function typeChars(keys: string): string {
+function typeChars(keys: string, maxHour?: number): string {
     let v = "";
     for (const ch of keys) {
-        v = formatTimeInput(v + ch, v);
+        v = formatTimeInput(v + ch, v, maxHour);
     }
     return v;
 }
@@ -79,14 +80,15 @@ describe("timeInput", () => {
     it("parses and formats minute totals and computes end time or duration", () => {
         expect(parseTimeMin("08:23")).toBe(503);
         expect(parseTimeMin("8:23")).toBe(null);
-        expect(parseTimeMin("24:00")).toBe(null);
+        expect(parseTimeMin("24:00")).toBe(1440);
+        expect(parseTimeMin("25:60")).toBe(null);
 
         expect(formatTimeMin(503)).toBe("08:23");
-        expect(formatTimeMin(1470)).toBe("00:30");
+        expect(formatTimeMin(1470)).toBe("24:30");
         expect(formatTimeMin(-10)).toBe("");
 
         expect(calcEndTime("14:23", "90")).toBe("15:53");
-        expect(calcEndTime("23:30", "60")).toBe("00:30");
+        expect(calcEndTime("23:30", "60")).toBe("24:30");
         expect(calcEndTime("14:23", "")).toBe("");
         expect(calcEndTime("14:23", "-5")).toBe("");
         expect(calcEndTime("", "90")).toBe("");
@@ -95,5 +97,40 @@ describe("timeInput", () => {
         expect(calcDurationMin("14:23", "14:23")).toBe(0);
         expect(calcDurationMin("15:00", "14:00")).toBe(null);
         expect(calcDurationMin("14:23", "")).toBe(null);
+        expect(calcDurationMin("23:00", "25:30")).toBe(150);
+    });
+
+    it("accepts hours up to 29 when the field uses the 30-hour clock", () => {
+        expect(typeChars("2530", 29)).toBe("25:30");
+        expect(typeChars("2400", 29)).toBe("24:00");
+        expect(typeChars("2959", 29)).toBe("29:59");
+        expect(typeChars("253", 29)).toBe("02:53");
+        expect(typeChars("250", 29)).toBe("02:50");
+        expect(typeChars("300", 29)).toBe("03:00");
+        expect(typeChars("2330", 29)).toBe("23:30");
+        expect(typeChars("823", 29)).toBe("08:23");
+        expect(formatTimeInput("25:3", "25:30", 29)).toBe("25:3");
+        expect(formatTimeInput("25", "25:", 29)).toBe("25");
+        expect(typeChars("2530")).toBe("02:53");
+
+        expect(normalizeTime("2530", 29)).toEqual({ value: "25:30", valid: true });
+        expect(normalizeTime("25", 29)).toEqual({ value: "25:00", valid: true });
+        expect(normalizeTime("253", 29)).toEqual({ value: "02:53", valid: true });
+        expect(normalizeTime("29:59", 29)).toEqual({ value: "29:59", valid: true });
+        expect(normalizeTime("30:00", 29)).toEqual({ value: "30:00", valid: false });
+        expect(isTimePartiallyInvalid("25:00", 29)).toBe(false);
+        expect(isTimePartiallyInvalid("30:00", 29)).toBe(true);
+    });
+
+    it("moves an end time after midnight to the next day", () => {
+        expect(rollPastMidnight("22:00", "01:00")).toBe("25:00");
+        expect(rollPastMidnight("22:00", "00:00")).toBe("24:00");
+        expect(rollPastMidnight("22:00", "05:59")).toBe("29:59");
+        expect(rollPastMidnight("22:00", "06:00")).toBe("06:00");
+        expect(rollPastMidnight("22:00", "23:00")).toBe("23:00");
+        expect(rollPastMidnight("00:30", "01:00")).toBe("01:00");
+        expect(rollPastMidnight("25:00", "02:00")).toBe("26:00");
+        expect(rollPastMidnight("", "01:00")).toBe("01:00");
+        expect(rollPastMidnight("22:00", "")).toBe("");
     });
 });

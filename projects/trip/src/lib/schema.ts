@@ -8,6 +8,8 @@ const id = z.string().min(1).describe("穩定的識別碼，匯入時用來合�
 const ref = z.string().min(1);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日期格式是 YYYY-MM-DD");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時間格式是 HH:MM（24 小時制）");
+// 行程和交通的時間：屬於開始的那一天，跨過半夜時繼續往上加（30 小時制）
+const lateTime = z.string().regex(/^[0-2]\d:[0-5]\d$/, "時間格式是 HH:MM（00:00–29:59，24:00 以後是隔天凌晨）");
 const minutes = z.number().int().min(0).max(24 * 60 * 3);
 const timezone = z.string().refine((tz) => {
     try {
@@ -97,8 +99,8 @@ export type TravelSource = z.infer<typeof TravelSource>;
 export const StepMode = z.enum(["walk", "train", "subway", "shinkansen", "rail", "bus", "taxi", "flight"]);
 
 export const NextTrain = z.object({
-    depart: time.optional(),
-    arrive: time.optional(),
+    depart: lateTime.optional(),
+    arrive: lateTime.optional(),
     trainType: z.string().optional(),
     trainNo: z.string().optional(),
 });
@@ -112,8 +114,8 @@ export const StepLink = z.object({
 export const TravelStep = z.object({
     mode: StepMode,
     minutes: minutes.optional(),
-    depart: time.optional(),
-    arrive: time.optional(),
+    depart: lateTime.optional(),
+    arrive: lateTime.optional(),
     line: z.string().optional(),
     trainType: z.string().optional(),
     trainNo: z.string().optional(),
@@ -128,8 +130,8 @@ export const Travel = z.object({
     mode: TravelMode.default("transit"),
     minutes: minutes.optional(),
     distance: z.number().optional().describe("公尺"),
-    depart: time.optional(),
-    arrive: time.optional(),
+    depart: lateTime.optional(),
+    arrive: lateTime.optional(),
     pinned: z.boolean().optional().describe("true：手動設定，不隨順序變更自動重算"),
     kept: z.string().optional().describe("使用者按保留時記錄當下的起訖 key，避免重複提示"),
     from: ref.optional().describe("出發的 place id；沒填就是前一個項目的地點"),
@@ -152,7 +154,7 @@ export const ClearActivity = z.object({
 export const SubItem = z.object({
     id,
     name: z.string().min(1),
-    time: time.optional(),
+    time: lateTime.optional(),
     duration: minutes.optional(),
     category: Category.optional(),
     meet: z.string().optional().describe("集合地點"),
@@ -181,14 +183,14 @@ export const Item = z.object({
     origin: ref.optional().describe("複製來源的項目 id"),
     category: Category.optional(),
     priority: Priority.optional(),
-    start: time.optional().describe("有填就是固定或手動設定時間；沒填就依前一項推算（彈性）"),
-    end: time.optional().describe("固定的結束時間，例如班機抵達或手動結束時間（搭配 endTimezone）"),
+    start: lateTime.optional().describe("有填就是固定或手動設定時間；沒填就依前一項推算（彈性）"),
+    end: lateTime.optional().describe("固定的結束時間，例如班機抵達或手動結束時間（搭配 endTimezone）"),
     endPinned: z.boolean().optional().describe("true：結束時間固定，由開始時間往回推算停留長度"),
     booked: z.boolean().optional().describe("true：已預約時間（延遲時依保留時間顯示來不及或勉強）"),
     hold: minutes.optional().describe("已預約項目的保留時間（分鐘），沒寫預設 10"),
     delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；班機是延誤的分鐘數，start 保留原定的時間"),
     flight: FlightKind.optional(),
-    window: z.object({ earliest: time.optional(), latest: time.optional() }).optional(),
+    window: z.object({ earliest: lateTime.optional(), latest: lateTime.optional() }).optional(),
     duration: minutes.optional(),
     leadTime: minutes.optional(),
     queue: minutes.optional(),
@@ -200,7 +202,7 @@ export const Item = z.object({
     info: z.array(InfoEntry).optional(),
     tips: z.array(Tip).optional(),
     reminders: z.array(Reminder).optional(),
-    actualEnd: time.optional().describe("旅途中按「已完成」記下的實際結束時間"),
+    actualEnd: lateTime.optional().describe("旅途中按「已完成」記下的實際結束時間"),
     skipped: z.boolean().optional(),
     notes: z.string().optional(),
 });

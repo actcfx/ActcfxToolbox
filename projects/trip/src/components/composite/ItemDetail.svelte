@@ -2,6 +2,7 @@
     import { Button, Icon, IconButton, MetaLine, RowActions, Tag } from "@toolbox/shared/ui";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
+    import { clockText } from "../../design/clock.svelte";
     import { detailRows, type Row, type Sel } from "../../design/timeline";
 
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
@@ -48,7 +49,7 @@
         <div class="title">
             {#if sel.tags.length}<MetaLine tags={sel.tags} gap={4} />{/if}
             <h2>{sel.name}</h2>
-            {#if sel.start}<span class="range"><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{sel.start}</span>{#if sel.delayed}<span class="late">{sel.delayed}</span>{/if}{sel.end ? "–" + sel.end : ""}</span>{/if}
+            {#if sel.start}<span class="range"><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{clockText(sel.start)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}{sel.end ? "–" + clockText(sel.end) : ""}</span>{/if}
         </div>
         <div class="tools">
             {#if phone}

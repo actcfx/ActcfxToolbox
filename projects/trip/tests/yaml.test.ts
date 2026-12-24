@@ -30,7 +30,7 @@ describe("yaml", () => {
     });
 
     it("reports errors with path and line", () => {
-        const text = toYaml(sampleTrip()).replace('start: "12:00"', 'start: "25:00"');
+        const text = toYaml(sampleTrip()).replace('start: "12:00"', 'start: "30:00"');
         const r = parseYaml(text);
         expect(r.ok).toBe(false);
         if (!r.ok) {

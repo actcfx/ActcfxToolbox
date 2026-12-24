@@ -5,7 +5,9 @@ import { fetchRouteApiWithStatus, getMapsConfig } from "../../lib/mapsApi";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, rootMap } from "../../lib/ydoc";
 import type { Item as SchemaItem, Place as SchemaPlace, Travel as SchemaTravel, TripDoc } from "../../lib/schema";
+import { lateTime } from "../clock";
 import { modeTravelKey, travelKey } from "../travel";
+import { rollStepTimes } from "../travelPatch";
 import type { TravelInfo } from "../types";
 import {
     docToDesignView,
@@ -169,13 +171,18 @@ async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEd
             timezone: tz,
         });
         if (res.ok && res.route.minutes > 0) {
+            // 地圖 API 只回傳幾點幾分：半夜過後的時間換成這一天的時間（25:10）
+            const [whole] = rollStepTimes([{ depart: lateTime(res.route.depart, depMin), arrive: res.route.arrive }]);
+            const steps = res.route.steps?.length
+                ? rollStepTimes(res.route.steps.map((s, i) => (i ? s : { ...s, ...(s.depart ? { depart: lateTime(s.depart, depMin) } : {}) })))
+                : undefined;
             return {
                 mode,
                 minutes: res.route.minutes,
                 ...(res.route.distance !== undefined ? { distance: res.route.distance } : {}),
-                ...(res.route.depart ? { depart: res.route.depart } : {}),
-                ...(res.route.arrive ? { arrive: res.route.arrive } : {}),
-                ...(res.route.steps?.length ? { steps: res.route.steps } : {}),
+                ...(whole.depart ? { depart: whole.depart } : {}),
+                ...(whole.arrive ? { arrive: whole.arrive } : {}),
+                ...(steps ? { steps } : {}),
                 source: res.route.source ?? "google",
                 key: edge.key,
             };

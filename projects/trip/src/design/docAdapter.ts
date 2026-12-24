@@ -17,9 +17,9 @@ import type {
 } from "../lib/schema";
 import type { Backup, Day, Detail, Item, Leg, Sub, TransitStepMode, TravelInfo, TravelMeta, TravelMode, TravelStep } from "./types";
 import { addMin, poolRow, toMin, type Row } from "./timeline";
-import { calcDurationMin, parseTimeMin } from "@toolbox/shared/ui/timeInput";
+import { calcDurationMin, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
 import { clearOf, type ItemEditorResult } from "./itemPatch";
-import { buildTravelLegs, calcStepsTotalMinutes, type TravelEditorResult } from "./travelPatch";
+import { buildTravelLegs, calcStepsTotalMinutes, rollStepTimes, type TravelEditorResult } from "./travelPatch";
 import { modeTravelKey, travelKey } from "./travel";
 
 type Category = NonNullable<SchemaPlace["category"]>;
@@ -800,7 +800,7 @@ export function designSampleDoc(): TripDoc {
 
 function schemaStepsToDesign(steps?: SchemaTravelStep[]): TravelStep[] | undefined {
     if (!steps?.length) return undefined;
-    return steps.map((s) => {
+    return rollStepTimes(steps).map((s) => {
         const out: TravelStep = { mode: STEP_MODE_TO_ZH[s.mode] ?? "電車" };
         if (s.minutes !== undefined) out.minutes = s.minutes;
         if (s.depart) out.depart = s.depart;
@@ -933,7 +933,7 @@ export function schemaTravelToDesign(
         travel.depart || travel.arrive || steps?.length || src
             ? {
                   ...(travel.depart ? { depart: travel.depart } : {}),
-                  ...(travel.arrive ? { arrive: travel.arrive } : {}),
+                  ...(travel.arrive ? { arrive: rollPastMidnight(travel.depart ?? "", travel.arrive) } : {}),
                   ...(steps?.length ? { steps } : {}),
                   ...(src ? { source: src } : {}),
               }
