@@ -133,7 +133,7 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             const stub = await room(env, key[0]);
             const ask = (path: string) => stub.fetch(new Request(`https://room${path}`, { headers: { "x-trip-key": key[1] } }));
             if (!(await ask("/auth")).ok) return unauthorized();
-            return serveMcp(request, () => ask("/state"));
+            return serveMcp(request, [{ id: key[0], state: () => ask("/state") }]);
         }
 
         if (kind === "route" && request.method === "POST") {

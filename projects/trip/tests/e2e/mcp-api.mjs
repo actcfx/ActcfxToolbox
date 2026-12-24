@@ -47,8 +47,14 @@ await new Promise((r) => setTimeout(r, 500));
 
 const init = await rpc(created.edit, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
 check(init?.serverInfo?.title === "旅攜歸", "可以連線");
-check((await rpc(created.edit, "tools/list")).tools.length === 3, "有 3 個工具");
+check((await rpc(created.edit, "tools/list")).tools.length === 4, "有 4 個工具");
+const trips = await callText(created.view, "list_trips");
+check(trips.includes(id) && trips.includes("MCP 測試") && trips.includes("2027-03-01"), "可以列出行程的 id、名稱和日期");
 check((await callText(created.edit, "get_trip")).includes("MCP 測試"), "可編輯的 key 可以讀行程");
+check((await callText(created.edit, "get_trip", { trip: id })).includes("MCP 測試"), "可以用 trip 指定行程");
+const other = await (await fetch(`${base}/trip/api/trips`, { method: "POST" })).json();
+const [real, fake] = await Promise.all([other.id, "zzzzzzzzzzzz"].map(async (trip) => (await callText(created.edit, "get_trip", { trip })).replace(trip, "")));
+check(real.includes("找不到這個行程") && real === fake, "沒有授權的行程和不存在的行程，錯誤訊息相同");
 const day = await callText(created.view, "get_day", { day: "2027-03-01" });
 check(day.includes("早餐") && /time: "?09:30"?/.test(day), "唯讀的 key 可以讀一天，時間有推算");
 
