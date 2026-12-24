@@ -117,7 +117,8 @@
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見上面的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
 - MCP（讓 AI 應用程式讀取行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../projects/trip/worker/mcp.ts)，使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用），只有讀取的工具：`get_trip`（整個行程的摘要或完整 YAML）、`get_day`（一天的細節）、`get_pool`（景點池）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
     - 目前只能在本機使用：正式的網站要等 OAuth 授權頁完成才開放，在那之前回傳 404。
-    - 本機測試：先執行 `npm run dev`，網址是終端機列出的後端 API 網址加上 `/trip/api/mcp`，header 填 `Authorization: Bearer <key>`。
+    - 在 Claude Code 使用：先執行 `npm run dev`，再安裝 [plugin](../projects/trip/plugin/)：`/plugin marketplace add <這個 repo 的路徑>`、`/plugin install trip@actcfx-toolbox`、`/reload-plugins`。安裝時填 MCP 網址（終端機列出的後端 API 網址，後面加上 `/trip/api/mcp`）和行程 key。之後要換行程或埠號，用 `/plugin configure trip@actcfx-toolbox`。
+    - 其他 AI 應用程式：網址相同，header 填 `Authorization: Bearer <key>`。
     - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
@@ -200,6 +201,8 @@ public/                        原封不動複製的檔案：網站圖示、site
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
 projects/<slug>/src/components/  專案專用的元件（預設只建立 composite/）
+projects/trip/plugin/          旅攜歸的 Claude Code plugin（MCP 連線設定）
+.claude-plugin/marketplace.json  列出這個 repo 的 Claude Code plugin
 packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、版本號計算模組與 dev/ 工具
 packages/shared/components/         共用元件：base/ 基礎元件、composite/ 組合元件（從 ui/index.ts 匯出）
 .github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
