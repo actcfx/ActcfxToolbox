@@ -255,10 +255,10 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
 }
 
 /** 延誤彈窗要顯示的內容：名稱、原定的時間和目前延誤幾分鐘 */
-export function delayDraft(di: number, id: string): { name: string; time: string; minutes: number } | null {
+export function delayDraft(di: number, id: string): { name: string; time: string; minutes: number; flight: boolean } | null {
     const it = shownDays()[di]?.items.find((x) => x.id === id);
     const raw = docRef()?.doc.days[di]?.items.find((x) => x.id === id);
-    return it && raw ? { name: it.name, time: it.timeLoading ? "" : it.time, minutes: raw.delay ?? 0 } : null;
+    return it && raw ? { name: it.name, time: it.timeLoading ? "" : it.time, minutes: raw.delay ?? 0, flight: raw.type === "flight" } : null;
 }
 
 /** 只修改延誤的分鐘數（0 是沒有延誤）；下一段交通的出發時間改變，需要時重新查詢 */

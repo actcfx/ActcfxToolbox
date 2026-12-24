@@ -26,6 +26,7 @@
     let travelKeptDemo = $state(true);
     let sheet = $state(false);
     let popDemo = $state(true);
+    let delayShown = $state(true);
     type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "flight" | "hotel";
     let editorDemo = $state<EditorDemoKind>("edit");
     let editorSavedNote = $state("");
@@ -502,10 +503,10 @@
         <section class="card wide" data-comp="DelayDialog">
             <h3 class="catalog-h3">延誤彈窗 DelayDialog</h3>
             <p class="catalog-file"><code>projects/trip/src/components/composite/DelayDialog.svelte</code></p>
-            <p class="catalog-p">由 <code class="catalog-code">ModalDialog</code>、<code class="catalog-code">TextField</code> 與 <code class="catalog-code">Button</code> 組成，電腦和手機都是置中的對話框。輸入分鐘數時預覽新的時間；已經有延誤時才有「清除延誤」。這裡放在框裡示範，按鈕不會關掉它。</p>
+            <p class="catalog-p">由 <code class="catalog-code">ModalDialog</code>、<code class="catalog-code">TextField</code> 與 <code class="catalog-code">Button</code> 組成，電腦和手機都是置中的對話框。輸入分鐘數時預覽新的時間；已經有延誤時才有「清除延誤」，按紅色的時間會切換「+30」和新的時間。這裡放在框裡示範，按鈕不會關掉它。</p>
             <div class="grid two">
                 <Spec name="DelayDialog" wide>
-                    <div class="dialogframe"><DelayDialog name="上野公園" time="09:20" minutes={30} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
+                    <div class="dialogframe"><DelayDialog name="上野公園" time="09:20" minutes={30} applied={delayShown} ontoggle={() => (delayShown = !delayShown)} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
                 </Spec>
                 <Spec name="DelayDialog" variant="phone" wide>
                     <div class="dialogframe"><DelayDialog phone name="成田機場第 2 航廈" time="12:00" minutes={0} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>

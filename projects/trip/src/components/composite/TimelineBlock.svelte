@@ -287,8 +287,7 @@
         white-space: nowrap;
     }
     .travel.selected .total {
-        text-decoration: underline;
-        text-underline-offset: 4px;
+        color: var(--ink);
     }
     .sep {
         opacity: 0.6;
@@ -349,7 +348,7 @@
         }
     }
 
-    /* 交通列：可點擊的交通在滑過時加底線、按下變淡；點一下開啟交通詳細資訊 */
+    /* 交通列：可點擊的交通在滑過時文字變成主要文字的顏色、按下變淡，不加底線；點一下開啟交通詳細資訊 */
     /* 交通列在卡片上面一層：卡片滑過時往上浮 4px，浮上來的那一條不算卡片，交通（時間）還是點得到 */
     .travelrow {
         position: relative;
@@ -359,8 +358,7 @@
     }
     @media (hover: hover) {
         .travel.can:hover .total {
-            text-decoration: underline;
-            text-underline-offset: 4px;
+            color: var(--ink);
         }
     }
     .travel.can:active {

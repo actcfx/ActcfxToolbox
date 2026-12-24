@@ -8,6 +8,8 @@
         name,
         time,
         minutes,
+        applied = true,
+        ontoggle,
         phone = false,
         autofocus = true,
         onsave,
@@ -18,8 +20,12 @@
         time: string;
         // 目前延誤幾分鐘；0 是沒有延誤
         minutes: number;
+        // 時間的顯示方式和時間軸上的卡片一樣：true 是畫掉原定時間、後面接新的時間；false 是原定時間加上「+20」
+        applied?: boolean;
+        // 點時間切換顯示方式，卡片會一起切換；沒有給時（班機、還沒有延誤）不能切換
+        ontoggle?: () => void;
         phone?: boolean;
-        // 打開時游標直接放在欄位裡；元件目錄不用（頁面會跳到這裡）
+        // 還沒有延誤時，打開後游標直接放在欄位裡；已經有延誤時不放，因為欄位取得游標會先清空，看不到目前的分鐘數。元件目錄不用（頁面會跳到這裡）
         autofocus?: boolean;
         onsave: (minutes: number) => void;
         onclose: () => void;
@@ -32,7 +38,7 @@
 
     let form: HTMLFormElement | undefined = $state();
     $effect(() => {
-        if (autofocus) form?.querySelector("input")?.focus();
+        if (autofocus && !minutes) form?.querySelector("input")?.focus();
     });
 
     function submit(e?: SubmitEvent) {
@@ -46,7 +52,17 @@
         <div class="what">
             <span class="name">{name}</span>
             {#if time}
-                <span class="time"><span class:old={next > 0}>{time}</span>{#if next}<span class="new">{addMin(time, next)}</span>{/if}</span>
+                <span class="time">
+                    <span class:old={applied && next > 0}>{time}</span>
+                    {#if next}
+                        {@const text = applied ? addMin(time, next) : "+" + next}
+                        {#if ontoggle}
+                            <button type="button" class="new" title={applied ? "點一下換回原本的時間" : "點一下看延後的時間"} onclick={ontoggle}>{text}</button>
+                        {:else}
+                            <span class="new">{text}</span>
+                        {/if}
+                    {/if}
+                </span>
             {/if}
         </div>
         <TextField {phone} bind:value type="number" min={0} unit="分" align="right" placeholder="0" label="延誤時間" />
@@ -90,6 +106,22 @@
     .new {
         color: var(--warn);
         font-weight: var(--bold);
+    }
+    button.new {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-weight: var(--bold);
+        cursor: pointer;
+    }
+    @media (hover: hover) {
+        button.new:hover {
+            color: color-mix(in srgb, var(--warn), var(--ink) 45%);
+        }
+    }
+    button.new:active {
+        opacity: 0.6;
     }
     .foot {
         display: flex;

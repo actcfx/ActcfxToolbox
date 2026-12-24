@@ -88,14 +88,36 @@ const offline = require('./lib/offline.cjs');
         report(`${kind}: clearing restores the times`, await wait(p, 'nrt', '12:00 13:00'), await times(p, 'nrt'));
 
         await openDay('D2');
+        // 彈窗的時間和卡片一起切換；上野公園原本就有 30 分的延誤，所以打開時欄位顯示 30
+        const shownTime = async () => (await p.locator('[role=dialog] .time').innerText()).replace(/\s+/g, '');
         await open('ueno');
+        report(`${kind}: dialog shows +N like the card, and the minutes`, (await shownTime()) === '09:20+30' && (await field.inputValue()) === '30' && await wait(p, 'ueno', '09:20>+30'), await shownTime());
+        await save('40');
+        report(`${kind}: editing keeps the +N display`, await wait(p, 'ueno', '09:20>+40'), await times(p, 'ueno'));
+        await open('ueno');
+        await p.locator('[role=dialog] button.new').click();
+        report(`${kind}: dialog and card both switch to the new time`, (await shownTime()) === '09:2010:00' && await wait(p, 'ueno', '09:20>10:00'), await shownTime());
         await save('45');
-        report(`${kind}: ordinary item applies the delay at once`, await p.waitForFunction(() => document.querySelector('[data-drag-id="ueno"]')?.textContent.includes('10:05'), null, { timeout: 4000 }).then(() => true, () => false));
+        report(`${kind}: editing keeps the applied time`, await wait(p, 'ueno', '09:20>10:05'), await times(p, 'ueno'));
+        await open('ueno');
+        await p.locator('[role=dialog] button', { hasText: '清除延誤' }).click();
+        await field.waitFor({ state: 'hidden', timeout: 4000 });
+        await open('ueno');
+        await save('20');
+        report(`${kind}: a new delay applies at once`, await wait(p, 'ueno', '09:20>09:40'), await times(p, 'ueno'));
         report(`${kind}: booked item has no delay action`, (await p.locator('[data-drag-id="lunch"]').first().locator('xpath=..').locator('[aria-label="延誤行程"]').count()) === 0);
         await openDay('D5');
         await open('flight');
         await save('90');
         report(`${kind}: departure delay moves the airport time too`, await wait(p, 'flight', '10:00 11:00>12:30'), await times(p, 'flight'));
+        // 電腦的總覽欄位窄，不放延誤按鈕：點卡片中間是打開行程資訊
+        if (kind === 'desktop') {
+            await openDay('總覽');
+            await p.locator('[data-drag-id="sensoji"]').first().click();
+            await p.waitForTimeout(700);
+            report('desktop: overview has no delay action', (await p.locator('[aria-label="延誤行程"]').count()) === 0);
+            report('desktop: clicking the middle of an overview card opens the detail', (await p.locator('.detail:visible').count()) > 0);
+        }
         await context.close();
     }
 

@@ -204,15 +204,24 @@
 
     const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
 
-    // 延誤的彈窗。儲存後直接套用延誤後的時間（和按過「+N」一樣）
+    // 延誤的彈窗。新加的延誤儲存後直接套用（和按過「+N」一樣）；修改已有的延誤時，維持目前的顯示方式
     let delayAt = $state.raw<{ di: number; id: string } | null>(null);
-    const delayInfo = $derived(delayAt && delayDraft(delayAt.di, delayAt.id));
+    const delayInfo = $derived.by(() => {
+        const info = delayAt && delayDraft(delayAt.di, delayAt.id);
+        if (!delayAt || !info) return null;
+        const { flight, ...rest } = info;
+        const key = days[delayAt.di].n + ":" + delayAt.id;
+        // 彈窗的時間和卡片用同一個狀態（late）；班機一律直接顯示新的時間，還沒有延誤時先當成會套用
+        const free = !flight && info.minutes > 0;
+        return { ...rest, applied: !free || !!late[key], ontoggle: free ? () => dayState.toggleLate(key) : undefined };
+    });
     function saveDelay(minutes: number) {
         if (!delayAt) return;
         const { di, id } = delayAt;
         delayAt = null;
+        const applied = delayInfo?.applied ?? true;
         setDelay(di, id, minutes);
-        late = { ...late, [days[di].n + ":" + id]: minutes > 0 };
+        late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
     }
     const last = $derived(days.length - 1);
     function handleUndo() {

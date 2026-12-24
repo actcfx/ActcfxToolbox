@@ -318,13 +318,12 @@
     .warn.static {
         cursor: default;
     }
-    /* 誤點的時間（+N、延後的時間、來不及、勉強）：滑過加底線、按下變淡；
-       按一下會一起切換同一組的每一列，所以滑到其中一個時，同一組的都一起出現底線（.hot） */
+    /* 誤點的時間（+N、延後的時間、來不及、勉強）：滑過時顏色變淺、按下變淡，不加底線；
+       按一下會一起切換同一組的每一列，所以滑到其中一個時，同一組的都一起變色（.hot） */
     @media (hover: hover) {
         .warn:not(.static):hover,
         .warn.hot {
-            text-decoration: underline;
-            text-underline-offset: 4px;
+            color: color-mix(in srgb, var(--warn), var(--ink) 45%);
         }
     }
     .warn:not(.static):active {
