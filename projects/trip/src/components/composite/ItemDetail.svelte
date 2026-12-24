@@ -190,10 +190,11 @@
         justify-content: space-between;
         gap: var(--space-3);
     }
+    /* 標籤、名稱、時間之間看起來一樣遠：文字的框切到剛好是字的大小，再用同一個間距 */
     .title {
         display: flex;
         flex-direction: column;
-        gap: var(--space-1);
+        gap: var(--space-3);
         min-width: 0;
     }
     h2 {
@@ -201,9 +202,20 @@
         font-size: var(--text-h3);
         line-height: var(--line-h3);
         font-weight: var(--bold);
+        text-box: trim-both cap alphabetic;
+    }
+    /* 上面沒有標籤時，補回切掉的空白，名稱才會和右邊的按鈕對齊 */
+    h2:first-child {
+        margin-top: calc((var(--line-h3) - 1cap) / 2);
     }
     .phone h2 {
         font-size: var(--text-h2);
+        line-height: var(--line-h2);
+    }
+    .range {
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+        text-box: trim-both cap alphabetic;
     }
     .range .fixed {
         color: var(--accent-text);
