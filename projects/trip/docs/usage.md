@@ -26,5 +26,18 @@
     - 在 Claude Code 使用：先執行 `npm run dev`，再安裝 [plugin](../plugin/)：`/plugin marketplace add <這個 repo 的路徑>`、`/plugin install trip@actcfx-toolbox`、`/reload-plugins`。安裝時填 MCP 網址（終端機列出的後端 API 網址，後面加上 `/trip/api/mcp`）和行程 key。之後要換行程或埠號，用 `/plugin configure trip@actcfx-toolbox`。
     - 其他 AI 應用程式：網址相同，header 填 `Authorization: Bearer <key>`。
     - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。直接用 key 連線時，只能讀取那一個行程。
+- AI 的讀取授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。MCP 端點還沒有使用它，要等 OAuth 授權頁完成。
+    - 授權只能讀取目前的內容：`GET /trip/api/room/<id>/state`，header 是 `x-trip-grant: <密鑰>`。不能用 WebSocket、修改、讀取快照，也不能管理授權。
+    - 管理授權的 header 是 `x-trip-key: <secret>`（行程 key 在 `.` 後面的部分），不接受網址裡的 key：
+
+        | 請求 | 用途 |
+        |---|---|
+        | `GET /trip/api/room/<id>/grants` | 列出授權：`id`、`client`、`host`、`created`、`used`、`role` |
+        | `POST /trip/api/room/<id>/grants` | 建立授權，內容是 `{ "client": "名稱", "host": "網域" }`，回傳 `id` 和 `secret` |
+        | `DELETE /trip/api/room/<id>/grants/<grantId>` | 撤銷授權，下一個請求就會失效 |
+
+    - 可編輯的 key 可以查看和撤銷全部的授權；唯讀的 key 只能查看和撤銷用唯讀的 key 建立的授權。
+    - 密鑰只在建立時回傳一次，伺服器只存 SHA-256。90 天沒有使用的授權會失效。
+    - 每個行程用可編輯和唯讀的 key 各可以建立 20 個授權。名稱最多 100 個字元，網域最多 255 個字元。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`，AI 讀取授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

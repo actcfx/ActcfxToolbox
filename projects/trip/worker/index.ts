@@ -4,6 +4,9 @@
 //   GET  /trip/api/room/<id>?k=<secret>       WebSocket：Yjs 同步（轉給 TripRoom）
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容
 //   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（不能用 WebSocket 時的備用讀取）
+//        /trip/api/room/<id>/grants           AI 的讀取授權，header 是 x-trip-key: <secret>（不接受網址裡的 key）：
+//                                             GET 列出、POST { client, host } 建立並回傳一次密鑰、DELETE /grants/<grantId> 撤銷
+//                                             用授權讀取：GET /state，header 是 x-trip-grant: <密鑰>
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
 //   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；目前只能在本機使用，見 mcp.ts

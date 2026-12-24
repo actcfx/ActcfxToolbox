@@ -2,12 +2,14 @@
 // - doc：目前的 Yjs 狀態
 // - snapshots：定時快照（變更歷史，可以預覽和還原）
 // - meta：可編輯 key 和唯讀 key 的 SHA-256
+// - grants：給 AI 應用程式的讀取授權，只存密鑰的 SHA-256（見 grants.ts）
 // WebSocket 同步用 y-partyserver；用唯讀 key 連進來的連線，送來的修改會被丟掉（isReadOnly）。
 import { YServer } from "y-partyserver";
 import type { Connection, ConnectionContext } from "partyserver";
 import * as Y from "yjs";
 import { readDoc } from "../src/lib/ops";
 import { toIcs } from "../src/lib/ics";
+import { GrantTable, newSecret, readClient } from "./grants";
 
 export type Role = "edit" | "view";
 
@@ -28,6 +30,7 @@ export class TripRoom extends YServer<Env> {
     static callbackOptions = { debounceWait: 2000, debounceMaxWait: 10000, timeout: 5000 };
 
     #ready = false;
+    #grants!: GrantTable;
 
     #migrate() {
         if (this.#ready) return;
@@ -35,6 +38,7 @@ export class TripRoom extends YServer<Env> {
         sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
         sql.exec("CREATE TABLE IF NOT EXISTS doc (id INTEGER PRIMARY KEY, data BLOB, updated INTEGER)");
         sql.exec("CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, size INTEGER, data BLOB, summary TEXT)");
+        this.#grants = new GrantTable(sql);
         this.#ready = true;
     }
 
@@ -125,17 +129,22 @@ export class TripRoom extends YServer<Env> {
             return Response.json({ ok: true });
         }
 
+        // AI 的授權只能讀取目前的狀態。放在另一個 header，所以其他的功能都不會接受它
+        const grant = request.headers.get("x-trip-grant");
+        if (path === "/state" && grant) {
+            if (!this.#grants.use(await sha256(grant), Date.now())) return Response.json({ error: "invalid grant" }, { status: 403 });
+            return this.#state();
+        }
+
+        if (path === "/grants" || path.startsWith("/grants/")) return this.#onGrants(request, path);
+
         const role = await this.role(url.searchParams.get("k") ?? request.headers.get("x-trip-key"));
         if (!role) return Response.json({ error: "invalid key" }, { status: 403 });
 
         if (path === "/auth") return Response.json({ role });
 
         // 目前的 Yjs 狀態（二進位）：瀏覽器不能用 WebSocket 時的備用讀取方式（例如 AI 聊天服務內建的瀏覽器）
-        if (path === "/state") {
-            return new Response(Y.encodeStateAsUpdate(this.document), {
-                headers: { "content-type": "application/octet-stream", "cache-control": "no-store" },
-            });
-        }
+        if (path === "/state") return this.#state();
 
         if (path === "/snapshots") {
             const rows = this.ctx.storage.sql
@@ -168,5 +177,32 @@ export class TripRoom extends YServer<Env> {
         }
 
         return new Response("not found", { status: 404 });
+    }
+
+    #state(): Response {
+        return new Response(Y.encodeStateAsUpdate(this.document), {
+            headers: { "content-type": "application/octet-stream", "cache-control": "no-store" },
+        });
+    }
+
+    /** 建立、列出和撤銷 AI 的授權。key 只能放在 header，不接受網址裡的 key */
+    async #onGrants(request: Request, path: string): Promise<Response> {
+        const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
+        const role = await this.role(request.headers.get("x-trip-key"));
+        if (!role) return json({ error: "invalid key" }, 403);
+
+        if (path === "/grants" && request.method === "GET") return json(this.#grants.list(role, Date.now()));
+
+        if (path === "/grants" && request.method === "POST") {
+            const info = readClient(await request.json().catch(() => null));
+            if (!info) return json({ error: "bad request" }, 400);
+            // 密鑰只在這裡回傳一次，之後只留下 hash
+            const secret = newSecret();
+            const id = this.#grants.add(role, await sha256(secret), info.client, info.host, Date.now());
+            return id ? json({ id, secret }, 201) : json({ error: "too many grants" }, 409);
+        }
+
+        if (path !== "/grants" && request.method === "DELETE" && this.#grants.revoke(role, path.slice("/grants/".length))) return json({ ok: true });
+        return json({ error: "not found" }, 404);
     }
 }
