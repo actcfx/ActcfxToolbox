@@ -32,6 +32,8 @@ export interface Row {
     // 有編輯和刪除（電腦滑過、手機往左滑）；editOnly 只能編輯（飯店在住宿裡改）
     actions?: boolean;
     editOnly?: boolean;
+    // 可以輸入延誤：班機和時間不固定的行程（固定時間的行程不會因為延誤改變時間）
+    delayable?: boolean;
     // 彈性時間：空出來的分鐘數；被延後吃光時畫掉，後面接「沒有了」
     gap?: number;
     strike?: boolean;
@@ -150,7 +152,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     // 班機列：和飯店列一樣，飛機圖示；起飛、降落是預約時間；可以編輯和刪除
     // 延誤時用延後的樣式：原定的時間畫掉，下面是延誤後的時間
     const flightRow = (it: Item, label: string): Row => ({
-        ...hotelRow(it.name, it.time, label, it.id), icon: ic.plane, fixed: true, editOnly: false,
+        ...hotelRow(it.name, it.time, label, it.id), icon: ic.plane, fixed: true, editOnly: false, delayable: true,
         ...(it.delayMin ? { meta: [label, "延誤 " + durText(it.delayMin)], delayed: true, newTime: addMin(it.time, it.delayMin) } : {}),
     });
 
@@ -200,7 +202,7 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
         rows.push(...before);
         rows.push({
             id: it.id, kind: "plain", place, ...(before.length ? {} : trv),
-            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, hold: it.hold, lead: lead + q, meta: [stayMeta(it.stayMin)].filter(Boolean), tags: tagsOf(it), warn: it.warn, actions: true, onPick: pick(it.id), op: 1,
+            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, hold: it.hold, lead: lead + q, meta: [stayMeta(it.stayMin)].filter(Boolean), tags: tagsOf(it), warn: it.warn, actions: true, delayable: !fx && !it.endPinned, onPick: pick(it.id), op: 1,
         });
         // 後面的附屬行程（顯示結束時間）
         if (it.clear) rows.push({ ...waitRow(it.id, place, endOf(it), clearText(it.clear)), timeLoading: !!it.timeLoading });

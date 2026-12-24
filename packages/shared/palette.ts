@@ -85,6 +85,7 @@ const notes: Record<string, string> = {
     "tab-on": "手機分頁列選中的淡底",
     "swipe-copy": "往左滑開的「複製」",
     "swipe-edit": "往左滑開的「編輯」",
+    "swipe-delay": "往右滑開的「延誤」",
     scrim: "底部面板後面的暗色",
     "shadow-rgb": "陰影的顏色（rgb 數字）",
     "code-string": "字串、多行文字",

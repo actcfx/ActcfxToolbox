@@ -179,7 +179,7 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
         (patch.duration ?? undefined) !== rawItem.duration ||
         (patch.queue ?? undefined) !== rawItem.queue ||
         (patch.leadTime ?? undefined) !== rawItem.leadTime ||
-        (patch.delay ?? undefined) !== rawItem.delay ||
+        ("delay" in patch && (patch.delay ?? undefined) !== rawItem.delay) ||
         JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
     const pairsToClear: [string, string][] = [];
     const curNameAfter = res.place?.name || res.name.trim() || oldCurName;
@@ -252,6 +252,42 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     syncTravels(di);
     if (res.dayIndex !== di) syncTravels(res.dayIndex);
     return id;
+}
+
+/** 延誤彈窗要顯示的內容：名稱、原定的時間和目前延誤幾分鐘 */
+export function delayDraft(di: number, id: string): { name: string; time: string; minutes: number } | null {
+    const it = shownDays()[di]?.items.find((x) => x.id === id);
+    const raw = docRef()?.doc.days[di]?.items.find((x) => x.id === id);
+    return it && raw ? { name: it.name, time: it.timeLoading ? "" : it.time, minutes: raw.delay ?? 0 } : null;
+}
+
+/** 只修改延誤的分鐘數（0 是沒有延誤）；下一段交通的出發時間改變，需要時重新查詢 */
+export function setDelay(di: number, id: string, minutes: number): void {
+    const ref = docRef();
+    if (!ref) return;
+    const { store, doc } = ref;
+    const day = doc.days[di];
+    const at = day?.items.findIndex((x) => x.id === id) ?? -1;
+    if (!day || at < 0) return;
+    const next = Math.max(0, Math.round(minutes));
+    if (next === (day.items[at].delay ?? 0)) return;
+    const placesById = new Map(doc.places.map((p) => [p.id, p]));
+    const name = placeNameOfRawItem(day.items[at], placesById);
+    const backName = (day.back?.place ? placesById.get(day.back.place)?.name : undefined) ?? day.back?.name ?? "";
+    const nextName = at + 1 < day.items.length ? placeNameOfRawItem(day.items[at + 1], placesById) : backName;
+    const requery = session.routesApiAvailable;
+    store.transact(next ? `「${name}」延誤 ${next} 分` : `清除「${name}」的延誤`, () => {
+        const dayMap = list(rootMap(store.doc), "days").get(di);
+        const arr = dayItemsArr(store, di);
+        const idx = arr ? indexIn(arr, id) : -1;
+        if (!dayMap || !arr || idx < 0) return;
+        patchYMap(arr.get(idx), { delay: next || null });
+        if (!requery) return;
+        if (idx + 1 < arr.length) resetUnpinnedItemTravel(arr.get(idx + 1), { onlyTransitOrUnavailable: true });
+        else resetUnpinnedBackTravel(dayMap, { onlyTransitOrUnavailable: true });
+    });
+    if (requery) clearEdgeCache(name, nextName);
+    syncTravels(di);
 }
 
 export function createItem(res: ItemEditorResult): string {

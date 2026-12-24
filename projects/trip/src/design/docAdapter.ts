@@ -1495,7 +1495,8 @@ export function itemResultToDocPatch(
             endPinned: null,
             booked: res.flight === "arrive" ? true : null,
             hold: null,
-            delay: res.delay && res.delay > 0 ? Math.round(res.delay) : null,
+            // 延誤在另外的彈窗輸入（setDelay），編輯時保留
+            ...(existing?.flight === res.flight ? {} : { delay: null }),
             duration: 0,
             queue: null,
             leadTime: res.flight === "depart" ? (res.lead && res.lead > 0 ? Math.round(res.lead) : 0) : 0,
@@ -1544,7 +1545,8 @@ export function itemResultToDocPatch(
         endPinned: endPinned ? true : null,
         booked: booked ? true : null,
         hold,
-        delay: null,
+        // 延誤在另外的彈窗輸入（setDelay），編輯時保留；改成固定時間後用不到，就清掉
+        ...(!existing?.flight && !hasStart && !hasEnd ? {} : { delay: null }),
         duration,
         queue,
         leadTime,

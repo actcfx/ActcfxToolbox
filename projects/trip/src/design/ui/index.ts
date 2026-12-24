@@ -14,6 +14,7 @@ export { default as TopBar } from "../../components/composite/TopBar.svelte";
 export { default as DateStrip } from "../../components/composite/DateStrip.svelte";
 export { default as TimelineBlock } from "../../components/composite/TimelineBlock.svelte";
 export { default as ItemDetail } from "../../components/composite/ItemDetail.svelte";
+export { default as DelayDialog } from "../../components/composite/DelayDialog.svelte";
 export { default as ItemEditor } from "../../components/composite/ItemEditor.svelte";
 export { default as TravelDetail } from "../../components/composite/TravelDetail.svelte";
 export { default as TravelEditor } from "../../components/composite/TravelEditor.svelte";

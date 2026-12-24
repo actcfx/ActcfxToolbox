@@ -3,6 +3,7 @@
         Button,
         DataSheet,
         DateStrip,
+        DelayDialog,
         FilterGroup,
         HistorySheet,
         IconButton,
@@ -38,6 +39,8 @@
         deleteLocalTrip,
         deleteTransfer,
         detailForTravel,
+        delayDraft,
+        setDelay,
         duplicateItem,
         duplicatePlace,
         importTripYaml,
@@ -195,6 +198,17 @@
     });
 
     const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
+
+    // 延誤的彈窗。儲存後直接套用延誤後的時間（和按過「+N」一樣）
+    let delayAt = $state.raw<{ di: number; id: string } | null>(null);
+    const delayInfo = $derived(delayAt && delayDraft(delayAt.di, delayAt.id));
+    function saveDelay(minutes: number) {
+        if (!delayAt) return;
+        const { di, id } = delayAt;
+        delayAt = null;
+        setDelay(di, id, minutes);
+        late = { ...late, [days[di].n + ":" + id]: minutes > 0 };
+    }
     // 拖移後的順序（電腦和手機共用，order.svelte.ts 讀取 TripStore）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子
     const shown = $derived(days.map((d, di) => (dragging.lift && dragging.lift.day === di ? withoutItem(di, dragging.lift.id) : d)));
@@ -550,6 +564,7 @@
                                                 onTravel={(id) => pickTravel(safeDay, id)}
                                                 onTravelHint={ro ? undefined : travelHint}
                                                 oncopy={ro ? undefined : (id) => duplicateItem(safeDay, id)}
+                                                ondelay={ro ? undefined : (id) => (delayAt = { di: safeDay, id })}
                                                 onedit={ro ? undefined : (id) => openEdit(safeDay, id, false)}
                                                 ondelete={ro ? undefined : delItem(safeDay, cur.n)}
                                             />
@@ -650,6 +665,7 @@
                                                             onTravel={(id) => pickTravel(col.di, id)}
                                                             onTravelHint={ro ? undefined : travelHint}
                                                             oncopy={ro ? undefined : (id) => duplicateItem(col.di, id)}
+                                                            ondelay={ro ? undefined : (id) => (delayAt = { di: col.di, id })}
                                                             onedit={ro ? undefined : (id) => openEdit(col.di, id, false)}
                                                             ondelete={ro ? undefined : delItem(col.di, col.d.n)}
                                                         />
@@ -742,6 +758,12 @@
         <div class="placeholder"><p>{tabs.find(([id]) => id === tab)?.[1]}（之後的部分再設計內容）</p></div>
     {/if}
 </div>
+
+{#if delayAt && delayInfo}
+    {#key delayAt}
+        <DelayDialog {...delayInfo} onsave={saveDelay} onclose={() => (delayAt = null)} />
+    {/key}
+{/if}
 
 {#if activeModal}
     <ModalDialog

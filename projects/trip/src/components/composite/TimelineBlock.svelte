@@ -21,6 +21,7 @@
         readonly = false,
         onTravel,
         oncopy,
+        ondelay,
         onedit,
         ondelete,
         onTravelHint,
@@ -33,6 +34,7 @@
         readonly?: boolean;
         onTravel?: (id: string) => void;
         oncopy?: (id: string) => void;
+        ondelay?: (id: string) => void;
         onedit?: (id: string) => void;
         ondelete?: (id: string) => void;
         // 交通旁邊的提示（手動調整過的交通沒有跟著重新計算）：recalc 重新計算、不然是保留
@@ -145,6 +147,7 @@
                     collapse={!ondelete}
                     onband={paintBand}
                     oncopy={!readonly && g.canDelete && oncopy ? () => g.main && oncopy(g.main.id) : undefined}
+                    ondelay={!readonly && g.main?.delayable && ondelay ? () => g.main && ondelay(g.main.id) : undefined}
                     onedit={!readonly && g.actions && onedit ? () => g.main && onedit(g.main.id) : undefined}
                     ondelete={() => !readonly && g.main && ondelete?.(g.main.id)}
                 >

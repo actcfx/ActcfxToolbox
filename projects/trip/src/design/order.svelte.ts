@@ -18,8 +18,8 @@ export {
 } from "./state/expenses";
 export { isPlacesAvailable, resolvePlace, searchPlaces } from "./state/places";
 export {
-    autoStartOf, createItem, draftForCreate, draftForItem, duplicateItem, moveItem, moveToDay, removeItem,
-    updateHotel, updateItem,
+    autoStartOf, createItem, delayDraft, draftForCreate, draftForItem, duplicateItem, moveItem, moveToDay, removeItem,
+    setDelay, updateHotel, updateItem,
 } from "./state/items";
 export {
     addPlace, createPoolPlace, draftForPoolCreate, draftForPoolEdit, duplicatePlace, movePlace, movePoolToDay,

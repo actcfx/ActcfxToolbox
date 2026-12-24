@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import {
-        Button, ChoiceChip, DateStrip, ItemDetail, ItemEditor, MapView, TimelineBlock,
+        Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
         TimelineRow, TopBar, TravelDetail, TravelEditor, TripCard,
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
@@ -499,6 +499,20 @@
             </div>
         </section>
 
+        <section class="card wide" data-comp="DelayDialog">
+            <h3 class="catalog-h3">延誤彈窗 DelayDialog</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DelayDialog.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">ModalDialog</code>、<code class="catalog-code">TextField</code> 與 <code class="catalog-code">Button</code> 組成，電腦和手機都是置中的對話框。輸入分鐘數時預覽新的時間；已經有延誤時才有「清除延誤」。這裡放在框裡示範，按鈕不會關掉它。</p>
+            <div class="grid two">
+                <Spec name="DelayDialog" wide>
+                    <div class="dialogframe"><DelayDialog name="上野公園" time="09:20" minutes={30} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
+                </Spec>
+                <Spec name="DelayDialog" variant="phone" wide>
+                    <div class="dialogframe"><DelayDialog phone name="成田機場第 2 航廈" time="12:00" minutes={0} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
+                </Spec>
+            </div>
+        </section>
+
         <section class="card wide" data-comp="TravelDetail">
             <h3 class="catalog-h3">交通詳情 TravelDetail</h3>
             <p class="catalog-file"><code>projects/trip/src/components/composite/TravelDetail.svelte</code></p>
@@ -698,6 +712,15 @@
         border-radius: var(--radius-m);
         padding: var(--space-3);
         background: var(--bg);
+    }
+    /* 對話框的背景是 position: fixed；外層加 transform，讓它固定在這個框裡，不蓋住整頁 */
+    .dialogframe {
+        position: relative;
+        width: 100%;
+        height: 320px;
+        overflow: hidden;
+        border-radius: var(--radius-l);
+        transform: translateZ(0);
     }
     .dock-stage {
         min-height: 360px;

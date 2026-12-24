@@ -55,7 +55,6 @@
     let lead = $state(draft.lead);
     let clearName = $state(draft.clearName);
     let clearMin = $state(draft.clearMin);
-    let delay = $state(draft.delay ?? "");
     let category = $state(draft.category);
     let priority = $state(draft.priority);
     let note = $state(draft.note || "");
@@ -488,7 +487,6 @@
             meet: isSub ? meet.trim() : undefined,
             via: isSub ? via.trim() : undefined,
             flight,
-            delay: isFlight ? posInt(delay) : undefined,
             ...(resolvedPlace && !isFlight && !isChild ? { place: resolvedPlace } : {}),
         });
     }
@@ -914,10 +912,6 @@
                         <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="150" label="提前到機場" />
                     </div>
                 {/if}
-            </div>
-            <div class="col">
-                <span class="lbl">班機延誤</span>
-                <TextField {phone} bind:value={delay} type="number" min={0} unit="分" align="right" placeholder="0" label="班機延誤" />
             </div>
         </section>
     {:else if isHotelAm}

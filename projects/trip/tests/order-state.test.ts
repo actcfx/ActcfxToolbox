@@ -142,6 +142,22 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(rawItem(0, "skytree")?.title).toBeUndefined();
     });
 
+    it("設定和清除延誤：只改延誤，編輯內容後還在，一次復原就回到原本", () => {
+        const before = plain();
+        order.setDelay(0, "nrt", 40);
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ time: "12:00", minutes: 40 });
+        expect({ ...rawItem(0, "nrt"), delay: undefined }).toEqual({ ...before.days[0].items[0], delay: undefined });
+        order.undo();
+        expect(plain()).toEqual(before);
+
+        order.setDelay(1, "ueno", 45);
+        order.updateItem(1, "ueno", result({ dayIndex: 1, name: "上野公園", duration: 70 }));
+        expect(rawItem(1, "ueno")).toMatchObject({ delay: 45, duration: 70 });
+        order.setDelay(1, "ueno", 0);
+        expect(rawItem(1, "ueno")).not.toHaveProperty("delay");
+        expect(order.delayDraft(1, "hotel-am")).toBeNull();
+    });
+
     it("修改早上和晚上的飯店", () => {
         const draft = order.draftForItem(1, "hotel-am")!;
         expect(draft.mode).toBe("hotel-am");

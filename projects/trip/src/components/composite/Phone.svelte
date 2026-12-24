@@ -3,6 +3,7 @@
         Button,
         DataSheet,
         DateStrip,
+        DelayDialog,
         FilterGroup,
         HistorySheet,
         IconButton,
@@ -43,6 +44,8 @@
         deleteTransfer,
         detailForTravel,
         dragging,
+        delayDraft,
+        setDelay,
         duplicateItem,
         duplicatePlace,
         endDragPreview,
@@ -200,6 +203,17 @@
     }
 
     const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
+
+    // 延誤的彈窗。儲存後直接套用延誤後的時間（和按過「+N」一樣）
+    let delayAt = $state.raw<{ di: number; id: string } | null>(null);
+    const delayInfo = $derived(delayAt && delayDraft(delayAt.di, delayAt.id));
+    function saveDelay(minutes: number) {
+        if (!delayAt) return;
+        const { di, id } = delayAt;
+        delayAt = null;
+        setDelay(di, id, minutes);
+        late = { ...late, [days[di].n + ":" + id]: minutes > 0 };
+    }
     const last = $derived(days.length - 1);
     function handleUndo() {
         if (ro) return;
@@ -748,6 +762,7 @@
                                                         onTravel={(id) => openTravel(di, id)}
                                                         onTravelHint={ro ? undefined : travelHint}
                                                         oncopy={ro ? undefined : (id) => duplicateItem(di, id)}
+                                                        ondelay={ro ? undefined : (id) => (delayAt = { di: di, id })}
                                                         onedit={ro ? undefined : (id) => openEdit(di, id, false)}
                                                         ondelete={ro ? undefined : del(di, o.d.n)}
                                                     />
@@ -780,6 +795,7 @@
                                                     onTravel={(id) => openTravel(safeDay, id)}
                                                     onTravelHint={ro ? undefined : travelHint}
                                                     oncopy={ro ? undefined : (id) => duplicateItem(safeDay, id)}
+                                                    ondelay={ro ? undefined : (id) => (delayAt = { di: safeDay, id })}
                                                     onedit={ro ? undefined : (id) => openEdit(safeDay, id, false)}
                                                     ondelete={ro ? undefined : del(safeDay, curShown.n)}
                                                 />
@@ -1090,6 +1106,12 @@
         </BottomSheet>
     {/if}
 </div>
+
+{#if delayAt && delayInfo}
+    {#key delayAt}
+        <DelayDialog {...delayInfo} phone onsave={saveDelay} onclose={() => (delayAt = null)} />
+    {/key}
+{/if}
 
 <style>
     /* 整頁用瀏覽器本身捲動（不是頁面裡面的捲動區域），往上滑時 Safari 才會收起網址列 */

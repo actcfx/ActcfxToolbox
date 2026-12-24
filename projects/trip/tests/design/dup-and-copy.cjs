@@ -165,7 +165,7 @@ const { chromium } = require('playwright');
     await touch('touchEnd');
     await page.waitForTimeout(600);
     const swTx = await page.locator('.daylist [data-drag-id="sensoji"]').evaluate((e) => Math.round(new DOMMatrix(getComputedStyle(e).transform).m41));
-    const swBtns = await page.locator('.daylist .group', { hasText: '淺草寺' }).first().locator('.acts .sw').allInnerTexts();
+    const swBtns = await page.locator('.daylist .group', { hasText: '淺草寺' }).first().locator('.acts:not(.lead) .sw').allInnerTexts();
     report('phone: swipe left opens 複製 / 編輯 / 刪除 (-192px)', swTx === -192 && JSON.stringify(swBtns.map((s) => s.trim())) === JSON.stringify(['複製', '編輯', '刪除']), JSON.stringify({ swTx, swBtns }));
     await page.screenshot({ path: `${out}/copy-swipe-phone.png` });
 

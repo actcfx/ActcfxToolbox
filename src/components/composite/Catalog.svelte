@@ -468,12 +468,13 @@ days:
                 </div>
             </section>
             <section class="card" data-comp="RowActions">
-                <h3 class="catalog-h3">複製、編輯和刪除 RowActions</h3>
+                <h3 class="catalog-h3">延誤、複製、編輯和刪除 RowActions</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/RowActions.svelte</code></p>
                 <p class="catalog-p">卡片和列表右邊的操作。電腦滑過時出現，手機放在 SwipeRow 往左滑的底層。</p>
                 <div class="specs">
                     <Spec name="RowActions"><RowActions what="行程" /></Spec>
                     <Spec name="RowActions" variant={"oncopy"}><RowActions what="行程" oncopy={noop} /></Spec>
+                    <Spec name="RowActions" variant={"ondelay oncopy"}><RowActions what="行程" ondelay={noop} oncopy={noop} /></Spec>
                     <Spec name="RowActions" variant="editOnly"><RowActions what="飯店" editOnly /></Spec>
                     <Spec name="RowActions" variant={'size="sm" editOnly'}><RowActions what="交通" editOnly size="sm" /></Spec>
                     <Spec name="RowActions" variant="add"><RowActions what="資訊" add /></Spec>
@@ -524,16 +525,16 @@ days:
             </section>
 
             <section class="card" data-comp="SwipeRow">
-                <h3 class="catalog-h3">往左滑操作 SwipeRow（手機）</h3>
+                <h3 class="catalog-h3">左右滑操作 SwipeRow（手機）</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/SwipeRow.svelte</code></p>
-                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除。往右拉會回彈（滑鼠也可以拖）。</p>
+                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除。有 ondelay 時，往右滑出延誤（第一列）；沒有時，往右拉會回彈（滑鼠也可以拖）。</p>
                 <div class="specs">
                     <Spec name="SwipeRow">
                         <div class="phone frame short">
                             <div class="scrollpad compact">
                                 <div class="stack">
                                     {#each ["淺草寺", "東京晴空塔", "上野公園"] as name (name)}
-                                        <SwipeRow key={"sw" + name} what="景點" radius="var(--radius-m)" oncopy={noop}>
+                                        <SwipeRow key={"sw" + name} what="景點" radius="var(--radius-m)" oncopy={noop} ondelay={name === "淺草寺" ? noop : undefined}>
                                             <div class="swipe-example">{name}</div>
                                         </SwipeRow>
                                     {/each}

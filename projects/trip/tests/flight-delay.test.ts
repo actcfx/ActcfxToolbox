@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { designSampleDoc, docToDesignView, itemResultToDocPatch } from "../src/design/docAdapter";
-import { itemToDraft, type ItemEditorResult } from "../src/design/itemPatch";
+import type { ItemEditorResult } from "../src/design/itemPatch";
 import { buildDay, detailOf } from "../src/design/timeline";
 
 /** 範例行程加上延誤：第 1 天抵達（12:00 降落）、第 5 天出發（11:00 起飛，提前 150 分到，原本會晚 15 分） */
@@ -54,12 +54,20 @@ describe("班機延誤", () => {
         expect(rowsOf(delayed({}), 0)[0].delayed).toBeUndefined();
     });
 
-    it("編輯表單讀得到延誤，填 0 或沒有填就沒有延誤", () => {
-        const item = delayed({ arrive: 40 }).days[0].items[0];
-        expect(itemToDraft(item, 0, "").delay).toBe("40");
-        const res: ItemEditorResult = { dayIndex: 0, name: item.name, start: "12:00", booked: false, end: "", category: "", priority: "", flight: "arrive", clearMin: 60, delay: 25 };
-        expect(itemResultToDocPatch(null, item.name, res, "").delay).toBe(25);
-        expect(itemResultToDocPatch(null, item.name, { ...res, delay: 0 }, "").delay).toBeNull();
-        expect(itemResultToDocPatch(null, item.name, { ...res, delay: undefined }, "").delay).toBeNull();
+    it("編輯表單保留延誤；一般行程改成固定時間、或班機改成一般行程時才清掉", () => {
+        const base: ItemEditorResult = { dayIndex: 0, name: "測試", start: "", booked: false, end: "", category: "", priority: "" };
+        const flight = { id: "f", flight: "arrive" as const, start: "12:00", delay: 40 };
+        const plain = { id: "p", delay: 20 };
+        expect(itemResultToDocPatch(flight, "測試", { ...base, start: "13:00", flight: "arrive" }, "")).not.toHaveProperty("delay");
+        expect(itemResultToDocPatch(plain, "測試", base, "09:00")).not.toHaveProperty("delay");
+        expect(itemResultToDocPatch(plain, "測試", { ...base, start: "10:00" }, "").delay).toBeNull();
+        expect(itemResultToDocPatch(flight, "測試", base, "09:00").delay).toBeNull();
+    });
+
+    it("班機和時間不固定的行程可以輸入延誤；飯店、預約和固定時間的行程不行", () => {
+        const view = delayed({});
+        const can = view.days.flatMap((_, di) => rowsOf(view, di)).filter((r) => r.delayable).map((r) => r.id);
+        expect(can).toEqual(expect.arrayContaining(["nrt", "flight", "ueno", "ameyoko"]));
+        for (const id of ["lunch", "shibuya_sky", "hotel-am", "hotel-pm"]) expect(can).not.toContain(id);
     });
 });

@@ -53,12 +53,13 @@
     --tint-ink: var(--if-light, rgb(37, 52, 86)) var(--if-dark, #ffffff);
     --tint-hover: var(--if-light, 5%) var(--if-dark, 6%);
     --tint-press: var(--if-light, 10%) var(--if-dark, 11%);
-    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「複製」藍底、「編輯」灰底；底部面板後面的暗色 */
+    /* 手機的懸浮分頁列：半透明玻璃、細邊、選中的淡色底；往左滑開的「複製」藍底、「編輯」灰底，往右滑開的「延誤」棕底；底部面板後面的暗色 */
     --glass: var(--if-light, rgba(255, 255, 255, 0.72)) var(--if-dark, rgba(44, 44, 46, 0.72));
     --glass-edge: var(--if-light, rgba(0, 0, 0, 0.06)) var(--if-dark, rgba(255, 255, 255, 0.08));
     --tab-on: var(--if-light, rgba(37, 52, 86, 0.08)) var(--if-dark, rgba(255, 255, 255, 0.14));
     --swipe-copy: #4c6293;
     --swipe-edit: #8e8e93;
+    --swipe-delay: #a0622a;
     --scrim: var(--if-light, rgba(0, 0, 0, 0.25)) var(--if-dark, rgba(0, 0, 0, 0.5));
     /* 選中的選項（日期、篩選）：白底 */
     --chip-on: var(--if-light, #ffffff) var(--if-dark, #3a3a3c);

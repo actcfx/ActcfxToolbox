@@ -1,4 +1,4 @@
-// 班機延誤：在編輯表單輸入延誤 → 時間軸和詳情顯示新時間、後面的行程跟著延後 → 重新打開還在 → 填 0 後恢復（電腦和手機）
+// 延誤彈窗：電腦按延誤、手機往右滑 → 輸入分鐘數 → 時間軸顯示新時間、後面的行程跟著延後 → 重新打開還在 → 清除後恢復（班機和一般行程）
 const { chromium } = require('playwright');
 const offline = require('./lib/offline.cjs');
 
@@ -33,48 +33,67 @@ const offline = require('./lib/offline.cjs');
         p.on('pageerror', (e) => errs.push(kind + ': ' + e.message));
         await offline(p);
         await p.goto(`${baseUrl}?layout=${kind}`);
-        const field = p.locator('input[aria-label="班機延誤"]:visible');
+        const field = p.locator('input[aria-label="延誤時間"]:visible');
         const openDay = async (day) => {
             await p.locator('button', { hasText: day }).first().click();
             await p.waitForTimeout(700);
         };
-        const edit = async (id) => {
+        const cdp = await context.newCDPSession(p);
+        const open = async (id) => {
             const card = p.locator(`[data-drag-id="${id}"]`).first();
-            if (kind === 'desktop') await card.locator('[aria-label="編輯行程"]').first().click({ force: true });
-            else {
-                if (!(await p.locator('.range:visible').count())) await card.click();
+            await card.scrollIntoViewIfNeeded();
+            if (kind === 'desktop') {
+                await card.hover();
+                await card.locator('[aria-label="延誤行程"]').click();
+            } else {
+                const b = await card.boundingBox();
+                const [x, y] = [b.x + 60, b.y + b.height / 2];
+                const send = (type, dx) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y }] });
+                await send('touchStart', 0);
+                for (let i = 1; i <= 10; i++) { await send('touchMove', i * 11); await p.waitForTimeout(16); }
+                await send('touchEnd', 0);
                 await p.waitForTimeout(600);
-                await p.locator('[aria-label="編輯行程"]:visible').last().click({ force: true });
+                await p.locator('.sw.delay:visible').tap();
             }
             await field.waitFor({ timeout: 4000 });
-            await p.waitForTimeout(400);
+            await p.waitForTimeout(500);
         };
         const save = async (minutes) => {
             await field.fill(minutes);
-            await p.locator('button:visible', { hasText: /^\s*儲存\s*$/ }).last().click();
+            await p.locator('[role=dialog] button', { hasText: /^\s*儲存\s*$/ }).click();
             await field.waitFor({ state: 'hidden', timeout: 4000 });
         };
 
         await p.waitForTimeout(700);
         await openDay('D1');
-        await edit('nrt');
+        await open('nrt');
         report(`${kind}: delay is empty at first`, (await field.inputValue()) === '');
         await save('40');
         report(`${kind}: arrival and customs move by 40 minutes`, await wait(p, 'nrt', '12:00>12:40 13:40'), await times(p, 'nrt'));
         report(`${kind}: next item follows`, (await times(p, 'sensoji')) === '15:03', await times(p, 'sensoji'));
-        if (kind === 'phone') report('phone: detail shows both times', (await p.locator('.range:visible').innerText()).replace(/\s+/g, '') === '12:0012:40');
-
-        await edit('nrt');
-        report(`${kind}: delay is kept when reopened`, (await field.inputValue()) === '40');
-        await save('0');
-        report(`${kind}: a delay of 0 restores the times`, await wait(p, 'nrt', '12:00 13:00'), await times(p, 'nrt'));
-
+        // 詳情也顯示兩個時間；打開後關掉，再繼續
         if (kind === 'phone') {
+            await p.waitForTimeout(500);
+            await p.locator('[data-drag-id="nrt"]').first().click();
+            await p.waitForTimeout(700);
+            report('phone: detail shows both times', (await p.locator('.range:visible').innerText()).replace(/\s+/g, '') === '12:0012:40');
             await p.touchscreen.tap(195, 60);
             await p.waitForTimeout(700);
         }
+
+        await open('nrt');
+        report(`${kind}: delay is kept when reopened`, (await p.locator('[role=dialog] .new').innerText()) === '12:40');
+        await p.locator('[role=dialog] button', { hasText: '清除延誤' }).click();
+        await field.waitFor({ state: 'hidden', timeout: 4000 });
+        report(`${kind}: clearing restores the times`, await wait(p, 'nrt', '12:00 13:00'), await times(p, 'nrt'));
+
+        await openDay('D2');
+        await open('ueno');
+        await save('45');
+        report(`${kind}: ordinary item applies the delay at once`, await p.waitForFunction(() => document.querySelector('[data-drag-id="ueno"]')?.textContent.includes('10:05'), null, { timeout: 4000 }).then(() => true, () => false));
+        report(`${kind}: booked item has no delay action`, (await p.locator('[data-drag-id="lunch"]').first().locator('xpath=..').locator('[aria-label="延誤行程"]').count()) === 0);
         await openDay('D5');
-        await edit('flight');
+        await open('flight');
         await save('90');
         report(`${kind}: departure delay moves the airport time too`, await wait(p, 'flight', '10:00 11:00>12:30'), await times(p, 'flight'));
         await context.close();

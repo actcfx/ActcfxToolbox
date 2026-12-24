@@ -26,6 +26,7 @@
         collapse = true,
         onband,
         oncopy,
+        ondelay,
         onedit,
         ondelete,
         row,
@@ -51,6 +52,8 @@
         collapse?: boolean;
         onband?: (x: number) => void;
         oncopy?: () => void;
+        // 只有可以延誤的行程才有（timeline.ts 的 delayable）：電腦在複製左邊，手機往右滑
+        ondelay?: () => void;
         onedit?: () => void;
         ondelete?: () => void;
         row?: Row;
@@ -66,7 +69,7 @@
 </script>
 
 {#snippet act()}
-    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete} /></span>{/if}
+    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} {ondelete} /></span>{/if}
 {/snippet}
 
 {#snippet inner()}
@@ -86,7 +89,7 @@
     <div class="card placeholder" data-drop-slot data-mode={slotMode} data-label={slotLabel} aria-hidden="true"></div>
 {:else if phone}
     <div class="card phone" class:shell>
-        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? "var(--radius-m)" : "0"} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {onedit} {ondelete}>
+        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? "var(--radius-m)" : "0"} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} {ondelete}>
             {@render inner()}
         </SwipeRow>
     </div>

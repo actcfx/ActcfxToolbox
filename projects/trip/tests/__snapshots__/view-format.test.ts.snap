@@ -6,21 +6,21 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
     "blocks": [
       [
         null,
-        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true}",
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
         "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
       ],
       [
         "{"text":"1 小時","legs":["步行・5 分","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K","步行・5 分"]}",
-        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true}",
+        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true,"delayable":true}",
       ],
       [
         "{"text":"8 分","legs":["步行 8 分"]}",
-        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
       ],
       [
         "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
         "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
-        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"tags":["景點","想去","預約"]}",
+        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
       ],
       [
         "{"text":"15 分","legs":["大眾運輸 15 分"]}",
@@ -50,11 +50,11 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"20 分","legs":["步行 20 分"]}",
-        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"lateKey":"D2:ueno","delayed":true,"newTime":"09:50","newEnd":"10:50","tags":["景點"],"canDelay":true}",
+        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","delayed":true,"newTime":"09:50","newEnd":"10:50","tags":["景點"],"canDelay":true}",
       ],
       [
         "{"text":"12 分","legs":["步行 12 分"]}",
-        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"actions":true,"delayed":true,"newTime":"11:02","newEnd":"12:02","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"actions":true,"delayable":true,"delayed":true,"newTime":"11:02","newEnd":"12:02","lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","delayed":true,"newTime":"12:07","lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
@@ -104,7 +104,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       [
         "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
         "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
-        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"tags":["美食"]}",
+        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
       ],
       [
         "{"text":"5 分","legs":["步行 5 分"]}",
@@ -141,12 +141,12 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"1 小時 12 分","legs":["地鐵 東京 Metro 丸之內線・新宿三丁目 → 東京・08:30–08:46・16 分","東京轉乘 8 分 → 新幹線 東海道新幹線 こだま 709・東京 → 新橫濱・08:54–09:12・18 分・下班車 09:03–09:21 ひかり 505","橫濱轉乘 6 分 → 火車 JR 橫須賀線・橫濱 → 鎌倉・09:18–09:42・24 分"]}",
-        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
       ],
       [
         "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
         "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
-        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","想去"]}",
+        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
       ],
       [
         "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
@@ -155,7 +155,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
-        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"lateKey":"D4:popup_shop","delayed":true,"newTime":"16:13","newEnd":"16:40","tags":["購物"],"canDelay":true}",
+        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"delayable":true,"lateKey":"D4:popup_shop","delayed":true,"newTime":"16:13","newEnd":"16:40","tags":["購物"],"canDelay":true}",
         "{"id":"popup_shop","kind":"wait","place":"原宿快閃市集（待確認位置）","time":"16:35","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
       [
@@ -164,7 +164,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"12 分","legs":["JR 山手線・澀谷 → 新宿・7 分","步行・5 分"]}",
-        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"tags":["其他"]}",
+        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"delayable":true,"tags":["其他"]}",
       ],
       [
         "{"text":"6 分","legs":["步行 6 分"]}",
@@ -203,7 +203,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       [
         "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
         "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","delayed":true,"newTime":"08:45","canDelay":true}",
-        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
       ],
     ],
     "extra": [
@@ -265,21 +265,21 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
     "blocks": [
       [
         null,
-        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true}",
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
         "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
       ],
       [
         "{"text":"1 小時","legs":["步行・5 分","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K","步行・5 分"]}",
-        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true}",
+        "{"id":"in1","kind":"plain","place":"淺草站前飯店","time":"14:00","end":"14:15","name":"入住 淺草站前飯店","lead":0,"actions":true,"delayable":true}",
       ],
       [
         "{"text":"8 分","legs":["步行 8 分"]}",
-        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+        "{"id":"sensoji","kind":"plain","place":"淺草寺","time":"14:23","end":"15:53","name":"淺草寺","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
       ],
       [
         "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
         "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
-        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"tags":["景點","想去","預約"]}",
+        "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
       ],
       [
         "{"text":"15 分","legs":["大眾運輸 15 分"]}",
@@ -309,11 +309,11 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"20 分","legs":["步行 20 分"]}",
-        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"lateKey":"D2:ueno","tags":["景點"],"canDelay":true}",
+        "{"id":"ueno","kind":"plain","place":"上野公園","time":"09:20","end":"10:20","name":"上野公園","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","tags":["景點"],"canDelay":true}",
       ],
       [
         "{"text":"12 分","legs":["步行 12 分"]}",
-        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","warn":"+30","lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
@@ -363,7 +363,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       [
         "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
         "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
-        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"tags":["美食"]}",
+        "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
       ],
       [
         "{"text":"5 分","legs":["步行 5 分"]}",
@@ -400,12 +400,12 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"1 小時 12 分","legs":["地鐵 東京 Metro 丸之內線・新宿三丁目 → 東京・08:30–08:46・16 分","東京轉乘 8 分 → 新幹線 東海道新幹線 こだま 709・東京 → 新橫濱・08:54–09:12・18 分・下班車 09:03–09:21 ひかり 505","橫濱轉乘 6 分 → 火車 JR 橫須賀線・橫濱 → 鎌倉・09:18–09:42・24 分"]}",
-        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
+        "{"id":"kamakura","kind":"plain","place":"鎌倉大佛・長谷","time":"09:42","end":"11:12","name":"鎌倉大佛・長谷","lead":0,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","必去"]}",
       ],
       [
         "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
         "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
-        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","想去"]}",
+        "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
       ],
       [
         "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
@@ -414,7 +414,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
-        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"lateKey":"D4:popup_shop","tags":["購物"],"canDelay":true}",
+        "{"id":"popup_shop","kind":"plain","place":"原宿快閃市集（待確認位置）","time":"16:03","end":"16:30","name":"原宿快閃市集（待確認位置）","lead":0,"meta":["停留 27 分"],"warn":"+10","actions":true,"delayable":true,"lateKey":"D4:popup_shop","tags":["購物"],"canDelay":true}",
         "{"id":"popup_shop","kind":"wait","place":"原宿快閃市集（待確認位置）","time":"16:35","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
       [
@@ -423,7 +423,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"12 分","legs":["JR 山手線・澀谷 → 新宿・7 分","步行・5 分"]}",
-        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"tags":["其他"]}",
+        "{"id":"free_note","kind":"plain","place":"新宿藥妝補貨與整理行李","time":"17:57","end":"18:42","name":"新宿藥妝補貨與整理行李","lead":0,"meta":["停留 45 分"],"actions":true,"delayable":true,"tags":["其他"]}",
       ],
       [
         "{"text":"6 分","legs":["步行 6 分"]}",
@@ -462,7 +462,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       [
         "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
         "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","canDelay":true}",
-        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
       ],
     ],
     "extra": [
