@@ -2,7 +2,7 @@
 // public/og/site.png：首頁深色空物件示意圖（404 也用這張；僅在頂欄保留網站圖示與網站名稱）
 // public/og/trip.png：旅攜歸深色空物件示意圖（僅在頂欄保留網站圖示與標題「旅攜歸」）
 // 兩張示意圖的圖示都用 assets/favicon.svg（為小尺寸放大狐頭的版本，28px 時比較好認）
-// public/og/<slug>.png：其他 projects/<slug>/ 頁面實拍
+// public/og/<slug>.png：其他 projects/<slug>/ 頁面實拍（需要密碼的專案不拍，用首頁的圖）
 // 截圖時會將字體覆寫為 PingFang TC（Linux 退回 Noto Sans CJK TC）避免缺字混排；網站本體維持 M PLUS 2。
 // 流程：npm run build（入口網站和全部專案）→ 在本機開預覽伺服器 → 用 Chromium 截圖。
 // 需要 Playwright 的 Chromium：第一次先跑 npx playwright install chromium
@@ -18,7 +18,7 @@ const port = 4329;
 const OG_FONT = '"PingFang TC", -apple-system, BlinkMacSystemFont, "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 const OG_JA_FONT = '"Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", sans-serif';
 
-const shots = [{ name: "site", path: "/" }, ...listProjects().map((p) => ({ name: p.slug, path: `/${p.slug}/` }))];
+const shots = [{ name: "site", path: "/" }, ...listProjects().filter((p) => !p.meta.private).map((p) => ({ name: p.slug, path: `/${p.slug}/` }))];
 
 function escapeHtml(text) {
     return String(text)

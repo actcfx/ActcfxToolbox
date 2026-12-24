@@ -1,4 +1,4 @@
-// 防止寫死尺寸：共用元件、旅攜歸、題目練習和首頁的間距、圓角、字級和行高都要用 tokens.css 的變數（規則在 docs/DESIGN.md 第 3、4 節）
+// 防止寫死尺寸：共用元件、旅攜歸、題目練習、短網址和首頁的間距、圓角、字級和行高都要用 tokens.css 的變數（規則在 docs/DESIGN.md 第 3、4 節）
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (file: string) => readFileSync(root + file, "utf8");
 
 // 日語動詞整理的新頁面擱置中，先不檢查；tokens.css 是定義數值的地方，也不檢查
-const folders = ["packages/shared", "projects/trip/src", "projects/quiz/src", "src"];
+const folders = ["packages/shared", "projects/trip/src", "projects/quiz/src", "projects/short-link/src", "src"];
 const files = folders
     .flatMap((dir) => (readdirSync(root + dir, { recursive: true }) as string[]).map((f) => `${dir}/${f}`))
     .filter((f) => /\.(svelte|astro|css)$/.test(f) && !f.includes("node_modules") && f !== "packages/shared/tokens.css")

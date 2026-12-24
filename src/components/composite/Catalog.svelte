@@ -395,6 +395,7 @@ days:
                 <div class="specs tf-specs">
                     <Spec name="TextField"><TextField value="淺草寺" label="預設輸入框示範" /></Spec>
                     <Spec name="TextField" variant={'type="search"'}><TextField type="search" value="" label="搜尋示範" placeholder="搜尋名稱、地址、筆記" /></Spec>
+                    <Spec name="TextField" variant={'type="password"'}><TextField type="password" value="password" label="密碼示範" /></Spec>
                     <Spec name="TextField" variant="wrap clearable"><TextField value="輸入地點名稱或貼上 Google 地圖網址，超過寬度時自動換行" wrap clearable label="自動換行示範" /></Spec>
                     <Spec name="TextField" variant="autogrow"><TextField value={"大燈籠前拍照\n人多時往旁邊站"} autogrow label="自動變高示範" /></Spec>
                     <Spec name="TextField" variant={'type="time"'}><TextField value="" type="time" placeholder="14:23" label="時間示範" /></Spec>

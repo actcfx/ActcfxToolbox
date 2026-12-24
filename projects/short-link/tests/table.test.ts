@@ -1,4 +1,4 @@
-// 執行：npx vitest run --root projects/short-link
+// 短網址的資料表、次數限制和網址檢查。執行：npm test -w @toolbox/short-link
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { cleanUrl } from "../src/lib/url";

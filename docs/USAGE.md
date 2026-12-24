@@ -17,7 +17,7 @@
 1. 在專案資料夾執行 `npm run build`，會把靜態檔案輸出到專案自己的 `dist/`。
 2. 輸出的檔案假設網址在 `/<slug>/` 底下（Astro 用 `base`，Vite 用 `base`，其他工具也有類似設定）。
 3. 在專案資料夾執行 `npm run dev -- --port <埠號> --host 127.0.0.1`，會開一個開發伺服器，所有網址（包括原始碼和 WebSocket）都以 `/<slug>/` 開頭。
-4. 有 `project.json`（`title`、`description`、`date`、`tags`、`hidden`）。
+4. 有 `project.json`（`title`、`description`、`date`、`tags`、`hidden`、`private`）。
 
 所以之後可以：
 
@@ -99,8 +99,9 @@
    ```
    - 首頁依 `date` 排序，新的在前。
    - `hidden: true`：網址仍然打得開，但首頁不列出。
+   - `private`（可以不寫）：只有自己使用的專案，值是檢查密碼的 API，例如短網址的 `"api/links"`（`GET /<slug>/api/links`，header 是 `Authorization: Bearer <密碼>`，密碼先用 `encodeURIComponent` 編碼）。首頁把它排在最後，卡片顯示「尚未開放」，點了這幾個字才輸入密碼。登入後密碼記在那台裝置，卡片變回一般的樣子。這只是不讓別人注意到，真正的檢查要寫在專案的 worker。
    - 資料夾名稱用 `_` 開頭（例如 `projects/_draft`）：不建置，可當草稿。
-3. 執行 `npm run og` 產生這個專案的連結預覽圖。
+3. 執行 `npm run og` 產生這個專案的連結預覽圖。有 `private` 的專案不會產生，`PageMeta` 的 `image` 用首頁的 `/og/site.png`。
 4. `git push`，Cloudflare 會自動部署。
 
 **修改專案**：改 `projects/<slug>/` 裡的檔案，然後 push。
@@ -175,6 +176,23 @@
 - 範例題目是 `src/data/sample.md`，元件總覽和測試用的是 `src/data/catalog.md`。兩份都附有答案，部署後任何人都看得到。
 - 測試：`npm test -w @toolbox/quiz`（單元測試，vitest）。瀏覽器測試是 `npm run build -- quiz && node projects/quiz/tests/e2e/answer.cjs [截圖資料夾]`。匯出的內容真的要改時，用 `npm test -w @toolbox/quiz -- -u` 更新 snapshot。
 
+**短網址**（`projects/short-link/`）：
+- 把任何 http 或 https 網址縮成 `/s/<代碼>`（6 個小寫英數字）。相同的網址用同一個代碼。只有自己使用（`project.json` 的 `private`），所以建立、查看和刪除都需要密碼；打開短網址不需要。
+- 頁面在 `/short-link/`，元件是 [ShortLinkApp.svelte](../projects/short-link/src/components/composite/ShortLinkApp.svelte)。呼叫後端的程式在 `src/lib/links.ts`；檢查網址的 `src/lib/url.ts` 由頁面和後端共用。
+- 後端在 [worker/](../projects/short-link/worker/)，也負責題目練習的分享。`index.ts` 是 API（端點列在檔案開頭），`store.ts` 是 Durable Object `LinkStore`，`table.ts` 是資料表和次數限制。`/s/*` 也要列在 `wrangler.toml` 的 `run_worker_first`。
+- 密碼是祕密值 `SHORT_LINK_PASSWORD`，部署前要先設定（見下面的「祕密值」）。沒有設定時不能登入，但是分享題目和打開 `/s/<代碼>` 不受影響。登入後密碼記在那台裝置；換了密碼，每台裝置都要重新輸入。
+- 限制：
+
+    | 項目 | 限制 |
+    |---|---|
+    | 密碼錯誤 | 每個 IP 每分鐘 10 次 |
+    | 網址長度 | 8,000 個字元 |
+    | 分享題目的次數 | 每個 IP 每分鐘 10 次，全部加起來每天新增 100 份 |
+    | 分享題目的大小和保留時間 | 100 KB、1 年（再分享相同的題目會重新計算） |
+
+- 短網址會保留到刪除為止。刪除後馬上失效，不能復原。
+- 測試：`npm test -w @toolbox/short-link`（單元測試，vitest）。後端測試是 `projects/short-link/tests/e2e/api.mjs`，瀏覽器測試是 `projects/short-link/tests/e2e/page.cjs`（包括分享題目和首頁的卡片），執行的方法寫在檔案開頭。
+
 **日語動詞整理**（`projects/jp-verbs/`）：
 - 舊版例外：[Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
 - 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。
@@ -198,7 +216,7 @@
 3. Production branch：`alpha`；Build command：`npm run build`；Deploy command：`npx wrangler deploy --env alpha`。
 4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `alpha` 時才不會也在正式版建置。
 5. 網址：預設是 `actcfxtoolbox-alpha.<帳號>.workers.dev`；要自己的網域時，到 alpha Worker 的 Settings → Domains & Routes 加上（例如 `alpha.tool.actcfx.net`）。
-6. 祕密值要另外設定一次：`npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha`。
+6. 祕密值要另外設定一次：下面「祕密值」列出的每一個都執行 `npx wrangler secret put <名稱> --env alpha`。
 7. 連結預覽圖：alpha Worker → Settings → Build → Variables and secrets 加上 `SITE_URL`，值是 alpha 的網址（例如 `https://alpha.tool.actcfx.net`）。預覽圖和連結（`og:image`、`og:url`）要完整網址，沒有設定時會指到正式版的 `https://tool.actcfx.net`。這是建置時的變數，不是執行時的。
 
 之後把要測試的修改 merge（或 push）到 `alpha`，alpha 網址就會更新；正式版只跟著 `main`。
@@ -230,12 +248,16 @@
 祕密值（不要寫進 `wrangler.toml`）：
 
 - `GOOGLE_MAPS_SERVER_KEY`：旅攜歸呼叫 Google Routes API 與 Places API (New) 用的伺服器端 key（路線計算、地點搜尋與網址解析）。執行 `npx wrangler secret put GOOGLE_MAPS_SERVER_KEY` 設定；本機開發放在根目錄的 `.dev.vars`（範本是 `.dev.vars.example`，不進 git）。
+- `NAVITIME_RAPIDAPI_KEY`：旅攜歸查詢日本大眾運輸路線的備援（NAVITIME Route totalnavi 的 RapidAPI key）。設定的方法相同。
+- `SHORT_LINK_PASSWORD`：建立短網址用的密碼。設定的方法相同。請用很長的隨機文字，知道密碼的人可以用這個網域建立轉址。
+
+修改 `.dev.vars` 後，要重新啟動 `npm run dev` 才會生效。每個設定要自己一行。
 
 ## 後端 API
 
 用同一個 Worker 處理 API，其他網址照常回傳靜態檔案。
 
-1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*"]` 讓 `/<slug>/api/*` 先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
+1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*"]` 讓 `/<slug>/api/*` 和短網址先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
 2. 慣例：每個專案的 API 放在 `/<slug>/api/*`，程式放在專案自己的資料夾（例如 `projects/trip/worker/`），`worker/index.js` 只負責分派。Durable Object 的 class 也要從 `worker/index.js` 匯出。
 3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。
 4. 本機測試：`npm run dev` 會一起開 `wrangler dev`；要測試建置後的整個網站，用 `npm run build && npx wrangler dev`。

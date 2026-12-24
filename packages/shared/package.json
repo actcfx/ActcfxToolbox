@@ -27,6 +27,7 @@
         "./Spec.svelte": "./components/composite/Spec.svelte",
         "./ui/highlight": "./ui/highlight.ts",
         "./ui/scrollbar": "./ui/scrollbar.ts",
-        "./ui/copy": "./ui/copy.ts"
+        "./ui/copy": "./ui/copy.ts",
+        "./ui/password": "./ui/password.ts"
     }
 }

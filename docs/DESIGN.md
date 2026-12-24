@@ -147,7 +147,7 @@
 | 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。 |
 | 作答選擇題 | [ChoiceRow](../packages/shared/components/base/ChoiceRow.svelte)，整列都可以點，內容可以放數學式和程式碼。單選用 `type="radio"`，多選用 `type="checkbox"`。相鄰的列用 `gap: var(--space-row)` 排成一組，底色用 `--row-bg`。批改後用 `result` 顯示結果，這時不能修改：綠色是選對，紅色是選錯，黃色是該選卻沒有選。黃色在這裡不代表選中。內容的右邊要放 ✓ 或 ✗ 圖示，不能只靠顏色分辨。短的選項用 `ChoiceChip`。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
-| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。只能複製的內容用 `readonly`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。 |
+| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。 |
 | 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。 |
 
 共用元件從 `@toolbox/shared/ui` 引入。版面差異先用現有的 `phone` 變種處理。平台專屬操作從 `@toolbox/shared/ui/desktop` 或 `@toolbox/shared/ui/phone` 引入。各工具的資料和業務規則留在工具內。
@@ -162,7 +162,7 @@
 | 刪除項目 | 用「刪除」或「刪除清單」，搭配警告色。 | 「確定」沒有說明會刪除什麼。 |
 | 開啟另一個工具 | 用帶有 `href` 的連結。需要按鈕外觀時，可將 `href` 傳給 `Button`。 | 用一般按鈕模擬連結，會失去瀏覽器的「在新分頁開啟」操作。 |
 
-[Button 的實作](../packages/shared/components/base/Button.svelte)只在原生按鈕上套用 `disabled`。如果目的頁尚未開放，顯示狀態文字即可，避免留下仍可操作的連結。
+[Button 的實作](../packages/shared/components/base/Button.svelte)只在原生按鈕上套用 `disabled`。如果目的頁尚未開放，顯示狀態文字即可，避免留下仍可操作的連結。例外是只有自己使用的專案（`project.json` 的 `private`）：首頁的「尚未開放」實際上是按鈕，點了會換成密碼欄位，卡片維持變淡的樣子。
 
 ### 標籤與篩選
 
