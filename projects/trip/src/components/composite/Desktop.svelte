@@ -41,6 +41,7 @@
         detailForTravel,
         delayDraft,
         setDelay,
+        updatePart,
         duplicateItem,
         duplicatePlace,
         importTripYaml,
@@ -213,8 +214,8 @@
     function saveDelay(minutes: number) {
         if (!delayAt) return;
         const { di, id } = delayAt;
-        delayAt = null;
         const applied = delayInfo?.applied ?? true;
+        delayAt = null;
         setDelay(di, id, minutes);
         late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
     }
@@ -264,7 +265,7 @@
         },
     });
     const {
-        openCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
+        openCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
         saveEdit, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
@@ -600,9 +601,9 @@
                                                 onsave={saveEdit}
                                                 oncancel={cancelEdit}
                                                 ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
-                                                ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" || editDraft.mode === "pool-edit" ? deleteFromEdit : undefined}
-                                                onPlaceSearch={searchPlaces}
-                                                onPlaceResolve={resolvePlace}
+                                                ondelete={deleteFromEdit}
+                                                onPlaceSearch={editing?.kind === "part" ? undefined : searchPlaces}
+                                                onPlaceResolve={editing?.kind === "part" ? undefined : resolvePlace}
                                             />
                                         {/key}
                                     </div>
@@ -622,6 +623,8 @@
                                             {sel}
                                             onclose={() => (item = "")}
                                             onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
+                                            onpart={ro ? undefined : (kind, i) => openPart(safeDay, item, kind, i)}
+                                            onpartdelete={ro ? undefined : (kind, i) => updatePart(safeDay, item, kind, i, null)}
                                             canDelete={!ro && item !== "hotel-am" && item !== "hotel-pm"}
                                             ondelete={ro ? undefined : () => delItem(safeDay, cur.n)(item)}
                                         />
@@ -850,7 +853,7 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
@@ -867,9 +870,9 @@
                         onsave={saveEdit}
                         oncancel={cancelEdit}
                         ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
-                        ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" || editDraft.mode === "pool-edit" ? deleteFromEdit : undefined}
-                        onPlaceSearch={searchPlaces}
-                        onPlaceResolve={resolvePlace}
+                        ondelete={deleteFromEdit}
+                        onPlaceSearch={editing?.kind === "part" ? undefined : searchPlaces}
+                        onPlaceResolve={editing?.kind === "part" ? undefined : resolvePlace}
                     />
                 {/key}
             </div>
@@ -889,6 +892,8 @@
                     {sel}
                     onclose={() => (item = "")}
                     onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
+                    onpart={ro ? undefined : (kind, i) => openPart(safeDay, item, kind, i)}
+                    onpartdelete={ro ? undefined : (kind, i) => updatePart(safeDay, item, kind, i, null)}
                     canDelete={!ro && item !== "hotel-am" && item !== "hotel-pm"}
                     ondelete={ro ? undefined : () => delItem(safeDay, cur.n)(item)}
                 />

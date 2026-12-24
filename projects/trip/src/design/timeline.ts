@@ -460,7 +460,8 @@ export interface Sel {
     tags: { label: string; bg: string }[];
     // 住宿、交通沒有子行程和備案
     places: boolean;
-    subs: { time: string; name: string; stay: number; note: string; tags: { label: string; bg: string }[]; booked: boolean; meet: string; via: string }[];
+    // at：在行程資料裡是第幾個（畫面依時間排，順序可能不同）
+    subs: { at: number; time: string; name: string; stay: number; note: string; tags: { label: string; bg: string }[]; booked: boolean; meet: string; via: string }[];
     backups: { name: string; note: string; stay: number; tags: { label: string; bg: string }[] }[];
     info: { k: string; v: string; icon: string }[];
     // 注意事項：踩雷、資訊和提醒放在同一個清單，用標籤區分
@@ -477,7 +478,8 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
     const det: Detail = ("detail" in it && it.detail) || placeDetails?.[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
     const tagOf = (label: string) => ({ label, bg: catTag[label] || priorityTag[label] || remindTag });
     // 有時間的子行程依時間排，沒有時間的放在最後
-    const subs = [...det.subs.filter((x) => x[0]).sort((a, b) => a[0].localeCompare(b[0])), ...det.subs.filter((x) => !x[0])];
+    const all = det.subs.map((x, at) => ({ x, at }));
+    const subs = [...all.filter(({ x }) => x[0]).sort((a, b) => a.x[0].localeCompare(b.x[0])), ...all.filter(({ x }) => !x[0])];
     const catStr = "cat" in it && it.cat !== undefined ? it.cat : det.cat;
     return {
         name: it.name,
@@ -487,7 +489,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
         fixed: it.fixed || !!("pinned" in it && it.pinned),
         tags: [...catStr.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預約", bg: bookedTag }] : [])],
         places: det.cat !== "住宿" && det.cat !== "交通",
-        subs: subs.map(([time, name, stay, note, bk, cat]) => ({ time, name, stay, note, tags: cat ? [tagOf(cat)] : [], booked: !!bk, meet: bk?.meet || "", via: bk?.via || "" })),
+        subs: subs.map(({ x: [time, name, stay, note, bk, cat], at }) => ({ at, time, name, stay, note, tags: cat ? [tagOf(cat)] : [], booked: !!bk, meet: bk?.meet || "", via: bk?.via || "" })),
         backups: (det.backups || []).map(([name, note, cat, stay]) => ({ name, note, stay: stay ?? 0, tags: cat && catTag[cat] ? [tagOf(cat)] : [] })),
         info: det.info.map(([k, v]) => ({ k, v, icon: ic[infoIcon[k] || "loc"] })),
         notes: [

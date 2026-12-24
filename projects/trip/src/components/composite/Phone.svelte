@@ -46,6 +46,7 @@
         dragging,
         delayDraft,
         setDelay,
+        updatePart,
         duplicateItem,
         duplicatePlace,
         endDragPreview,
@@ -151,7 +152,7 @@
         },
     });
     const {
-        openCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
+        openCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
         saveEdit, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
@@ -218,8 +219,8 @@
     function saveDelay(minutes: number) {
         if (!delayAt) return;
         const { di, id } = delayAt;
-        delayAt = null;
         const applied = delayInfo?.applied ?? true;
+        delayAt = null;
         setDelay(di, id, minutes);
         late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
     }
@@ -977,7 +978,7 @@
     {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || travelDraft) && tab === "trip"))}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
         <BottomSheet
-            label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
+            label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
             onclose={() => {
                 edit.close();
                 sheet = "";
@@ -1004,9 +1005,9 @@
                         onsave={saveEdit}
                         oncancel={cancelEdit}
                         ontoPool={editDraft.mode === "edit" ? moveBackToPool : undefined}
-                        ondelete={editDraft.mode === "edit" || editDraft.mode === "flight" || editDraft.mode === "pool-edit" ? deleteFromEdit : undefined}
-                        onPlaceSearch={searchPlaces}
-                        onPlaceResolve={resolvePlace}
+                        ondelete={deleteFromEdit}
+                        onPlaceSearch={editing?.kind === "part" ? undefined : searchPlaces}
+                        onPlaceResolve={editing?.kind === "part" ? undefined : resolvePlace}
                     />
                 {/key}
             {:else if travelDetail}
@@ -1025,6 +1026,8 @@
                     phone
                     closable={false}
                     onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)}
+                    onpart={ro ? undefined : (kind, i) => openPart(safeDay, sheet, kind, i)}
+                    onpartdelete={ro ? undefined : (kind, i) => updatePart(safeDay, sheet, kind, i, null)}
                     canDelete={!ro && sheet !== "hotel-am" && sheet !== "hotel-pm"}
                     ondelete={ro ? undefined : () => del(safeDay, curShown.n)(sheet)}
                 />

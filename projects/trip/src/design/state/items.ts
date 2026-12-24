@@ -4,8 +4,11 @@ import { readDoc } from "../../lib/ops";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import { addMin } from "../timeline";
-import { emptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft } from "../itemPatch";
-import { endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
+import {
+    backupToDraft, detailToDraftParts, emptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft, resultToBackupDraft,
+    resultToSubDraft, subToDraft,
+} from "../itemPatch";
+import { editorPartsToSchema, endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
 import { dayItemsArr, docRef, nextId, session, stripNulls } from "./base.svelte";
 import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
 import { placeDetails, shownDays } from "./view.svelte";
@@ -252,6 +255,55 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     syncTravels(di);
     if (res.dayIndex !== di) syncTravels(res.dayIndex);
     return id;
+}
+
+/** 行程底下的子行程或備案 */
+export type PartKind = "sub" | "backup";
+const PART_NAME = { sub: "子行程", backup: "備案" };
+
+const partsOf = (di: number, id: string) => {
+    const it = shownDays()[di]?.items.find((x) => x.id === id);
+    return it ? detailToDraftParts(it.detail) : null;
+};
+
+/** 子行程或備案的表單；index 是第幾個，null 是新增 */
+export function draftForPart(di: number, id: string, kind: PartKind, index: number | null): ItemEditorDraft | null {
+    const parts = partsOf(di, id);
+    if (!parts) return null;
+    if (kind === "sub") return index === null ? subToDraft(null) : parts.subs[index] ? subToDraft(parts.subs[index]) : null;
+    return index === null ? backupToDraft(null) : parts.backups[index] ? backupToDraft(parts.backups[index]) : null;
+}
+
+/** 新增、修改或刪除（res 是 null）一個子行程或備案，行程的其他內容不動 */
+export function updatePart(di: number, id: string, kind: PartKind, index: number | null, res: ItemEditorResult | null): void {
+    const ref = docRef();
+    const parts = partsOf(di, id);
+    if (!ref || !parts || (index === null && !res)) return;
+    const { store } = ref;
+    // index 是 null 時接在最後面
+    const put = <T extends { name: string }>(rows: T[], next: T | null): { rows: T[]; name: string } | null => {
+        if (index !== null && !rows[index]) return null;
+        const at = index ?? rows.length;
+        return { rows: [...rows.slice(0, at), ...(next ? [next] : []), ...rows.slice(at + 1)], name: next?.name || rows[at]?.name || "" };
+    };
+    let patch: Record<string, unknown>;
+    let name: string;
+    if (kind === "sub") {
+        const out = put(parts.subs, res && resultToSubDraft(res));
+        if (!out) return;
+        patch = { subs: editorPartsToSchema({ subs: out.rows }).subs };
+        name = out.name;
+    } else {
+        const out = put(parts.backups, res && resultToBackupDraft(res));
+        if (!out) return;
+        patch = { backups: editorPartsToSchema({ backups: out.rows }).backups };
+        name = out.name;
+    }
+    store.transact(`${!res ? "刪除" : index === null ? "新增" : "修改"}${PART_NAME[kind]}「${name}」`, () => {
+        const arr = dayItemsArr(store, di);
+        const idx = arr ? indexIn(arr, id) : -1;
+        if (arr && idx >= 0) patchYMap(arr.get(idx), patch);
+    });
 }
 
 /** 延誤彈窗要顯示的內容：名稱、原定的時間和目前延誤幾分鐘 */

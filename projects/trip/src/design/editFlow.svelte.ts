@@ -7,6 +7,7 @@ import {
     createPoolPlace,
     draftForCreate,
     draftForItem,
+    draftForPart,
     draftForPoolCreate,
     draftForPoolEdit,
     draftForTravel,
@@ -18,6 +19,8 @@ import {
     toPool,
     updateHotel,
     updateItem,
+    updatePart,
+    type PartKind,
     updatePoolPlace,
     updateTravel,
 } from "./order.svelte";
@@ -26,6 +29,8 @@ import type { TravelEditorResult, TravelMode } from "./travelPatch";
 export type EditTarget =
     | { kind: "create"; di: number }
     | { kind: "item"; di: number; id: string; returnDetail: boolean }
+    // 從資訊直接編輯一個子行程或備案；index 是 null 時是新增
+    | { kind: "part"; di: number; id: string; part: PartKind; index: number | null }
     | { kind: "travel"; di: number; id: string; returnDetail: boolean }
     | { kind: "pool-create" }
     | { kind: "pool-edit"; id: string }
@@ -56,6 +61,8 @@ export function createEditFlow(panel: EditPanel) {
                 return draftForCreate(target.di);
             case "item":
                 return draftForItem(target.di, target.id);
+            case "part":
+                return draftForPart(target.di, target.id, target.part, target.index);
             case "pool-create":
                 return draftForPoolCreate();
             case "pool-edit":
@@ -72,6 +79,8 @@ export function createEditFlow(panel: EditPanel) {
                 return "create:" + target.di;
             case "item":
                 return "edit:" + target.di + ":" + target.id;
+            case "part":
+                return "part:" + target.di + ":" + target.id + ":" + target.part + ":" + (target.index ?? "new");
             case "travel":
                 return "travel:" + target.di + ":" + target.id;
             case "pool-create":
@@ -119,7 +128,7 @@ export function createEditFlow(panel: EditPanel) {
         },
         /** 行程被刪除或拖走時，關閉正在編輯它（或它的交通）的表單 */
         closeFor(id: string): void {
-            if ((target?.kind === "item" || target?.kind === "travel") && target.id === id) target = null;
+            if ((target?.kind === "item" || target?.kind === "part" || target?.kind === "travel") && target.id === id) target = null;
         },
 
         openCreate(di: number): void {
@@ -137,6 +146,14 @@ export function createEditFlow(panel: EditPanel) {
             panel.travel = null;
             panel.item = returnDetail || panel.selectWhileEditing ? id : "";
             target = { kind: "item", di, id, returnDetail };
+        },
+        openPart(di: number, id: string, part: PartKind, index: number | null): void {
+            if (isReadOnly()) return;
+            panel.beforeOpen();
+            panel.day = di;
+            panel.travel = null;
+            panel.item = id;
+            target = { kind: "part", di, id, part, index };
         },
         openTravelEdit(di: number, id: string, returnDetail = true): void {
             if (isReadOnly()) return;
@@ -167,6 +184,11 @@ export function createEditFlow(panel: EditPanel) {
                 panel.item = "";
                 return;
             }
+            // 子行程、備案：儲存後回到資訊（panel.item 沒有變）
+            if (cur.kind === "part") {
+                updatePart(cur.di, cur.id, cur.part, cur.index, res);
+                return;
+            }
             const { di, id, returnDetail } = cur;
             if (id === "hotel-am" || id === "hotel-pm") {
                 updateHotel(di, id, res);
@@ -187,9 +209,13 @@ export function createEditFlow(panel: EditPanel) {
             if (cur?.kind === "travel" && !cur.returnDetail) panel.travel = null;
         },
         deleteFromEdit(): void {
-            if (target?.kind !== "item" && target?.kind !== "pool-edit") return;
+            if (target?.kind !== "item" && target?.kind !== "part" && target?.kind !== "pool-edit") return;
             const cur = target;
             target = null;
+            if (cur.kind === "part") {
+                updatePart(cur.di, cur.id, cur.part, cur.index, null);
+                return;
+            }
             if (cur.kind === "pool-edit") removePlace(cur.id);
             else panel.remove(cur.di, cur.id);
         },

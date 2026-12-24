@@ -2,7 +2,7 @@
     import { Button, Icon, IconButton, MetaLine, RowActions, Tag } from "@toolbox/shared/ui";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
-    import { detailRows, type Sel } from "../../design/timeline";
+    import { detailRows, type Row, type Sel } from "../../design/timeline";
 
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
     //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
@@ -16,6 +16,8 @@
         onclose,
         onedit,
         ondelete,
+        onpart,
+        onpartdelete,
     }: {
         sel: Sel;
         closable?: boolean;
@@ -24,6 +26,9 @@
         onclose?: () => void;
         onedit?: () => void;
         ondelete?: () => void;
+        // 子行程、備案：打開表單（index 是第幾個，null 是新增）、刪除
+        onpart?: (kind: "sub" | "backup", index: number | null) => void;
+        onpartdelete?: (kind: "sub" | "backup", index: number) => void;
     } = $props();
 
     // 每一列右邊的編輯和刪除只有電腦在非唯讀時顯示；手機之後用往左滑
@@ -58,12 +63,12 @@
         <section>
             <div class="sechead">
                 <h3>子行程</h3>
-                {#if onedit}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />{/if}
+                {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart("sub", null)} />{/if}
             </div>
             {#if sel.subs.length}
                 <!-- 子行程：一張一張的行程卡（有時間的是行程表那種，沒有時間的也留著時間欄） -->
                 <div class="cards">
-                    {#each rows.subs as r (r.id + r.name)}<TripCard key={"sub:" + sel.name + ":" + r.id} {phone} actions={!!onedit} what="子行程" shell row={r} />{/each}
+                    {#each rows.subs as r, i (r.id + r.name)}{@render part("sub", "子行程", r, sel.subs[i].at)}{/each}
                 </div>
             {:else}
                 <div class="drop">{!onedit ? "沒有子行程" : phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡"}</div>
@@ -73,12 +78,12 @@
         <section>
             <div class="sechead">
                 <h3>備案</h3>
-                {#if onedit}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" />{/if}
+                {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart("backup", null)} />{/if}
             </div>
             {#if sel.backups.length}
                 <!-- 備案：沒有時間的行程卡（景點池那種） -->
                 <div class="cards">
-                    {#each rows.backups as r (r.id + r.name)}<TripCard key={"bk:" + sel.name + ":" + r.id} {phone} actions={!!onedit} what="備案" shell row={r} />{/each}
+                    {#each rows.backups as r, i (r.id + r.name)}{@render part("backup", "備案", r, i)}{/each}
                 </div>
             {:else}
                 <div class="drop">{!onedit ? "沒有備案" : phone ? "從景點池加入備案" : "從景點池拖備案到這裡"}</div>
@@ -121,6 +126,21 @@
         </section>
     {/if}
 </div>
+
+<!-- 子行程、備案的行程卡：和編輯表單裡的一樣，點卡片或編輯都打開它的表單 -->
+{#snippet part(kind: "sub" | "backup", what: string, r: Row, i: number)}
+    <TripCard
+        key={kind + ":" + sel.name + ":" + r.id}
+        {phone}
+        {what}
+        shell
+        clickEdit={!!onpart}
+        actions={!!onpart}
+        row={onpart ? { ...r, onPick: () => onpart(kind, i) } : r}
+        onedit={() => onpart?.(kind, i)}
+        ondelete={() => onpartdelete?.(kind, i)}
+    />
+{/snippet}
 
 {#snippet actions(what: string)}
     <span class="act"><RowActions {what} /></span>

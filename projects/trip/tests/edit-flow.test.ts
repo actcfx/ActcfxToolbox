@@ -62,6 +62,38 @@ describe.each([
         expect([edit.target, edit.draft, edit.key, panel.item]).toEqual([null, null, "", ""]);
     });
 
+    it("從資訊新增、編輯和刪除子行程與備案：只改那一個，之後回到資訊", () => {
+        const raw = () => JSON.parse(JSON.stringify(order.rawTripDoc()!.days[0].items.find((x) => x.id === "sensoji")));
+        const names = () => [raw().subs, raw().backups].map((rows: { name: string }[]) => rows.map((x) => x.name));
+        const before = raw();
+        const [subs, backups] = names();
+
+        edit.openPart(0, "sensoji", "sub", 1);
+        expect(edit.draft).toMatchObject({ mode: "sub-edit", name: subs[1] });
+        edit.saveEdit(res({ name: "改過的子行程", start: "14:40", duration: 25 }));
+        expect(names()).toEqual([subs.with(1, "改過的子行程"), backups]);
+        expect(raw().subs[1]).toMatchObject({ time: "14:40", duration: 25 });
+        expect({ ...raw(), subs: 0 }).toEqual({ ...before, subs: 0 });
+        expect([edit.target, panel.item]).toEqual([null, "sensoji"]);
+        order.undo();
+        expect(raw()).toEqual(before);
+
+        edit.openPart(0, "sensoji", "backup", null);
+        expect(edit.draft).toMatchObject({ mode: "backup-create", name: "" });
+        edit.cancelEdit();
+        expect([raw(), edit.target, panel.item]).toEqual([before, null, "sensoji"]);
+        edit.openPart(0, "sensoji", "backup", null);
+        edit.saveEdit(res({ name: "新的備案" }));
+        edit.openPart(0, "sensoji", "sub", 0);
+        edit.deleteFromEdit();
+        expect(names()).toEqual([subs.slice(1), [...backups, "新的備案"]]);
+        expect(panel.remove).not.toHaveBeenCalled();
+
+        // 沒有這一個時不動作
+        order.updatePart(0, "sensoji", "sub", 99, null);
+        expect(names()[0]).toEqual(subs.slice(1));
+    });
+
     it("從資訊打開編輯：儲存或取消後回到資訊", () => {
         panel.item = "skytree";
         edit.openEdit(0, "skytree", true);

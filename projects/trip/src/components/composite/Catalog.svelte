@@ -413,10 +413,10 @@
                         <Button size="sm" label={popDemo ? "關閉詳情浮窗" : "打開詳情浮窗"} onclick={() => (popDemo = !popDemo)} />
                     </div>
                     <div class="pop-stage">
-                        <div class="panel pad detail"><ItemDetail {sel} /></div>
+                        <div class="panel pad detail"><ItemDetail {sel} onpart={noop} onpartdelete={noop} /></div>
                         {#if popDemo}
                             <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" transition:popSlide>
-                                <ItemDetail {sel} onclose={() => (popDemo = false)} />
+                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} onclose={() => (popDemo = false)} />
                             </div>
                         {/if}
                     </div>
@@ -426,11 +426,11 @@
                     <div class="phone frame">
                         <div class="scrollpad">
                             <div class="demo"><Button label="打開底部面板" onclick={() => (sheet = true)} /></div>
-                            <div class="stack top"><ItemDetail {sel} phone closable={false} /></div>
+                            <div class="stack top"><ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} /></div>
                         </div>
                         {#if sheet}
                             <BottomSheet label="行程資訊" onclose={() => (sheet = false)}>
-                                <ItemDetail {sel} phone closable={false} />
+                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} />
                             </BottomSheet>
                         {/if}
                     </div>
