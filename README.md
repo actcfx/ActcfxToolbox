@@ -75,7 +75,7 @@ projects/           各獨立工具專案（trip、quiz、jp-verbs、short-link�
 packages/shared/    共用元件（components/）、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
 worker/             Cloudflare Worker 入口，依 /<slug>/api/* 分派後端 API，並處理短網址 /s/*
 scripts/            多專案開發、建置、新增專案、圖示、預覽圖與版本發布腳本
-docs/USAGE.md       完整維護、架構約定與 Cloudflare 部署說明
+docs/USAGE.md       全站的維護、架構約定與 Cloudflare 部署說明（各專案的說明在 projects/<slug>/docs/）
 wrangler.toml       Cloudflare Workers（正式版與 alpha 版）與 Durable Objects 設定
 ```
 
