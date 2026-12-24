@@ -116,6 +116,41 @@ const offline = require('./lib/offline.cjs');
         const travel = p.locator('.travel.can .total').first();
         if (kind === 'desktop') await travel.hover();
         report(`${kind}: travel time has no underline`, (await line(travel)) === 'none');
+        if (kind === 'phone') {
+            // 往右滑到底：放開才打開；滑回來或沒滑到門檻不打開
+            const card = p.locator('[data-drag-id="ueno"]').first();
+            await card.scrollIntoViewIfNeeded();
+            const drag = async (path, shot) => {
+                const b = await card.boundingBox();
+                const [x, y] = [b.x + 20, b.y + b.height / 2];
+                const send = (type, dx) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y }] });
+                await send('touchStart', 0);
+                let at = 0;
+                for (const to of path) {
+                    const from = at;
+                    for (let i = 1; i <= 12; i++) { at = from + ((to - from) * i) / 12; await send('touchMove', at); await p.waitForTimeout(16); }
+                    await p.waitForTimeout(500);
+                }
+                const box = await p.locator('.sw.delay .swi:visible').first().boundingBox();
+                if (shot && process.argv[3]) await p.screenshot({ path: `${process.argv[3]}/${shot}.png` });
+                const before = await field.count();
+                await send('touchEnd', 0);
+                await p.waitForTimeout(700);
+                return { before, after: await field.count(), label: Math.round(box.x), card: Math.round((await card.boundingBox()).x - b.x) };
+            };
+            const part = await drag([200], 'swipe-part');
+            report('phone: a partial right swipe only opens the button', part.after === 0 && part.card === 72 && part.label < 60, JSON.stringify(part));
+            await card.tap({ position: { x: 250, y: 20 } });
+            await p.waitForTimeout(500);
+            const back = await drag([300, 150]);
+            report('phone: swiping back cancels it', back.after === 0 && back.label < 60, JSON.stringify(back));
+            await card.tap({ position: { x: 250, y: 20 } });
+            await p.waitForTimeout(500);
+            const all = await drag([300], 'swipe-full');
+            report('phone: a full right swipe opens the dialog on release', all.before === 0 && all.after === 1 && all.card === 0 && all.label > 200, JSON.stringify(all));
+            await p.locator('[role=dialog] button', { hasText: '取消' }).click();
+            await field.waitFor({ state: 'hidden', timeout: 4000 });
+        }
         report(`${kind}: booked item has no delay action`, (await p.locator('[data-drag-id="lunch"]').first().locator('xpath=..').locator('[aria-label="延誤行程"]').count()) === 0);
         await openDay('D5');
         await open('flight');

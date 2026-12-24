@@ -527,7 +527,7 @@ days:
             <section class="card" data-comp="SwipeRow">
                 <h3 class="catalog-h3">左右滑操作 SwipeRow（手機）</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/SwipeRow.svelte</code></p>
-                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除。有 ondelay 時，往右滑出延誤（第一列）；沒有時，往右拉會回彈（滑鼠也可以拖）。</p>
+                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除。有 ondelay 時，往右滑出延誤，滑到底就直接打開（第一列）；沒有時，往右拉會回彈（滑鼠也可以拖）。</p>
                 <div class="specs">
                     <Spec name="SwipeRow">
                         <div class="phone frame short">

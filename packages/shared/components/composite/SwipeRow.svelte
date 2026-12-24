@@ -12,6 +12,7 @@
     //   - 往左滑：右邊拉出複製（藍）、編輯（灰）和刪除（紅）；只能編輯的（飯店）只有編輯；超過按鈕寬度時最右側按鈕的延伸底條補滿空隙
     //   - 往左滑到底（超過寬度的 60%／三個按鈕為 70%）是刪除：刪除按鈕（含延伸底條）純靠 transform 滑到最左側蓋住複製和編輯，放開後整列滑出去、高度收起來，再呼叫 ondelete
     //   - 往右滑（有給 ondelay 時）：左邊拉出延誤（棕）；往左、往右各自停在自己的位置，同一次滑動不會從一邊直接滑到另一邊
+    //   - 往右滑到底（和刪除同一個門檻）：放開後卡片彈回原位並直接呼叫 ondelay。超過按鈕寬度時圖示和文字先留在左邊，過了門檻滑到卡片旁邊，表示放開就會觸發
     //   - 往右滑沒有動作時：整張卡片跟著手指移動（越拉越難拉，iOS 的橡皮筋），放開後彈回；onband 有給時由外層移動（例如行程卡片整張一起動）
     //   - 放開手指：從手指的位置和速度接著動（spring.ts，和其他動畫同一條曲線）；快速往左甩就打開、往右甩就收回
     //   - 手指用 touch events：判斷是往左右滑之後擋掉頁面的捲動；直向比較多就交給頁面捲動
@@ -67,11 +68,15 @@
     let rowW = $state(0);
     let deleting = $state(false);
     let full = $state(false);
+    let leadFull = $state(false);
     let moving = $state(false);
     const finger = tracker();
 
     let pos = 0;
     let band = 0;
+    // 延誤的圖示和文字在哪裡：0 是留在螢幕左邊，100 是貼在卡片旁邊
+    let dock = 0;
+    let dockStop = () => {};
     let running: { to: number; stop: () => void } | null = null;
     let bandStop = () => {};
     let collapseAnim: Animation | null = null;
@@ -86,6 +91,7 @@
         running?.stop();
         running = null;
         bandStop();
+        dockStop();
         collapseAnim?.cancel();
         collapseAnim = null;
     });
@@ -111,7 +117,20 @@
             const show = x > 0;
             lead.style.transform = show ? tr : "";
             lead.style.visibility = show ? "visible" : "hidden";
+            const label = lead.querySelector<HTMLElement>(".swi");
+            const off = snap(Math.max(0, x - LEAD_W) * (1 - dock / 100));
+            if (label) label.style.transform = off ? `translate3d(${-off}px, 0, 0)` : "";
         }
+    }
+    function setLeadFull(on: boolean) {
+        if (on === leadFull) return;
+        leadFull = on;
+        dockStop();
+        dockStop = springTo(dock, on ? 100 : 0, 0, (v) => {
+            dock = v;
+            paint(pos);
+        });
+        if (on) navigator.vibrate?.(10);
     }
     function paintBand(x: number) {
         band = x;
@@ -160,10 +179,10 @@
         running = null;
         bandStop();
         finger.reset();
-        // 可以刪除的：可以一直拖到底；只能編輯的：打開的位置再過去就有阻力
+        // 可以刪除的、往右有延誤的：可以一直拖到底；只能編輯的：打開的位置再過去就有阻力
         // 從打開的位置開始滑：只能收回，不會直接滑到另一邊
         const min = swipe.key === leadKey ? 0 : canDelete ? -w : -width;
-        const max = ondelay && swipe.key !== key ? LEAD_W : 0;
+        const max = ondelay && swipe.key !== key ? w : 0;
         drag = { x0: x, y0: y, start: pos + band, on: false, dead: false, moved: false, w, min, max };
     }
     // 回傳 true：這是往左右滑（要擋掉頁面的捲動）
@@ -221,6 +240,7 @@
             full = f;
             if (f) navigator.vibrate?.(10);
         }
+        setLeadFull(drag.max > 0 && pendX > drag.w * FULL);
         return true;
     }
     function endDrag() {
@@ -241,6 +261,14 @@
                 animate(-rowW, v, collapse);
                 deleting = true;
                 if (swipe.key === key) swipe.key = "";
+            } else if (leadFull) {
+                // 往右滑到底：卡片彈回原位，直接打開延誤。圖示和文字跟著卡片一起出去
+                dockStop();
+                dock = 100;
+                leadFull = false;
+                animate(0, v, () => (dock = 0));
+                if (swipe.key === leadKey) swipe.key = "";
+                ondelay?.();
             } else {
                 const right = pos > 0;
                 const open = right ? (v > 300 ? true : v < -300 ? false : pos > LEAD_W / 2) : d.min < 0 && (v < -300 ? true : v > 300 ? false : pos < -width / 2);
@@ -479,6 +507,11 @@
         flex-direction: column;
         align-items: center;
         gap: var(--space-1);
+    }
+    /* 圖示和文字留在左邊時，要在底條上面 */
+    .lead .swi {
+        position: relative;
+        z-index: 1;
     }
     .sw.copy {
         background: var(--swipe-copy);
