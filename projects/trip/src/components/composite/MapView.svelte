@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import { Button, Tag } from "@toolbox/shared/ui";
+    import { Button, ListRow } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { acquireSharedMap, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type SharedMapHandle } from "../../lib/gmaps";
     import { layoutMapPins, type MapDataset, type MapStop } from "../../design/mapData";
@@ -353,26 +353,22 @@
                         <p class="missnote">有 {dataset.missingCoords} 個地點尚未填寫座標，僅列出連結。</p>
                     {/if}
                     {#each dataset.stops as s (s.dayIndex + ":" + s.id + ":" + s.order)}
-                        <div class="stoprow" class:sel={s.selected}>
-                            <button
-                                type="button"
-                                class="stoppick"
-                                onclick={() => {
-                                    onSelect?.(s.dayIndex, s.id);
-                                    listOpen = false;
-                                }}
-                            >
-                                <span class="badge" class:hotel={s.kind === "hotel"}>{s.order}</span>
-                                <span class="sname">{s.name}</span>
-                                {#if s.lat === undefined || s.lng === undefined}
-                                    <Tag label="無座標" bg="var(--tag-other)" size="sm" />
-                                {/if}
-                            </button>
-                            <div class="stoplinks">
+                        <ListRow
+                            variant="result"
+                            title={s.name}
+                            tags={s.lat === undefined || s.lng === undefined ? [{ label: "無座標", bg: "var(--tag-other)" }] : []}
+                            selected={s.selected}
+                            onclick={() => {
+                                onSelect?.(s.dayIndex, s.id);
+                                listOpen = false;
+                            }}
+                        >
+                            {#snippet lead()}<span class="badge" class:hotel={s.kind === "hotel"}><span class="t">{s.order}</span></span>{/snippet}
+                            {#snippet actions()}
                                 <a href={s.mapsUrl} target="_blank" rel="noopener noreferrer">Google</a>
                                 <a href={s.appleUrl} target="_blank" rel="noopener noreferrer">Apple</a>
-                            </div>
-                        </div>
+                            {/snippet}
+                        </ListRow>
                     {/each}
                 </div>
             {/if}
@@ -532,6 +528,7 @@
         left: 12px;
         top: 48px;
         z-index: 9;
+        --row-bg: var(--panel);
         width: min(320px, calc(100vw - 48px));
         max-height: calc(100% - 168px);
         overflow-y: auto;
@@ -548,32 +545,6 @@
         margin: 0 0 2px;
         font-size: var(--text-xs);
         color: var(--ink2);
-    }
-    .stoprow {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-        padding: var(--space-1) var(--space-2);
-        border-radius: var(--radius-s);
-        background: var(--chip);
-    }
-    .stoprow.sel {
-        outline: 1.5px solid var(--sec);
-    }
-    .stoppick {
-        flex: 1;
-        min-width: 0;
-        border: 0;
-        background: transparent;
-        color: var(--ink);
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        padding: 0;
-        text-align: left;
-        cursor: pointer;
-        font-size: var(--text-xs);
     }
     .badge {
         flex: none;
@@ -592,26 +563,13 @@
         background: var(--accent);
         color: var(--accent-ink);
     }
-    .sname {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-weight: var(--bold);
-    }
-    .stoplinks {
-        flex: none;
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
+    .stoplist a {
+        color: var(--accent-text);
         font-size: var(--text-xs);
-    }
-    .stoplinks a {
-        color: var(--sec);
         text-decoration: none;
         font-weight: var(--bold);
     }
-    .stoplinks a:hover {
+    .stoplist a:hover {
         text-decoration: underline;
     }
 </style>

@@ -551,7 +551,7 @@
         {#if suggestions.length > 0 && !placeBusy}
             <div class="suglist" role="listbox" aria-label="地點搜尋建議">
                 {#each suggestions as s (s.googlePlaceId)}
-                    <ListRow variant="result" title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
+                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
                 {/each}
             </div>
         {/if}

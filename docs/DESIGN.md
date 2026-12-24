@@ -139,7 +139,7 @@
 | 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。跟著內容臨時出現的按鈕用 `pill`，例如交通提示的「重新計算」和「保留」；一直都在的按鈕不用 `pill`。 |
 | 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
-| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。搜尋結果用 `variant="result"`，放在 `role="listbox"` 的浮動清單裡。 |
+| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。浮動清單（搜尋結果、地圖的地點清單）用 `variant="result"`；搜尋結果再加上 `option`，外層用 `role="listbox"`。編號這類不是圖示的內容放在 `lead`。 |
 | 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |

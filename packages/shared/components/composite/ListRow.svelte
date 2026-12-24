@@ -17,7 +17,9 @@
     //   children 接在下面（例如確認刪除、展開的內容）。
     // 相鄰的列合成一組：外層用 gap: 2px 排，第一列和最後一列自動加上大圓角。
     // 底色用 --row-bg（預設是卡片）；放在白色的底部面板上時，外層設成 var(--sub) 才看得出一列一列。
-    // variant="result" 是搜尋結果：放在外層的 role="listbox" 裡，沒有自己的底色，字小一級，每一列圓角相同。
+    // variant="result" 用在浮動清單（搜尋結果、地圖的地點清單）：沒有自己的底色，字小一級，每一列圓角相同。
+    // option：這一列是選項（例如搜尋結果），外層要有 role="listbox"。
+    // lead 放在名稱左邊，取代 icon（例如地點的編號）。
     let {
         variant = "row",
         title,
@@ -29,8 +31,10 @@
         chevron = false,
         selected = false,
         disabled = false,
+        option = false,
         href,
         onclick,
+        lead,
         actions,
         children,
     }: {
@@ -44,15 +48,17 @@
         chevron?: boolean;
         selected?: boolean;
         disabled?: boolean;
+        option?: boolean;
         href?: string;
         onclick?: (e: MouseEvent) => void;
+        lead?: Snippet;
         actions?: Snippet;
         children?: Snippet;
     } = $props();
 </script>
 
 {#snippet content()}
-    {#if icon}<span class="ico"><Icon d={icon} size={20} /></span>{/if}
+    {#if lead}{@render lead()}{:else if icon}<span class="ico"><Icon d={icon} size={20} /></span>{/if}
     <span class="text">
         <span class="head">
             <span class="name">{title}</span>
@@ -72,9 +78,9 @@
             <button
                 type="button"
                 class="hit can"
-                role={variant === "result" ? "option" : undefined}
-                aria-selected={variant === "result" ? selected : undefined}
-                aria-current={variant === "row" && selected ? "true" : undefined}
+                role={option ? "option" : undefined}
+                aria-selected={option ? selected : undefined}
+                aria-current={!option && selected ? "true" : undefined}
                 {disabled}
                 {onclick}
             >

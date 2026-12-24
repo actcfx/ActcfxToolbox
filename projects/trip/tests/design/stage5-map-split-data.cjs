@@ -77,7 +77,7 @@ const offline = require('./lib/offline.cjs');
             JSON.stringify(stopLinks.slice(0, 4)),
         );
 
-        await page.locator('.pane .map .stoplist .stoppick').first().click();
+        await page.locator('.pane .map .stoplist button').first().click();
         await page.waitForTimeout(200);
         const detailShown = await page.locator('.pane .detail').count();
         report('desktop map: clicking stop opens item detail', detailShown === 1);
