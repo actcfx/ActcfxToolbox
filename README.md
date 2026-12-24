@@ -9,6 +9,7 @@
 | 專案 | 網址路徑 | 說明 |
 |---|---|---|
 | [旅攜歸](projects/trip/) | `/trip/` | 多人即時同步旅遊行程規劃工具。支援景點池、拖曳排程、自動計算交通時間（Google Routes API 與日本大眾運輸 NAVITIME 備援）、當地原名地點搜尋、互動地圖、住宿與分帳管理、行事曆（`.ics`）訂閱，以及 YAML 與 KML 匯入匯出。 |
+| [題目練習](projects/quiz/) | `/quiz/` | 匯入 AI 或自己寫的 Markdown 題目，在網頁上作答和自動批改，再把題目和作答匯出給 AI 檢查。支援單選、多選、填空、問答、數學式與程式碼，資料只存在瀏覽器裡。 |
 | [日語動詞整理](projects/jp-verbs/) | `/jp-verbs/` | 《大家的日本語》動詞整理，收錄 45 課共 448 個動詞，提供自他動詞配對、相關詞對照、分類篩選與課程索引。 |
 
 ## 架構與技術
@@ -56,6 +57,7 @@ npm run dev -- trip
 | `npm run build` | 建置入口網站與所有專案，並合併輸出至 `dist/` |
 | `npm run preview` | 預覽 `dist/` 的靜態建置結果（需要測試 API 時請執行 `npm run build && npx wrangler dev`） |
 | `npm test -w @toolbox/trip` | 執行旅攜歸的 Vitest 單元測試 |
+| `npm test -w @toolbox/quiz` | 執行題目練習的 Vitest 單元測試 |
 | `npm run new <slug> [標題]` | 在 `projects/<slug>/` 建立新專案樣板 |
 | `npm run og` | 重新產生 1200×630 連結預覽圖至 `public/og/`（需先安裝 Playwright Chromium） |
 | `npm run icons` | 從 `assets/favicon.svg` 和 `assets/icon.svg` 重新產生分頁與主畫面圖示 |
@@ -66,7 +68,7 @@ npm run dev -- trip
 ```text
 src/                入口網站頁面（首頁、404）、版型與樣式
 public/             靜態資源（網站圖示、web manifest、Open Graph 預覽圖）
-projects/           各獨立工具專案（trip、jp-verbs）
+projects/           各獨立工具專案（trip、quiz、jp-verbs）
 packages/shared/    共用元件（components/）、設計變數、圖示、版本計算與開發外掛（@toolbox/shared）
 worker/             Cloudflare Worker 入口，依 /<slug>/api/* 分派後端 API
 scripts/            多專案開發、建置、新增專案、圖示、預覽圖與版本發布腳本

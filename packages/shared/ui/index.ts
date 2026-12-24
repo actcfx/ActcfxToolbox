@@ -6,6 +6,7 @@ export { default as MetaLine } from "../components/composite/MetaLine.svelte";
 export { default as Button } from "../components/base/Button.svelte";
 export { default as IconButton } from "../components/base/IconButton.svelte";
 export { default as ChoiceChip } from "../components/base/ChoiceChip.svelte";
+export { default as ChoiceRow } from "../components/base/ChoiceRow.svelte";
 export { default as FilterGroup, type FilterOption } from "../components/composite/FilterGroup.svelte";
 export { default as Segmented } from "../components/composite/Segmented.svelte";
 export { default as SelectField, type SelectOption } from "../components/base/SelectField.svelte";

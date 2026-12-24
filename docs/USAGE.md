@@ -123,6 +123,49 @@
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
+**題目練習**（`projects/quiz/`）：
+- 匯入 Markdown 題目，在網頁上作答、批改，再把題目和作答匯出給 AI 檢查。沒有後端，題目和作答都存在瀏覽器的 localStorage（`quiz:list`、`quiz:answers:<id>`），清除瀏覽器資料就會消失，也不會同步到其他裝置。
+- 網址是 `/quiz/`，打開一份題目時是 `/quiz/#/<id>`。
+- 元件在 [src/components/composite](../projects/quiz/src/components/composite/)：入口 `QuizApp.svelte`、題目清單 `QuizList.svelte`、匯入 `ImportForm.svelte`、作答畫面 `QuizAnswer.svelte`、一題 `QuestionBlock.svelte`、匯出 `ExportForm.svelte`。元件總覽在 `/components/quiz/`。選項使用共用元件 `ChoiceRow`。
+- 資料邏輯在 [src/lib](../projects/quiz/src/lib/)：讀取題目 `quiz.ts`、批改 `grade.ts`、匯出 `export.ts`、把 Markdown 和數學式（KaTeX）轉成 HTML `render.ts`、儲存 `storage.ts`。`quiz.ts`、`grade.ts` 和 `export.ts` 不使用瀏覽器的功能，之後做 MCP 時可以在 Worker 裡使用。
+- 題目格式（給 AI 的說明在 `guide.ts`，改格式時要一起改）：
+    ````md
+    # 題目的名稱
+
+    ## 單選題
+    - (x) 正確的選項
+    - ( ) 其他選項
+
+    ## 多選題
+    - [x] 正確的選項
+    - [ ] 其他選項
+
+    ## 填空題，$1 + 1 =$ ____，日文的讀音是 ____。
+
+    ### 答案
+    1. 2
+    2. に / ニ
+
+    ## 問答題
+
+    ### 答案
+    參考解答
+    ````
+    - 每一題用 `##` 開頭。沒有選項也沒有 `____` 的題目是問答題。
+    - 答案可以不寫。沒有答案的題目不能自動批改，只能匯出給 AI 檢查。
+    - 填空題的答案每格一行，格數要和題目相同。不同的正確說法用 ` / ` 分開，批改時全部接受，畫面只顯示第一個。
+- 批改規則：比對時忽略空白、全形和半形的差別，以及最後的句號。填空題每格算一個結果，其他題型每題算一個。多選題要全部選對才算答對。顏色的意思在整個專案都相同：
+
+    | 顏色 | 結果 |
+    |---|---|
+    | 綠色 | 答對，或問答題和參考解答相同 |
+    | 藍色 | 問答題和參考解答不同，不代表答錯 |
+    | 紅色 | 答錯 |
+    | 黃色 | 沒有作答，或多選題該選卻沒有選的選項 |
+
+- 範例題目是 `src/data/sample.md`，元件總覽和測試用的是 `src/data/catalog.md`。兩份都附有答案，部署後任何人都看得到。
+- 測試：`npm test -w @toolbox/quiz`（單元測試，vitest）。瀏覽器測試是 `npm run build -- quiz && node projects/quiz/tests/e2e/answer.cjs [截圖資料夾]`。匯出的內容真的要改時，用 `npm test -w @toolbox/quiz -- -u` 更新 snapshot。
+
 **日語動詞整理**（`projects/jp-verbs/`）：
 - 舊版例外：[Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
 - 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。

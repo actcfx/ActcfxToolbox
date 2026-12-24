@@ -167,7 +167,12 @@
             }
         });
         ro.observe(el);
-        return () => ro.disconnect();
+        // 字體載入後字的寬度會變，行數可能不同；欄位的寬度沒有變，所以要另外重算
+        document.fonts?.addEventListener("loadingdone", syncAreaHeight);
+        return () => {
+            ro.disconnect();
+            document.fonts?.removeEventListener("loadingdone", syncAreaHeight);
+        };
     });
 
     function classifyNumericWarn(raw: string, isComposing: boolean): "" | "ime" | "digit" {
