@@ -549,7 +549,7 @@
             <p class="placehint" class:err={placeHintTone === "error"} role={placeHintTone === "error" ? "alert" : "status"}>{placeHint}</p>
         {/if}
         {#if suggestions.length > 0 && !placeBusy}
-            <div class="suglist" role="listbox" aria-label="地點搜尋建議">
+            <div class="suglist nest" role="listbox" aria-label="地點搜尋建議">
                 {#each suggestions as s (s.googlePlaceId)}
                     <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
                 {/each}
@@ -1188,8 +1188,6 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        padding: var(--space-1);
-        border-radius: var(--radius-m);
         background: var(--card);
         box-shadow: var(--pop-shadow);
     }

@@ -115,6 +115,7 @@
     }
     .floating {
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: var(--accent);
         color: var(--accent-ink);
         box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.2);
@@ -130,6 +131,7 @@
         height: var(--control-2xs);
         padding: 0 var(--space-2);
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: var(--sub);
         color: var(--ink);
         font-size: var(--text-xs);

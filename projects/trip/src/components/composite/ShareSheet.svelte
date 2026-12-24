@@ -300,6 +300,7 @@
         height: 8px;
         margin-top: var(--space-1);
         border-radius: 50%;
+        corner-shape: round;
         flex: none;
         background: var(--ok);
     }
@@ -362,6 +363,7 @@
         gap: var(--space-1);
         padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: var(--sub);
         font-size: var(--text-xs);
     }

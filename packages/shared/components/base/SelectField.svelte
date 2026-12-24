@@ -198,7 +198,7 @@
     {#if open}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-            class="menu"
+            class="menu nest"
             class:phone
             class:up={openUp}
             role="listbox"
@@ -320,8 +320,6 @@
         overflow-y: auto;
         z-index: 1000;
         box-sizing: border-box;
-        padding: var(--space-1);
-        border-radius: var(--radius-m);
         background: var(--fill);
         box-shadow: var(--pop-shadow);
         display: flex;
@@ -341,7 +339,7 @@
         box-sizing: border-box;
         padding: var(--space-1) var(--space-2);
         border: 0;
-        border-radius: var(--radius-s);
+        border-radius: var(--radius-inner);
         background: transparent;
         color: var(--ink);
         font-size: var(--text-s);

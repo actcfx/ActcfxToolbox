@@ -11,7 +11,7 @@
 </script>
 
 <!-- 切換時，選中的白底從舊的一段滑到新的一段（glide） -->
-<div class="seg" class:md={size === "md"} class:chip={tone === "chip"} role="group" use:glide={undefined} style:width style:grid-template-columns="repeat({options.length}, minmax(0, 1fr))">
+<div class="seg nest" class:md={size === "md"} class:chip={tone === "chip"} role="group" use:glide={undefined} style:width style:grid-template-columns="repeat({options.length}, minmax(0, 1fr))">
     {#each options as o (o.label)}
         <button class:on={o.on} aria-pressed={o.on} onclick={o.pick}><span class="w" data-text={o.label}><span class="t">{o.label}</span></span></button>
     {/each}
@@ -34,9 +34,7 @@
     .seg {
         display: grid;
         gap: var(--space-row);
-        padding: var(--space-1);
         box-sizing: border-box;
-        border-radius: var(--radius-m);
         background: var(--sub);
         position: relative;
         --glide-bg: var(--card);
@@ -48,7 +46,7 @@
     button {
         height: var(--control-s);
         border: 0;
-        border-radius: var(--radius-s);
+        border-radius: var(--radius-inner);
         font-size: var(--text-s);
         font-weight: var(--regular);
         cursor: pointer;

@@ -16,6 +16,7 @@
         height: 16px;
         padding: 0 var(--space-2);
         border-radius: var(--radius-full);
+        corner-shape: round;
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         font-weight: var(--regular);

@@ -85,7 +85,7 @@
 {#snippet bar()}
     <!-- 切換時，選中的底塊從舊的一頁滑到新的一頁（glide） -->
     <nav
-        class={phone ? "tabbar" : "nav"}
+        class={phone ? "tabbar" : "nav nest"}
         bind:this={barNode}
         class:sections
         aria-label={label}
@@ -203,9 +203,7 @@
         overflow-x: auto;
         scrollbar-width: none;
         gap: var(--space-row);
-        padding: var(--space-1);
         box-sizing: border-box;
-        border-radius: var(--radius-m);
         background: var(--sub);
         position: relative;
         --glide-bg: var(--chip-on);
@@ -217,7 +215,7 @@
         gap: var(--space-1);
         height: var(--control-s);
         padding: 0 var(--space-4);
-        border-radius: var(--radius-s);
+        border-radius: var(--radius-inner);
         font-size: var(--text-s);
     }
     @media (hover: hover) {
@@ -265,12 +263,14 @@
         display: grid;
         gap: var(--space-row);
         border-radius: var(--radius-full);
+        corner-shape: round;
         position: relative;
         --glide-bg: var(--tab-on);
     }
     .tabbar .item {
         height: 56px;
         border-radius: var(--radius-full);
+        corner-shape: round;
         flex-direction: column;
         gap: var(--space-1);
         font-size: var(--text-xs);

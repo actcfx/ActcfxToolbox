@@ -439,6 +439,7 @@
         position: absolute;
         box-sizing: border-box;
         border-radius: 50%;
+        corner-shape: round;
         background: var(--sec);
         color: #1d1d1f;
         font-size: var(--text-xs);
@@ -485,6 +486,7 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
+        corner-shape: round;
         border: 1.5px solid #ffffff;
         background: var(--ink);
         color: var(--panel);
@@ -551,6 +553,7 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
+        corner-shape: round;
         background: var(--sec);
         color: #1d1d1f;
         font-size: var(--text-xs);

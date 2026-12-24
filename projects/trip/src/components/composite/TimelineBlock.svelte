@@ -250,6 +250,7 @@
         padding: 0;
         border: 0;
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: transparent;
         color: var(--warn);
         cursor: pointer;
@@ -302,6 +303,7 @@
         height: 12px;
         box-sizing: border-box;
         border-radius: 50%;
+        corner-shape: round;
         border: 1.5px solid color-mix(in srgb, var(--ink2) 28%, transparent);
         border-top-color: var(--ink2);
         animation: travel-spin 0.8s linear infinite;

@@ -80,6 +80,12 @@ describe("design tokens", () => {
         expect(unknown).toEqual([]);
     });
 
+    it("keeps pills and circles round", () => {
+        // tokens.css 讓全部的圓角變成連續圓角；膠囊和圓形要在同一個規則寫 corner-shape: round
+        const missing = files.flatMap((f) => [...read(f).matchAll(/\{[^{}]*border-radius: (?:var\(--radius-full\)|50%);[^{}]*\}/g)].filter((m) => !m[0].includes("corner-shape: round;")).map((m) => `${f} ${m[0].trim().slice(0, 80)}`));
+        expect(missing).toEqual([]);
+    });
+
     it("finds sizes in styles, in markup and across lines", () => {
         const source = `<GlassSurface radius="20px" /><p style="padding:16px" style:gap="{n}px"></p><i style:gap="4px"></i>
 <style>

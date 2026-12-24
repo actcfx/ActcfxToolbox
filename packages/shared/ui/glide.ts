@@ -130,7 +130,9 @@ export function glide(node: HTMLElement, opts: Opts) {
         pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         pill.style.width = `${w}px`;
         pill.style.height = `${h}px`;
-        pill.style.borderRadius = getComputedStyle(el).borderRadius;
+        const shape = getComputedStyle(el);
+        pill.style.borderRadius = shape.borderRadius;
+        pill.style.setProperty("corner-shape", shape.getPropertyValue("corner-shape"));
         pill.style.opacity = "1";
         curW = w;
         curH = h;

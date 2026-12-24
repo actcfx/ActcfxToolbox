@@ -53,7 +53,7 @@
                 <Icon d={ic.cal} size={24} />
             </GlassSurface>
             <GlassSurface shadow="pop" radius="var(--radius-l)" class="panel {expanded ? 'show' : ''}">{""}</GlassSurface>
-            <div class="days" class:show={expanded}>
+            <div class="days nest" class:show={expanded}>
                 {#each days as d, i (d.n)}
                     {@const key = "day:" + i}
                     {@const on = hoverKey === key || droppedKey === key}
@@ -173,7 +173,7 @@
         width: 68px;
         max-height: calc(76dvh - 192px);
         box-sizing: border-box;
-        border-radius: var(--radius-l);
+        --nest-radius: var(--radius-l);
         overflow: hidden;
         isolation: isolate;
         display: flex;
@@ -181,7 +181,6 @@
         align-items: center;
         justify-content: safe center;
         gap: var(--space-1);
-        padding: var(--space-1);
         opacity: 0;
         transition: opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }

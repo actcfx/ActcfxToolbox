@@ -183,6 +183,7 @@
         width: 28px;
         height: 28px;
         border-radius: 50%;
+        corner-shape: round;
         background: var(--accent);
         color: var(--accent-ink);
         transition:

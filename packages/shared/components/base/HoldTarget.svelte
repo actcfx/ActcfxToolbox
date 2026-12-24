@@ -41,7 +41,7 @@
     .hold {
         width: 56px;
         height: 48px;
-        border-radius: var(--radius-l);
+        border-radius: var(--radius-inner, var(--radius-m));
         position: relative;
         overflow: hidden;
         isolation: isolate;
@@ -60,6 +60,7 @@
         width: 100%;
         height: 100%;
         border-radius: inherit;
+        corner-shape: inherit;
     }
     .hold.on {
         background: var(--accent);

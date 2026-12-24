@@ -215,7 +215,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
             margin: "0",
             zIndex: "60",
             pointerEvents: "none",
-            borderRadius: "12px",
+            borderRadius: "var(--radius-m)",
             overflow: "hidden",
             background: "var(--fill)",
             transform: "translate3d(0, 0, 0)",

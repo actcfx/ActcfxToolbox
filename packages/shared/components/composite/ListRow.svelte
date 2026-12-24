@@ -112,7 +112,7 @@
     }
     .lr.result {
         --lr-bg: transparent;
-        border-radius: var(--radius-s);
+        border-radius: var(--radius-inner, var(--radius-s));
     }
     /* 選中：深色混得比較少，補充資訊的對比才有 4.5:1 */
     .lr.sel {

@@ -80,6 +80,7 @@
         border: 0;
         padding: var(--space-1) var(--space-1);
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: transparent;
         cursor: pointer;
         flex: none;

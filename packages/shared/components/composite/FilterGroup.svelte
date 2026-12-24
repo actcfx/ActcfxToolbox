@@ -141,6 +141,7 @@
         padding: 0 var(--space-3);
         border: 0;
         border-radius: var(--radius-full);
+        corner-shape: round;
         font-size: var(--text-xs);
         font-weight: var(--regular);
         white-space: nowrap;

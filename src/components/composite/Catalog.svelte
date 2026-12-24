@@ -584,7 +584,7 @@ days:
                     </Spec>
                     <Spec name="ListRow" variant={'variant="result" option'} note="搜尋結果，例如地點建議" wide>
                         <div class="framebg demo">
-                            <div class="results" role="listbox" aria-label="搜尋結果示範">
+                            <div class="results nest" role="listbox" aria-label="搜尋結果示範">
                                 {#each demoResults as [name, address] (name)}
                                     <ListRow variant="result" option title={name} sub={address} selected={resultSel === name} onclick={() => (resultSel = resultSel === name ? "" : name)} />
                                 {/each}
@@ -593,7 +593,7 @@ days:
                     </Spec>
                     <Spec name="ListRow" variant={'variant="result" lead actions'} note="浮動清單，例如地圖的地點清單" wide>
                         <div class="framebg demo">
-                            <div class="results">
+                            <div class="results nest">
                                 {#each demoResults as [name], i (name)}
                                     <ListRow variant="result" title={name} selected={stopSel === name} onclick={() => (stopSel = stopSel === name ? "" : name)}>
                                         {#snippet lead()}<span class="num"><span class="t">{i + 1}</span></span>{/snippet}
@@ -938,6 +938,7 @@ days:
         width: 36px;
         height: 36px;
         border-radius: 50%;
+        corner-shape: round;
         background: var(--sec-soft);
         color: var(--ink);
     }
@@ -1069,8 +1070,6 @@ days:
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        padding: var(--space-1);
-        border-radius: var(--radius-m);
         background: var(--card);
         box-shadow: var(--pop-shadow);
     }
@@ -1079,6 +1078,7 @@ days:
         width: 20px;
         height: 20px;
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: var(--sec);
         color: var(--accent-ink);
         font-size: var(--text-xs);
@@ -1187,6 +1187,7 @@ days:
         height: 20px;
         padding: 0 var(--space-2);
         border-radius: var(--radius-full);
+        corner-shape: round;
         font-size: var(--text-xs);
         font-weight: var(--regular);
         white-space: nowrap;

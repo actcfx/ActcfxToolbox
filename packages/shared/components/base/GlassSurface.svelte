@@ -17,7 +17,7 @@
     } = $props();
 </script>
 
-<div class="glass {shadow} {className}" style:border-radius={radius} {style}>{@render children()}</div>
+<div class="glass {shadow} {className}" style:border-radius={radius} style:corner-shape={radius === "var(--radius-full)" ? "round" : undefined} {style}>{@render children()}</div>
 
 <style>
     .glass {

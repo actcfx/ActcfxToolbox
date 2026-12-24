@@ -71,6 +71,7 @@
         width: 8px;
         height: 8px;
         border-radius: 50%;
+        corner-shape: round;
         flex: none;
         background: var(--ok);
     }
@@ -107,6 +108,7 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
+        corner-shape: round;
         color: #ffffff;
         font-size: var(--text-xs);
         font-weight: var(--bold);

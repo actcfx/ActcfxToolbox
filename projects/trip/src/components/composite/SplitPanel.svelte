@@ -819,6 +819,7 @@
         gap: var(--space-1);
         padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
         border-radius: var(--radius-full);
+        corner-shape: round;
         background: var(--panel);
         font-size: var(--text-xs);
         font-weight: var(--bold);

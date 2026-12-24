@@ -128,11 +128,13 @@
     /* 同一組裡，相鄰的列或選項之間的距離（唯一不是 4 的倍數的間距） */
     --space-row: 2px;
 
-    /* 圓角：小色塊、一般按鈕和輸入欄、卡片和 44px 的大按鈕、區塊和面板、膠囊 */
-    --radius-xs: 4px;
-    --radius-s: 8px;
-    --radius-m: 12px;
-    --radius-l: 16px;
+    /* 圓角：小色塊、一般按鈕和輸入欄、卡片和 44px 的大按鈕、區塊和面板、膠囊。
+       --corner-scale：連續圓角在同樣的數值下看起來比較方，所以要放大；瀏覽器不支援時是 1（見下面的 corner-shape） */
+    --corner-scale: 1;
+    --radius-xs: calc(4px * var(--corner-scale));
+    --radius-s: calc(8px * var(--corner-scale));
+    --radius-m: calc(12px * var(--corner-scale));
+    --radius-l: calc(16px * var(--corner-scale));
     --radius-full: 999px;
 
     /* 字級和行高：同一個名稱的 --text-* 和 --line-* 一起使用 */
@@ -260,6 +262,30 @@ body {
     .inset-scroll::-webkit-scrollbar-corner {
         background: transparent;
     }
+}
+
+/* 連續圓角：全部的圓角都用 superellipse(1.5)，弧度介於一般圓角和 squircle 之間；不支援的瀏覽器用一般的圓角。
+   膠囊和圓形（--radius-full、50%）要加上 corner-shape: round，單元測試會檢查。
+   1.35 倍：角落的弧線到外框尖角的距離，和一般的圓角一樣 */
+@supports (corner-shape: superellipse(1.5)) {
+    :root {
+        --corner-scale: 1.35;
+    }
+    *,
+    ::before,
+    ::after {
+        corner-shape: superellipse(1.5);
+    }
+}
+
+/* 巢狀圓角：外框加上 .nest，裡面的元件用 border-radius: var(--radius-inner)，就會等於外框的圓角 − 兩者之間的距離。
+   預設是圓角 12px、距離 4px；其他數值用 --nest-radius 和 --nest-gap 設定 */
+.nest {
+    --nest-radius: var(--radius-m);
+    --nest-gap: var(--space-1);
+    --radius-inner: max(0px, calc(var(--nest-radius) - var(--nest-gap) * var(--corner-scale)));
+    padding: var(--nest-gap);
+    border-radius: var(--nest-radius);
 }
 
 button,
