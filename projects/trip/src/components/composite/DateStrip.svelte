@@ -63,7 +63,7 @@
 
 <style>
     .dates {
-        height: 52px;
+        height: 56px;
         flex: none;
         box-sizing: border-box;
         display: flex;
@@ -114,7 +114,10 @@
         display: flex;
         align-items: center;
         gap: var(--space-2);
-        padding-left: var(--space-2);
+        padding-left: var(--space-3);
+    }
+    .dates.phone {
+        height: 52px;
     }
     .dates.phone .fixed {
         padding-left: var(--space-4);

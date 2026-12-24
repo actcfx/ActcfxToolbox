@@ -1230,8 +1230,8 @@ days:
     .splitdemo {
         display: flex;
         align-items: stretch;
-        height: 148px;
-        padding: var(--space-2);
+        height: 156px;
+        padding: var(--space-3);
         border-radius: var(--radius-m);
         background: var(--bg);
         box-sizing: border-box;

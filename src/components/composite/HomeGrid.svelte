@@ -115,7 +115,8 @@
         flex-direction: column;
         width: 100%;
         min-height: 200px;
-        padding: var(--space-6) var(--space-6) var(--space-5);
+        /* 最下面一行的行高本身留了 8px，所以下面少 8px，看起來和其他三邊一樣 */
+        padding: var(--space-6) var(--space-6) var(--space-4);
         border-radius: var(--radius-l);
         color: var(--ink);
         background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint, 0%));

@@ -81,7 +81,7 @@
     }
     .top {
         min-height: 56px;
-        padding: 0 var(--space-3) 0 var(--space-1);
+        padding: 0 var(--space-2) 0 var(--space-1);
         border-radius: var(--radius-l);
         background: var(--panel);
     }

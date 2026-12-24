@@ -98,7 +98,8 @@
         grid-template-columns: 44px auto minmax(0, 1fr);
         column-gap: 0;
         row-gap: 0;
-        padding: var(--space-4) var(--space-3) var(--space-4) var(--space-2);
+        /* 四邊看起來都是 16px：時間靠右對齊，時間欄的左邊本來就空 3px，所以左邊寫 12px */
+        padding: var(--space-4) var(--space-4) var(--space-4) var(--space-3);
         /* 可以點的提示：外層（TripCard）滑過、按下時給 --tint，底色混進一點 --tint-ink（和按鈕一樣變深） */
         background: color-mix(in srgb, var(--fill), var(--tint-ink) var(--tint, 0%));
         color: var(--ink);
@@ -116,7 +117,6 @@
     }
     .phone {
         grid-template-columns: 44px auto minmax(0, 1fr);
-        padding: var(--space-4) var(--space-3);
         --meta-gap: var(--space-4);
     }
     /* 只有兩行的列（a 有小字、c 有結束時間）才有行距；一行的列第二列是空的，不留空間 */
@@ -218,7 +218,8 @@
     /* 沒有時間的列（景點池：還沒排進行程）：時間欄收起來，名稱和小字靠左 */
     .notime {
         grid-template-columns: 0 0 minmax(0, 1fr);
-        padding-left: var(--space-3);
+        /* 景點池很窄，左右維持 12px，小字（停留、排隊）才放得下 */
+        padding-inline: var(--space-3);
     }
     .notime .name,
     .notime .meta {
