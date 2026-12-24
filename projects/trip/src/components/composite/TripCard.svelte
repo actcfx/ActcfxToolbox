@@ -120,7 +120,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 2px;
+        gap: var(--space-row);
         padding: 0 var(--space-4);
         border-radius: var(--radius-m);
         border: 2px dashed var(--accent);
@@ -146,7 +146,7 @@
         color: var(--ink);
         font-size: var(--text-h2);
         font-weight: var(--regular);
-        line-height: 24px;
+        line-height: 1;
     }
     /* 當天是否已有相同地點、哪個固定行程會晚到（ui/reorder.ts 寫在 data-label，一件事一行）。
        平常的 .card 沒有 ::after（可以點的提示是每一列自己的底色），這裡用來放字 */

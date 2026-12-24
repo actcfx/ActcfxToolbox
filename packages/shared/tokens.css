@@ -168,6 +168,11 @@
     --control-m: 36px;
     --control-icon: 40px;
     --control-l: 44px;
+
+    /* 手機懸浮的分頁列：高度、離底部的距離，以及它總共佔掉的高度（含 iPhone 的 Home 指示條）。捲動內容底部的留白用 --tabbar-clear 計算 */
+    --tabbar-height: 64px;
+    --tabbar-gap: 12px;
+    --tabbar-clear: calc(var(--tabbar-height) + var(--tabbar-gap) + env(safe-area-inset-bottom));
 }
 
 /* 手機：頁面底色上直接放卡片，沒有區塊這一層。

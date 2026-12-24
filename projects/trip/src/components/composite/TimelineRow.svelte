@@ -268,7 +268,7 @@
     .iconed .ntext {
         min-width: 0;
     }
-    /* 飯店的床、班機的飛機：不往左貼，右邊留 6px（太近會黏在字上）；排隊的沙漏往左貼齊文字、右邊 2px；彈性時間的時鐘小一點 */
+    /* 飯店的床、班機的飛機：不往左貼，右邊留 6px（太近會黏在字上）；排隊的沙漏往左貼齊文字、右邊 4px；彈性時間的時鐘小一點 */
     .anchor .nicon {
         margin-left: 0 !important;
         margin-right: var(--space-1) !important;
@@ -296,7 +296,7 @@
     }
     .wait .nicon {
         margin-left: -0.28em;
-        margin-right: 2px;
+        margin-right: var(--space-1);
     }
 
     /* 晚到：+15、延後的時間、來不及 */

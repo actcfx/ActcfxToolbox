@@ -542,7 +542,7 @@
         box-sizing: border-box;
     }
     .missnote {
-        margin: 0 0 2px;
+        margin: 0 0 var(--space-1);
         font-size: var(--text-xs);
         color: var(--ink2);
     }

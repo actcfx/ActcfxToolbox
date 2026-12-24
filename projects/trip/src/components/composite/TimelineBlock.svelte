@@ -203,7 +203,7 @@
         /* 編輯按鈕沒有外框，所以維持原本的高度 */
         min-height: var(--control-xs);
         box-sizing: border-box;
-        margin: 0 0 0 28px;
+        margin: 0 0 0 var(--space-8);
         padding: 0 0 0 var(--space-4);
         border: 0;
         border-left: 2px dotted var(--sep);
@@ -291,9 +291,6 @@
     }
     .sep {
         opacity: 0.6;
-    }
-    .total {
-        margin-left: 1px;
     }
     /* 向地圖服務查詢中：中性灰旋轉圈搭配「計算中」；結果寫入後平滑浮現 */
     .compact.loading {

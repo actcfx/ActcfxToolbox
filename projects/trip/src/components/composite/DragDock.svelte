@@ -52,7 +52,7 @@
             <GlassSurface shadow="pop" radius="var(--radius-full)" class="fab {expanded ? 'hide' : ''}">
                 <Icon d={ic.cal} size={24} />
             </GlassSurface>
-            <GlassSurface shadow="pop" radius="20px" class="panel {expanded ? 'show' : ''}">{""}</GlassSurface>
+            <GlassSurface shadow="pop" radius="var(--radius-l)" class="panel {expanded ? 'show' : ''}">{""}</GlassSurface>
             <div class="days" class:show={expanded}>
                 {#each days as d, i (d.n)}
                     {@const key = "day:" + i}
@@ -173,7 +173,7 @@
         width: 68px;
         max-height: calc(76dvh - 192px);
         box-sizing: border-box;
-        border-radius: 20px;
+        border-radius: var(--radius-l);
         overflow: hidden;
         isolation: isolate;
         display: flex;
@@ -204,7 +204,7 @@
     .dd {
         font-size: var(--text-xs);
         font-weight: var(--regular);
-        line-height: 12px;
+        line-height: 1;
         color: var(--ink2);
         transition: color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }

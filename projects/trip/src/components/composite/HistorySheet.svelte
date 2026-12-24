@@ -364,7 +364,7 @@
     .logrow {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
         padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-s);
         background: var(--card);

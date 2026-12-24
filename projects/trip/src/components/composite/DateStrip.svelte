@@ -160,12 +160,12 @@
     }
     .arrow.left {
         left: 0;
-        padding: 0 28px 0 var(--space-2);
+        padding: 0 var(--space-6) 0 var(--space-2);
         background: linear-gradient(to right, var(--panel) 55%, var(--panel-clear));
     }
     .arrow.right {
         right: 0;
-        padding: 0 var(--space-2) 0 28px;
+        padding: 0 var(--space-2) 0 var(--space-6);
         background: linear-gradient(to left, var(--panel) 55%, var(--panel-clear));
     }
 </style>

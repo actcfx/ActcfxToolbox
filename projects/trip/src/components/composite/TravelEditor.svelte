@@ -805,7 +805,7 @@
         align-items: baseline;
         justify-content: space-between;
         gap: var(--space-2);
-        padding: var(--space-1) 2px 0;
+        padding: var(--space-1) 0 0;
     }
     .totright {
         display: flex;
@@ -995,7 +995,6 @@
     }
     .sourcenote {
         margin: 0;
-        padding: 0 2px;
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         color: var(--ink2);

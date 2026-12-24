@@ -206,10 +206,10 @@
     }
     .closable .title,
     .editable:not(.phone) .title {
-        padding-right: 44px;
+        padding-right: calc(var(--control-s) + var(--space-3));
     }
     .closable.editable:not(.phone) .title {
-        padding-right: 80px;
+        padding-right: calc(var(--control-s) * 2 + var(--space-1) + var(--space-3));
     }
     .head {
         display: flex;
@@ -284,7 +284,6 @@
     }
     h3 {
         margin: 0;
-        padding: 0 2px;
         font-size: var(--text-s);
         font-weight: var(--regular);
         color: var(--ink2);
@@ -325,7 +324,7 @@
         align-items: baseline;
         justify-content: space-between;
         gap: var(--space-2);
-        padding: 2px 0 var(--space-3);
+        padding: 0 0 var(--space-3);
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         color: var(--ink2);
@@ -417,7 +416,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
-        gap: 2px var(--space-2);
+        gap: var(--space-row) var(--space-2);
         font-size: var(--text-xs);
         line-height: var(--line-xs);
     }
@@ -468,7 +467,7 @@
     .unavailbody {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
         min-width: 0;
     }
     .unavailtitle {
@@ -482,7 +481,6 @@
     }
     .sourcenote {
         margin: 0;
-        padding: 0 2px;
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         color: var(--ink2);
@@ -494,7 +492,6 @@
         flex-wrap: wrap;
     }
     .autonote {
-        padding: 0 2px;
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         color: var(--ink2);

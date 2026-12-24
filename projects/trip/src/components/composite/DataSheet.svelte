@@ -340,7 +340,7 @@
         font-weight: var(--bold);
     }
     .info p {
-        margin: 2px 0 0;
+        margin: var(--space-row) 0 0;
         font-size: var(--text-xs);
         color: var(--ink2);
     }

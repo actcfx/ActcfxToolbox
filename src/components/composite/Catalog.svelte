@@ -1019,7 +1019,7 @@ days:
     }
     .hdd {
         font-size: var(--text-xs);
-        line-height: 12px;
+        line-height: 1;
         color: var(--ink2);
     }
     .hdd.on {
@@ -1203,7 +1203,7 @@ days:
     .swinfo {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
         min-width: 0;
     }
     .swname {

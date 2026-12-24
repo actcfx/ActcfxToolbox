@@ -249,7 +249,7 @@
         position: fixed;
         left: 16px;
         right: 16px;
-        bottom: calc(12px + env(safe-area-inset-bottom));
+        bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom));
     }
     /* 底部面板開啟與滑動期間暫停毛玻璃模糊，避免手機 WebKit 每格重算背景模糊造成卡頓；
        底色是毛玻璃的半透明色疊在頁面底色上，和有模糊時看起來一樣，切換時不會變色 */
@@ -259,7 +259,7 @@
         background: linear-gradient(var(--glass), var(--glass)) var(--bg);
     }
     .tabbar {
-        height: 64px;
+        height: var(--tabbar-height);
         box-sizing: border-box;
         padding: var(--space-1);
         display: grid;

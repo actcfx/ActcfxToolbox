@@ -1140,8 +1140,8 @@
     .colhead {
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        padding: 0 2px var(--space-1);
+        gap: var(--space-row);
+        padding: 0 0 var(--space-1);
         border: 0;
         background: transparent;
         text-align: left;
@@ -1202,7 +1202,7 @@
     }
     .placeholder p {
         margin: 0;
-        padding: var(--space-10) 60px;
+        padding: var(--space-10) var(--space-16);
         border-radius: var(--radius-m);
         border: 1px dashed var(--sep);
         color: var(--ink2);
@@ -1258,7 +1258,7 @@
     .mcmain {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
         min-width: 0;
     }
     .mcmain strong {

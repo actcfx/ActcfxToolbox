@@ -51,11 +51,11 @@ main {
     width: 100%;
     max-width: 1120px;
     margin: auto;
-    padding: 0 var(--space-5) 120px;
+    padding: 0 var(--space-5) var(--space-16);
 }
 
 .hero {
-    padding: 72px 0 var(--space-8);
+    padding: var(--space-16) 0 var(--space-8);
 }
 
 h1 {
@@ -114,12 +114,12 @@ footer .ver {
     }
 
     main {
-        padding: 0 var(--space-4) 80px;
+        padding: 0 var(--space-4) var(--space-16);
     }
 
     /* 最後的內容不會被分頁列擋住 */
     .site-tabs ~ main {
-        padding-bottom: calc(120px + env(safe-area-inset-bottom));
+        padding-bottom: calc(var(--tabbar-clear) + var(--space-10));
     }
 
     footer {
@@ -127,7 +127,7 @@ footer .ver {
     }
 
     .hero {
-        padding: 44px 0 var(--space-6);
+        padding: var(--space-10) 0 var(--space-6);
     }
 
     h1 {

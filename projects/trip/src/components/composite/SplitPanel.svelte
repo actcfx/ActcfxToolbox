@@ -745,7 +745,7 @@
         font-weight: var(--bold);
     }
     .sub {
-        margin: 2px 0 0;
+        margin: var(--space-row) 0 0;
         font-size: var(--text-xs);
         color: var(--ink2);
     }
@@ -832,7 +832,7 @@
         color: var(--ink2);
         font-size: var(--text-s);
         line-height: var(--line-s);
-        padding: 0 2px;
+        padding: 0 var(--space-1);
         cursor: pointer;
     }
     .mremove:hover {

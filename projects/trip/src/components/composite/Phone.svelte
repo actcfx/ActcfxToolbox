@@ -1179,7 +1179,7 @@
     }
     /* 捲動區域底部多留空間，最後一張卡片不會被懸浮的分頁列擋住 */
     .content {
-        padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom));
+        padding: 0 var(--space-4) calc(var(--tabbar-clear) + var(--space-10));
     }
     .tripcontent {
         padding: 0;
@@ -1192,7 +1192,7 @@
         grid-area: 1 / 1;
         min-width: 0;
         box-sizing: border-box;
-        padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom));
+        padding: 0 var(--space-4) calc(var(--tabbar-clear) + var(--space-10));
     }
     /* 手機換日期改用水平左右滑動（slideIn / slideOut），關掉 tokens.css 的 .page-in 淡入 */
     .day-pane.page-in {
@@ -1319,7 +1319,7 @@
         position: absolute;
         left: 16px;
         right: 16px;
-        bottom: calc(92px + env(safe-area-inset-bottom));
+        bottom: calc(var(--tabbar-clear) + var(--space-4));
         z-index: 9;
         display: flex;
         flex-direction: column;
@@ -1373,7 +1373,7 @@
     }
     .moneycontent {
         padding-top: var(--space-3);
-        padding-bottom: calc(112px + env(safe-area-inset-bottom));
+        padding-bottom: calc(var(--tabbar-clear) + var(--space-10));
     }
 
     .minimap {
@@ -1409,7 +1409,7 @@
     .mcmain {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-row);
         min-width: 0;
     }
     .mcmain strong {

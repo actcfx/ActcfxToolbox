@@ -51,36 +51,7 @@ const exceptions: Record<string, string[]> = {
 };
 
 // 還沒處理：不在規範裡的數值，改了畫面會變。只能減少，不要再加；改好一處就刪掉一處
-const pending: Record<string, string[]> = {
-    [`${T}/DataSheet.svelte`]: ["margin: 2px 0 0"],
-    [`${T}/DateStrip.svelte`]: ["padding: 0 28px 0 var(--space-2)", "padding: 0 var(--space-2) 0 28px"],
-    [`${T}/Desktop.svelte`]: ["gap: 2px", "padding: 0 2px var(--space-1)", "padding: var(--space-10) 60px", "gap: 2px"],
-    [`${T}/DragDock.svelte`]: ["border-radius: 20px", "border-radius: 20px", "line-height: 12px"],
-    [`${T}/HistorySheet.svelte`]: ["gap: 2px"],
-    [`${T}/ItemDetail.svelte`]: ["padding-right: 44px", "padding-right: 80px", "padding: 0 2px", "margin: calc(var(--space-1) * -1) 2px calc(var(--space-1) * -1) 0"],
-    [`${T}/MapView.svelte`]: ["margin: 0 0 2px"],
-    [`${T}/Phone.svelte`]: [
-        "padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom))",
-        "padding: 0 var(--space-4) calc(120px + env(safe-area-inset-bottom))",
-        "padding-bottom: calc(112px + env(safe-area-inset-bottom))",
-        "gap: 2px",
-    ],
-    [`${T}/SplitPanel.svelte`]: ["margin: 2px 0 0", "padding: 0 2px"],
-    [`${T}/TimelineBlock.svelte`]: ["margin: 0 0 0 28px", "margin-left: 1px"],
-    [`${T}/TimelineRow.svelte`]: ["margin-right: 2px"],
-    [`${T}/TravelDetail.svelte`]: ["padding-right: 44px", "padding-right: 80px", "padding: 0 2px", "padding: 2px 0 var(--space-3)", "gap: 2px var(--space-2)", "gap: 2px", "padding: 0 2px", "padding: 0 2px"],
-    [`${T}/TravelEditor.svelte`]: ["padding: var(--space-1) 2px 0", "padding: 0 2px"],
-    [`${T}/TripCard.svelte`]: ["gap: 2px", "line-height: 24px"],
-    "src/components/composite/Catalog.svelte": ["line-height: 12px", "gap: 2px"],
-    "src/styles/catalog.css": ["margin: 36px 0 var(--space-3)", "padding: 2px var(--space-2)", "padding-bottom: 28px", "border-radius: 28px", "padding: var(--space-4) var(--space-4) 100px"],
-    "src/styles/home.css": [
-        "padding: 0 var(--space-5) 120px",
-        "padding: 72px 0 var(--space-8)",
-        "padding: 0 var(--space-4) 80px",
-        "padding-bottom: calc(120px + env(safe-area-inset-bottom))",
-        "padding: 44px 0 var(--space-6)",
-    ],
-};
+const pending: Record<string, string[]> = {};
 
 // 從 list 拿掉一個相同的項目；沒有就回傳 false（同樣的數值出現兩次，清單裡也要寫兩次）
 const take = (list: string[], decl: string) => {

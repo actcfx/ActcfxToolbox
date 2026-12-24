@@ -179,10 +179,10 @@
     /* 標題右邊留出 × 與編輯按鈕的位置 */
     .closable .title,
     .editable:not(.phone) .title {
-        padding-right: 44px;
+        padding-right: calc(var(--control-s) + var(--space-3));
     }
     .closable.editable:not(.phone) .title {
-        padding-right: 80px;
+        padding-right: calc(var(--control-s) * 2 + var(--space-1) + var(--space-3));
     }
     .head {
         display: flex;
@@ -235,7 +235,6 @@
         align-items: center;
         justify-content: space-between;
         min-height: var(--control-s);
-        padding: 0 2px;
     }
     h3 {
         margin: 0;
@@ -322,7 +321,7 @@
        按鈕 44px 比標題列（32px）高，上下各收 6px，標題列的高度不變；右邊和每一列的編輯、刪除對齊 */
     .add {
         display: flex;
-        margin: calc(var(--space-1) * -1) 2px calc(var(--space-1) * -1) 0;
+        margin: calc(var(--space-1) * -1) 0;
         opacity: 0;
     }
     .sec:has(:focus-visible) .add {
