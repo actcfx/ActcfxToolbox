@@ -101,11 +101,18 @@
    - `hidden: true`：網址仍然打得開，但首頁不列出。
    - `private`（可以不寫）：只有自己使用的專案，值是檢查密碼的 API，例如短網址的 `"api/links"`（`GET /<slug>/api/links`，header 是 `Authorization: Bearer <密碼>`，密碼先用 `encodeURIComponent` 編碼）。首頁把它排在最後，卡片顯示「尚未開放」，點了這幾個字才輸入密碼。登入後密碼記在那台裝置，卡片變回一般的樣子。這只是不讓別人注意到，真正的檢查要寫在專案的 worker。
    - 資料夾名稱用 `_` 開頭（例如 `projects/_draft`）：不建置，可當草稿。
-3. 執行 `npm run og` 產生這個專案的連結預覽圖。有 `private` 的專案不會產生，`PageMeta` 的 `image` 用首頁的 `/og/site.png`。
-4. `git push`，Cloudflare 會自動部署。
+3. 把這個專案的說明寫在 `projects/<slug>/docs/usage.md`，並在下面的「各專案的說明」加上連結。
+4. 執行 `npm run og` 產生這個專案的連結預覽圖。有 `private` 的專案不會產生，`PageMeta` 的 `image` 用首頁的 `/og/site.png`。
+5. `git push`，Cloudflare 會自動部署。
 
 **修改專案**：改 `projects/<slug>/` 裡的檔案，然後 push。
 **修改首頁**：網站名稱與副標在 `packages/shared/site.json`；首頁在 `src/pages/index.astro`；404 在 `src/pages/404.astro`；共用版型在 `src/layouts/Site.astro`；樣式在 `src/styles/home.css`。
+
+**各專案的說明**寫在專案自己的 `projects/<slug>/docs/usage.md`，這份文件只寫全站共用的內容。這樣同時開發不同專案時，不會改到同一個檔案：
+- [題目練習](../projects/quiz/docs/usage.md)
+- [短網址](../projects/short-link/docs/usage.md)
+- [日語動詞整理](../projects/jp-verbs/docs/usage.md)
+- 旅攜歸：在下面。
 
 **旅攜歸**（`projects/trip/`）：
 - 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面元件位於 [src/components](../projects/trip/src/components/)，資料和互動邏輯在 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、畫面資料的型別 `types.ts`、標籤的文字和顏色 `tags.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件總覽用的範例資料 `sample.ts`（正式的畫面不使用）、元件匯出入口 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
@@ -134,73 +141,26 @@
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
 - 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
-**題目練習**（`projects/quiz/`）：
-- 匯入 Markdown 題目，在網頁上作答、批改，再把題目和作答匯出給 AI 檢查。題目和作答都存在瀏覽器的 localStorage（`quiz:list`、`quiz:answers:<id>`），清除瀏覽器資料就會消失，也不會同步到其他裝置。
-- 網址是 `/quiz/`，打開一份題目時是 `/quiz/#/<id>`，打開分享連結時是 `/quiz/#/s/<代碼>`。
-- 分享：在對話框按「複製連結」時，才把題目（包括答案，不包括作答）存到伺服器，連結是 `/s/<代碼>`。對方按「加入並作答」後，題目才存進對方的瀏覽器。後端在短網址專案，限制見下面的「短網址」。
-- 元件在 [src/components/composite](../projects/quiz/src/components/composite/)：入口 `QuizApp.svelte`、題目清單 `QuizList.svelte`、匯入 `ImportForm.svelte`、作答畫面 `QuizAnswer.svelte`、一題 `QuestionBlock.svelte`、匯出 `ExportForm.svelte`、分享 `ShareForm.svelte`、打開分享連結 `SharedQuiz.svelte`、題目摘要 `QuizSummary.svelte`。元件總覽在 `/components/quiz/`。選項使用共用元件 `ChoiceRow`。
-- 資料邏輯在 [src/lib](../projects/quiz/src/lib/)：讀取題目 `quiz.ts`、批改 `grade.ts`、匯出 `export.ts`、把 Markdown 和數學式（KaTeX）轉成 HTML `render.ts`、儲存 `storage.ts`、分享 `share.ts`。`quiz.ts`、`grade.ts` 和 `export.ts` 不使用瀏覽器的功能，之後做 MCP 時可以在 Worker 裡使用。
-- 題目格式（給 AI 的說明在 `guide.ts`，改格式時要一起改）：
-    ````md
-    # 題目的名稱
+## 同時開發多個專案
 
-    ## 單選題
-    - (x) 正確的選項
-    - ( ) 其他選項
+每個專案用自己的 worktree 和 branch，每個 session 只改一個專案。下面的步驟由 Claude 執行：在 session 裡說「開 worktree 做 <專案>」就可以。
 
-    ## 多選題
-    - [x] 正確的選項
-    - [ ] 其他選項
+1. 從本地的 `alpha` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
+   ```bash
+   git worktree add -b feat/<名稱> .claude/worktrees/<名稱> alpha
+   cp .dev.vars .claude/worktrees/<名稱>/
+   cp projects/trip/.env .claude/worktrees/<名稱>/projects/trip/
+   cd .claude/worktrees/<名稱> && npm install
+   ```
+   不要直接用 `claude --worktree`：它預設從遠端的 `main` 建立 branch，不是 `alpha`。
+2. 共用的檔案（`packages/shared/`、`docs/`、入口網站、`scripts/`、`worker/index.js`、`wrangler.toml`、`package.json`、`package-lock.json`）需要修改時，用另外的小 branch 改，並先合併到 `alpha`。
+3. 每完成一個可以運作的小功能，就合併到 `alpha`，不要累積很多 commit。
+4. `alpha` 更新後，其他 branch 馬上合併 `alpha`。有衝突時，由正在開發那個專案的 session 處理。
+5. 完成後用 `git worktree remove .claude/worktrees/<名稱>` 移除 worktree。
 
-    ## 填空題，$1 + 1 =$ ____，日文的讀音是 ____。
-
-    ### 答案
-    1. 2
-    2. に / ニ
-
-    ## 問答題
-
-    ### 答案
-    參考解答
-    ````
-    - 每一題用 `##` 開頭。沒有選項也沒有 `____` 的題目是問答題。
-    - 答案可以不寫。沒有答案的題目不能自動批改，只能匯出給 AI 檢查。
-    - 填空題的答案每格一行，格數要和題目相同。不同的正確說法用 ` / ` 分開，批改時全部接受，畫面只顯示第一個。
-- 批改規則：比對時忽略空白、全形和半形的差別，以及最後的句號。填空題每格算一個結果，其他題型每題算一個。多選題要全部選對才算答對。顏色的意思在整個專案都相同：
-
-    | 顏色 | 結果 |
-    |---|---|
-    | 綠色 | 答對，或問答題和參考解答相同 |
-    | 藍色 | 問答題和參考解答不同，不代表答錯 |
-    | 紅色 | 答錯 |
-    | 黃色 | 沒有作答，或多選題該選卻沒有選的選項 |
-
-- 範例題目是 `src/data/sample.md`，元件總覽和測試用的是 `src/data/catalog.md`。兩份都附有答案，部署後任何人都看得到。
-- 測試：`npm test -w @toolbox/quiz`（單元測試，vitest）。瀏覽器測試是 `npm run build -- quiz && node projects/quiz/tests/e2e/answer.cjs [截圖資料夾]`。匯出的內容真的要改時，用 `npm test -w @toolbox/quiz -- -u` 更新 snapshot。
-
-**短網址**（`projects/short-link/`）：
-- 把任何 http 或 https 網址縮成 `/s/<代碼>`（6 個小寫英數字）。相同的網址用同一個代碼。只有自己使用（`project.json` 的 `private`），所以建立、查看和刪除都需要密碼；打開短網址不需要。
-- 頁面在 `/short-link/`，元件是 [ShortLinkApp.svelte](../projects/short-link/src/components/composite/ShortLinkApp.svelte)。呼叫後端的程式在 `src/lib/links.ts`；檢查網址的 `src/lib/url.ts` 由頁面和後端共用。
-- 後端在 [worker/](../projects/short-link/worker/)，也負責題目練習的分享。`index.ts` 是 API（端點列在檔案開頭），`store.ts` 是 Durable Object `LinkStore`，`table.ts` 是資料表和次數限制。`/s/*` 也要列在 `wrangler.toml` 的 `run_worker_first`。
-- 密碼是祕密值 `SHORT_LINK_PASSWORD`，部署前要先設定（見下面的「祕密值」）。沒有設定時不能登入，但是分享題目和打開 `/s/<代碼>` 不受影響。登入後密碼記在那台裝置；換了密碼，每台裝置都要重新輸入。
-- 限制：
-
-    | 項目 | 限制 |
-    |---|---|
-    | 密碼錯誤 | 每個 IP 每分鐘 10 次 |
-    | 網址長度 | 8,000 個字元 |
-    | 分享題目的次數 | 每個 IP 每分鐘 10 次，全部加起來每天新增 100 份 |
-    | 分享題目的大小和保留時間 | 100 KB、1 年（再分享相同的題目會重新計算） |
-
-- 短網址會保留到刪除為止。刪除後馬上失效，不能復原。
-- 測試：`npm test -w @toolbox/short-link`（單元測試，vitest）。後端測試是 `projects/short-link/tests/e2e/api.mjs`，瀏覽器測試是 `projects/short-link/tests/e2e/page.cjs`（包括分享題目和首頁的卡片），執行的方法寫在檔案開頭。
-
-**日語動詞整理**（`projects/jp-verbs/`）：
-- 舊版例外：[Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。
-- 資料在 `src/data/jp-verbs.json`（課次、每一列的辭書形、ます形、て形、類別、說明）。改資料只要改這個檔案。
-- 頁面在 `src/pages/index.astro`，表格由 [Lesson.astro](../projects/jp-verbs/src/components/composite/Lesson.astro) 和 [VerbRow.astro](../projects/jp-verbs/src/components/composite/VerbRow.astro) 產生，資料型別在 `_types.ts`。
-- 樣式在 `src/pages/_jp-verbs.css`；互動程式在 `src/pages/_scripts/`（`_main.js`：頂欄、索引、折疊、課次總覽；`_layout.js`：版面切換、換行動畫、保持畫面位置；`_ui.js`：提示框、說明區塊動畫；`_head-*.js`：第一次顯示前就要執行的部分）。
-- 互動程式之後會改寫成 Svelte 元件。
+- `package-lock.json` 有衝突時，不要手動修改：先解決 `package.json` 的衝突，再執行 `npm install` 重新產生。
+- 每個 worktree 都可以執行 `npm run dev`。埠號 3006 被占用時會改用下一個，瀏覽器的資料也會分開。旅攜歸的 plugin 只連到使用 4000 埠號的後端 API。
+- `.worktreeinclude` 列出 Claude Code 建立 worktree 時要複製的檔案，只對 Claude Code 自己建立的 worktree 有效，所以第 1 步要手動複製。文件：https://code.claude.com/docs/en/worktrees
 
 ## Cloudflare 部署設定（一次性）
 
@@ -276,12 +236,14 @@ src/components/composite/      入口網站的元件：首頁卡片、共用元�
 public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
+projects/<slug>/docs/usage.md  專案的說明
 projects/<slug>/src/components/  專案專用的元件（預設只建立 composite/）
 projects/trip/plugin/          旅攜歸的 Claude Code plugin（MCP 連線設定）
 .claude-plugin/marketplace.json  列出這個 repo 的 Claude Code plugin
 packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、版本號計算模組與 dev/ 工具
 packages/shared/components/         共用元件：base/ 基礎元件、composite/ 組合元件（從 ui/index.ts 匯出）
 .github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
+.worktreeinclude               Claude Code 建立 worktree 時要複製的檔案
 version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
 assets/favicon.svg             分頁圖示的原始檔
 assets/icon.svg                主畫面圖示的原始檔

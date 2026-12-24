@@ -1,0 +1,3 @@
+# Claude Code 建立 worktree 時，要從主資料夾複製的檔案（不進 git 的設定檔）
+.dev.vars
+projects/*/.env
