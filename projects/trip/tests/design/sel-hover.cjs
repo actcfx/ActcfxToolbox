@@ -1,10 +1,11 @@
 // 打開行程資訊時，滑鼠移到別的行程上，那個行程變亮；交通還是淡的
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     await p.locator('.col .rows [role=button]', { hasText: '淺草寺' }).first().click();
     await p.waitForTimeout(500);

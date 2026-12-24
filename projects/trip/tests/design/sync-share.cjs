@@ -1,5 +1,6 @@
-// 驗證階段 3：本機行程清單切換與建立刪除、共用與身分設定、快照預覽與還原（含復原）、唯讀模式防護與無效連結回復
+// 驗證階段 3：首頁的旅程切換與建立刪除、共用與身分設定、快照預覽與還原（含復原）、唯讀模式防護與無效連結回復
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -13,11 +14,11 @@ const { chromium } = require('playwright');
     };
 
     try {
-        // 1. 桌面版：行程清單切換、建立空白行程與移除
+        // 1. 桌面版：首頁的旅程切換、建立空白旅程與移除
         const dCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
         const dp = await dCtx.newPage();
         dp.on('pageerror', (e) => errs.push('desktop: ' + e.message));
-        await dp.goto(baseUrl + '?layout=desktop');
+        await openTrip(dp, baseUrl + '?layout=desktop');
         await dp.waitForTimeout(800);
 
         // 先從 IndexedDB 擷取初始範例行程的完整 Yjs 二進位狀態，供後續快照測試與唯讀種子使用
@@ -40,16 +41,34 @@ const { chromium } = require('playwright');
         });
         const snapBin = Buffer.from(Y.mergeUpdates(initialUpdates.map((a) => new Uint8Array(a))));
 
-        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.locator('header.top button[aria-label="回到旅程清單"]').click();
         await dp.waitForTimeout(250);
-        const listDialogVisible = await dp.locator('[role="dialog"][aria-label="行程清單"]').isVisible();
-        const hasTokyoCurrent = (await dp.locator('[role="dialog"] .itemcard.active').innerText()).includes('東京五日遊');
-        report('desktop: TripListSheet opens showing active Tokyo trip', listDialogVisible && hasTokyoCurrent);
+        const homeRows = await dp.locator('.home .lr').allInnerTexts();
+        report('desktop: back button goes to the home page with the Tokyo trip', homeRows.length === 1 && homeRows[0].includes('東京五日遊'), JSON.stringify(homeRows));
 
-        await dp.locator('[role="dialog"] input[aria-label="行程名稱"]').fill('京都二日行');
-        await dp.locator('[role="dialog"] input[aria-label="出發日期"]').fill('2027-04-10');
-        await dp.locator('[role="dialog"] input[aria-label="結束日期"]').fill('2027-04-11');
-        await dp.locator('[role="dialog"] button', { hasText: '建立空白行程' }).click();
+        const empty = await dp.locator('.home .lr').evaluateAll((els) => els.filter((e) => e.offsetHeight - e.querySelector('.line').offsetHeight > 1).length);
+        report('desktop: rows have no empty space below when nothing is open', empty === 0, `rows=${empty}`);
+
+        await dp.locator('.home button', { hasText: '新旅程' }).click();
+        await dp.waitForTimeout(250);
+        await dp.locator('[role="dialog"] input[aria-label="旅程名稱"]').fill('京都二日行');
+        const typeDate = async (label, digits) => {
+            await dp.locator(`[role="dialog"] input[aria-label="${label}"]`).click();
+            // 點欄位後，下一個畫面才會選取全部的字
+            await dp.waitForTimeout(100);
+            await dp.keyboard.press('ControlOrMeta+a');
+            await dp.keyboard.type(digits);
+            await dp.keyboard.press('Enter');
+        };
+        await typeDate('出發日期', '20270410');
+        await typeDate('結束日期', '20270409');
+        const create = dp.locator('[role="dialog"] button', { hasText: '建立空白旅程' });
+        report(
+            'desktop: an end date before the start shows the error on the field and blocks creation',
+            (await dp.locator('[role="dialog"] .field', { hasText: '不可早於出發日期' }).count()) > 0 && (await create.isDisabled()),
+        );
+        await typeDate('結束日期', '20270411');
+        await create.click();
         await dp.waitForTimeout(600);
 
         const newTitle = (await dp.locator('header.top h1').innerText()).trim();
@@ -61,23 +80,23 @@ const { chromium } = require('playwright');
             JSON.stringify({ newTitle, newDayTabs, newHash }),
         );
 
-        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.locator('header.top button[aria-label="回到旅程清單"]').click();
         await dp.waitForTimeout(250);
-        await dp.locator('[role="dialog"] .pickbtn', { hasText: '東京五日遊' }).click();
+        await dp.locator('.home .lr .hit', { hasText: '東京五日遊' }).click();
         await dp.waitForTimeout(600);
         const backTitle = (await dp.locator('header.top h1').innerText()).trim();
         report('desktop: switch back to Tokyo trip', backTitle === '東京五日遊');
 
-        await dp.locator('header.top button[aria-label="回到行程清單"]').click();
+        await dp.locator('header.top button[aria-label="回到旅程清單"]').click();
         await dp.waitForTimeout(250);
-        await dp.locator('[role="dialog"] button[aria-label="移除 京都二日行"]').click();
+        await dp.locator('.home button[aria-label="移除 京都二日行"]').click();
         await dp.waitForTimeout(150);
-        await dp.locator('[role="dialog"] button', { hasText: '確定移除' }).click();
+        await dp.locator('.home button', { hasText: '移除旅程' }).click();
         await dp.waitForTimeout(350);
-        const countAfterDel = await dp.locator('[role="dialog"] .itemcard').count();
+        const countAfterDel = await dp.locator('.home .lr').count();
         report('desktop: deleting secondary trip removes it cleanly', countAfterDel === 1, `count=${countAfterDel}`);
-        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
-        await dp.waitForTimeout(200);
+        await dp.locator('.home .lr .hit').click();
+        await dp.waitForTimeout(600);
 
         // 2. 共用與同步面板（mock API）+ 身分切換 + 複製連結回饋
         await dCtx.route('**/trip/api/**', async (route) => {
@@ -340,10 +359,10 @@ const { chromium } = require('playwright');
         // 無效連結與恢復按鈕
         await mp.goto(baseUrl + '?layout=phone#/k/invalidtrip123.wrongsecret1234567890');
         await mp.waitForTimeout(500);
-        const invalidShown = (await mp.locator('.statecard h1').innerText()).includes('無法開啟這份行程連結');
-        await mp.locator('.statecard button', { hasText: '回到我的行程' }).click();
+        const invalidShown = (await mp.locator('.statecard h1').innerText()).includes('無法開啟這份旅程連結');
+        await mp.locator('.statecard button', { hasText: '回到旅程清單' }).click();
         await mp.waitForTimeout(700);
-        const recovered = (await mp.locator('header.bar h1').count()) === 1;
+        const recovered = (await mp.locator('.home').count()) === 1 && (await mp.evaluate(() => location.hash)) === '';
 
         report(
             'phone: read-only mode & invalid share link recovery work',

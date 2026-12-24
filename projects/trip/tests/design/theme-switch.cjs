@@ -1,5 +1,6 @@
 // 切換深淺主題：錄下每一格畫面，確認顏色只從按鈕往外換一次，不會閃回去；動畫中再按一次時，圓收回去而不是跳成整片
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const sharp = require('sharp');
 const offline = require('./lib/offline.cjs');
 (async () => {
@@ -9,7 +10,7 @@ const offline = require('./lib/offline.cjs');
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
     await offline(p);
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(1500);
     const cdp = await p.context().newCDPSession(p);
     let frames = [];

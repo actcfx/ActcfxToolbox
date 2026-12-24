@@ -1,6 +1,7 @@
 // 來不及銜接固定行程時，只移除／縮短預定前的「彈性時間」，不會自動砍掉其他行程或附屬行程；來不及抵達的固定行程只顯示「來不及」（不再顯示「+N」），且不向後傳遞晚到。
 // 也檢查：飯店的出發、抵達不是固定時間（不是藍色），附屬行程和一般行程同樣的字色
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -8,7 +9,7 @@ const { chromium } = require('playwright');
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const css = (v) => p.evaluate((v) => { const d = document.createElement('div'); d.style.color = v; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; }, v);
     const ink = await css('var(--ink)'), ink2 = await css('var(--ink2)'), blue = await css('var(--accent-text)');

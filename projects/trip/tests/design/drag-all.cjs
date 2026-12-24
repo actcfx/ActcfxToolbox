@@ -1,6 +1,7 @@
 // 拖移改變順序：電腦（滑鼠）和手機（長按）。檢查卡片不會疊在一起、原本的位置收起來、虛線框在空出來的地方；
 // 也檢查手機在卡片以外的地方左右滑不會誤換日期
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -23,7 +24,7 @@ const { chromium } = require('playwright');
     // 電腦：行程表、景點池
     const page = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(page, process.argv[2] + '?layout=desktop');
     await page.waitForTimeout(800);
     const order = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel + ' [data-drag-id]')].map((e) => e.dataset.dragId), sel);
     for (const [name, list, from, to] of [['desktop timeline', '.col', 'sensoji', 'in1'], ['desktop pool', '.placelist', '淺草寺', '合羽橋道具街']]) {
@@ -57,7 +58,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const ph = await ctx.newPage();
     ph.on('pageerror', (e) => errs.push(e.message));
-    await ph.goto(process.argv[2] + '?layout=phone');
+    await openTrip(ph, process.argv[2] + '?layout=phone');
     await ph.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(ph);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

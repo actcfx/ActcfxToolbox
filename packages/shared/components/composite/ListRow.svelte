@@ -246,6 +246,10 @@
         border-radius: 0 0 var(--radius-xs) var(--radius-xs);
         background: var(--row-bg, var(--card));
     }
+    /* children 裡的 {#if} 還沒成立時沒有內容，不留空白 */
+    .more:empty {
+        display: none;
+    }
     .lr:last-child .more {
         border-radius: 0 0 var(--radius-m) var(--radius-m);
     }

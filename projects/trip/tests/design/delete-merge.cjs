@@ -1,5 +1,6 @@
 // 刪除行程時前後兩段交通時間融合動畫，以及串接地圖服務前的「計算中」等待狀態：電腦（單日、景點池加入、快速連刪、第一筆／最後一筆邊界、總覽）與手機（深色模式全滑刪除接續融合與計算中、景點池維持原刪除收合）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -51,7 +52,7 @@ const { chromium } = require('playwright');
     const dp = await b.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
     dp.on('pageerror', (e) => errs.push(e.message));
     await installMockRoutes(dp, 'mergedesk001');
-    await dp.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(dp, process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
 
     const sensojiOld = await dp.evaluate(() => {
@@ -235,7 +236,7 @@ const { chromium } = require('playwright');
     await installMockRoutes(ctx, 'mergephone01');
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 

@@ -1,11 +1,12 @@
 // 視窗變窄換成手機版、再變寬換回電腦版：打開的行程資訊、哪一天都留著
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2]);
+    await openTrip(page, process.argv[2]);
     await page.waitForTimeout(800);
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     await page.getByRole('button', { name: /^D2/ }).click();

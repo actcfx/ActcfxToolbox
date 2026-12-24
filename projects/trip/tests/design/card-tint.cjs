@@ -1,10 +1,11 @@
 // 行程卡可以點的提示：每一列自己的底色變深一點（不疊遮罩）；滑過、按下兩種深淺；滑到編輯、刪除時不變；卡片上沒有 ::after 遮罩
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const bg = (sel) => p.evaluate((sel) => getComputedStyle(document.querySelector(sel + ' .row')).backgroundColor, sel);
     const mask = (sel) => p.evaluate((sel) => getComputedStyle(document.querySelector(sel), '::after').content, sel);
@@ -24,7 +25,7 @@ const { chromium } = require('playwright');
         report(`${name}: row background darkens on hover and more on press`, b0 !== b1 && b1 !== b2 && b0 !== b2, `${b0} → ${b1} → ${b2}`);
         report(`${name}: no overlay mask`, (await mask(sel)) === 'none', await mask(sel));
         await p.keyboard.press('Escape');
-        await p.goto(process.argv[2] + '?layout=desktop');
+        await openTrip(p, process.argv[2] + '?layout=desktop');
         await p.waitForTimeout(700);
     }
     const r = await p.locator('.col [data-drag-id="sensoji"]').boundingBox();

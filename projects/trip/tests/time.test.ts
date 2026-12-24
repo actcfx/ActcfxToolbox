@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertWallTime, epochToZoned, formatTime, parseOpenHours, parseTime, zonedToEpoch } from "../src/lib/time";
+import { convertWallTime, epochToZoned, formatDateRange, formatTime, localDate, parseOpenHours, parseTime, zonedToEpoch } from "../src/lib/time";
 
 describe("time", () => {
     it("parses and formats HH:MM", () => {
@@ -27,5 +27,28 @@ describe("time", () => {
     it("parses opening hours including overnight", () => {
         expect(parseOpenHours("10:00-06:00")).toEqual([[600, 1440 + 360]]);
         expect(parseOpenHours("11:00-14:00, 17:00-22:00")).toEqual([[660, 840], [1020, 1320]]);
+    });
+
+    it("uses the device date, not the UTC date, for today", () => {
+        const tz = process.env.TZ;
+        process.env.TZ = "Asia/Taipei";
+        try {
+            // 台灣 3/1 07:30，UTC 還是 2/28
+            const now = new Date("2027-02-28T23:30:00Z");
+            expect(localDate(0, now)).toBe("2027-03-01");
+            expect(localDate(3, now)).toBe("2027-03-04");
+            expect(localDate(31, now)).toBe("2027-04-01");
+        } finally {
+            if (tz === undefined) delete process.env.TZ;
+            else process.env.TZ = tz;
+        }
+    });
+
+    it("writes the year on both sides only when the range crosses years", () => {
+        expect(formatDateRange("2027-03-01", "2027-03-05")).toBe("2027/03/01 – 03/05");
+        expect(formatDateRange("2027-12-30", "2028-01-02")).toBe("2027/12/30 – 2028/01/02");
+        expect(formatDateRange("2027-03-01", "2027-03-01")).toBe("2027/03/01");
+        expect(formatDateRange("2027-03-01", undefined)).toBe("2027/03/01");
+        expect(formatDateRange(undefined, undefined)).toBe("");
     });
 });

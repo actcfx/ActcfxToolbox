@@ -1,6 +1,7 @@
 // 電腦拖移的提示（新的做法）：滑過可以拖的卡片往上浮；拖起來不斜；拖進行程表時放的位置是列表裡的一項（黃色、「+」），
 // 上面一段虛線、下一張卡片的交通先藏起時間；會晚到的固定行程寫在「+」下面；拖到行程表最上面（第一張是班機，沒有交通）時放的位置下面也有虛線
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -8,7 +9,7 @@ const { chromium } = require('playwright');
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
     p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const sk = await p.locator('.col [data-drag-id="skytree"]').boundingBox();
     await p.mouse.move(sk.x + 100, sk.y + sk.height / 2);
@@ -39,7 +40,7 @@ const { chromium } = require('playwright');
     await p.waitForTimeout(1000);
     report('slot removed after drop', (await p.locator('[data-drop-slot]').count()) === 0);
     // D2：淺草寺放到午餐前面 → 「+」下面寫午餐訂位會晚幾分
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     await p.locator('nav.dates button', { hasText: 'D2' }).click();
     await p.waitForTimeout(700);
@@ -55,7 +56,7 @@ const { chromium } = require('playwright');
     await p.mouse.up();
     await p.waitForTimeout(1000);
     // D1 最上面（第一張是班機，沒有交通）：放的位置下面也有虛線
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const a3 = await p.locator('.placelist [data-drag-id="墨田水族館"]').boundingBox();
     const f3 = await p.locator('.col [data-drag-id="nrt"]').boundingBox();

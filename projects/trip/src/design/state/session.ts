@@ -12,6 +12,7 @@ import {
     saveEntry,
     type TripEntry,
 } from "../../lib/trips";
+import { localDate } from "../../lib/time";
 import { diffDocs, type DiffLine } from "../../lib/yaml";
 import { isEmpty, type LogEntry } from "../../lib/ydoc";
 import type { TripDoc } from "../../lib/schema";
@@ -50,30 +51,31 @@ function resetSessionTransient(resetShared = true): void {
     }
 }
 
-function makeDefaultSampleEntry(): TripEntry {
-    const entry: TripEntry = {
-        localId: newLocalId(),
-        title: "東京五日遊",
-        start: "2027-03-01",
-        end: "2027-03-05",
-        updated: Date.now(),
-    };
-    saveEntry(entry);
-    session.entriesVersion++;
-    return entry;
+function writeBlankTrip(store: TripStore, t: { title: string; start: string; end: string; currency?: string; timezone?: string; members?: string[] }): void {
+    createTrip(store.doc, store.who, {
+        title: t.title,
+        start: t.start,
+        end: t.end,
+        timezone: t.timezone ?? "Asia/Tokyo",
+        currency: t.currency ?? "JPY",
+        settlementCurrency: "TWD",
+        members: t.members ?? [],
+    });
+    store.refresh();
 }
 
 async function openEntry(
     entry: TripEntry,
     opts?: {
-        seedSampleIfEmpty?: boolean;
+        // 從首頁打開旅程時改網址，並留下瀏覽紀錄（上一頁會回到首頁）
         updateHash?: boolean;
         resetShared?: boolean;
         initDoc?: (store: TripStore) => void;
     },
 ): Promise<TripStore | undefined> {
     const seq = ++openSeq;
-    session.state = "loading";
+    // 從首頁打開時，讀取完成前先留在首頁，畫面才不會閃一下空白
+    if (session.state !== "home") session.state = "loading";
     if (session.store) {
         session.store.destroy();
         session.store = undefined;
@@ -87,10 +89,11 @@ async function openEntry(
         return undefined;
     }
 
-    // 重要保護：只有純本機（未設定 key）且 IndexedDB 為空時才寫入初始內容；共用行程絕不主動寫入預設範例覆蓋雲端資料
+    // 重要保護：只有純本機（未設定 key）且 IndexedDB 為空時才寫入初始內容；共用旅程絕不主動寫入內容覆蓋雲端資料。
+    // 清單裡有這份旅程、但資料已經不在時，依照清單的名稱和日期建立空白旅程
     if (!entry.key && isEmpty(store.doc)) {
         if (opts?.initDoc) opts.initDoc(store);
-        else if (opts?.seedSampleIfEmpty) store.seed(designSampleDoc());
+        else writeBlankTrip(store, { title: entry.title || "未命名旅程", start: entry.start || localDate(0), end: entry.end || entry.start || localDate(0) });
     }
     if (store.data) mergeTravelCacheFromDoc(store.data);
 
@@ -100,9 +103,24 @@ async function openEntry(
     session.state = store.data ? "ready" : "waiting-sync";
 
     if (opts?.updateHash) {
-        setHashSilently(entry.key ? `#/k/${entry.key}` : `#/t/${entry.localId}`);
+        setHashSilently(entry.key ? `#/k/${entry.key}` : `#/t/${entry.localId}`, true);
     }
     return store;
+}
+
+function closeTrip(state: SessionState): void {
+    openSeq++;
+    session.store?.destroy();
+    session.store = undefined;
+    resetSessionTransient(true);
+    session.state = state;
+    session.ready = true;
+}
+
+/** 回到首頁（旅程清單）。push：留下瀏覽紀錄，可以用上一頁回到剛才的旅程 */
+export function goHome(push = true): void {
+    setHashSilently("", push);
+    closeTrip("home");
 }
 
 async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined> {
@@ -116,17 +134,10 @@ async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined>
         const entry = await entryFromKey(route.key);
         session.entriesVersion++;
         if (!entry) {
-            openSeq++;
-            if (session.store) {
-                session.store.destroy();
-                session.store = undefined;
-            }
-            resetSessionTransient(true);
-            session.state = "invalid-link";
-            session.ready = true;
+            closeTrip("invalid-link");
             return undefined;
         }
-        return openEntry(entry, { seedSampleIfEmpty: false, updateHash: false, resetShared: !isInitial });
+        return openEntry(entry, { updateHash: false, resetShared: !isInitial });
     }
 
     if (route.kind === "local") {
@@ -135,19 +146,20 @@ async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined>
         const found = findEntry(route.localId);
         if (found) {
             saveEntry({ ...found, updated: Date.now() });
-            return openEntry(found, { seedSampleIfEmpty: false, updateHash: false, resetShared: !isInitial });
+            return openEntry(found, { updateHash: false, resetShared: !isInitial });
         }
-        const fallback = loadEntries()[0] ?? makeDefaultSampleEntry();
-        return openEntry(fallback, { seedSampleIfEmpty: !fallback.key, updateHash: true, resetShared: !isInitial });
+        // 這台裝置沒有這份旅程（例如已經移除）
+        goHome(false);
+        return undefined;
     }
 
-    if (!isInitial && session.store) return session.store;
-    let entry = loadEntries()[0];
-    if (!entry) entry = makeDefaultSampleEntry();
-    return openEntry(entry, { seedSampleIfEmpty: true, updateHash: false, resetShared: false });
+    // 不是旅程的網址（例如頁面裡的 #top）：已經打開旅程時不處理
+    if (!isInitial && location.hash && session.store) return session.store;
+    closeTrip("home");
+    return undefined;
 }
 
-/** 開啟或還原這台裝置目前的行程；多次呼叫只執行一次初始化。 */
+/** 依網址打開旅程或首頁；多次呼叫只執行一次初始化。 */
 export function initSession(): Promise<TripStore | undefined> {
     if (initPromise) return initPromise;
     void getMapsConfig().then((c) => {
@@ -167,6 +179,7 @@ export const getStore = () => session.store;
 
 export const effectiveSessionState = (): SessionState => {
     if (session.state === "invalid-link") return "invalid-link";
+    if (session.state === "home") return "home";
     if (session.store?.status === "denied") return "denied";
     if (session.store?.data) return "ready";
     return session.state;
@@ -208,13 +221,9 @@ export async function startShare(): Promise<void> {
 export async function switchTrip(localId: string): Promise<void> {
     const target = findEntry(localId);
     if (!target) return;
-    if (session.store?.entry.localId === localId) {
-        setHashSilently(target.key ? `#/k/${target.key}` : `#/t/${target.localId}`);
-        return;
-    }
     const updated: TripEntry = { ...target, updated: Date.now() };
     saveEntry(updated);
-    await openEntry(updated, { seedSampleIfEmpty: !updated.key, updateHash: true, resetShared: true });
+    await openEntry(updated, { updateHash: true, resetShared: true });
 }
 
 export async function createLocalTrip(opts: {
@@ -227,7 +236,7 @@ export async function createLocalTrip(opts: {
     template?: "blank" | "sample";
 }): Promise<TripEntry | undefined> {
     const isSample = opts.template === "sample";
-    const title = isSample ? "東京五日遊" : opts.title.trim() || "未命名行程";
+    const title = isSample ? "東京五日遊" : opts.title.trim() || "未命名旅程";
     const start = isSample ? "2027-03-01" : opts.start;
     const end = isSample ? "2027-03-05" : opts.end;
     const entry: TripEntry = {
@@ -239,56 +248,25 @@ export async function createLocalTrip(opts: {
     };
     saveEntry(entry);
     session.entriesVersion++;
-    const initDoc = isSample
-        ? undefined
-        : (store: TripStore) => {
-            createTrip(store.doc, store.who, {
-                title,
-                start,
-                end,
-                timezone: opts.timezone ?? "Asia/Tokyo",
-                currency: opts.currency ?? "JPY",
-                settlementCurrency: "TWD",
-                members: opts.members ?? [],
-            });
-            store.refresh();
-        };
     await openEntry(entry, {
-        seedSampleIfEmpty: isSample,
         updateHash: true,
         resetShared: true,
-        initDoc,
+        initDoc: (store) => {
+            if (isSample) store.seed(designSampleDoc());
+            else writeBlankTrip(store, { ...opts, title, start, end });
+        },
     });
     return entry;
 }
 
 export async function deleteLocalTrip(localId: string): Promise<void> {
-    const isCurrent = session.store?.entry.localId === localId;
     removeEntry(localId);
     session.entriesVersion++;
-    if (isCurrent && session.store) {
-        const prev = session.store;
-        session.store = undefined;
-        try {
-            await prev.clearLocal();
-        } catch {
-            // 清除失敗時仍繼續切換
-        }
-        prev.destroy();
-        const next = loadEntries()[0] ?? makeDefaultSampleEntry();
-        await openEntry(next, { seedSampleIfEmpty: !next.key, updateHash: true, resetShared: true });
-        return;
-    }
     try {
         if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase(`trip:${localId}`);
     } catch {
         // 忽略清除本機資料庫錯誤
     }
-}
-
-export async function openFirstLocalOrSample(): Promise<void> {
-    const next = loadEntries()[0] ?? makeDefaultSampleEntry();
-    await openEntry(next, { seedSampleIfEmpty: !next.key, updateHash: true, resetShared: true });
 }
 
 export async function loadSnapshots(): Promise<SnapshotMeta[]> {

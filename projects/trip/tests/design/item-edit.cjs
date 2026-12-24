@@ -1,5 +1,6 @@
 // 驗證行程編輯與新增流程（電腦與手機不產生截圖）：飯店出發重算、純數字時間輸入、取消不改動、新增行程、詳情切換編輯與元件總覽檢查
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
 (async () => {
@@ -17,7 +18,7 @@ const offline = require('./lib/offline.cjs');
         const dp = await browser.newPage({ viewport: { width: 1500, height: 960 } });
         dp.on('pageerror', (e) => errs.push('desktop: ' + e.message));
         await offline(dp);
-        await dp.goto(baseUrl + '?layout=desktop');
+        await openTrip(dp, baseUrl + '?layout=desktop');
         await dp.waitForTimeout(700);
 
         await dp.locator('nav.dates button', { hasText: 'D2' }).click();
@@ -850,7 +851,7 @@ const offline = require('./lib/offline.cjs');
         await offline(ctx);
         const mp = await ctx.newPage();
         mp.on('pageerror', (e) => errs.push('phone: ' + e.message));
-        await mp.goto(baseUrl + '?layout=phone');
+        await openTrip(mp, baseUrl + '?layout=phone');
         await mp.waitForTimeout(700);
 
         await mp.locator('.daylist [data-drag-id="sensoji"]').click();

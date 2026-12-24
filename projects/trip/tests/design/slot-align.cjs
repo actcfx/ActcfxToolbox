@@ -1,5 +1,6 @@
 // 換頁後（新的頁面還在滑進來）虛線框的左右要和卡片對齊；虛線框是行程卡的變種（TripCard placeholder）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -7,7 +8,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     let A = { x: 0, y: 0 };

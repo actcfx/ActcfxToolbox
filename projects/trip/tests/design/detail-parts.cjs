@@ -1,5 +1,6 @@
 // 行程資訊裡的子行程和備案：新增、點卡片編輯、刪除，儲存後回到資訊（電腦單日、電腦總覽的浮窗、手機）；資訊依時間排序時也改到對的那一個
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
 (async () => {
@@ -18,7 +19,7 @@ const offline = require('./lib/offline.cjs');
         p.setDefaultTimeout(5000);
         p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
         await offline(p);
-        await p.goto(`${baseUrl}?layout=${layout}`);
+        await openTrip(p, `${baseUrl}?layout=${layout}`);
         await p.waitForTimeout(800);
         await p.locator('button', { hasText: tab }).first().click();
         await p.waitForTimeout(700);

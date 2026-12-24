@@ -1,11 +1,12 @@
 // 拖起行程卡時：時間收起和卡片變形同時進行；做完換成景點池變種
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     // 在頁面裡記錄每一格（不靠固定的等待時間，電腦快慢都一樣）
     await p.evaluate(() => {

@@ -1,5 +1,6 @@
 // 電腦版圓角區塊的捲軸（.inset-scroll + scrollHide）：平常隱藏，捲動時出現，停下來後消失；滑鼠靠近時出現，滑過和抓住時變深，而且可以拖動
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const sharp = require('sharp');
 const offline = require('./lib/offline.cjs');
 (async () => {
@@ -11,7 +12,7 @@ const offline = require('./lib/offline.cjs');
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
     await offline(p);
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(1500);
     // 滑塊顏色的透明度：0 是隱藏，1 是出現
     const alpha = (sel) => p.evaluate((q) => {

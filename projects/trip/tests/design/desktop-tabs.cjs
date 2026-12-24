@@ -1,5 +1,6 @@
 // 電腦版換分頁（行程、分帳、更多）：新面板固定不動（不會閃），只有裡面的內容滑進來 8px、從模糊變清楚並淡入，舊內容同時往反方向離開，往後從右邊、往前從左邊；剛選中的分頁，按下的底色留到滑塊抵達；減少動態效果時不播放
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 (async () => {
     const b = await chromium.launch();
@@ -9,7 +10,7 @@ const offline = require('./lib/offline.cjs');
         const errs = [];
         page.on('pageerror', (e) => errs.push(e.message));
         await offline(page);
-        await page.goto(process.argv[2] + '?layout=desktop');
+        await openTrip(page, process.argv[2] + '?layout=desktop');
         await page.waitForTimeout(1200);
         // 記錄每一個播放的 page-in：所在的面板、起點的水平位移、時間；同時檢查面板本身是不透明的，而且沒有位移
         await page.evaluate(() => {

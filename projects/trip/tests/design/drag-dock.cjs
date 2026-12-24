@@ -6,6 +6,7 @@
 //   5. 行程表拖卡片時左邊出現景點池圖示，停不到 0.35 秒馬上放開：移到景點池最後，跳到景點池，卡片落進去
 //   6. 拖到左邊景點池圖示停滿 0.35 秒：切換到景點池並繼續拖，放開加入指定位置
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -33,7 +34,7 @@ const { chromium } = require('playwright');
         return !!m && m.style.display !== 'none';
     });
 
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
     await page.waitForTimeout(100);

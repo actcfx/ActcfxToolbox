@@ -25,6 +25,7 @@ beforeEach(async () => {
     timeline = await import("../src/design/timeline");
     itemPatch = await import("../src/design/itemPatch");
     await order.initSession();
+    await order.createLocalTrip({ title: "", start: "", end: "", template: "sample" });
 });
 
 afterEach(() => {

@@ -1,11 +1,12 @@
 // 卡片放下：直接沿同一條曲線滑進新的位置（沒有額外沉下去的兩段效果）；行程卡拖進景點池（已存在時）直接落到放的位置、不會飛回舊位錯位
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const a = await p.locator('.placelist [data-drag-id="淺草寺"]').boundingBox();
     const t = await p.locator('.placelist [data-drag-id="一蘭拉麵 新宿"]').boundingBox();

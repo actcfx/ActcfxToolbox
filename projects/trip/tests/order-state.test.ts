@@ -8,8 +8,8 @@ let order: Order;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-/** 每個測試都重新載入模組，狀態才不會互相影響。handler 沒有回傳內容的網址一律回 404。 */
-async function open(handler: Handler = () => undefined): Promise<void> {
+/** 每個測試都重新載入模組，狀態才不會互相影響，再建立東京範例。handler 沒有回傳內容的網址一律回 404。 */
+async function open(handler: Handler = () => undefined, sample = true): Promise<void> {
     vi.resetModules();
     vi.stubGlobal(
         "fetch",
@@ -21,6 +21,7 @@ async function open(handler: Handler = () => undefined): Promise<void> {
     );
     order = await import("../src/design/order.svelte");
     await order.initSession();
+    if (sample) await order.createLocalTrip({ title: "", start: "", end: "", template: "sample" });
     await settle();
 }
 
@@ -59,7 +60,14 @@ afterEach(() => {
 });
 
 describe("行程狀態：開啟行程", () => {
-    it("沒有任何行程時，開啟範例行程", async () => {
+    it("沒有指定旅程時停在首頁，不自動建立範例", async () => {
+        await open(undefined, false);
+        expect(order.effectiveSessionState()).toBe("home");
+        expect(order.tripEntries()).toEqual([]);
+        expect(order.getStore()).toBeUndefined();
+    });
+
+    it("建立東京範例", async () => {
         await open();
         expect(order.effectiveSessionState()).toBe("ready");
         expect(order.tripInfo().title).toBe("東京五日遊");
@@ -69,7 +77,7 @@ describe("行程狀態：開啟行程", () => {
         expect(order.canUndo()).toBe(false);
     });
 
-    it("建立、切換和刪除行程", async () => {
+    it("建立、切換、回到首頁和刪除旅程", async () => {
         await open();
         const first = order.activeEntry()!.localId;
         const made = await order.createLocalTrip({ title: "大阪", start: "2027-05-01", end: "2027-05-03", members: ["甲"] });
@@ -78,9 +86,27 @@ describe("行程狀態：開啟行程", () => {
         expect(order.rawMembers().map((m) => m.name)).toEqual(["甲"]);
         expect(order.tripEntries()).toHaveLength(2);
 
+        await order.switchTrip(first);
+        expect(order.tripMeta()?.title).toBe("東京五日遊");
+        expect(order.tripEntries().map((e) => e.localId)).toEqual([first, made!.localId]);
+
+        order.goHome();
+        expect(order.effectiveSessionState()).toBe("home");
+        expect(order.getStore()).toBeUndefined();
         await order.deleteLocalTrip(made!.localId);
-        expect(order.activeEntry()!.localId).toBe(first);
-        expect(order.tripEntries()).toHaveLength(1);
+        expect(order.effectiveSessionState()).toBe("home");
+        expect(order.tripEntries().map((e) => e.localId)).toEqual([first]);
+    });
+});
+
+describe("行程狀態：資料已經不在的旅程", () => {
+    it("依照清單的名稱和日期建立空白旅程，不填入東京範例", async () => {
+        localStorage.setItem("trip-list", JSON.stringify([{ localId: "local_lost", title: "沖繩", start: "2027-07-10", end: "2027-07-12", updated: 1 }]));
+        await open(undefined, false);
+        await order.switchTrip("local_lost");
+        expect(order.effectiveSessionState()).toBe("ready");
+        expect(order.tripMeta()?.title).toBe("沖繩");
+        expect(order.rawTripDoc()!.days.map((d) => [d.date, d.items.length])).toEqual([["2027-07-10", 0], ["2027-07-11", 0], ["2027-07-12", 0]]);
     });
 });
 

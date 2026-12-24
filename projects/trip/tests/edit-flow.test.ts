@@ -36,6 +36,7 @@ describe.each([
         order = await import("../src/design/order.svelte");
         const { createEditFlow } = await import("../src/design/editFlow.svelte");
         await order.initSession();
+        await order.createLocalTrip({ title: "", start: "", end: "", template: "sample" });
         panel = {
             day: 0,
             item: "",

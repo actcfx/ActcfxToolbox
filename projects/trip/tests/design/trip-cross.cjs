@@ -1,5 +1,6 @@
 // 行程卡拖到別天：手機（另一隻手指點日期、左右邊緣、拖到日期上、總覽的別天）、電腦（總覽的別一欄）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -8,7 +9,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     let A = { x: 0, y: 0 };
@@ -100,7 +101,7 @@ const { chromium } = require('playwright');
     // 5. 電腦：總覽把 D1 的入住後的行程拖到 D2 那一欄
     const dp = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     dp.on('pageerror', (e) => errs.push(e.message));
-    await dp.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(dp, process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
     await dp.locator('nav.dates button', { hasText: '總覽' }).click();
     await dp.waitForTimeout(800);

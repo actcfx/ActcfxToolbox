@@ -20,7 +20,8 @@ export { default as TravelDetail } from "../../components/composite/TravelDetail
 export { default as TravelEditor } from "../../components/composite/TravelEditor.svelte";
 export { ModalDialog } from "@toolbox/shared/ui/desktop";
 export { default as ShareSheet } from "../../components/composite/ShareSheet.svelte";
-export { default as TripListSheet } from "../../components/composite/TripListSheet.svelte";
+export { default as TripForm } from "../../components/composite/TripForm.svelte";
+export { default as TripHome } from "../../components/composite/TripHome.svelte";
 export { default as HistorySheet } from "../../components/composite/HistorySheet.svelte";
 export { default as SplitPanel } from "../../components/composite/SplitPanel.svelte";
 export { default as DataSheet } from "../../components/composite/DataSheet.svelte";

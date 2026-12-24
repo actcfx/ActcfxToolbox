@@ -1,12 +1,13 @@
 // 拖起和放下時，小字那行的變化和時間同時：拖起東京晴空塔時「預約」收起、「排隊 30 分」展開；放回行程表時反過來。
 // 拖起後的小字要和真的放進景點池的卡片一樣，放下時才不會跳
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     // 小字那行看得到的每一段：名稱和寬度。放進頁面，才能每一格都記錄
     await p.evaluate(() => {

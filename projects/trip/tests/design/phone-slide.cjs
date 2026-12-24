@@ -1,5 +1,6 @@
 // 手機換頁與換日期改成短距離 8px 水平滑動搭配淡入淡出（原生兩端點 <=2 關鍵影格轉場）、放下動畫時間與 MOVE_MS 一致、手動深色模式的變數正確
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -10,7 +11,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
 
     const sampleSlide = async (scopeSel, itemSel) => page.evaluate(([scopeSel, itemSel]) => {
@@ -130,7 +131,7 @@ const { chromium } = require('playwright');
     // 3. 電腦：放下（land、growIn）的動畫時間和拖起（MOVE_MS = 0.3s × MOTION_SCALE 1.5 = 0.45s）一致；手動深色模式變數存在
     const dp = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     dp.on('pageerror', (e) => errs.push(e.message));
-    await dp.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(dp, process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
 
     // 3a. land（景點池排序）：約 0.47s 完成（< 0.62s）

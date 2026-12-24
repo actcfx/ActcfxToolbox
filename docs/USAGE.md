@@ -100,6 +100,7 @@
 
 **旅攜歸**（`projects/trip/`）：
 - 應用程式唯一入口在 `/trip/`（`src/pages/index.astro`），介面元件位於 [src/components](../projects/trip/src/components/)，資料和互動邏輯在 `src/design/`：共用設計 token 與元件來自 `@toolbox/shared`、畫面資料的型別 `types.ts`、標籤的文字和顏色 `tags.ts`、將資料整理成卡片的邏輯 `timeline.ts`、元件總覽用的範例資料 `sample.ts`（正式的畫面不使用）、元件匯出入口 `ui/`、桌面版 `Desktop.svelte`、手機版 `Phone.svelte`。寬度 760px 以下用手機版，網址加 `?layout=phone` 或 `?layout=desktop` 可以強制指定；目前不保留舊版與 v1 相容層。
+- 網址：`/trip/` 是首頁，列出這台裝置上的旅程，不會自動打開旅程或建立範例。`#/t/<localId>` 打開這台裝置上的旅程，`#/k/<key>` 打開共用的旅程。首頁是 [TripHome.svelte](../projects/trip/src/components/composite/TripHome.svelte)，建立旅程的表單是 [TripForm.svelte](../projects/trip/src/components/composite/TripForm.svelte)，網址和畫面的切換在 `src/design/state/session.ts`。
 - 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../src/components/composite/Catalog.svelte)、[旅攜歸範例](../projects/trip/src/components/composite/Catalog.svelte)）。
 - 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 行程、子行程和交通的時間從開始的那一天往上加：隔天 01:30 存成 `"25:30"`，最多到 `"29:59"`。住宿、`startTime` 和 `dayStart` 只用 `"00:00"` 到 `"23:59"`。畫面用 30 小時制或 24 小時制顯示，由 `src/design/clock.svelte.ts` 轉換，設定存在這台裝置的 localStorage（`trip-clock`）。
@@ -108,7 +109,7 @@
     - `base.svelte.ts`：目前打開的行程，以及讀寫 Yjs 文件的小工具。
     - `travelSync.svelte.ts`：查詢交通時間、快取和寫回結果。
     - `view.svelte.ts`：給畫面讀取的資料。
-    - `session.ts`：開啟、切換、共用、快照和復原。
+    - `session.ts`：首頁和旅程的切換、建立、移除、共用、快照和復原。
     - `expenses.ts`、`places.ts`：分帳、地點搜尋。
     - `items.ts`、`pool.ts`、`travelEdit.ts`：每天的行程、景點池、交通編輯。
     - `dragPreview.ts`：拖曳時的預覽。
@@ -122,7 +123,7 @@
     - 其他 AI 應用程式：網址相同，header 填 `Authorization: Bearer <key>`。
     - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
 
 **日語動詞整理**（`projects/jp-verbs/`）：
 - 舊版例外：[Icon.astro](../projects/jp-verbs/src/components/base/Icon.astro) 保留在日語動詞整理，預計隨舊版移除。

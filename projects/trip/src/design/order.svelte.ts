@@ -7,8 +7,8 @@ export {
 } from "./state/view.svelte";
 export {
     activeEntry, canRedo, canUndo, changeLog, createLocalTrip, deleteLocalTrip, effectiveSessionState, getStore,
-    handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadSnapshots, meValue,
-    openFirstLocalOrSample, previewSnapshotDiff, redo, restoreSnapshot, saveSnapshotNow, sessionReady,
+    goHome, handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadSnapshots, meValue,
+    previewSnapshotDiff, redo, restoreSnapshot, saveSnapshotNow, sessionReady,
     setActiveItemPresence, setMe, setNickname, shareLinks, startShare, switchTrip, syncPeers, syncStatus,
     tripEntries, undo, whoName,
 } from "./state/session";

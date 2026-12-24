@@ -5,7 +5,8 @@ import { list, rootMap } from "../../lib/ydoc";
 import type { TripDoc } from "../../lib/schema";
 import type { Day } from "../types";
 
-export type SessionState = "loading" | "ready" | "waiting-sync" | "denied" | "invalid-link";
+// home 是旅程清單（/trip/，沒有打開任何旅程）
+export type SessionState = "home" | "loading" | "ready" | "waiting-sync" | "denied" | "invalid-link";
 
 /** 目前的工作階段。放在物件裡，其他檔案才能重新指定這些值（Svelte 不能直接匯出會重新指定的 $state）。 */
 class Session {
@@ -43,10 +44,13 @@ export function stripNulls(obj: Record<string, unknown>): Record<string, unknown
     return out;
 }
 
-export function setHashSilently(hash: string): void {
+/** 改網址但不觸發 hashchange。push 會留下瀏覽紀錄（可以用上一頁回來），沒有給時取代目前這一筆 */
+export function setHashSilently(hash: string, push = false): void {
     if (typeof history === "undefined" || typeof location === "undefined") return;
     if (location.hash === hash) return;
-    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+    const url = `${location.pathname}${location.search}${hash}`;
+    if (push) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
 }
 
 export function docRef(): { store: TripStore; doc: TripDoc } | null {

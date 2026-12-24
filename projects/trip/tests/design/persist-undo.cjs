@@ -1,5 +1,6 @@
 // 驗證本機 IndexedDB 持久化與單步復原／重做（按鈕與快捷鍵），涵蓋桌面版與手機版
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -16,7 +17,7 @@ const { chromium } = require('playwright');
         const dCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
         const dp = await dCtx.newPage();
         dp.on('pageerror', (e) => errs.push('desktop: ' + e.message));
-        await dp.goto(baseUrl + '?layout=desktop');
+        await openTrip(dp, baseUrl + '?layout=desktop');
         await dp.waitForTimeout(800);
 
         const undoBtn = dp.locator('header.top button[aria-label="復原"]');
@@ -105,7 +106,7 @@ const { chromium } = require('playwright');
         const pCtx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
         const mp = await pCtx.newPage();
         mp.on('pageerror', (e) => errs.push('phone: ' + e.message));
-        await mp.goto(baseUrl + '?layout=phone');
+        await openTrip(mp, baseUrl + '?layout=phone');
         await mp.waitForTimeout(800);
 
         const pUndo = mp.locator('header.bar button[aria-label="復原"]');

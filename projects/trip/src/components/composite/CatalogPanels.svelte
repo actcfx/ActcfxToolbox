@@ -4,7 +4,8 @@
     // 會打開別的面板的參數傳空函式，會連伺服器的參數回傳假資料。
     import * as Y from "yjs";
     import Spec from "@toolbox/shared/Spec.svelte";
-    import TripListSheet from "./TripListSheet.svelte";
+    import TripForm from "./TripForm.svelte";
+    import TripHome from "./TripHome.svelte";
     import ShareSheet from "./ShareSheet.svelte";
     import HistorySheet from "./HistorySheet.svelte";
     import DataSheet from "./DataSheet.svelte";
@@ -45,22 +46,25 @@
     });
     const run = <A extends unknown[], R>(fn: (d: Y.Doc, who: string, ...a: A) => R, ...a: A): R => fn(ydoc, WHO, ...a);
 
-    // ── 我的行程 ──
+    // ── 首頁：點旅程和「新旅程」不會跳轉 ──
     const now = Date.now();
     let entries = $state<TripEntry[]>([
         { localId: "demo_tokyo", title: start.trip.title, start: start.trip.start, end: start.trip.end, key: "demo.edit", role: "edit", updated: now },
         { localId: "demo_osaka", title: "大阪三日", start: "2027-05-02", end: "2027-05-04", updated: now - 86_400_000 },
         { localId: "demo_view", title: "沖繩畢業旅行", start: "2027-07-10", end: "2027-07-14", key: "demo.view", role: "view", updated: now - 3 * 86_400_000 },
     ]);
-    let activeLocalId = $state("demo_tokyo");
     let nextTrip = 1;
-    const tripList = {
-        onSwitch: async (id: string) => void (activeLocalId = id),
+    const tripForm = {
+        onSample: async () => void (entries = [{ localId: `demo_new${nextTrip++}`, title: "東京五日遊", start: "2027-03-01", end: "2027-03-05", updated: Date.now() }, ...entries]),
         onCreate: async (o: { title: string; start: string; end: string }) => {
             const localId = `demo_new${nextTrip++}`;
-            entries = [{ localId, title: o.title || "新行程", start: o.start, end: o.end, updated: Date.now() }, ...entries];
-            activeLocalId = localId;
+            entries = [{ localId, title: o.title || "未命名旅程", start: o.start, end: o.end, updated: Date.now() }, ...entries];
         },
+    };
+    const tripHome = {
+        onOpen: async () => {},
+        onNew: noop,
+        onSample: tripForm.onSample,
         onDelete: async (id: string) => void (entries = entries.filter((e) => e.localId !== id)),
     };
 
@@ -160,8 +164,10 @@
     {/snippet}
 
     {#snippet body(name: string, phone: boolean)}
-        {#if name === "TripListSheet"}
-            <TripListSheet {phone} {entries} {activeLocalId} {...tripList} />
+        {#if name === "TripHome"}
+            <div class="homebox" class:phone><TripHome {phone} {entries} {...tripHome} /></div>
+        {:else if name === "TripForm"}
+            <TripForm {phone} {...tripForm} />
         {:else if name === "ShareSheet"}
             <ShareSheet {phone} {status} {shared} readonly={false} peers={shared ? peers : []} members={memberList} {me} {who} links={shared ? demoLinks : {}} {...share} onOpenHistory={noop} />
         {:else if name === "HistorySheet"}
@@ -173,7 +179,8 @@
         {/if}
     {/snippet}
 
-    {@render both("TripListSheet", "我的行程", "管理這台裝置上的行程。可以切換、新增和移除（只改這個頁面的清單）。")}
+    {@render both("TripHome", "旅攜歸的首頁", "這台裝置上的旅程，最近打開的在最前面。全部移除後顯示建立旅程的按鈕。")}
+    {@render both("TripForm", "建立旅程", "從首頁的「新旅程」打開。建立後會加到上面的首頁（只改這個頁面的清單）。")}
     {@render both("ShareSheet", "共用與同步", "區分編輯、唯讀與行事曆連結。按「開始共用」只會切換成已共用的樣子，不建立雲端房間。")}
     {@render both("HistorySheet", "歷史紀錄", "分開顯示雲端快照與本機操作。在下面的分帳新增支出後，這裡的操作紀錄會跟著增加；快照只存在這個頁面。")}
     {@render both("DataSheet", "匯入與匯出", "先檢查資料格式，再列出新舊行程的差異。匯入只改這個頁面的範例行程。")}
@@ -181,6 +188,14 @@
 </div>
 
 <style>
+    /* 首頁自己有頂欄和留白，抵掉外框的留白 */
+    .homebox {
+        height: 480px;
+        margin: calc(var(--space-4) * -1);
+    }
+    .homebox.phone {
+        height: calc(100% + var(--space-4) * 2);
+    }
     .panelbox {
         max-width: 560px;
         max-height: 560px;

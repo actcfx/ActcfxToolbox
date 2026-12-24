@@ -1,5 +1,6 @@
 // 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑打開延誤（不能延誤的整張卡片有橡皮筋、放開彈回）、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -7,7 +8,7 @@ const { chromium } = require('playwright');
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

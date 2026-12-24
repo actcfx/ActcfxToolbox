@@ -1,6 +1,7 @@
 // 時間顯示：跨過半夜的行程用 30 小時制（25:00）或 24 小時制（01:00 隔天），在「更多」切換，記在這台裝置（電腦和手機）
 //   第二個參數是截圖的資料夾（可以不填）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
 (async () => {
@@ -21,7 +22,7 @@ const offline = require('./lib/offline.cjs');
         p.on('pageerror', (e) => errs.push(kind + ': ' + e.message));
         await offline(p);
         const goto = async (layout) => {
-            await p.goto(`${baseUrl}?layout=${layout}`);
+            await openTrip(p, `${baseUrl}?layout=${layout}`);
             await p.locator('button:visible', { hasText: 'D2' }).first().waitFor();
             await p.waitForTimeout(600);
         };

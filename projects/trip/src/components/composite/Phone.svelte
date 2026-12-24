@@ -21,7 +21,6 @@
         TravelDetail,
         TravelEditor,
         TripCard,
-        TripListSheet,
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
     import { reorder, retargetDrag, type DockTarget, type Slot } from "../../design/ui/reorder";
@@ -39,9 +38,8 @@
         canRedo,
         canUndo,
         changeLog,
-        createLocalTrip,
         deleteExpense,
-        deleteLocalTrip,
+        goHome,
         deleteTransfer,
         detailForTravel,
         dragging,
@@ -85,12 +83,10 @@
         shownDays,
         shownPlaces,
         startShare,
-        switchTrip,
         syncPeers,
         syncStatus,
         toPool,
         travelHint,
-        tripEntries,
         tripInfo,
         tripMembers,
         undo,
@@ -183,7 +179,7 @@
     );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
-    let activeModal = $state<"share" | "trips" | "history" | "data" | null>(null);
+    let activeModal = $state<"share" | "history" | "data" | null>(null);
     let mapDay = $state(-1);
     let mapFocus = $state<{ di: number; id: string } | null>(null);
 
@@ -196,7 +192,7 @@
         setActiveItemPresence(sheet || undefined);
     });
 
-    function openModal(kind: "share" | "trips" | "history" | "data") {
+    function openModal(kind: "share" | "history" | "data") {
         edit.close();
         sheet = "";
         travelSheet = null;
@@ -687,7 +683,7 @@
             canRedo={canRedo()}
             onUndo={handleUndo}
             onRedo={handleRedo}
-            onBack={() => openModal("trips")}
+            onBack={() => goHome()}
             onShare={() => openModal("share")}
         />
     </div>
@@ -906,13 +902,6 @@
             <div class="page" in:slideIn={tabDir} out:slideOut={() => ({ dir: tabDir, top: -tabScroll })}>
                 <div class="scroll content morelist">
                     <div class="morecards">
-                        <button type="button" class="morecard" onclick={() => openModal("trips")}>
-                            <span class="mcmain">
-                                <strong>行程清單與切換</strong>
-                                <span>切換這台裝置上的行程，或建立空白與範例行程</span>
-                            </span>
-                            <span class="mchint">{tripEntries().length} 份</span>
-                        </button>
                         <button type="button" class="morecard" onclick={() => openModal("share")}>
                             <span class="mcmain">
                                 <strong>雲端同步與共用</strong>
@@ -1043,12 +1032,12 @@
         </BottomSheet>
     {:else if activeModal}
         <BottomSheet
-            label={activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+            label={activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
             onclose={() => (activeModal = null)}
         >
             <div class="sheetwrap" data-modal="true">
                 <h2 class="sheettitle">
-                    {activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+                    {activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
                 </h2>
                 {#if activeModal === "share"}
                     <ShareSheet
@@ -1065,23 +1054,6 @@
                         onSelectMember={setMe}
                         onSetNickname={setNickname}
                         onOpenHistory={() => (activeModal = "history")}
-                    />
-                {:else if activeModal === "trips"}
-                    <TripListSheet
-                        phone
-                        entries={tripEntries()}
-                        activeLocalId={curEntry?.localId ?? ""}
-                        onSwitch={async (id) => {
-                            activeModal = null;
-                            await switchTrip(id);
-                        }}
-                        onCreate={async (opts) => {
-                            activeModal = null;
-                            await createLocalTrip(opts);
-                        }}
-                        onDelete={async (id) => {
-                            await deleteLocalTrip(id);
-                        }}
                     />
                 {:else if activeModal === "data" && rawDoc}
                     <DataSheet

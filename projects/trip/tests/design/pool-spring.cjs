@@ -2,6 +2,7 @@
 //   手機：拖到分頁列的「行程」、日期列的 D3 上停一下就按下去；左邊緣 D1 → 總覽 → 景點池；總覽放進手指下面的那一天
 //   電腦：從景點池往右拖到行程表（單日、總覽），放開就加進那一天；其他行程的時間不變（只插入）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -10,7 +11,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -96,7 +97,7 @@ const { chromium } = require('playwright');
     // 4. 電腦：從景點池往右拖到行程表
     const dp = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     dp.on('pageerror', (e) => errs.push(e.message));
-    await dp.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(dp, process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
     const times = () => dp.evaluate(() => [...document.querySelectorAll('.col [data-drag-id]')].map((e) => e.dataset.dragId + '@' + (e.querySelector('.time')?.textContent.trim() || '')));
     const t0 = await times();

@@ -1,5 +1,6 @@
 // 延誤彈窗：電腦按延誤、手機往右滑 → 輸入分鐘數 → 時間軸顯示新時間、後面的行程跟著延後 → 重新打開還在 → 清除後恢復（班機和一般行程）
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
 (async () => {
@@ -33,7 +34,7 @@ const offline = require('./lib/offline.cjs');
         p.setDefaultTimeout(5000);
         p.on('pageerror', (e) => errs.push(kind + ': ' + e.message));
         await offline(p);
-        await p.goto(`${baseUrl}?layout=${kind}`);
+        await openTrip(p, `${baseUrl}?layout=${kind}`);
         const field = p.locator('input[aria-label="延誤時間"]:visible');
         const openDay = async (day) => {
             await p.locator('button', { hasText: day }).first().click();

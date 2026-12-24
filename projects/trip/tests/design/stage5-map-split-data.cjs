@@ -1,5 +1,6 @@
 // 驗證階段 5：地圖投影與外部連結、分帳與匯率更新、YAML / .ics / KML / AI 匯入匯出、唯讀權限保護。
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
 (async () => {
@@ -34,7 +35,7 @@ const offline = require('./lib/offline.cjs');
             });
         });
 
-        await page.goto(baseUrl + '?layout=desktop');
+        await openTrip(page, baseUrl + '?layout=desktop');
         await page.waitForTimeout(900);
 
         // Capture Yjs IndexedDB snapshot for read-only room test
@@ -307,7 +308,7 @@ const offline = require('./lib/offline.cjs');
         await offline(pCtx);
         const pPage = await pCtx.newPage();
         pPage.on('pageerror', (e) => errs.push('phone: ' + e.message));
-        await pPage.goto(baseUrl + '?layout=phone');
+        await openTrip(pPage, baseUrl + '?layout=phone');
         await pPage.waitForTimeout(900);
 
         await pPage.locator('nav.tabbar button[aria-label="地圖"]').dispatchEvent('click');

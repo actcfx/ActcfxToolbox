@@ -1,5 +1,6 @@
 // 驗證階段 4：純本機行程自動建房（決策 2）、貼上 Google Maps 網址解析、名稱搜尋建議自動帶入，以及 Google Routes 結構化轉乘明細
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -228,7 +229,7 @@ const { chromium } = require('playwright');
             return route.fulfill({ status: 404, body: 'not found' });
         });
 
-        await page.goto(baseUrl + '?layout=desktop');
+        await openTrip(page, baseUrl + '?layout=desktop');
         await page.waitForTimeout(800);
 
         // 1. 純本機行程在「加入行程」貼上 Google Maps 網址：自動建房（ensureRoom）+ 解析 + 自動填入表單與儲存至 Yjs
@@ -555,7 +556,7 @@ const { chromium } = require('playwright');
             }
             return route.fulfill({ status: 404, body: 'not found' });
         });
-        await pp.goto(baseUrl + '?layout=phone');
+        await openTrip(pp, baseUrl + '?layout=phone');
         await pp.waitForTimeout(700);
         await pp.locator('nav button', { hasText: '景點' }).click();
         await pp.waitForTimeout(400);

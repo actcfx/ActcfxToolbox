@@ -1,5 +1,6 @@
 // 景點池排序：拖起來就拿掉（原位不顯示放的位置）；之後放的位置在浮起來的卡片的中間經過別張卡片的中線時才換，不管滑鼠抓在卡片的哪裡
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
@@ -13,7 +14,7 @@ const { chromium } = require('playwright');
         // 每次都用新的瀏覽器資料：拖過的順序會存下來，不能影響下一次
         const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 } });
         const p = await ctx.newPage();
-        await p.goto(process.argv[2] + '?layout=desktop');
+        await openTrip(p, process.argv[2] + '?layout=desktop');
         await p.waitForTimeout(800);
         const a = await p.locator('.placelist [data-drag-id="合羽橋道具街"]').boundingBox();
         const x = a.x + 100;

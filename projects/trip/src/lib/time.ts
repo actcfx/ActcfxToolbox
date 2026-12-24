@@ -97,6 +97,21 @@ export function addDays(date: string, n: number): string {
     return t.toISOString().slice(0, 10);
 }
 
+/** 這台裝置的今天（往後 days 天）；不能用 toISOString，它是 UTC，台灣早上 8 點前會是前一天 */
+export function localDate(days = 0, now = new Date()): string {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 日期範圍："2027/03/01 – 03/05"，跨年時兩邊都寫年份 */
+export function formatDateRange(start: string | undefined, end: string | undefined): string {
+    if (!start) return "";
+    const a = start.replaceAll("-", "/");
+    if (!end || end === start) return a;
+    const b = end.replaceAll("-", "/");
+    return `${a} – ${a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b}`;
+}
+
 /** start 到 end 的每一天（含頭尾） */
 export function dateRange(start: string, end: string): string[] {
     const n = daysBetween(start, end);

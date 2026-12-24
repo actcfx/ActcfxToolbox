@@ -1,11 +1,12 @@
 // 卡片拖起來時，先在原位顯示放的位置（景點池、行程表）；沒移動就放開，放回原位
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     // 景點池：合羽橋道具街是第 3 張
     const pool = () => p.evaluate(() => [...document.querySelectorAll('.placelist > .pi')].map((e) => (e.querySelector('[data-drop-slot]') ? '[slot]' : e.querySelector('[data-drag-id]')?.dataset.dragId)));

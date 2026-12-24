@@ -1,5 +1,6 @@
 // 當天已有相同行程的提示、同地點不合併卡片並顯示不帶時間的虛線、手機從景點池拖過去後移出景點池、電腦與手機的複製卡片按鈕
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -9,7 +10,7 @@ const { chromium } = require('playwright');
     // 1. 電腦：加入當天已有的行程時提示、放開後不合併卡片且中間有虛線、複製行程與複製景點
     const dp = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
     dp.on('pageerror', (e) => errs.push(e.message));
-    await dp.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(dp, process.argv[2] + '?layout=desktop');
     await dp.waitForTimeout(800);
 
     // 1a. 從景點池拖 淺草寺 到 D1 的 淺草寺 下方
@@ -103,7 +104,7 @@ const { chromium } = require('playwright');
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

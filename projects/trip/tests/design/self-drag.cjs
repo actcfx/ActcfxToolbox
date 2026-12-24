@@ -1,11 +1,12 @@
 // 打開行程資訊時：其他行程還是可以拖；拖它自己時資訊先收起，放回行程表（同一天）後再打開；放進景點池就不打開
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const title = () => p.locator('.detail h2').first().textContent().catch(() => null);
     const drag = async (from, toY, check) => {

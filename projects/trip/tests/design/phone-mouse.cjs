@@ -1,11 +1,12 @@
 // 手機版面，用滑鼠拖（電腦瀏覽器把視窗縮窄，或 ?layout=phone）：行程卡、景點池的卡片能不能拖
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 402, height: 874 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=phone');
+    await openTrip(p, process.argv[2] + '?layout=phone');
     await p.waitForTimeout(800);
     const marker = () => p.evaluate(() => (() => { const m = document.querySelector('[data-drop-slot]'); return !!m && m.style.display !== 'none'; })());
     const drag = async (sel, dy, hold) => {

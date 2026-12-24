@@ -1,5 +1,6 @@
 // 手機：從景點池長按景點，拖到右邊緣停一下切到行程頁，手指不放開接著拖：選位置、拖到右邊緣換下一天、再拖回左邊緣換回來，放開加進那一天
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -7,7 +8,7 @@ const { chromium } = require('playwright');
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

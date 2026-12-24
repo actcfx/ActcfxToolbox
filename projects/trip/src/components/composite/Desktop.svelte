@@ -21,7 +21,6 @@
         TravelDetail,
         TravelEditor,
         TripCard,
-        TripListSheet,
     } from "../../design/ui";
     import { Splitter, loadRatio } from "@toolbox/shared/ui/desktop";
     import { ic, type IconName } from "@toolbox/shared/icons";
@@ -35,9 +34,8 @@
         canRedo,
         canUndo,
         changeLog,
-        createLocalTrip,
         deleteExpense,
-        deleteLocalTrip,
+        goHome,
         deleteTransfer,
         detailForTravel,
         delayDraft,
@@ -79,7 +77,6 @@
         setSettlementOptions,
         shareLinks,
         startShare,
-        switchTrip,
         syncPeers,
         syncStatus,
         withoutItem,
@@ -87,7 +84,6 @@
         shownPlaces,
         toPool,
         travelHint,
-        tripEntries,
         tripInfo,
         tripMembers,
         undo,
@@ -188,7 +184,7 @@
     );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
-    let activeModal = $state<"share" | "trips" | "history" | "data" | null>(null);
+    let activeModal = $state<"share" | "history" | "data" | null>(null);
 
     $effect(() => {
         if (days.length > 0 && day >= days.length) day = 0;
@@ -491,7 +487,7 @@
         canRedo={canRedo()}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onBack={() => (activeModal = "trips")}
+        onBack={() => goHome()}
         onShare={() => (activeModal = "share")}
         channel={appVersion.channel}
         versionTag={appVersion.tag}
@@ -710,13 +706,6 @@
             <div class="morebox">
                 <h2>設定與管理</h2>
                 <div class="morecards">
-                    <button type="button" class="morecard" onclick={() => (activeModal = "trips")}>
-                        <span class="mcmain">
-                            <strong>行程清單與切換</strong>
-                            <span>切換這台裝置上的行程，或建立空白與範例行程</span>
-                        </span>
-                        <span class="mchint">{tripEntries().length} 份</span>
-                    </button>
                     <button type="button" class="morecard" onclick={() => (activeModal = "share")}>
                         <span class="mcmain">
                             <strong>雲端同步與共用</strong>
@@ -786,7 +775,7 @@
 
 {#if activeModal}
     <ModalDialog
-        title={activeModal === "trips" ? "行程清單" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+        title={activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
         width={activeModal === "history" ? "540px" : activeModal === "data" ? "560px" : "480px"}
         onclose={() => (activeModal = null)}
     >
@@ -804,22 +793,6 @@
                 onSelectMember={setMe}
                 onSetNickname={setNickname}
                 onOpenHistory={() => (activeModal = "history")}
-            />
-        {:else if activeModal === "trips"}
-            <TripListSheet
-                entries={tripEntries()}
-                activeLocalId={curEntry?.localId ?? ""}
-                onSwitch={async (id) => {
-                    activeModal = null;
-                    await switchTrip(id);
-                }}
-                onCreate={async (opts) => {
-                    activeModal = null;
-                    await createLocalTrip(opts);
-                }}
-                onDelete={async (id) => {
-                    await deleteLocalTrip(id);
-                }}
             />
         {:else if activeModal === "data" && rawDoc}
             <DataSheet

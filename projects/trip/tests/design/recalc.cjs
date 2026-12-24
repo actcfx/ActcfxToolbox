@@ -1,5 +1,6 @@
 // 改變行程後重新計算交通和時間；手動調整過的時間、交通是固定的（藍色），交通沒跟著重算時旁邊出現提示；行程卡拖回景點池
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 (async () => {
     const out = process.argv[3];
@@ -9,7 +10,7 @@ const offline = require('./lib/offline.cjs');
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     p.on('pageerror', (e) => errs.push(e.message));
     await offline(p);
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     await p.locator('nav.dates button', { hasText: 'D3' }).click();
     await p.waitForTimeout(700);
@@ -77,7 +78,7 @@ const offline = require('./lib/offline.cjs');
     await offline(ctx);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
     const cdp = await ctx.newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

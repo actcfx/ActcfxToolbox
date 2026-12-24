@@ -46,7 +46,7 @@
 
 <TopBar {title} {phone} tabs={phone ? [] : tabs} badge={chBadge} badgeTitle={versionTag}>
     {#snippet leading()}
-        <IconButton icon={ic.back} label="回到行程清單" size={phone ? "lg" : "md"} onclick={onBack} />
+        <IconButton icon={ic.back} label="回到旅程清單" size={phone ? "lg" : "md"} onclick={onBack} />
     {/snippet}
     {#snippet status()}
         {#if onShare}

@@ -5,13 +5,14 @@
 //   4. 開啟動畫途中（100ms）輕點一下把手不觸發誤關，也不會卡在半路
 //   5. 快速往下甩動把手能順利關閉面板且無任何錯誤
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.goto(process.argv[2] + '?layout=phone');
+    await openTrip(page, process.argv[2] + '?layout=phone');
     await page.waitForTimeout(800);
 
     const cdp = await ctx.newCDPSession(page);

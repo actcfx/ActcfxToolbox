@@ -1,11 +1,12 @@
 // 資料驅動的景點池：拖到行程表時，景點池的放的位置要拿掉、卡片回來；行程卡拖進景點池時，景點池裡出現「+」的放的位置
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const b = await chromium.launch();
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(process.argv[2] + '?layout=desktop');
+    await openTrip(p, process.argv[2] + '?layout=desktop');
     await p.waitForTimeout(800);
     const pool = () => p.evaluate(() => [...document.querySelectorAll('.placelist > .pi')].map((e) => (e.querySelector('[data-drop-slot]') ? '[' + e.querySelector('[data-drop-slot]').dataset.mode + ']' : e.querySelector('[data-drag-id]')?.dataset.dragId)).join(' | '));
     // 1. 景點池的卡片拖到行程表
