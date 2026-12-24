@@ -57,7 +57,7 @@
                     {#if next}
                         {@const text = applied ? addMin(time, next) : "+" + next}
                         {#if ontoggle}
-                            <button type="button" class="new" title={applied ? "點一下換回原本的時間" : "點一下看延後的時間"} onclick={ontoggle}>{text}</button>
+                            <button type="button" class="new" class:phone title={applied ? "點一下換回原本的時間" : "點一下看延後的時間"} onclick={ontoggle}>{text}</button>
                         {:else}
                             <span class="new">{text}</span>
                         {/if}
@@ -117,8 +117,14 @@
     }
     @media (hover: hover) {
         button.new:hover {
-            color: color-mix(in srgb, var(--warn), var(--ink) 45%);
+            text-decoration: underline;
+            text-underline-offset: 4px;
         }
+    }
+    /* 手機沒有滑過，底線一直顯示（和時間軸一樣） */
+    button.new.phone {
+        text-decoration: underline;
+        text-underline-offset: 4px;
     }
     button.new:active {
         opacity: 0.6;

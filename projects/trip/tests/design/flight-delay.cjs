@@ -30,6 +30,7 @@ const offline = require('./lib/offline.cjs');
     async function run(kind, options) {
         const context = await browser.newContext(options);
         const p = await context.newPage();
+        p.setDefaultTimeout(5000);
         p.on('pageerror', (e) => errs.push(kind + ': ' + e.message));
         await offline(p);
         await p.goto(`${baseUrl}?layout=${kind}`);
@@ -105,11 +106,22 @@ const offline = require('./lib/offline.cjs');
         await open('ueno');
         await save('20');
         report(`${kind}: a new delay applies at once`, await wait(p, 'ueno', '09:20>09:40'), await times(p, 'ueno'));
+        // 底線：可以按的時間才有。電腦滑過時出現，手機一直顯示；班機延誤後的時間不能按，交通時間點了是打開詳情
+        const line = (loc) => loc.evaluate((el) => getComputedStyle(el).textDecorationLine);
+        const toggle = p.locator('[data-drag-id="ueno"] .warn').first();
+        await p.mouse.move(2, 2);
+        const idle = await line(toggle);
+        if (kind === 'desktop') await toggle.hover();
+        report(`${kind}: toggle times are underlined`, idle === (kind === 'phone' ? 'underline' : 'none') && (await line(toggle)) === 'underline', idle);
+        const travel = p.locator('.travel.can .total').first();
+        if (kind === 'desktop') await travel.hover();
+        report(`${kind}: travel time has no underline`, (await line(travel)) === 'none');
         report(`${kind}: booked item has no delay action`, (await p.locator('[data-drag-id="lunch"]').first().locator('xpath=..').locator('[aria-label="延誤行程"]').count()) === 0);
         await openDay('D5');
         await open('flight');
         await save('90');
         report(`${kind}: departure delay moves the airport time too`, await wait(p, 'flight', '10:00 11:00>12:30'), await times(p, 'flight'));
+        report(`${kind}: delayed flight time has no underline`, (await line(p.locator('[data-drag-id="flight"] .warn').first())) === 'none');
         // 電腦的總覽欄位窄，不放延誤按鈕：點卡片中間是打開行程資訊
         if (kind === 'desktop') {
             await openDay('總覽');

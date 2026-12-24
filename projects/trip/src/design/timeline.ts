@@ -53,7 +53,7 @@ export interface Row {
     // 預定的保留時間（分鐘）：晚到這麼多以內還來得及
     hold?: number;
     onWarn?: () => void;
-    // 按下 +N 會切換的那一組（同一個 key 的列一起切換，滑過時也一起變色）
+    // 按下 +N 會切換的那一組（同一個 key 的列一起切換，滑過時也一起出現底線）
     lateKey?: string;
     // 要比開始時間早多少分鐘到（提前到 + 排隊）：判斷預定趕不趕得上用
     lead?: number;
