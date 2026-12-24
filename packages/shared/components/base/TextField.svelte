@@ -16,6 +16,7 @@
     //     電腦可以直接打 20261221、1221 或 12/21，也可以按日曆圖示選；手機（phone）點一下開啟系統的日期選擇器。
     //     min、max 用 ISO 日期。
     //   type="code" 是程式碼（YAML）：等寬字體、不換行，名稱、字串、數值和註解有不同的顏色；高度是 rows 行，可以往下拉高。
+    //   type="password" 不顯示內容，瀏覽器可以記住並自動填入密碼。
     //   readonly 只能看和複製：點一下選取全部的字（例如共用連結）。
     //   英文非數字顯示「請輸入數字」，非英數輸入法顯示「請切換為英數輸入」。
     let {
@@ -48,7 +49,7 @@
         onkeydown,
     }: {
         value?: string;
-        type?: "text" | "search" | "time" | "date" | "number" | "textarea" | "code";
+        type?: "text" | "password" | "search" | "time" | "date" | "number" | "textarea" | "code";
         label: string;
         placeholder?: string;
         unit?: string;
@@ -170,7 +171,12 @@
             }
         });
         ro.observe(el);
-        return () => ro.disconnect();
+        // 字體載入後字的寬度會變，行數可能不同；欄位的寬度沒有變，所以要另外重算
+        document.fonts?.addEventListener("loadingdone", syncAreaHeight);
+        return () => {
+            ro.disconnect();
+            document.fonts?.removeEventListener("loadingdone", syncAreaHeight);
+        };
     });
 
     function classifyNumericWarn(raw: string, isComposing: boolean): "" | "ime" | "digit" {
@@ -575,6 +581,7 @@
                 {id}
                 {name}
                 type={htmlType}
+                autocomplete={type === "password" ? "current-password" : undefined}
                 aria-label={label}
                 aria-invalid={isInvalid || undefined}
                 placeholder={effectivePlaceholder}

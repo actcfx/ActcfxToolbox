@@ -1,0 +1,388 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { TripDoc } from "../src/lib/schema";
+import { LOCAL_ORIGIN, readDoc } from "../src/lib/ops";
+import { importPlain, indexIn, list, rootMap } from "../src/lib/ydoc";
+import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
+import { flightEmptyDraft } from "../src/design/itemPatch";
+import {
+    applyCreateStayInDoc,
+    applyDeleteStayInDoc,
+    applyUpdateStayInDoc,
+} from "../src/design/stayOps";
+import {
+    stayDateOptions,
+    stayEmptyDraft,
+    stayNightCount,
+    stayToDraft,
+    type StayEditorResult,
+} from "../src/design/stayPatch";
+import { buildDay } from "../src/design/timeline";
+
+function makeIdGen() {
+    let n = 0;
+    return (prefix: string) => `${prefix}-${++n}`;
+}
+
+function makeBlankThreeDayDoc(): Y.Doc {
+    const ydoc = new Y.Doc();
+    importPlain(ydoc, {
+        schemaVersion: 2,
+        trip: {
+            title: "京都三日遊",
+            start: "2027-04-01",
+            end: "2027-04-03",
+            timezone: "Asia/Tokyo",
+            currency: "JPY",
+            rates: {},
+            dayStart: "09:00",
+        },
+        members: [],
+        places: [],
+        pool: [],
+        stays: [],
+        bookings: [],
+        days: [
+            {
+                date: "2027-04-01",
+                items: [
+                    {
+                        id: "dep-fl",
+                        title: "關西機場第 1 航廈",
+                        flight: "depart",
+                        start: "18:00",
+                        duration: 0,
+                        leadTime: 150,
+                        category: "transport",
+                    },
+                ],
+            },
+            { date: "2027-04-02", items: [] },
+            { date: "2027-04-03", items: [] },
+        ],
+        expenses: [],
+        settlement: { currency: "JPY", byCurrency: false, paid: [] },
+    });
+    return ydoc;
+}
+
+describe("flight and stay helpers", () => {
+    it("creates expected flightEmptyDraft defaults for arrive and depart", () => {
+        const arr = flightEmptyDraft(0, "arrive");
+        expect(arr.mode).toBe("flight-create");
+        expect(arr.dayIndex).toBe(0);
+        expect(arr.flight).toBe("arrive");
+        expect(arr.start).toBe("12:00");
+        expect(arr.booked).toBe(true);
+        expect(arr.clearName).toBe("入關");
+        expect(arr.clearMin).toBe("60");
+        expect(arr.lead).toBe("150");
+
+        const dep = flightEmptyDraft(2, "depart");
+        expect(dep.mode).toBe("flight-create");
+        expect(dep.dayIndex).toBe(2);
+        expect(dep.flight).toBe("depart");
+        expect(dep.start).toBe("18:00");
+        expect(dep.booked).toBe(false);
+    });
+
+    it("computes stayEmptyDraft, stayToDraft, stayDateOptions, and stayNightCount", () => {
+        const days = [
+            { date: "2027-04-01" },
+            { date: "2027-04-02" },
+            { date: "2027-04-03" },
+        ];
+        expect(stayEmptyDraft(days, 0)).toMatchObject({
+            mode: "create",
+            checkInDate: "2027-04-01",
+            checkOutDate: "2027-04-02",
+            checkInTime: "15:00",
+            checkOutTime: "11:00",
+        });
+        expect(stayEmptyDraft(days, 2)).toMatchObject({
+            checkInDate: "2027-04-02",
+            checkOutDate: "2027-04-03",
+        });
+        expect(stayEmptyDraft([{ date: "2027-04-01" }], 0)).toMatchObject({
+            checkInDate: "2027-04-01",
+            checkOutDate: "2027-04-02",
+        });
+
+        const draft = stayToDraft(
+            {
+                id: "s_1",
+                place: "p_1",
+                checkIn: { date: "2027-04-01", time: "15:00" },
+                checkOut: { date: "2027-04-03", time: "10:00" },
+                plannedCheckIn: "14:00",
+                luggage: { before: true, after: false },
+            },
+            {
+                id: "p_1",
+                name: "京都站前飯店",
+                category: "hotel",
+                address: "京都府京都市下京區",
+                info: [{ k: "訂單", v: "KY-101" }],
+                tips: [{ kind: "reminder", text: "帶護照" }],
+            },
+        );
+        expect(draft.name).toBe("京都站前飯店");
+        expect(draft.luggageBefore).toBe(true);
+        expect(draft.luggageAfter).toBe(false);
+        expect(draft.info).toEqual([
+            { k: "地址", v: "京都府京都市下京區" },
+            { k: "訂單", v: "KY-101" },
+        ]);
+        expect(draft.notes).toEqual([{ kind: "remind", text: "帶護照" }]);
+
+        const oneDayOpts = stayDateOptions([{ n: "D1", label: "4/1（四）", date: "2027-04-01" }], "2027-04-01", "2027-04-02");
+        expect(oneDayOpts.checkIn).toHaveLength(1);
+        expect(oneDayOpts.checkOut.map((o) => o.value)).toEqual(["2027-04-01", "2027-04-02"]);
+
+        const outOfRangeOpts = stayDateOptions(
+            [
+                { n: "D1", label: "4/1（四）", date: "2027-04-01" },
+                { n: "D2", label: "4/2（五）", date: "2027-04-02" },
+            ],
+            "2027-03-31",
+            "2027-04-04",
+        );
+        expect(outOfRangeOpts.checkIn[0].value).toBe("2027-03-31");
+        expect(outOfRangeOpts.checkOut[outOfRangeOpts.checkOut.length - 1].value).toBe("2027-04-04");
+
+        expect(stayNightCount("2027-04-01", "2027-04-03")).toBe(2);
+        expect(stayNightCount("2027-04-02", "2027-04-02")).toBe(0);
+    });
+});
+
+describe("stayOps pure Yjs mutations", () => {
+    it("creates a multi-night stay with only checkin item and renders morning/evening anchors", () => {
+        const ydoc = makeBlankThreeDayDoc();
+        const idGen = makeIdGen();
+        const res: StayEditorResult = {
+            name: "河原町飯店",
+            checkInDate: "2027-04-01",
+            checkInTime: "15:00",
+            checkOutDate: "2027-04-03",
+            checkOutTime: "11:00",
+            plannedCheckIn: "14:30",
+            plannedCheckOut: "",
+            luggageBefore: true,
+            luggageAfter: false,
+            info: [{ k: "地址", v: "京都市中京區" }],
+            notes: [],
+        };
+
+        const mut = applyCreateStayInDoc(ydoc, res, idGen);
+        const doc = readDoc(ydoc);
+        expect(TripDoc.safeParse(doc).success).toBe(true);
+        expect(doc.stays).toHaveLength(1);
+        expect(doc.stays[0].id).toBe(mut.stayId);
+        expect(doc.places.find((p) => p.id === doc.stays[0].place)).toMatchObject({
+            name: "河原町飯店",
+            category: "hotel",
+            address: "京都市中京區",
+        });
+
+        // 入住項目排在起飛班機之前，且不會建立重複的 kind: "checkout" 項目
+        expect(doc.days[0].items.map((x) => x.kind ?? x.flight)).toEqual(["checkin", "depart"]);
+        const allCheckouts = doc.days.flatMap((d) => d.items.filter((x) => x.kind === "checkout"));
+        expect(allCheckouts).toHaveLength(0);
+
+        const view = docToDesignView(doc);
+        expect(view.days[0].back?.name).toBe("河原町飯店");
+        expect(view.days[1].start?.name).toBe("河原町飯店");
+        expect(view.days[1].back?.name).toBe("河原町飯店");
+        expect(view.days[2].start?.name).toBe("河原町飯店");
+
+        const d2Blocks = buildDay(view.days[1], () => () => {}, { late: {}, toggleLate: () => {} }, false).blocks;
+        const d3Blocks = buildDay(view.days[2], () => () => {}, { late: {}, toggleLate: () => {} }, true).blocks;
+        expect(d2Blocks[0].rows[0].name).toBe("河原町飯店");
+        expect(d2Blocks[0].rows[0].meta).toContain("出發");
+        expect(d3Blocks[0].rows[0].name).toBe("河原町飯店");
+        expect(d3Blocks[0].rows[0].meta).toContain("退房");
+        expect(d3Blocks[0].rows[1].name).toBe("辦理退房 15 分");
+    });
+
+    it("updates stay hotel name/dates, resets unpinned travels, and keeps pinned back travel", () => {
+        const ydoc = new Y.Doc();
+        importPlain(ydoc, designSampleDoc());
+        const idGen = makeIdGen();
+
+        // 將 D1 回飯店交通設為手動鎖定
+        const day0 = list(rootMap(ydoc), "days").get(0);
+        const origBack = day0.get("back") as Record<string, unknown>;
+        day0.set("back", {
+            ...origBack,
+            travel: { mode: "transit", minutes: 42, pinned: true, key: "東京晴空塔→淺草站前飯店" },
+        });
+
+        const mut = applyUpdateStayInDoc(
+            ydoc,
+            "s1",
+            {
+                name: "淺草雷門新飯店",
+                checkInDate: "2027-03-02",
+                checkInTime: "15:00",
+                checkOutDate: "2027-03-03",
+                checkOutTime: "10:00",
+                plannedCheckIn: "14:00",
+                plannedCheckOut: "",
+                luggageBefore: true,
+                luggageAfter: true,
+                info: [{ k: "地址", v: "東京都台東區雷門 1-2-3" }],
+                notes: [],
+            },
+            idGen,
+        );
+        expect(mut).not.toBeNull();
+        expect(mut?.touchedDays).toEqual([0, 1, 2]);
+
+        const doc = readDoc(ydoc);
+        // s1 改為 D2 入住：D1 原本的 in1 移至 D2，D1 back 清除，D2/D3 改顯示新飯店
+        expect(doc.days[0].items.some((x) => x.stay === "s1")).toBe(false);
+        expect(doc.days[0].back).toBeUndefined();
+        const movedIn = doc.days[1].items.find((x) => x.stay === "s1" && x.kind === "checkin");
+        expect(movedIn).toBeDefined();
+        expect(doc.days[1].startPlace).toBeUndefined();
+        expect(doc.days[1].back?.place).toBe(doc.stays.find((s) => s.id === "s1")?.place);
+        // D2 back 原本未鎖定，更新地點後應重設掉舊 minutes
+        expect(doc.days[1].back?.travel?.minutes).toBeUndefined();
+
+        const view = docToDesignView(doc);
+        expect(view.days[1].start).toBeUndefined();
+        expect(view.days[1].back?.name).toBe("淺草雷門新飯店");
+        expect(view.days[2].start?.name).toBe("淺草雷門新飯店");
+        expect(view.days[2].start?.time).toBe("10:00");
+        // 驗證未更動日期的情況下，手動鎖定的 back.travel 會被保留
+        const ydoc2 = new Y.Doc();
+        importPlain(ydoc2, designSampleDoc());
+        const d0 = list(rootMap(ydoc2), "days").get(0);
+        const ob = d0.get("back") as Record<string, unknown>;
+        d0.set("back", {
+            ...ob,
+            travel: { mode: "transit", minutes: 42, pinned: true, key: "東京晴空塔→淺草站前飯店" },
+        });
+        applyUpdateStayInDoc(
+            ydoc2,
+            "s1",
+            {
+                name: "淺草雷門新飯店",
+                checkInDate: "2027-03-01",
+                checkInTime: "15:00",
+                checkOutDate: "2027-03-03",
+                checkOutTime: "11:00",
+                plannedCheckIn: "14:00",
+                plannedCheckOut: "11:00",
+                luggageBefore: true,
+                luggageAfter: true,
+                info: [{ k: "地址", v: "東京都台東區雷門 1-2-3" }],
+                notes: [],
+            },
+            makeIdGen(),
+        );
+        const doc2 = readDoc(ydoc2);
+        expect(doc2.days[0].back?.travel?.pinned).toBe(true);
+        expect(doc2.days[0].back?.travel?.minutes).toBe(42);
+    });
+
+    it("deletes stay, checkin item, and stale day-level hotel references", () => {
+        const ydoc = new Y.Doc();
+        importPlain(ydoc, designSampleDoc());
+        const mut = applyDeleteStayInDoc(ydoc, "s1");
+        expect(mut?.stayId).toBe("s1");
+
+        const doc = readDoc(ydoc);
+        expect(doc.stays.some((s) => s.id === "s1")).toBe(false);
+        expect(doc.days.flatMap((d) => d.items).some((x) => x.stay === "s1")).toBe(false);
+        expect(doc.days[0].back).toBeUndefined();
+        expect(doc.days[1].startPlace).toBeUndefined();
+        expect(doc.days[1].back).toBeUndefined();
+        expect(doc.days[2].startPlace).toBeUndefined();
+
+        const view = docToDesignView(doc);
+        expect(view.days[0].back).toBeUndefined();
+        expect(view.days[1].start).toBeUndefined();
+        expect(view.days[1].back).toBeUndefined();
+        expect(view.days[2].start).toBeUndefined();
+    });
+
+    it("supports single-step UndoManager undo/redo for create, update, and delete stay", () => {
+        const ydoc = makeBlankThreeDayDoc();
+        const um = new Y.UndoManager([rootMap(ydoc)], { trackedOrigins: new Set([LOCAL_ORIGIN]) });
+        const idGen = makeIdGen();
+
+        let createdId = "";
+        ydoc.transact(() => {
+            createdId = applyCreateStayInDoc(
+                ydoc,
+                {
+                    name: "測試飯店",
+                    checkInDate: "2027-04-01",
+                    checkInTime: "15:00",
+                    checkOutDate: "2027-04-03",
+                    checkOutTime: "11:00",
+                    plannedCheckIn: "",
+                    plannedCheckOut: "",
+                    luggageBefore: false,
+                    luggageAfter: false,
+                    info: [],
+                    notes: [],
+                },
+                idGen,
+            ).stayId;
+        }, LOCAL_ORIGIN);
+        um.stopCapturing();
+        expect(readDoc(ydoc).stays).toHaveLength(1);
+        expect(readDoc(ydoc).days[0].items.some((x) => x.kind === "checkin")).toBe(true);
+
+        um.undo();
+        expect(readDoc(ydoc).stays).toHaveLength(0);
+        expect(readDoc(ydoc).days[0].items.some((x) => x.kind === "checkin")).toBe(false);
+
+        um.redo();
+        expect(readDoc(ydoc).stays).toHaveLength(1);
+        expect(readDoc(ydoc).stays[0].id).toBe(createdId);
+        expect(readDoc(ydoc).days[0].items.some((x) => x.kind === "checkin")).toBe(true);
+
+        // Update 1-step undo/redo
+        ydoc.transact(() => {
+            applyUpdateStayInDoc(
+                ydoc,
+                createdId,
+                {
+                    name: "更新後飯店",
+                    checkInDate: "2027-04-01",
+                    checkInTime: "16:00",
+                    checkOutDate: "2027-04-02",
+                    checkOutTime: "10:00",
+                    plannedCheckIn: "",
+                    plannedCheckOut: "",
+                    luggageBefore: true,
+                    luggageAfter: false,
+                    info: [],
+                    notes: [],
+                },
+                idGen,
+            );
+        }, LOCAL_ORIGIN);
+        um.stopCapturing();
+        expect(readDoc(ydoc).stays[0].checkOut.date).toBe("2027-04-02");
+
+        um.undo();
+        expect(readDoc(ydoc).stays[0].checkOut.date).toBe("2027-04-03");
+        um.redo();
+        expect(readDoc(ydoc).stays[0].checkOut.date).toBe("2027-04-02");
+
+        // Delete 1-step undo/redo
+        ydoc.transact(() => {
+            applyDeleteStayInDoc(ydoc, createdId);
+        }, LOCAL_ORIGIN);
+        um.stopCapturing();
+        expect(readDoc(ydoc).stays).toHaveLength(0);
+
+        um.undo();
+        expect(readDoc(ydoc).stays).toHaveLength(1);
+        expect(indexIn(list(rootMap(ydoc), "stays"), createdId)).toBe(0);
+    });
+});

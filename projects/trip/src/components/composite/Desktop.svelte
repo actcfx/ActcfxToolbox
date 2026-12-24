@@ -1,5 +1,6 @@
 <script lang="ts">
     import {
+        AddMenuButton,
         Button,
         DataSheet,
         DateStrip,
@@ -15,6 +16,8 @@
         Segmented,
         ShareSheet,
         SplitPanel,
+        StayEditor,
+        StaySheet,
         TextField,
         TimelineBlock,
         TopBar,
@@ -34,7 +37,9 @@
         canRedo,
         canUndo,
         changeLog,
+        createStay,
         deleteExpense,
+        deleteStay,
         goHome,
         deleteTransfer,
         detailForTravel,
@@ -87,6 +92,7 @@
         tripInfo,
         tripMembers,
         undo,
+        updateStay,
         updateTripRate,
         whoName,
     } from "../../design/order.svelte";
@@ -184,7 +190,8 @@
     );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
-    let activeModal = $state<"share" | "history" | "data" | null>(null);
+    const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
+    let activeModal = $state<"stays" | "share" | "history" | "data" | null>(null);
 
     $effect(() => {
         if (days.length > 0 && day >= days.length) day = 0;
@@ -262,11 +269,12 @@
         },
     });
     const {
-        openCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
+        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
+    const stayDraft = $derived(edit.stayDraft);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
     const travelDetail = $derived.by(() => (travelSel ? detailForTravel(travelSel.di, travelSel.id) : null));
@@ -552,7 +560,13 @@
                                     <div class="title"><span class="dx">{cur.n}</span><h2>{cur.label}</h2></div>
                                     <MetaLine items={statsOf(cur, late, clockText)} gap={12} />
                                 </div>
-                                {#if !ro}<Button size="sm" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
+                                {#if !ro}
+                                    <AddMenuButton
+                                        onAddItem={() => openCreate(safeDay)}
+                                        onAddFlight={() => openFlightCreate(safeDay)}
+                                        onAddStay={() => openStayCreate(safeDay)}
+                                    />
+                                {/if}
                             </div>
                             <!-- 打開行程資訊時，點行程表的空白處（卡片之間、兩旁、標題列）就關掉；點到卡片或交通不會關 -->
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -587,6 +601,19 @@
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                                        {/key}
+                                    </div>
+                                {:else if stayDraft}
+                                    <div class="detailscroll editorscroll">
+                                        {#key editKey}
+                                            <StayEditor
+                                                draft={stayDraft}
+                                                days={stayDays}
+                                                onsave={saveStayCreate}
+                                                oncancel={cancelEdit}
+                                                onPlaceSearch={searchPlaces}
+                                                onPlaceResolve={resolvePlace}
+                                            />
                                         {/key}
                                     </div>
                                 {:else if editDraft}
@@ -630,7 +657,7 @@
                                     <MapView dataset={dayMapData} pins={pinsFull} route={routeFull} onSelect={selectMapStop} />
                                 {/if}
                             </div>
-                        {:else if sel || travelDetail || editDraft || travelDraft}
+                        {:else if sel || travelDetail || editDraft || stayDraft || travelDraft}
                             <!-- 畫面太窄，地圖收起來了：詳細資訊與編輯改為右側浮窗（和總覽一樣） -->
                             {@render popover()}
                         {/if}
@@ -646,7 +673,13 @@
                             </div>
                             <!-- 總覽也可以加入行程 -->
                             <div class="ovtools">
-                                {#if !ro}<Button size="sm" label="＋ 加入行程" onclick={() => openCreate(safeDay)} />{/if}
+                                {#if !ro}
+                                    <AddMenuButton
+                                        onAddItem={() => openCreate(safeDay)}
+                                        onAddFlight={() => openFlightCreate(safeDay)}
+                                        onAddStay={() => openStayCreate(safeDay)}
+                                    />
+                                {/if}
                                 <Segmented width="160px" options={[{ label: "行程", on: ovMode === "list", pick: () => (ovMode = "list") }, { label: "地圖", on: ovMode === "map", pick: () => (ovMode = "map") }]} />
                             </div>
                         </div>
@@ -683,7 +716,7 @@
                                         {/each}
                                     </div>
                                 </div>
-                                {#if sel || travelDetail || editDraft || travelDraft}{@render popover()}{/if}
+                                {#if sel || travelDetail || editDraft || stayDraft || travelDraft}{@render popover()}{/if}
                             </div>
                         {:else}
                             <div class="ovmap">
@@ -706,6 +739,13 @@
             <div class="morebox">
                 <h2>設定與管理</h2>
                 <div class="morecards">
+                    <button type="button" class="morecard" onclick={() => (activeModal = "stays")}>
+                        <span class="mcmain">
+                            <strong>住宿管理</strong>
+                            <span>查看所有飯店、檢查缺漏或重疊日期，並新增或修改住宿</span>
+                        </span>
+                        <span class="mchint">{rawDoc?.stays.length ?? 0} 間</span>
+                    </button>
                     <button type="button" class="morecard" onclick={() => (activeModal = "share")}>
                         <span class="mcmain">
                             <strong>雲端同步與共用</strong>
@@ -775,11 +815,22 @@
 
 {#if activeModal}
     <ModalDialog
-        title={activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
-        width={activeModal === "history" ? "540px" : activeModal === "data" ? "560px" : "480px"}
+        title={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+        width={activeModal === "history" ? "540px" : activeModal === "data" ? "560px" : activeModal === "stays" ? "520px" : "480px"}
         onclose={() => (activeModal = null)}
     >
-        {#if activeModal === "share"}
+        {#if activeModal === "stays" && rawDoc}
+            <StaySheet
+                doc={rawDoc}
+                days={stayDays}
+                readonly={ro}
+                onCreate={createStay}
+                onUpdate={updateStay}
+                onDelete={deleteStay}
+                onPlaceSearch={searchPlaces}
+                onPlaceResolve={resolvePlace}
+            />
+        {:else if activeModal === "share"}
             <ShareSheet
                 status={curSync}
                 shared={curShared}
@@ -834,12 +885,25 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                {/key}
+            </div>
+        {:else if stayDraft}
+            <div class="detailscroll editorscroll">
+                {#key editKey}
+                    <StayEditor
+                        draft={stayDraft}
+                        days={stayDays}
+                        onsave={saveStayCreate}
+                        oncancel={cancelEdit}
+                        onPlaceSearch={searchPlaces}
+                        onPlaceResolve={resolvePlace}
+                    />
                 {/key}
             </div>
         {:else if editDraft}

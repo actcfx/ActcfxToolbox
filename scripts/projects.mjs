@@ -3,7 +3,8 @@
 // Contract for every project, whatever tool it uses:
 // - `npm run build` in its folder writes static files to its own dist/
 // - the files expect to be served at /<slug>/
-// - `npm run dev -- --port <n>` in its folder starts a dev server that serves /<slug>/ (used by the hub's npm run dev)
+// - `npm run dev -- --port <n> --host 127.0.0.1` in its folder starts a dev server whose URLs all start with /<slug>/
+//   (used by the hub's npm run dev)
 import { readdirSync, existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";

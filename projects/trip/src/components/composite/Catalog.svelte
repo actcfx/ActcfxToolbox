@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import {
-        Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
+        AddMenuButton, Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
         TimelineRow, TopBar, TravelDetail, TravelEditor, TripCard,
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
@@ -435,6 +435,16 @@
                         {/if}
                     </div>
                 </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="AddMenuButton">
+            <h3 class="catalog-h3">加入行程選單 AddMenuButton</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/AddMenuButton.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、班機或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
+            <div class="grid two">
+                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></Spec>
+                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></div></Spec>
             </div>
         </section>
 

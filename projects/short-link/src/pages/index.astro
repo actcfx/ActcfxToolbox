@@ -1,0 +1,35 @@
+---
+// 短網址：/short-link/。要先輸入密碼才能讀取資料，所以只在瀏覽器執行。
+import PageMeta from "@toolbox/shared/PageMeta.astro";
+import ShortLinkApp from "../components/composite/ShortLinkApp.svelte";
+import meta from "../../project.json";
+import "@fontsource-variable/m-plus-2";
+import "@toolbox/shared/tokens.css";
+---
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark) and (max-width: 760px)" />
+        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        <meta name="robots" content="noindex" />
+        <title>{meta.title}</title>
+        <PageMeta title={meta.title} description={meta.description} image="/og/site.png" />
+        <!-- 第一次繪製前套用主題，避免畫面閃一下淺色 -->
+        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+    </head>
+    <body>
+        <ShortLinkApp client:only="svelte" />
+        <noscript><p style="padding: var(--space-4)">這個頁面需要 JavaScript。</p></noscript>
+    </body>
+</html>
+
+<style is:global>
+    /* tokens.css 把 body 設成 height: 100%，頂欄的 sticky 會在第一個畫面高度後失效 */
+    body {
+        height: auto;
+        min-height: 100%;
+    }
+</style>

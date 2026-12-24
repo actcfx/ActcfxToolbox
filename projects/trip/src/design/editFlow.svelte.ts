@@ -5,14 +5,18 @@ import {
     autoCalcTravel,
     createItem,
     createPoolPlace,
+    createStay,
     draftForCreate,
+    draftForFlightCreate,
     draftForItem,
     draftForPart,
     draftForPoolCreate,
     draftForPoolEdit,
+    draftForStayCreate,
     draftForTravel,
     isReadOnly,
     keepItem,
+    rawTripDoc,
     removePlace,
     resetTravel,
     shownPlaces,
@@ -24,10 +28,13 @@ import {
     updatePoolPlace,
     updateTravel,
 } from "./order.svelte";
+import type { StayEditorResult } from "./stayPatch";
 import type { TravelEditorResult, TravelMode } from "./travelPatch";
 
 export type EditTarget =
     | { kind: "create"; di: number }
+    | { kind: "flight-create"; di: number }
+    | { kind: "stay-create"; di: number }
     | { kind: "item"; di: number; id: string; returnDetail: boolean }
     // 從資訊直接編輯一個子行程或備案；index 是 null 時是新增
     | { kind: "part"; di: number; id: string; part: PartKind; index: number | null }
@@ -59,6 +66,8 @@ export function createEditFlow(panel: EditPanel) {
         switch (target?.kind) {
             case "create":
                 return draftForCreate(target.di);
+            case "flight-create":
+                return draftForFlightCreate(target.di);
             case "item":
                 return draftForItem(target.di, target.id);
             case "part":
@@ -71,12 +80,16 @@ export function createEditFlow(panel: EditPanel) {
                 return null;
         }
     });
+    const stayDraft = $derived(target?.kind === "stay-create" ? draftForStayCreate(target.di) : null);
     const travelDraft = $derived(target?.kind === "travel" ? draftForTravel(target.di, target.id) : null);
     // 換成編輯另一個東西時，表單要重新建立
     const key = $derived.by(() => {
         switch (target?.kind) {
             case "create":
                 return "create:" + target.di;
+            case "flight-create":
+            case "stay-create":
+                return target.kind + ":" + target.di;
             case "item":
                 return "edit:" + target.di + ":" + target.id;
             case "part":
@@ -91,6 +104,15 @@ export function createEditFlow(panel: EditPanel) {
                 return "";
         }
     });
+
+    function openNew(kind: "create" | "flight-create" | "stay-create", di: number): void {
+        if (isReadOnly()) return;
+        panel.beforeOpen();
+        panel.day = di;
+        panel.item = "";
+        panel.travel = null;
+        target = { kind, di };
+    }
 
     function openPool(next: EditTarget): void {
         if (isReadOnly()) return;
@@ -116,6 +138,9 @@ export function createEditFlow(panel: EditPanel) {
         get draft() {
             return draft;
         },
+        get stayDraft() {
+            return stayDraft;
+        },
         get travelDraft() {
             return travelDraft;
         },
@@ -131,14 +156,9 @@ export function createEditFlow(panel: EditPanel) {
             if ((target?.kind === "item" || target?.kind === "part" || target?.kind === "travel") && target.id === id) target = null;
         },
 
-        openCreate(di: number): void {
-            if (isReadOnly()) return;
-            panel.beforeOpen();
-            panel.day = di;
-            panel.item = "";
-            panel.travel = null;
-            target = { kind: "create", di };
-        },
+        openCreate: (di: number) => openNew("create", di),
+        openFlightCreate: (di: number) => openNew("flight-create", di),
+        openStayCreate: (di: number) => openNew("stay-create", di),
         openEdit(di: number, id: string, returnDetail: boolean): void {
             if (isReadOnly()) return;
             panel.beforeOpen();
@@ -167,7 +187,7 @@ export function createEditFlow(panel: EditPanel) {
         openPoolEdit: (id: string) => openPool({ kind: "pool-edit", id }),
 
         saveEdit(res: ItemEditorResult): void {
-            if (!target || target.kind === "travel") return;
+            if (!target || target.kind === "travel" || target.kind === "stay-create") return;
             const cur = target;
             target = null;
             if (cur.kind === "pool-create") {
@@ -178,7 +198,7 @@ export function createEditFlow(panel: EditPanel) {
                 updatePoolPlace(cur.id, res);
                 return;
             }
-            if (cur.kind === "create") {
+            if (cur.kind === "create" || cur.kind === "flight-create") {
                 createItem(res);
                 panel.day = res.dayIndex;
                 panel.item = "";
@@ -197,6 +217,14 @@ export function createEditFlow(panel: EditPanel) {
                 panel.day = res.dayIndex;
             }
             panel.item = returnDetail ? id : "";
+        },
+        saveStayCreate(res: StayEditorResult): void {
+            if (target?.kind !== "stay-create") return;
+            target = null;
+            createStay(res);
+            // 跳到入住的那一天
+            const di = rawTripDoc()?.days.findIndex((d) => d.date === res.checkInDate) ?? -1;
+            if (di >= 0) panel.day = di;
         },
         saveTravelEdit: (res: TravelEditorResult) => finishTravel((di, id) => updateTravel(di, id, res)),
         autoCalcTravelEdit: (mode: Exclude<TravelMode, "飛機">) =>

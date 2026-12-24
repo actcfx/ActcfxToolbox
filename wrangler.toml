@@ -5,25 +5,34 @@ name = "actcfxtoolbox"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 
-# 本機單獨執行 npx wrangler dev 時的埠號（npm run dev 也從這裡開始，被占用時往後找）
+# 本機單獨執行 npx wrangler dev 時的埠號（npm run dev 用 package.json 的 devApiPort）
 [dev]
 port = 3999
 
-# 靜態檔案；/<slug>/api/* 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
+# 靜態檔案；/<slug>/api/* 和短網址 /s/<代碼> 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*"]
+run_worker_first = ["/*/api/*", "/s/*"]
 
 # 旅遊行程規劃（projects/trip/）：每份行程是一個 Durable Object，資料存在它自己的 SQLite
 [[durable_objects.bindings]]
 name = "TripRoom"
 class_name = "TripRoom"
 
+# 短網址和分享的題目（projects/short-link/）：全部存在同一個 Durable Object
+[[durable_objects.bindings]]
+name = "LinkStore"
+class_name = "LinkStore"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TripRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LinkStore"]
 
 # ── alpha 版：另一個 Worker（actcfxtoolbox-alpha），由 alpha branch 部署 ──
 # Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 alpha，
@@ -37,21 +46,31 @@ name = "actcfxtoolbox-alpha"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*"]
+run_worker_first = ["/*/api/*", "/s/*"]
 
 [[env.alpha.durable_objects.bindings]]
 name = "TripRoom"
 class_name = "TripRoom"
 
+[[env.alpha.durable_objects.bindings]]
+name = "LinkStore"
+class_name = "LinkStore"
+
 [[env.alpha.migrations]]
 tag = "v1"
 new_sqlite_classes = ["TripRoom"]
+
+[[env.alpha.migrations]]
+tag = "v2"
+new_sqlite_classes = ["LinkStore"]
 
 # 祕密值（不要寫在這裡）：
 # npx wrangler secret put GOOGLE_MAPS_SERVER_KEY   ← Google Routes API 與 Places API (New) 用的伺服器端 key
 # npx wrangler secret put GOOGLE_MAPS_SERVER_KEY --env alpha   ← alpha 版要另外設定一次
 # npx wrangler secret put NAVITIME_RAPIDAPI_KEY   ← 日本大眾運輸備援（NAVITIME Route totalnavi RapidAPI key）
 # npx wrangler secret put NAVITIME_RAPIDAPI_KEY --env alpha   ← alpha 版要另外設定一次
+# npx wrangler secret put SHORT_LINK_PASSWORD   ← 建立短網址用的密碼，請用很長的隨機文字
+# npx wrangler secret put SHORT_LINK_PASSWORD --env alpha   ← alpha 版要另外設定一次
 # 本機開發放在根目錄的 .dev.vars（不進 git），格式：GOOGLE_MAPS_SERVER_KEY=...、NAVITIME_RAPIDAPI_KEY=...
 
 # ── 其他專案需要儲存資料時再打開（見 docs/USAGE.md）──

@@ -16,6 +16,9 @@ export { default as TimelineBlock } from "../../components/composite/TimelineBlo
 export { default as ItemDetail } from "../../components/composite/ItemDetail.svelte";
 export { default as DelayDialog } from "../../components/composite/DelayDialog.svelte";
 export { default as ItemEditor } from "../../components/composite/ItemEditor.svelte";
+export { default as AddMenuButton } from "../../components/composite/AddMenuButton.svelte";
+export { default as StayEditor } from "../../components/composite/StayEditor.svelte";
+export { default as StaySheet } from "../../components/composite/StaySheet.svelte";
 export { default as TravelDetail } from "../../components/composite/TravelDetail.svelte";
 export { default as TravelEditor } from "../../components/composite/TravelEditor.svelte";
 export { ModalDialog } from "@toolbox/shared/ui/desktop";

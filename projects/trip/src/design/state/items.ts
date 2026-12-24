@@ -5,7 +5,7 @@ import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import { addMin } from "../timeline";
 import {
-    backupToDraft, detailToDraftParts, emptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft, resultToBackupDraft,
+    backupToDraft, detailToDraftParts, emptyDraft, flightEmptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft, resultToBackupDraft,
     resultToSubDraft, subToDraft,
 } from "../itemPatch";
 import { editorPartsToSchema, endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
@@ -114,6 +114,14 @@ function insertIndexBeforeDepart(di: number, isDepart = false): number {
     return dep === -1 ? items.length : dep;
 }
 
+/** 新增行程的位置：降落排在當天最前面（已有的降落班機之後），起飛排在最後，其他的排在起飛班機之前 */
+function insertIndexForCreate(di: number, flight?: "arrive" | "depart"): number {
+    if (flight !== "arrive") return insertIndexBeforeDepart(di, flight === "depart");
+    const items = shownDays()[di]?.items ?? [];
+    const at = items.findIndex((x) => x.flight !== "arrive");
+    return at === -1 ? items.length : at;
+}
+
 export function autoStartOf(di: number, id?: string): string {
     const d = shownDays()[di];
     if (!d) return "09:00";
@@ -151,6 +159,10 @@ export function draftForItem(di: number, id: string): ItemEditorDraft | null {
 
 export function draftForCreate(di: number): ItemEditorDraft {
     return emptyDraft(di, autoStartOf(di));
+}
+
+export function draftForFlightCreate(di: number): ItemEditorDraft {
+    return flightEmptyDraft(di);
 }
 
 export function updateItem(di: number, id: string, res: ItemEditorResult): string {
@@ -350,12 +362,12 @@ export function createItem(res: ItemEditorResult): string {
     const { store } = ref;
     const effStart = autoStartOf(di);
     const patch = stripNulls(itemResultToDocPatch(null, "", res, effStart));
-    const at = insertIndexBeforeDepart(di, res.flight === "depart");
+    const at = insertIndexForCreate(di, res.flight);
     const pairsToClear: [string, string][] = [];
 
-    store.transact(`新增行程「${res.name.trim()}」`, () => {
+    store.transact(`${res.flight ? "新增班機" : "新增行程"}「${res.name.trim()}」`, () => {
         if (res.place) {
-            const pid = upsertResolvedPlace(store, res.place);
+            const pid = upsertResolvedPlace(store, res.place, res.flight ? { category: "transport" } : undefined);
             patch.place = pid;
             if (res.name.trim() === res.place.name) delete patch.title;
         }

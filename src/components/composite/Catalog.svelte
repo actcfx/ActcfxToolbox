@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import {
-        Avatar, Button, ChoiceChip, FilterGroup, type FilterOption, GlassSurface, HoldTarget, Icon,
+        Avatar, Button, ChoiceChip, ChoiceRow, FilterGroup, type FilterOption, GlassSurface, HoldTarget, Icon,
         IconButton, ListRow, MetaLine, NavBar, RowActions, Segmented, SelectField, Tag, TextField, ThemeToggle, TopBar,
     } from "@toolbox/shared/ui";
     import { BottomSheet, SwipeRow } from "@toolbox/shared/ui/phone";
@@ -75,6 +75,8 @@
     let seg = $state("list");
     // 元件目錄的示範都可以操作（不跳轉、不彈出）：選項點了會切換，目標格滑鼠移上去會開始停留進度
     let chipOn = $state([false, true, false, true, true, true]);
+    let rowPick = $state(0);
+    let rowPicks = $state([true, false, true]);
     let holdHover = $state([false, false]);
     let nav = $state("trip");
     let tab = $state("trip");
@@ -289,6 +291,35 @@ days:
                 </div>
             </section>
 
+            <section class="card" data-comp="ChoiceRow">
+                <h3 class="catalog-h3">選項列 ChoiceRow</h3>
+                <p class="catalog-file"><code>packages/shared/components/base/ChoiceRow.svelte</code></p>
+                <p class="catalog-p">整列都可以點的單選或多選，內容可以放數學式和程式碼。選中的再按一次會取消。</p>
+                <div class="specs">
+                    <Spec name="ChoiceRow" wide>
+                        <div class="choices" role="radiogroup" aria-label="單選示範">
+                            {#each ["一個 generator", "兩個 generator", "沒有 generator"] as t, i (t)}<ChoiceRow name="demo-radio" checked={rowPick === i} onpick={() => (rowPick = rowPick === i ? -1 : i)}>{t}</ChoiceRow>{/each}
+                        </div>
+                    </Spec>
+                    <Spec name="ChoiceRow" variant={'type="checkbox"'} wide>
+                        <div class="choices" role="group" aria-label="多選示範">
+                            {#each ["交換律", "結合律", "有 identity"] as t, i (t)}<ChoiceRow type="checkbox" name="demo-check" checked={rowPicks[i]} onpick={() => (rowPicks[i] = !rowPicks[i])}>{t}</ChoiceRow>{/each}
+                        </div>
+                    </Spec>
+                    <Spec name="ChoiceRow" variant="disabled" wide>
+                        <div class="choices"><ChoiceRow name="demo-disabled" checked disabled>停用</ChoiceRow></div>
+                    </Spec>
+                    <Spec name="ChoiceRow" variant="result" note="批改後不能修改" wide>
+                        <div class="choices" role="group" aria-label="批改結果示範">
+                            <ChoiceRow type="checkbox" name="demo-result" checked result="right"><span class="result">right：選對<span role="img" aria-label="正確答案"><Icon d={ic.check} size={20} /></span></span></ChoiceRow>
+                            <ChoiceRow type="checkbox" name="demo-result" checked result="wrong"><span class="result">wrong：選錯<span role="img" aria-label="選錯"><Icon d={ic.close} size={20} /></span></span></ChoiceRow>
+                            <ChoiceRow type="checkbox" name="demo-result" result="missed"><span class="result">missed：該選卻沒有選<span role="img" aria-label="正確答案"><Icon d={ic.check} size={20} /></span></span></ChoiceRow>
+                            <ChoiceRow type="checkbox" name="demo-result" result="none">none：其他選項</ChoiceRow>
+                        </div>
+                    </Spec>
+                </div>
+            </section>
+
             <section class="card" data-comp="Avatar">
                 <h3 class="catalog-h3">成員頭像與同步狀態 Avatar</h3>
                 <p class="catalog-file"><code>packages/shared/components/base/Avatar.svelte</code></p>
@@ -364,6 +395,7 @@ days:
                 <div class="specs tf-specs">
                     <Spec name="TextField"><TextField value="淺草寺" label="預設輸入框示範" /></Spec>
                     <Spec name="TextField" variant={'type="search"'}><TextField type="search" value="" label="搜尋示範" placeholder="搜尋名稱、地址、筆記" /></Spec>
+                    <Spec name="TextField" variant={'type="password"'}><TextField type="password" value="password" label="密碼示範" /></Spec>
                     <Spec name="TextField" variant="wrap clearable"><TextField value="輸入地點名稱或貼上 Google 地圖網址，超過寬度時自動換行" wrap clearable label="自動換行示範" /></Spec>
                     <Spec name="TextField" variant="autogrow"><TextField value={"大燈籠前拍照\n人多時往旁邊站"} autogrow label="自動變高示範" /></Spec>
                     <Spec name="TextField" variant={'type="time"'}><TextField value="" type="time" placeholder="14:23" label="時間示範" /></Spec>
@@ -1258,5 +1290,16 @@ days:
     .frame.navframe {
         contain: layout;
         height: 220px;
+    }
+    /* 選項列示範：放在卡片上，底色用灰底才看得出一列一列 */
+    .result {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .choices {
+        --row-bg: var(--sub);
+        display: grid;
+        gap: var(--space-row);
     }
 </style>

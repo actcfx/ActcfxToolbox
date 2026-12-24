@@ -273,6 +273,15 @@ export function syncAllDays(): void {
     for (let i = 0; i < doc.days.length; i++) syncTravels(i);
 }
 
+// 丟掉一段交通的快取；序號加一，正在查詢的結果回來時就不會再寫入
+function dropEdge(k: string): void {
+    delete travelCache[k];
+    travelDetailCache.delete(k);
+    delete travelPending[k];
+    inflight.delete(k);
+    edgeSeq.set(k, (edgeSeq.get(k) ?? 0) + 1);
+}
+
 export function clearEdgeCache(from: string, to: string, modes?: ("transit" | "walk" | "drive")[]): void {
     if (!from || !to || from === to) return;
     const base = travelKey(from, to);
@@ -280,12 +289,15 @@ export function clearEdgeCache(from: string, to: string, modes?: ("transit" | "w
     for (const m of modes ?? ["transit", "walk", "drive"]) {
         keys.add(modeTravelKey(from, to, m));
     }
+    for (const k of keys) dropEdge(k);
+}
+
+/** 清除從這個地點出發或到這個地點的所有交通快取 */
+export function clearEdgesForPlace(name: string): void {
+    if (!name) return;
+    const keys = new Set([...Object.keys(travelCache), ...travelDetailCache.keys(), ...Object.keys(travelPending), ...inflight]);
     for (const k of keys) {
-        delete travelCache[k];
-        travelDetailCache.delete(k);
-        delete travelPending[k];
-        inflight.delete(k);
-        edgeSeq.set(k, (edgeSeq.get(k) ?? 0) + 1);
+        if (k.split("|")[0].split("→").includes(name)) dropEdge(k);
     }
 }
 

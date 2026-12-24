@@ -10,6 +10,8 @@
     import HistorySheet from "./HistorySheet.svelte";
     import DataSheet from "./DataSheet.svelte";
     import SplitPanel from "./SplitPanel.svelte";
+    import StayEditor from "./StayEditor.svelte";
+    import StaySheet from "./StaySheet.svelte";
     import { sampleTrip } from "../../lib/sample";
     import { importPlain, logArray, type LogEntry } from "../../lib/ydoc";
     import {
@@ -27,6 +29,9 @@
         updateTrip,
     } from "../../lib/ops";
     import type { TripDoc } from "../../lib/schema";
+    import { formatDayLabel } from "../../design/docAdapter";
+    import { applyCreateStayInDoc, applyDeleteStayInDoc, applyUpdateStayInDoc } from "../../design/stayOps";
+    import { stayToDraft, type StayEditorResult } from "../../design/stayPatch";
     import type { TripEntry } from "../../lib/trips";
     import type { Peer, SnapshotMeta, SyncStatus } from "../../lib/store.svelte";
     import { diffDocs, type DiffLine } from "../../lib/yaml";
@@ -118,6 +123,18 @@
         return true;
     };
 
+    // ── 住宿：和 App 一樣的修改，只改這個頁面的範例行程 ──
+    let nextStay = 1;
+    const stayId = (prefix: string) => `${prefix}-demo${nextStay++}`;
+    const stayDays = $derived(doc.days.map((d, i) => ({ n: `D${i + 1}`, label: formatDayLabel(d.date), date: d.date })));
+    const stay = {
+        onCreate: (res: StayEditorResult) => void ydoc.transact(() => applyCreateStayInDoc(ydoc, res, stayId)),
+        onUpdate: (id: string, res: StayEditorResult) => void ydoc.transact(() => applyUpdateStayInDoc(ydoc, id, res, stayId)),
+        onDelete: (id: string) => void ydoc.transact(() => applyDeleteStayInDoc(ydoc, id)),
+    };
+    const demoStay = start.stays[0];
+    const demoStayDraft = stayToDraft(demoStay, start.places.find((p) => p.id === demoStay.place));
+
     // ── 分帳：和 App 一樣的 ops；「更新匯率」不連線 ──
     const split = {
         onAddMember: (name: string) => void (name.trim() && run(addMember, name.trim())),
@@ -172,6 +189,10 @@
             <ShareSheet {phone} {status} {shared} readonly={false} peers={shared ? peers : []} members={memberList} {me} {who} links={shared ? demoLinks : {}} {...share} onOpenHistory={noop} />
         {:else if name === "HistorySheet"}
             <HistorySheet {phone} {shared} readonly={false} {status} {log} {...history} onOpenShare={noop} />
+        {:else if name === "StaySheet"}
+            <StaySheet {phone} {doc} days={stayDays} {...stay} />
+        {:else if name === "StayEditor"}
+            <StayEditor {phone} draft={demoStayDraft} days={stayDays} onsave={noop} oncancel={noop} ondelete={noop} />
         {:else if name === "DataSheet"}
             <DataSheet {phone} {doc} tripId="demo" readonly={false} {onImport} />
         {:else}
@@ -181,6 +202,8 @@
 
     {@render both("TripHome", "旅攜歸的首頁", "這台裝置上的旅程，最近打開的在最前面。全部移除後顯示建立旅程的按鈕。")}
     {@render both("TripForm", "建立旅程", "從首頁的「新旅程」打開。建立後會加到上面的首頁（只改這個頁面的清單）。")}
+    {@render both("StaySheet", "住宿管理", "列出全部的住宿，並提醒沒有住宿的夜晚和重疊的日期。可以新增、編輯和刪除（只改這個頁面的範例行程）。")}
+    {@render both("StayEditor", "飯店編輯表單", "新增和編輯飯店共用：名稱（可以搜尋地點）、入住和退房、寄放行李、資訊與備註。這裡的按鈕不會儲存。")}
     {@render both("ShareSheet", "共用與同步", "區分編輯、唯讀與行事曆連結。按「開始共用」只會切換成已共用的樣子，不建立雲端房間。")}
     {@render both("HistorySheet", "歷史紀錄", "分開顯示雲端快照與本機操作。在下面的分帳新增支出後，這裡的操作紀錄會跟著增加；快照只存在這個頁面。")}
     {@render both("DataSheet", "匯入與匯出", "先檢查資料格式，再列出新舊行程的差異。匯入只改這個頁面的範例行程。")}
