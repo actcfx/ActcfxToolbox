@@ -16,7 +16,7 @@
 
 1. 在專案資料夾執行 `npm run build`，會把靜態檔案輸出到專案自己的 `dist/`。
 2. 輸出的檔案假設網址在 `/<slug>/` 底下（Astro 用 `base`，Vite 用 `base`，其他工具也有類似設定）。
-3. 在專案資料夾執行 `npm run dev -- --port <埠號>`，會開一個提供 `/<slug>/` 的開發伺服器。
+3. 在專案資料夾執行 `npm run dev -- --port <埠號> --host 127.0.0.1`，會開一個開發伺服器，所有網址（包括原始碼和 WebSocket）都以 `/<slug>/` 開頭。
 4. 有 `project.json`（`title`、`description`、`date`、`tags`、`hidden`）。
 
 所以之後可以：
@@ -41,13 +41,21 @@
 
 ## 開發伺服器
 
-`npm run dev` 從 3000 開始找空的埠號：入口網站用第一個，每個專案再各用一個（例如 jp-verbs 用 3001）。終端機會列出每個網址。只要打開入口網站的網址：在首頁點專案卡片，會自動轉到那個專案的伺服器；在專案頁按「回到首頁」，會轉回入口網站。
+`npm run dev` 只用一個埠號（根目錄 `package.json` 的 `devPort`，目前是 3006），網址和部署後相同：入口網站在 `/`，專案在 `/<slug>/`。加上 `--host` 時，其他裝置可以用終端機列出的 IP 網址、這台電腦的名稱（例如 `home.local`）或 Tailscale 名稱（`*.ts.net`）打開。
 
-為什麼不共用一個埠號：每個 Astro 開發伺服器都會用 `/@vite/`、`/src/` 這類網址提供原始碼，兩個伺服器放在同一個埠號會互相衝突。埠號不會不夠用（一台電腦有六萬多個），而且只在本機開發時使用，部署後不需要。比較要注意的是記憶體：每個開發伺服器大約占 400 到 700 MB。專案多了以後，用 `npm run dev -- <slug>` 只開正在改的專案。
+瀏覽器的資料（localStorage、IndexedDB）跟著埠號走，所以不要修改 `devPort`，否則會看不到原本的資料。埠號被占用時，會往後找空的，並在終端機提醒。
 
-伺服器之間的轉址寫在 `packages/shared/dev/links-integration.mjs`，只在開發時載入。
+入口網站和每個專案仍然各有一個開發伺服器，但是只在這台電腦內部使用。[scripts/dev.mjs](../scripts/dev.mjs) 依網址的第一段，把請求（包括 WebSocket）轉給負責的伺服器：
 
-有 `worker/index.js` 時，`npm run dev` 也會從 3999 開始找空的埠號，開一個 `wrangler dev` 提供後端 API。各專案的開發伺服器把 `/<slug>/api`（包括 WebSocket）轉到這個埠號（例如 `projects/trip/astro.config.mjs` 的 `vite.server.proxy`）。
+| 網址 | 負責的伺服器 |
+|---|---|
+| `/<slug>/api/*`、`/s/<代碼>` | 後端 API（`wrangler dev`） |
+| `/<slug>/*` | 那個專案 |
+| 其他 | 入口網站 |
+
+- 後端 API 的埠號是 `package.json` 的 `devApiPort`（目前是 4000）。旅攜歸的 plugin 直接連到這個埠號，所以不要修改。只有這台電腦連得到。
+- Astro 開發時的原始碼網址（`/src/`、`/@vite/`）原本沒有專案的前綴，會互相衝突。`packages/shared/dev/links-integration.mjs` 讓它們以 `/<slug>/` 開頭，只在開發時載入。
+- 每個開發伺服器大約占 400 到 700 MB 的記憶體。專案多了以後，用 `npm run dev -- <slug>` 只開正在改的專案。
 
 ## 查看元件來自哪裡（Svelte Inspector）
 

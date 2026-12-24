@@ -32,7 +32,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` 會同時啟動入口網站、所有專案的開發伺服器，以及 `wrangler dev` 後端 API。如果只需要開發單一工具，可以加上專案名稱來節省記憶體：
+`npm run dev` 會同時啟動入口網站、所有專案的開發伺服器，以及 `wrangler dev` 後端 API，全部在 <http://localhost:3006/>。加上 `-- --host` 可以讓其他裝置連線。如果只需要開發單一工具，可以加上專案名稱來節省記憶體：
 
 ```bash
 npm run dev -- trip

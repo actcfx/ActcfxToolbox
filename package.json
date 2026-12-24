@@ -2,6 +2,8 @@
     "name": "actcfx-toolbox",
     "private": true,
     "type": "module",
+    "devPort": 3006,
+    "devApiPort": 4000,
     "workspaces": [
         "packages/*",
         "projects/*"
