@@ -89,6 +89,11 @@ export interface DayState {
     toggleLate: (key: string) => void;
 }
 
+// 儲存延誤後的 late：新加的延誤直接套用，修改已有的延誤時維持目前的顯示方式（applied），清除時還原。
+// 班機的新時間不能切換；同一個 key 是到機場那一列的顯示方式，要維持使用者選的，所以不修改
+export const lateAfterDelay = (late: DayState["late"], key: string, saved: { minutes: number; applied: boolean; flight: boolean }): DayState["late"] =>
+    saved.flight ? late : { ...late, [key]: saved.minutes > 0 && saved.applied };
+
 const modeIcon: Record<TravelMode, IconName> = {
     大眾運輸: "tram",
     步行: "walk",

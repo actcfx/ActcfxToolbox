@@ -103,12 +103,12 @@
     import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
     import { createEditFlow } from "../../design/editFlow.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
-    import { buildDay, detailOf, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
+    import { buildDay, detailOf, lateAfterDelay, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
 
     let { onTheme }: { onTheme?: (e?: MouseEvent) => void } = $props();
 
     // 手機（和電腦更像，但符合手機的操作）：
-    //   頂欄（返回、行程名稱、同步、頭像；復原、重做、共用）→ 日期列（總覽固定在最左邊，日期可以左右滑）
+    //   頂欄（返回、行程名稱、同步點；復原、重做、共用）→ 日期列（總覽固定在最左邊，日期可以左右滑）
     //   總覽：一天一段排出全部的行程；單日：標題列 + 行程表
     //   點行程：底部面板（往下拉或點暗處關閉）；行程往左滑：編輯、刪除
     //   分頁列懸浮在底部上方
@@ -174,16 +174,6 @@
     const curShared = $derived(isShared());
     const curSync = $derived(syncStatus());
     const peers = $derived(syncPeers());
-    const barMembers = $derived(
-        curShared
-            ? peers.map((p) => ({
-                id: p.clientId,
-                name: [...p.name][0] || "訪",
-                color: p.color,
-                title: p.item ? `${p.name}（檢視中）` : p.name,
-            }))
-            : members,
-    );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
     const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
@@ -225,9 +215,10 @@
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
+        const flight = !!delayDraft(di, id)?.flight;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
     }
     const last = $derived(days.length - 1);
     function handleUndo() {
@@ -684,7 +675,6 @@
         <TopBar
             phone
             title={trip.title}
-            members={barMembers}
             syncStatus={curSync}
             readonly={ro}
             canUndo={canUndo()}

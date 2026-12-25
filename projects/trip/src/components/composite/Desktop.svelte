@@ -101,7 +101,7 @@
     import { scrollHide } from "@toolbox/shared/ui/scrollbar";
     import { reorder, type Slot } from "../../design/ui/reorder";
     import { deleteWithMerge, pageOut, PAGE_SHIFT, popSlide, reflow } from "../../design/ui/motion";
-    import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "../../design/timeline";
+    import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, lateAfterDelay, pinsOf, statsOf, stopsOf, type Pin } from "../../design/timeline";
 
     let { onTheme }: { onTheme: (e?: MouseEvent) => void } = $props();
 
@@ -219,9 +219,10 @@
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
+        const flight = !!delayDraft(di, id)?.flight;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
     }
     // 拖移後的順序（電腦和手機共用，order.svelte.ts 讀取 TripStore）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子
