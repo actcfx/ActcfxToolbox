@@ -30,6 +30,35 @@ describe("scheduleDay", () => {
         expect(s.slots[0].conflicts).toEqual([]);
     });
 
+    it("moves a delayed departing flight and the time to leave", () => {
+        const doc = sampleTrip();
+        const f = { id: "f", place: "p_nrt", start: "10:00", duration: 0, travel: { mode: "transit" as const, minutes: 60 } };
+        doc.days[3].items = [{ ...f, flight: "depart", delay: 90 }];
+        const [s] = scheduleDay(doc, day(doc, "2027-03-04")).slots;
+        expect([s.depart, s.arrive, s.begin].map((x) => formatTime(x))).toEqual(["08:00", "09:00", "11:30"]);
+        // 固定時間的一般行程沒有延誤，殘留的數字不影響時間
+        doc.days[3].items = [{ ...f, delay: 90 }];
+        expect(formatTime(scheduleDay(doc, day(doc, "2027-03-04")).slots[0].begin)).toBe("10:00");
+    });
+
+    it("does not move a passed end time to the next day", () => {
+        const doc = sampleTrip();
+        const times = (items: TripDoc["days"][number]["items"]) => {
+            doc.days[3].items = items;
+            return scheduleDay(doc, { ...day(doc, "2027-03-04"), startTime: "09:00" }).slots.map((s) => [s.begin, s.end]);
+        };
+        // 前一項延誤，或前一項比較長：結束時間已經過了，就當成一開始就結束
+        expect(times([{ id: "a", title: "A", duration: 60, delay: 90 }, { id: "b", title: "B", end: "11:00" }, { id: "c", title: "C", duration: 60 }])).toEqual([[630, 690], [690, 690], [690, 750]]);
+        expect(times([{ id: "a", title: "A", duration: 150 }, { id: "b", title: "B", end: "11:00" }, { id: "c", title: "C", duration: 60 }])).toEqual([[540, 690], [690, 690], [690, 750]]);
+        // 自己延誤
+        expect(times([{ id: "a", title: "A", end: "09:20", delay: 30 }])).toEqual([[570, 570]]);
+        // 還沒過、過半夜（25:30）和固定時間的行程照舊
+        expect(times([{ id: "a", title: "A", duration: 60 }, { id: "b", title: "B", end: "25:30" }])).toEqual([[540, 600], [600, 1530]]);
+        expect(times([{ id: "a", title: "A", start: "23:00", end: "01:00" }])).toEqual([[1380, 1500]]);
+        // 班機降落在隔天
+        expect(times([{ id: "a", title: "A", flight: "depart", start: "23:00", end: "05:00" }])).toEqual([[1380, 1740]]);
+    });
+
     it("flags a fixed item that cannot be reached in time", () => {
         const doc = sampleTrip();
         const d = day(doc, "2027-03-04");

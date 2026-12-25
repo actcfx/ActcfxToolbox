@@ -525,7 +525,8 @@ function syncStayItemsInTx(doc: Y.Doc) {
         if (!d) continue;
         const cur = readDoc(doc);
         const day = cur.days.find((x) => x.date === p.date) as Day;
-        const sched = scheduleDay(cur, day, places);
+        // 依原定的時間排位置，不受延誤影響
+        const sched = scheduleDay(cur, { ...day, items: day.items.map((x) => ({ ...x, delay: undefined })) }, places);
         const t = parseTime(p.start) ?? 0;
         // 退房：插在第一個開始時間晚於退房時間的項目前面；入住：同樣依時間，同時間時排在後面
         let pos = sched.slots.findIndex((s) => !s.skipped && (p.kind === "checkout" ? s.begin >= t : s.begin > t));

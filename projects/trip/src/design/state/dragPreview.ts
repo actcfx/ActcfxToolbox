@@ -46,7 +46,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
         const entry = doc.pool.find((x) => x.id === id);
         if (entry) {
             newItemId = "add-preview";
-            const built = buildPoolToDayItem(entry, newItemId) as unknown as SchemaItem;
+            const built = buildPoolToDayItem(entry, newItemId, doc.places) as unknown as SchemaItem;
             const arr = simDoc.days[dst].items;
             arr.splice(Math.max(0, Math.min(to, arr.length)), 0, built);
         }

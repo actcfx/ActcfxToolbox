@@ -1532,8 +1532,10 @@ export function itemResultToDocPatch(
 
     const category = ZH_TO_CAT[res.category.trim()] ?? null;
     const priority = ZH_TO_PRI[res.priority.trim()] ?? null;
-    const leadTime = res.lead && res.lead > 0 ? Math.round(res.lead) : null;
-    const queue = res.queue && res.queue > 0 ? Math.round(res.queue) : null;
+    // 編輯時清空就存成 0，否則會變回地點的預設值；新增時沒有填就用預設值
+    const blank = existing ? 0 : null;
+    const leadTime = res.lead && res.lead > 0 ? Math.round(res.lead) : blank;
+    const queue = res.queue && res.queue > 0 ? Math.round(res.queue) : blank;
     const clear =
         res.clearMin && res.clearMin > 0
             ? { name: (res.clearName || "").trim() || "附屬", minutes: Math.round(res.clearMin) }
@@ -1566,7 +1568,8 @@ export function itemResultToDocPatch(
     } else if (!existing?.place) {
         patch.title = cleanName;
     } else {
-        patch.title = existing.title ? (cleanName === resolvedPlaceName ? null : cleanName) : null;
+        // 名稱沒有改（resolvedPlaceName 是目前顯示的名稱），自己取的名稱要保留
+        patch.title = existing.title || null;
     }
     return patch;
 }
@@ -1605,31 +1608,39 @@ export function hotelResultToPlacePatch(res: ItemEditorResult): { info: InfoEntr
     };
 }
 
-/** 確保從景點池建立新卡片時的標籤設定正確映射為 PoolEntry。 */
+/** 去掉畫面自動加在名稱前面的「入住 」「退房 」；舊資料可能存了不只一個 */
+export const stripStayPrefix = (name: string): string => name.trim().replace(/^((入住|退房) )+/, "");
+
+/** 將行程轉換成 PoolEntry 資料。有對應的地點時，自己取的名稱另外存在 name。 */
 export function itemToPoolEntryData(it: SchemaItem, placeById: Map<string, SchemaPlace>): Omit<PoolEntry, "id"> {
-    if (it.place && placeById.has(it.place) && (!it.title || it.title === placeById.get(it.place)!.name)) {
-        const out: Omit<PoolEntry, "id"> = { place: it.place };
-        if (it.category) out.category = it.category;
-        if (it.priority) out.priority = it.priority;
-        if (it.duration !== undefined) out.duration = it.duration;
-        if (it.queue !== undefined) out.queue = it.queue;
-        return out;
-    }
     const p = it.place ? placeById.get(it.place) : undefined;
-    const name = it.title || p?.name || "（未命名）";
-    const category = it.category ?? p?.category;
-    const priority = it.priority ?? p?.priority;
-    const duration = it.duration !== undefined ? it.duration : p?.duration;
-    const queue = it.queue !== undefined ? it.queue : p?.queue;
+    const title = it.kind ? stripStayPrefix(it.title ?? "") : it.title;
+    // 景點池沒有提醒（reminders）的欄位，改存成注意事項
+    const tips: Tip[] | undefined = it.reminders?.length
+        ? [...(it.tips ?? p?.tips ?? []), ...it.reminders.map((r) => ({ kind: "reminder" as const, text: r.text }))]
+        : it.tips;
     return {
-        name,
-        ...(category ? { category } : {}),
-        ...(priority ? { priority } : {}),
-        ...(duration !== undefined ? { duration } : {}),
-        ...(queue !== undefined ? { queue } : {}),
-        ...(it.info?.length ? { info: it.info } : {}),
-        ...(it.tips?.length ? { tips: it.tips } : {}),
+        ...(p ? { place: p.id, ...(title && title !== p.name ? { name: title } : {}) } : { name: title || "（未命名）" }),
+        ...(it.category ? { category: it.category } : {}),
+        ...(it.priority ? { priority: it.priority } : {}),
+        ...(it.duration !== undefined ? { duration: it.duration } : {}),
+        ...(it.queue !== undefined ? { queue: it.queue } : {}),
+        ...(it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
+        ...(it.info ? { info: it.info } : {}),
+        ...(tips ? { tips } : {}),
+        ...(it.notes ? { notes: it.notes } : {}),
     };
+}
+
+/** 行程放回景點池、池裡已經有同一筆時合併：行程的內容優先，行程沒有的內容沿用景點池的 */
+export function mergeItemIntoPoolEntry(entry: PoolEntry, it: SchemaItem, placeById: Map<string, SchemaPlace>): PoolEntry {
+    const own = it.place ? placeById.get(it.place) : undefined;
+    // 表單儲存後，沒有內容也會存成空的清單；行程的地點本來有內容，才代表是使用者刪光的
+    const pick = <T>(list: T[] | undefined, preset: T[] | undefined, kept: T[] | undefined) => (list && (list.length || preset?.length) ? list : kept);
+    const place = it.place ?? entry.place;
+    const data = itemToPoolEntryData({ ...it, place, info: pick(it.info, own?.info, entry.info), tips: pick(it.tips, own?.tips, entry.tips) }, placeById);
+    const { name, ...rest } = { ...entry, ...data };
+    return { ...rest, ...(name && name !== (place ? placeById.get(place)?.name : undefined) ? { name } : {}) };
 }
 
 /** 將景點池表單結果轉換成 PoolEntry 資料。 */

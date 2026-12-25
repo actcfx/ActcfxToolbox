@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ItemEditorResult } from "../src/design/itemPatch";
+import { indexIn, list, patchYMap, rootMap } from "../src/lib/ydoc";
 
 type Order = typeof import("../src/design/order.svelte");
 type Handler = (url: string, init?: RequestInit) => unknown;
@@ -32,6 +33,16 @@ const dayIds = (di: number) => order.rawTripDoc()!.days[di].items.map((x) => x.i
 const poolIds = () => order.rawTripDoc()!.pool.map((x) => x.id);
 const rawItem = (di: number, id: string) => order.rawTripDoc()!.days[di].items.find((x) => x.id === id);
 const plain = () => JSON.parse(JSON.stringify(order.rawTripDoc()));
+
+const poolEntry = (id: string) => order.rawTripDoc()!.pool.find((x) => x.id === id);
+/** 直接改資料，做出舊版本留下來的內容 */
+function setRaw(di: number, id: string, patch: Record<string, unknown>): void {
+    const store = order.getStore()!;
+    store.transact("測試", () => {
+        const items = list(list(rootMap(store.doc), "days").get(di), "items");
+        patchYMap(items.get(indexIn(items, id)), patch);
+    });
+}
 
 const result = (patch: Partial<ItemEditorResult>): ItemEditorResult => ({
     dayIndex: 0,
@@ -122,6 +133,101 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(dayIds(0)).toEqual(before.days[0].items.map((x: { id: string }) => x.id));
         order.redo();
         expect(dayIds(0)).toEqual(["nrt", "skytree", "in1", "sensoji"]);
+    });
+
+    it("編輯入住的行程：名稱不會重複加上「入住」，地點和交通都保留", () => {
+        const before = rawItem(0, "in1")!;
+        const name = order.shownDays()[0].items[1].name;
+        expect(name).toBe("入住 淺草站前飯店");
+        for (const duration of [20, 25]) {
+            const draft = order.draftForItem(0, "in1")!;
+            order.updateItem(0, "in1", result({ name: draft.name, start: draft.start, duration, category: "", priority: "", info: draft.info, notes: draft.notes }));
+            expect(order.shownDays()[0].items[1].name).toBe(name);
+            expect(rawItem(0, "in1")).toMatchObject({ kind: "checkin", place: before.place, travel: before.travel, duration });
+        }
+        order.undo();
+        order.undo();
+        expect(rawItem(0, "in1")).toEqual(before);
+    });
+
+    it("名稱已經重複「入住」的舊資料：儲存一次就恢復，刪掉一個「入住」也不會拿掉地點", () => {
+        const place = rawItem(0, "in1")!.place;
+        for (const [title, typed] of [["入住 淺草站前飯店", ""], ["入住 入住 淺草站前飯店", ""], ["入住 淺草站前飯店", "入住 淺草站前飯店"]]) {
+            setRaw(0, "in1", { title, place });
+            const draft = order.draftForItem(0, "in1")!;
+            expect(draft.name).toBe("入住 " + title);
+            order.updateItem(0, "in1", result({ name: typed || draft.name, duration: 15, category: "", priority: "", info: draft.info, notes: draft.notes }));
+            expect(order.draftForItem(0, "in1")!.name).toBe("入住 淺草站前飯店");
+            expect(rawItem(0, "in1")).toMatchObject({ kind: "checkin", place });
+            expect(rawItem(0, "in1")).not.toHaveProperty("title");
+        }
+    });
+
+    it("儲存入住的行程時不寫入排隊時間", () => {
+        const draft = order.draftForItem(0, "in1")!;
+        order.updateItem(0, "in1", result({ name: draft.name, duration: 20, category: "", priority: "", info: draft.info, notes: draft.notes }));
+        expect(rawItem(0, "in1")).toMatchObject({ duration: 20 });
+        expect(rawItem(0, "in1")).not.toHaveProperty("queue");
+    });
+
+    it("編輯時換成另一個地點：沒有填的排隊和提前到用新地點的預設值，清空的才是 0", () => {
+        const spot = (name: string, more = {}) => ({ name, place: { googlePlaceId: `g-${name}`, name }, ...more });
+        order.createPoolPlace(result(spot("人氣餐廳", { queue: 30, lead: 20 })));
+        order.createPoolPlace(result(spot("人氣咖啡", { queue: 15, lead: 5 })));
+        const shown = (id: string) => [order.draftForItem(0, id)!.queue, order.draftForItem(0, id)!.lead];
+        const id = order.createItem(result({ name: "手動輸入" }));
+        order.updateItem(0, id, result(spot("人氣餐廳")));
+        expect(shown(id)).toEqual(["30", "20"]);
+        // 原本有數字，換地點後清空
+        order.updateItem(0, id, result(spot("人氣咖啡")));
+        expect(shown(id)).toEqual(["", ""]);
+        expect(rawItem(0, id)).toMatchObject({ queue: 0, leadTime: 0 });
+        // 已經清空過，重新選同一個地點
+        order.updateItem(0, id, result(spot("人氣咖啡")));
+        expect(shown(id)).toEqual(["", ""]);
+    });
+
+    it("自己取的名稱，再次儲存後還在", () => {
+        const place = { googlePlaceId: "g-tower", name: "東京鐵塔" };
+        const id = order.createItem(result({ name: "看夜景", place }));
+        const pid = rawItem(0, id)!.place;
+        for (const duration of [50, 55]) {
+            order.updateItem(0, id, result({ name: order.draftForItem(0, id)!.name, duration }));
+            expect(rawItem(0, id)).toMatchObject({ place: pid, title: "看夜景", duration });
+        }
+        // 改用另一個地點時，名稱和地點相同就不另外存
+        order.updateItem(0, id, result({ name: "淺草寺", place: { googlePlaceId: "g-sensoji", name: "淺草寺" } }));
+        expect(rawItem(0, id)).toMatchObject({ place: "p_sensoji" });
+        expect(rawItem(0, id)).not.toHaveProperty("title");
+    });
+
+    it("清空排隊和提前到之後是 0，不會變回地點的預設值", () => {
+        const pool = order.createPoolPlace(result({ name: "人氣餐廳", place: { googlePlaceId: "g-food", name: "人氣餐廳" }, queue: 30, lead: 20 }));
+        const id = order.addPlace(0, pool, 0)!;
+        expect(order.draftForItem(0, id)).toMatchObject({ queue: "30", lead: "20" });
+        order.updateItem(0, id, result({ name: "人氣餐廳" }));
+        expect(order.draftForItem(0, id)).toMatchObject({ queue: "", lead: "" });
+        expect(rawItem(0, id)).toMatchObject({ queue: 0, leadTime: 0 });
+        order.updatePoolPlace(pool, result({ name: "人氣餐廳" }));
+        expect(order.draftForPoolEdit(pool)).toMatchObject({ queue: "", lead: "" });
+    });
+
+    it("複製班機時保留起飛和降落的時間，延誤不複製", () => {
+        order.setDelay(0, "nrt", 40);
+        const src = rawItem(0, "nrt")!;
+        const copy = rawItem(0, order.duplicateItem(0, "nrt")!)!;
+        expect([copy.flight, copy.start, copy.booked]).toEqual(["arrive", src.start, src.booked]);
+        expect(copy).not.toHaveProperty("delay");
+        const last = order.shownDays().length - 1;
+        const dep = order.createItem(result({ dayIndex: last, name: "羽田機場", start: "15:30", flight: "depart", lead: 120 }));
+        expect(rawItem(last, order.duplicateItem(last, dep)!)).toMatchObject({ flight: "depart", start: "15:30", leadTime: 120 });
+        // 降落的時間和時區
+        const { end, endTimezone } = rawItem(last, "flight")!;
+        expect([end, endTimezone]).toEqual(["14:30", "Asia/Taipei"]);
+        expect(rawItem(last, order.duplicateItem(last, "flight")!)).toMatchObject({ end, endTimezone });
+        // 一般行程的複製仍然依前一項推算時間
+        order.updateItem(0, "sensoji", result({ name: "淺草寺", start: "14:30" }));
+        expect(rawItem(0, order.duplicateItem(0, "sensoji")!)).not.toHaveProperty("start");
     });
 
     it("移到另一天，一次復原就回到兩天原本的內容", () => {
@@ -230,6 +336,102 @@ describe("行程狀態：景點池", () => {
         expect(order.toPool(0, "sensoji", 0)).toBe("淺草寺");
         expect(poolIds()).toHaveLength(size);
         expect(poolIds()[0]).toBe("淺草寺");
+    });
+
+    it("放回景點池再排入行程，資訊、注意事項和提前到的時間都還在", () => {
+        const parts = {
+            lead: 25,
+            info: [{ k: "門票", v: "500 円" }],
+            notes: [{ kind: "food" as const, text: "先吃早餐" }, { kind: "remind" as const, text: "帶零錢" }],
+        };
+        const placed = "sensoji";
+        order.removePlace("淺草寺");
+        order.updateItem(0, placed, result({ name: "淺草寺", ...parts }));
+        const typed = order.createItem(result({ name: "手動輸入的地點", ...parts }));
+        for (const id of [placed, typed]) {
+            const before = plain();
+            const kept = { leadTime: 25, info: rawItem(0, id)!.info, tips: rawItem(0, id)!.tips };
+            const pool = order.toPool(0, id, 0)!;
+            expect(order.draftForPoolEdit(pool)).toMatchObject({ lead: "25", info: parts.info, notes: parts.notes });
+            const back = order.movePoolToDay(0, pool, 0)!;
+            expect(rawItem(0, back)).toMatchObject(kept);
+            order.undo();
+            order.undo();
+            expect(plain().pool).toEqual(before.pool);
+            expect(dayIds(0)).toEqual(before.days[0].items.map((x: { id: string }) => x.id));
+        }
+    });
+
+    it("有地點又有自己取的名稱：放回景點池、編輯、再排入行程，兩個都還在", () => {
+        const id = order.createItem(result({ name: "看夜景", place: { googlePlaceId: "g-tower", name: "東京鐵塔" } }));
+        const place = rawItem(0, id)!.place;
+        const pool = order.toPool(0, id, 0)!;
+        expect(poolEntry(pool)).toMatchObject({ place, name: "看夜景" });
+        order.updatePoolPlace(pool, result({ name: order.draftForPoolEdit(pool)!.name, duration: 30 }));
+        expect(poolEntry(pool)).toMatchObject({ place, name: "看夜景", duration: 30 });
+        const back = order.movePoolToDay(0, pool, 0)!;
+        expect(rawItem(0, back)).toMatchObject({ place, title: "看夜景" });
+        // 名稱改回地點的名稱，就不另外存
+        const again = order.toPool(0, back, 0)!;
+        order.updatePoolPlace(again, result({ name: "東京鐵塔" }));
+        expect(poolEntry(again)).toMatchObject({ place });
+        expect(poolEntry(again)).not.toHaveProperty("name");
+        expect(rawItem(0, order.movePoolToDay(0, again, 0)!)).not.toHaveProperty("title");
+    });
+
+    it("清空景點的停留時間、資訊和注意事項後，不會變回地點的預設值", () => {
+        const place = { googlePlaceId: "g-x", name: "清空測試" };
+        const id = order.createPoolPlace(result({ name: "清空測試", place, duration: 90, info: [{ k: "門票", v: "500" }], notes: [{ kind: "food", text: "先吃" }] }));
+        order.updatePoolPlace(id, result({ name: "清空測試", info: [], notes: [] }));
+        expect(order.draftForPoolEdit(id)).toMatchObject({ duration: "", info: [], notes: [] });
+        expect(poolEntry(id)).toMatchObject({ duration: 0, info: [], tips: [] });
+        // 本來就沒有停留時間：不存 0，排入行程後仍然是預設的 60 分
+        const plainPlace = order.createPoolPlace(result({ name: "沒有預設", place: { googlePlaceId: "g-y", name: "沒有預設" } }));
+        order.updatePoolPlace(plainPlace, result({ name: "沒有預設", info: [], notes: [] }));
+        expect(poolEntry(plainPlace)).not.toHaveProperty("duration");
+        const added = order.addPlace(0, plainPlace, 0)!;
+        expect(order.shownDays()[0].items.find((x) => x.id === added)?.stayMin).toBe(60);
+    });
+
+    it("放回景點池：已經有同一個地點時合併，行程的內容優先，一次復原就回到原本", () => {
+        order.updatePoolPlace("淺草寺", result({ name: "淺草寺", duration: 40, queue: 10, info: [{ k: "門票", v: "景點池" }], notes: [{ kind: "food", text: "景點池的筆記" }] }));
+        setRaw(0, "sensoji", { leadTime: 25, queue: 5, info: [{ k: "門票", v: "行程" }], notes: "行程的筆記" });
+        const before = plain();
+        expect(order.toPool(0, "sensoji", 2)).toBe("淺草寺");
+        expect(poolIds()[1]).toBe("淺草寺");
+        expect(poolEntry("淺草寺")).toMatchObject({
+            place: "p_sensoji",
+            leadTime: 25,
+            queue: 5,
+            info: [{ k: "門票", v: "行程" }],
+            notes: "行程的筆記",
+            duration: 40,
+        });
+        expect(poolEntry("淺草寺")!.tips!.map((t) => t.text)).toContain("準備零錢抽籤");
+        order.undo();
+        expect(plain()).toEqual(before);
+
+        // 手動輸入的行程沒有注意事項：景點池原本的留著
+        const typed = order.createItem(result({ name: "淺草寺", duration: 15 }));
+        order.updateItem(0, typed, result({ name: "淺草寺", duration: 15, info: [], notes: [] }));
+        expect(order.toPool(0, typed, 0)).toBe("淺草寺");
+        expect(poolEntry("淺草寺")).toMatchObject({ place: "p_sensoji", duration: 15, info: [{ k: "門票", v: "景點池" }], tips: [{ kind: "food", text: "景點池的筆記" }] });
+        expect(poolIds().filter((x) => x === "淺草寺")).toHaveLength(1);
+    });
+
+    it("放回景點池：同名但不同地點的不合併，同一個地點但名稱不同的合併", () => {
+        const spot = (gid: string, name: string) => ({ name, place: { googlePlaceId: gid, name } });
+        const pool = order.createPoolPlace(result(spot("g-1", "星巴克 A")));
+        const id = order.createItem(result({ ...spot("g-2", "星巴克 B"), name: "星巴克 A" }));
+        const size = poolIds().length;
+        const other = order.toPool(0, id, 0)!;
+        expect(other).not.toBe(pool);
+        expect(poolIds()).toHaveLength(size + 1);
+        expect(poolEntry(other)!.place).not.toBe(poolEntry(pool)!.place);
+        const same = order.createItem(result({ ...spot("g-1", "星巴克 A"), name: "休息一下" }));
+        expect(order.toPool(0, same, 0)).toBe(pool);
+        expect(poolEntry(pool)).toMatchObject({ name: "休息一下" });
+        expect(poolIds()).toHaveLength(size + 1);
     });
 
     it("新增、修改、複製、移動和刪除景點", () => {
@@ -366,6 +568,34 @@ describe("行程狀態：交通時間", () => {
         await settle();
         order.undo();
         expect(dayIds(di)).toEqual(["nrt", "in1", "sensoji", "skytree"]);
+    });
+});
+
+describe("行程狀態：班機和交通", () => {
+    it("機場有預設的排隊時間時，儲存班機不會重新查詢下一段路線", async () => {
+        const route = vi.fn(() => ({ minutes: 17, source: "google" }));
+        await open((url) => {
+            if (url.endsWith("/config")) return { routes: true, places: true };
+            if (url.endsWith("/trips")) return { edit: "room1.editsecret", view: "room1.viewsecret" };
+            return url.includes("/route") ? route() : undefined;
+        });
+        const store = order.getStore()!;
+        store.transact("測試", () => {
+            const places = list(rootMap(store.doc), "places");
+            patchYMap(places.get(indexIn(places, "p_nrt")), { queue: 20, address: "千葉縣成田市古込 1-1" });
+        });
+        const save = () => {
+            const d = order.draftForItem(0, "nrt")!;
+            order.updateItem(0, "nrt", result({ name: d.name, start: d.start, flight: "arrive", clearName: d.clearName, clearMin: Number(d.clearMin), info: d.info, notes: d.notes }));
+        };
+        save();
+        await settle();
+        route.mockClear();
+        const travel = rawItem(0, "in1")?.travel;
+        save();
+        await settle();
+        expect(route).not.toHaveBeenCalled();
+        expect(rawItem(0, "in1")?.travel).toEqual(travel);
     });
 });
 
