@@ -20,11 +20,10 @@ import { shared } from "../shared.svelte";
 import { designSampleDoc } from "../docAdapter";
 import { clearRecord, dragging, ensureRoom, session, type SessionState, setHashSilently } from "./base.svelte";
 import {
+    clearTravelCaches,
     inflight,
     mergeTravelCacheFromDoc,
     syncAllDays,
-    travelCache,
-    travelDetailCache,
     travelPending,
 } from "./travelSync.svelte";
 
@@ -32,8 +31,7 @@ let initPromise: Promise<TripStore | undefined> | null = null;
 let openSeq = 0;
 
 function resetSessionTransient(resetShared = true): void {
-    clearRecord(travelCache);
-    travelDetailCache.clear();
+    clearTravelCaches();
     clearRecord(travelPending);
     inflight.clear();
     Object.assign(dragging, { day: -1, preview: null, id: "", lift: null });
@@ -290,8 +288,7 @@ export async function restoreSnapshot(snapshotId: number): Promise<boolean> {
     if (!store) return false;
     const ok = await store.restoreSnapshot(snapshotId);
     if (ok && store.data) {
-        clearRecord(travelCache);
-        travelDetailCache.clear();
+        clearTravelCaches();
         mergeTravelCacheFromDoc(store.data);
     }
     return ok;
@@ -320,8 +317,7 @@ export async function importTripYaml(next: TripDoc): Promise<boolean> {
     }
     importDocYaml(store.doc, store.who, next);
     store.refresh();
-    clearRecord(travelCache);
-    travelDetailCache.clear();
+    clearTravelCaches();
     clearRecord(travelPending);
     if (store.data) mergeTravelCacheFromDoc(store.data);
     syncAllDays();

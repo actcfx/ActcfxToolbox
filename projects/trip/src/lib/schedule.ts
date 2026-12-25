@@ -26,7 +26,7 @@ export interface Slot {
     depart: number;
     /** 抵達時間 */
     arrive: number;
-    /** 活動開始（排隊之後；固定項目就是 start） */
+    /** 活動開始（排隊之後；固定項目就是 start），包括延誤 */
     begin: number;
     end: number;
     /** 固定項目前的空檔（上一項結束到該出發之間），負數表示來不及 */
@@ -80,8 +80,11 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
         const duration = item.duration ?? place?.duration ?? (item.kind ? STAY_ITEM_DURATION : DEFAULT_DURATION);
         const travel = item.travel?.minutes ?? 0;
         const conflicts: Conflict[] = [];
-        const start = parseTime(item.start);
-        const fixed = start !== undefined;
+        const planned = parseTime(item.start);
+        const fixed = planned !== undefined;
+        // 延誤：班機的 start 是原定的時間，時間不固定的行程從推算的時間再往後；其他固定時間的行程沒有延誤
+        const delay = item.flight || !fixed ? (item.delay ?? 0) : 0;
+        const start = (planned ?? 0) + delay;
 
         if (item.skipped) {
             slots.push({
@@ -112,15 +115,17 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
                 const next = hours.find(([, b]) => ready < b);
                 if (next) ready = Math.max(ready, next[0]);
             }
-            begin = ready + queue;
+            begin = ready + queue + delay;
         }
 
         let end = begin + duration;
         const fixedEnd = parseTime(item.end);
         if (fixedEnd !== undefined) {
             let e = item.endTimezone ? convertWallTime(day.date, fixedEnd, item.endTimezone, tz) : fixedEnd;
-            while (e < begin) e += DAY_MIN;
-            end = e;
+            if (item.flight) e += delay;
+            // 班機、另一個時區或固定時間的行程可以在隔天結束；時間不固定的行程，結束時間已經過了就當成一開始就結束（過半夜存成 25:30）
+            if (fixed || item.flight || item.endTimezone) while (e < begin) e += DAY_MIN;
+            end = Math.max(begin, e);
         }
         const actualEnd = parseTime(item.actualEnd);
         if (actualEnd !== undefined) {

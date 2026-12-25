@@ -18,7 +18,6 @@ import {
     keepItem,
     rawTripDoc,
     removePlace,
-    resetTravel,
     shownPlaces,
     toPool,
     updateHotel,
@@ -229,7 +228,6 @@ export function createEditFlow(panel: EditPanel) {
         saveTravelEdit: (res: TravelEditorResult) => finishTravel((di, id) => updateTravel(di, id, res)),
         autoCalcTravelEdit: (mode: Exclude<TravelMode, "飛機">) =>
             finishTravel((di, id) => autoCalcTravel(di, id, ZH_TO_TRAVEL_MODE[mode] as "transit" | "walk" | "drive")),
-        resetTravelEdit: () => finishTravel(resetTravel),
         cancelEdit(): void {
             const cur = target;
             target = null;

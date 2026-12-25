@@ -62,12 +62,38 @@ describe("alerts", () => {
         expect(at("2027-03-04", "07:05")).toContain("late:i_flight");
     });
 
-    it("includes item-level tips alongside place tips", () => {
+    it("keeps alerts and events on the same day when an end time has passed", () => {
+        const doc = sampleTrip();
+        doc.days[1].items = [
+            { id: "a", title: "AAA", duration: 60, delay: 90, start: undefined },
+            { id: "b", title: "BBB", end: "09:30" },
+            { id: "c", title: "CCC", duration: 60, travel: { mode: "walk", minutes: 10 } },
+        ];
+        const ends = [...toIcs(doc).replace(/\r\n /g, "").matchAll(/DTSTART:(\S+)\r\nDTEND:(\S+)\r\nSUMMARY:(AAA|BBB|CCC)/g)].map((m) => [m[1].slice(0, 8), m[2].slice(0, 8)]);
+        expect(ends).toEqual([["20270302", "20270302"], ["20270302", "20270302"], ["20270302", "20270302"]]);
+        const mine = computeAlerts(doc, tripTimeline(doc)).filter((a) => ["a", "b", "c"].includes(a.itemId));
+        expect(mine.length).toBeGreaterThan(0);
+        expect(mine.every((a) => a.at < tokyo("2027-03-02", "23:59"))).toBe(true);
+    });
+
+    it("uses the tips of the item, or those of the place when the item has none", () => {
         const custom = sampleTrip();
         custom.days[0].items[3].tips = [{ kind: "reminder", text: "記得帶快速通關 QR" }];
         const customAlerts = computeAlerts(custom, tripTimeline(custom));
         const startAlert = customAlerts.find((a) => a.kind === "start" && a.itemId === "i_skytree");
-        expect(startAlert?.body).toContain("記得帶快速通關 QR");
+        expect(startAlert?.body).toBe("【提醒】記得帶快速通關 QR");
+        // 沒有自己的注意事項時用地點的；在行程裡刪光了就不再出現
+        const sensoji = custom.days[0].items[2];
+        const text = custom.places.find((p) => p.id === sensoji.place)!.tips![0].text;
+        const shown = () => [
+            computeAlerts(custom, tripTimeline(custom)).filter((a) => a.kind === "start" && a.itemId === sensoji.id && a.body.includes(text)).length,
+            toIcs(custom).replace(/\r\n /g, "").split(text).length - 1,
+        ];
+        expect(shown()).toEqual([1, 1]);
+        sensoji.tips = [...custom.places.find((p) => p.id === sensoji.place)!.tips!];
+        expect(shown()).toEqual([1, 1]);
+        sensoji.tips = [];
+        expect(shown()).toEqual([0, 0]);
     });
 
     it("does not repeat dismissed alerts", () => {
@@ -84,6 +110,40 @@ describe("ics", () => {
         // 淺草寺 14:23 Tokyo = 05:23 UTC
         expect(ics).toContain("DTSTART:20270301T052300Z");
         expect(ics).toContain("SUMMARY:淺草寺");
+    });
+
+    it("moves events by the delay", () => {
+        const start = (doc: ReturnType<typeof sampleTrip>, name: string) => {
+            const ev = toIcs(doc).replace(/\r\n /g, "").split("BEGIN:VEVENT").find((x) => x.includes(`SUMMARY:${name}`))!;
+            return /DTSTART:(\S+)/.exec(ev)![1];
+        };
+        const doc = sampleTrip();
+        const items = doc.days[0].items;
+        items[0].flight = "arrive";
+        items[1].start = undefined;
+        const name = items[0].title!;
+        expect([start(doc, name), start(doc, "入住"), start(doc, "淺草寺")]).toEqual(["20270301T030000Z", "20270301T050000Z", "20270301T052300Z"]);
+        items[0].delay = 40;
+        expect([start(doc, name), start(doc, "入住"), start(doc, "淺草寺")]).toEqual(["20270301T034000Z", "20270301T054000Z", "20270301T060300Z"]);
+        // 時間不固定的行程：從自己開始延後
+        items[0].delay = undefined;
+        items[2].delay = 20;
+        expect([start(doc, "入住"), start(doc, "淺草寺"), start(doc, "東京晴空塔")]).toEqual(["20270301T050000Z", "20270301T054300Z", "20270301T075800Z"]);
+    });
+
+    it("writes the departure time of travel in the local time of that day", () => {
+        const doc = sampleTrip();
+        const out = () => toIcs(doc).replace(/\r\n /g, "");
+        expect(out()).toContain("（14:15 出發）");
+        expect(out()).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+        doc.days[0].timezone = "Asia/Taipei";
+        // 時間照當天的時區寫，台北 14:15 是 06:15 UTC
+        expect(out()).toContain("（14:15 出發）");
+        expect(out()).toContain("DTSTART:20270301T062300Z");
+        // 25:30 是隔天 01:30
+        doc.days[0].items = [{ id: "late", title: "深夜電影", start: "25:30", duration: 60, travel: { mode: "walk", minutes: 10 } }];
+        expect(out()).toContain("（01:20 出發）");
+        expect(out()).toContain("DTSTART:20270301T173000Z");
     });
 
     it("includes check-in/out and alarms", () => {

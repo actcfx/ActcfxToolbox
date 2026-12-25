@@ -270,7 +270,7 @@
     });
     const {
         openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
@@ -361,10 +361,12 @@
     const routeSmall = { left: 110, top: 44, w: 300, h: 130 };
     // 拖移中：地圖照放下去以後的那一天畫，拖著的行程是選中的（大的點）
     const dragDay = $derived(dragging.preview && dragging.day === safeDay ? dragging.preview : cur);
-    const mapSel = $derived(dragging.preview && dragging.day === safeDay ? dragging.id : item);
+    // 打開交通時，標出這一段的目的地
+    const travelDest = $derived(travelDetail && travelSel?.di === safeDay ? travelSel.id : "");
+    const mapSel = $derived(dragging.preview && dragging.day === safeDay ? dragging.id : item || travelDest);
     // 拖移中：拖著的行程用主題色，其他的點變灰
     const mapHot = $derived(!!dragging.preview && dragging.day === safeDay);
-    const dayMapData = $derived(rawDoc ? buildDayMapData(rawDoc, safeDay, { selectedId: mapSel, hot: mapHot, designDay: dragDay }) : undefined);
+    const dayMapData = $derived(rawDoc ? buildDayMapData(rawDoc, safeDay, { selectedId: mapSel, hot: mapHot, designDay: dragDay, travel: travelDetail }) : undefined);
     const ovMapData = $derived(rawDoc ? buildOverviewMapData(rawDoc, mapDay) : undefined);
     function selectMapStop(di: number, id: string) {
         view = "day";
@@ -600,7 +602,7 @@
                                 {#if travelDraft}
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
-                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                                         {/key}
                                     </div>
                                 {:else if stayDraft}
@@ -890,7 +892,7 @@
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
-                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                 {/key}
             </div>
         {:else if stayDraft}

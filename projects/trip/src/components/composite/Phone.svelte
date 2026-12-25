@@ -156,7 +156,7 @@
     });
     const {
         openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
@@ -273,6 +273,7 @@
             ? buildOverviewMapData(rawDoc, mapDay, {
                   selectedDay: mapFocus?.di,
                   selectedId: mapFocus?.id,
+                  designDay: shown[mapDay],
               })
             : undefined,
     );
@@ -283,11 +284,11 @@
     );
     const travelMiniMapData = $derived(
         rawDoc && travelSheet
-            ? buildDayMapData(rawDoc, travelSheet.di, { selectedId: travelSheet.id })
+            ? buildDayMapData(rawDoc, travelSheet.di, { selectedId: travelSheet.id, designDay: shown[travelSheet.di], travel: travelDetail })
             : undefined,
     );
     const itemMiniMapData = $derived(
-        rawDoc && sheet ? buildDayMapData(rawDoc, safeDay, { selectedId: sheet }) : undefined,
+        rawDoc && sheet ? buildDayMapData(rawDoc, safeDay, { selectedId: sheet, designDay: shown[safeDay] }) : undefined,
     );
     const del = (di: number, n: string) => (id: string) => {
         if (ro) return;
@@ -1018,7 +1019,6 @@
                         draft={travelDraft}
                         onsave={saveTravelEdit}
                         oncancel={cancelEdit}
-                        onreset={resetTravelEdit}
                         onAutoCalc={autoCalcTravelEdit}
                     />
                 {/key}
@@ -1050,7 +1050,7 @@
                 {/key}
             {:else if travelDetail}
                 {@const travelMapDay = shown[travelSheet?.di ?? safeDay]}
-                <div class="minimap"><MapView height="160px" compact dataset={travelMiniMapData} pins={travelMapDay ? pinsOf(travelMapDay, [[90, 110], [150, 36], [250, 50], [300, 110]], travelSheet?.id ?? "", 34, 26, routeMini) : []} route={routeMini} /></div>
+                <div class="minimap"><MapView height="160px" compact belowNav dataset={travelMiniMapData} pins={travelMapDay ? pinsOf(travelMapDay, [[90, 110], [150, 36], [250, 50], [300, 110]], travelSheet?.id ?? "", 34, 26, routeMini) : []} route={routeMini} /></div>
                 <TravelDetail
                     phone
                     closable={false}
@@ -1058,7 +1058,7 @@
                     onedit={ro ? undefined : () => travelSheet && openTravelEdit(travelSheet.di, travelSheet.id, true)}
                 />
             {:else if sel && curShown}
-                <div class="minimap"><MapView height="160px" compact dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
+                <div class="minimap"><MapView height="160px" compact belowNav dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
                 <ItemDetail
                     {sel}
                     phone

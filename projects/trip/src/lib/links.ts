@@ -35,14 +35,10 @@ function point(p: Place): string {
     return p.lat !== undefined && p.lng !== undefined ? `${p.lat},${p.lng}` : query(p);
 }
 
-/** 從 a 到 b 的導航 */
-export function directionsUrl(from: Place | undefined, to: Place, mode: TravelMode = "transit"): string {
+/** 到 to 的路線。網址沒有寫出發地，Google 地圖會從目前位置出發 */
+export function directionsUrl(to: Place, mode: TravelMode = "transit"): string {
     let url = `https://www.google.com/maps/dir/?api=1&destination=${enc(point(to))}&travelmode=${GMODE[mode]}`;
     if (to.googlePlaceId) url += `&destination_place_id=${enc(to.googlePlaceId)}`;
-    if (from) {
-        url += `&origin=${enc(point(from))}`;
-        if (from.googlePlaceId) url += `&origin_place_id=${enc(from.googlePlaceId)}`;
-    }
     return url;
 }
 

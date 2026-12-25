@@ -8,7 +8,7 @@ import {
     backupToDraft, detailToDraftParts, emptyDraft, flightEmptyDraft, hotelToDraft, type ItemEditorDraft, type ItemEditorResult, itemToDraft, resultToBackupDraft,
     resultToSubDraft, subToDraft,
 } from "../itemPatch";
-import { editorPartsToSchema, endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch } from "../docAdapter";
+import { editorPartsToSchema, endOfViewItem, hotelResultToPlacePatch, itemResultToDocPatch, stripStayPrefix } from "../docAdapter";
 import { dayItemsArr, docRef, nextId, session, stripNulls } from "./base.svelte";
 import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
 import { placeDetails, shownDays } from "./view.svelte";
@@ -92,7 +92,14 @@ export function duplicateItem(di: number, id: string): string | undefined {
     if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
     if (src.clear) copyData.clear = src.clear;
     if (src.hold !== undefined) copyData.hold = src.hold;
-    if (src.flight) copyData.flight = src.flight;
+    // 班機的時間是固定的，要一起複製；一般行程的複製依前一項推算時間
+    if (src.flight) {
+        copyData.flight = src.flight;
+        if (src.start) copyData.start = src.start;
+        if (src.end) copyData.end = src.end;
+        if (src.endTimezone) copyData.endTimezone = src.endTimezone;
+        if (src.booked) copyData.booked = src.booked;
+    }
     if (src.subs?.length) copyData.subs = src.subs;
     if (src.backups?.length) copyData.backups = src.backups;
     if (src.info?.length) copyData.info = src.info;
@@ -171,11 +178,15 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const { store, doc } = ref;
     const srcDay = doc.days[di];
     const oldIdx = srcDay?.items.findIndex((x) => x.id === id) ?? -1;
-    const rawItem = oldIdx >= 0 ? srcDay.items[oldIdx] : null;
-    if (!rawItem || !srcDay) return id;
+    const stored = oldIdx >= 0 ? srcDay.items[oldIdx] : null;
+    if (!stored || !srcDay) return id;
 
     const placesById = new Map(doc.places.map((p) => [p.id, p]));
-    const place = rawItem.place ? placesById.get(rawItem.place) : undefined;
+    const place = stored.place ? placesById.get(stored.place) : undefined;
+    // 表單的名稱包括畫面自動加上的「入住 」「退房 」，不能存進資料。舊資料可能已經存了這些字，比較名稱之前也要去掉
+    if (stored.kind) res = { ...res, name: stripStayPrefix(res.name) };
+    const cleanTitle = stored.kind ? stripStayPrefix(stored.title ?? "") : stored.title;
+    const rawItem = { ...stored, title: stored.kind && cleanTitle === place?.name ? undefined : cleanTitle || undefined };
     const resolvedPlaceName = rawItem.title || place?.name || "";
     const oldCurName = placeNameOfRawItem(rawItem, placesById);
     const oldStartName = (srcDay.startPlace ? placesById.get(srcDay.startPlace)?.name : undefined) ?? srcDay.startName ?? "";
@@ -187,13 +198,21 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
     const patch = itemResultToDocPatch(rawItem, resolvedPlaceName, res, effStart);
     const isDep = rawItem.flight === "depart" || res.flight === "depart";
+    // 班機沒有排隊時間，機場的預設值不影響班機的時間
+    const isFlight = !!(rawItem.flight || res.flight);
+    // 沒有填排隊和提前到時，畫面顯示複製來源或地點的預設值，所以和那個數字比較
+    const origin = rawItem.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === rawItem.origin) : undefined;
+    const shownQueue = rawItem.queue ?? origin?.queue ?? place?.queue ?? 0;
+    const shownLead = rawItem.leadTime ?? origin?.leadTime ?? place?.leadTime ?? 0;
+    // 入住和退房沒有排隊時間
+    if (rawItem.kind) delete patch.queue;
     const locationChanged = !!res.place || res.name.trim() !== resolvedPlaceName || newAddr !== oldAddr || res.dayIndex !== di;
     const timeChanged =
         (patch.start ?? undefined) !== rawItem.start ||
         (patch.end ?? undefined) !== rawItem.end ||
         (patch.duration ?? undefined) !== rawItem.duration ||
-        (patch.queue ?? undefined) !== rawItem.queue ||
-        (patch.leadTime ?? undefined) !== rawItem.leadTime ||
+        (!isFlight && "queue" in patch && (patch.queue ?? 0) !== shownQueue) ||
+        (patch.leadTime ?? 0) !== shownLead ||
         ("delay" in patch && (patch.delay ?? undefined) !== rawItem.delay) ||
         JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
     const pairsToClear: [string, string][] = [];
@@ -204,8 +223,11 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
             const pid = upsertResolvedPlace(store, res.place);
             patch.place = pid;
             patch.title = res.name.trim() === res.place.name ? null : res.name.trim();
-            if (rawItem.place !== pid && !rawItem.travel?.pinned) {
-                patch.travel = null;
+            if (rawItem.place !== pid) {
+                if (!rawItem.travel?.pinned) patch.travel = null;
+                // 換了地點，而且原本就沒有數字（不是使用者清空的）時不存 0，才會用新地點的預設值
+                if (!isFlight && !rawItem.kind && !patch.queue && !shownQueue) patch.queue = null;
+                if (!isFlight && !patch.leadTime && !shownLead) patch.leadTime = null;
             }
         } else if (rawItem.place && newAddr && newAddr !== oldAddr) {
             if (!place?.address?.trim() || place.address.trim() === oldAddr) {

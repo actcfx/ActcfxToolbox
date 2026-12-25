@@ -1,4 +1,4 @@
-// 改變行程後重新計算交通和時間；手動調整過的時間、交通是固定的（藍色），交通沒跟著重算時旁邊出現提示；行程卡拖回景點池
+// 改變行程後重新計算交通和時間；手動調整過的時間、交通是固定的（藍色），交通沒跟著重算時旁邊出現提示；行程卡拖回景點池；步行的路段拖走再拖回來；重新計算後再移動會自動更新
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
@@ -8,6 +8,7 @@ const offline = require('./lib/offline.cjs');
     const errs = [];
     const report = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  ' + x : ''));
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+    const desktop = p;
     p.on('pageerror', (e) => errs.push(e.message));
     await offline(p);
     await openTrip(p, process.argv[2] + '?layout=desktop');
@@ -22,7 +23,7 @@ const offline = require('./lib/offline.cjs');
     report('manually adjusted travel (一蘭 步行 5 分) is blue', t0.some((t) => t.includes('5 分 [pinned]')), JSON.stringify(t0));
     // 按在卡片左邊的文字上：右邊滑過時有新增、複製這些按鈕，從按鈕開始不會拖曳
     const GRAB = 100;
-    const drag = async (from, to, below) => {
+    const drag = async (from, to, below, p = desktop) => {
         const a = await p.locator(from).boundingBox();
         const t = await p.locator(to).boundingBox();
         const y1 = below ? t.y + t.height - 6 : t.y + 6;
@@ -72,6 +73,74 @@ const offline = require('./lib/offline.cjs');
     await drag('.col [data-drag-id="ichiran"]', '.placelist [data-drag-id="淺草寺"]', false);
     const pool = await p.evaluate(() => [...document.querySelectorAll('.placelist [data-drag-id]')].map((e) => e.dataset.dragId));
     report('desktop: trip card dropped into the pool → removed from the day, pool order updated', !(await times()).some((t) => t.startsWith('ichiran@')) && pool[0] === '一蘭拉麵 新宿' && pool.length === n0, JSON.stringify(pool));
+
+    // 步行的時間由路線 API 計算：拖走再拖回來，還是步行，時間不變，也不重新查詢
+    const api = await b.newContext({ viewport: { width: 1600, height: 1000 } });
+    await offline(api);
+    const asked = [];
+    await api.route('**/trip/api/**', (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const reply = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (path.endsWith('/config')) return reply({ routes: true, places: true });
+        if (path.endsWith('/trips')) return reply({ id: 'recalcroom01', edit: 'recalcroom01.editkey123456789012', view: 'recalcroom01.viewkey123456789012' }, 201);
+        if (path.includes('/room/')) return reply({ role: 'edit' });
+        if (!path.endsWith('/route')) return reply({}, 404);
+        const { mode } = route.request().postDataJSON();
+        asked.push(mode);
+        return reply({ minutes: mode === 'walk' ? 17 : 41, distance: 1200, source: 'google' });
+    });
+    const w = await api.newPage();
+    w.on('pageerror', (e) => errs.push(e.message));
+    await openTrip(w, process.argv[2] + '?layout=desktop');
+    await w.waitForTimeout(800);
+    await w.locator('nav.dates button', { hasText: 'D2' }).click();
+    await w.waitForTimeout(700);
+    await w.locator('.col .block', { has: w.locator('[data-drag-id="ameyoko"]') }).locator('.travel').click();
+    await w.waitForTimeout(500);
+    await w.locator('[aria-label="編輯交通"]').first().click();
+    await w.waitForTimeout(300);
+    await w.locator('.editor .seg button', { hasText: '步行' }).click();
+    await w.waitForTimeout(200);
+    await w.locator('.editor button', { hasText: '自動計算' }).click();
+    await w.waitForTimeout(900);
+    const day2 = () => w.evaluate(() => [...document.querySelectorAll('.col .block')].map((k) => [k.querySelector('[data-drag-id]')?.dataset.dragId ?? '', ...[...k.querySelectorAll('.time')].map((x) => x.textContent.trim()), k.querySelector('.travel')?.textContent.replace(/\s+/g, ' ').trim() ?? '', [...k.querySelectorAll('.travel path')].map((x) => x.getAttribute('d')).join()].join('|')));
+    const w0 = await day2();
+    await drag('.col [data-drag-id="ameyoko"]', '.col [data-drag-id="lunch"]', true, w);
+    const w1 = await day2();
+    asked.length = 0;
+    await drag('.col [data-drag-id="ameyoko"]', '.col [data-drag-id="lunch"]', false, w);
+    const w2 = await day2();
+    await w.screenshot({ path: `${out}/recalc-walk-back.png` });
+    const brief = (rows) => JSON.stringify(rows.map((r) => r.split('|').slice(0, -1).join('|')));
+    report('walk leg from the API: 步行 17 分 before the drag', w0.some((r) => r.startsWith('ameyoko|') && r.includes('17 分')), brief(w0));
+    report('walk leg dragged away: other legs are recomputed', w1.findIndex((r) => r.startsWith('ameyoko|')) > w1.findIndex((r) => r.startsWith('lunch|')) && !w1.some((r) => r.includes('17 分')), brief(w1));
+    report('walk leg dragged back: still 步行 17 分, same times', JSON.stringify(w2) === JSON.stringify(w0), brief(w2));
+    report('walk leg dragged back: no new route query', asked.length === 0, asked.join());
+
+    // 手動的步行換了前一個地點，按重新計算：用大眾運輸查詢；之後再移動時自動更新，沒有提示
+    const ameyoko = w.locator('.col .block', { has: w.locator('[data-drag-id="ameyoko"]') });
+    const legNow = () => ameyoko.evaluate((k) => ({ text: k.querySelector('.travel').textContent.replace(/\s+/g, ' ').trim(), icon: k.querySelector('.travel path').getAttribute('d'), pinned: k.querySelector('.travel').classList.contains('pinned'), hint: !!k.querySelector('.kept') }));
+    const walkIcon = (await legNow()).icon;
+    if (!(await w.locator('[aria-label="編輯交通"]').count())) await ameyoko.locator('.travel').click();
+    await w.locator('[aria-label="編輯交通"]').first().click();
+    await w.waitForTimeout(300);
+    await w.locator('.editor input[aria-label="交通時間"]').fill('25');
+    await w.locator('.editor button', { hasText: '儲存' }).click();
+    await w.waitForTimeout(400);
+    await drag('.col [data-drag-id="ueno"]', '.col [data-drag-id="ameyoko"]', true, w);
+    const k0 = await legNow();
+    report('manual walk leg, previous place changed: kept with a hint', k0.text.includes('25 分') && k0.icon === walkIcon && k0.pinned && k0.hint, JSON.stringify(k0));
+    asked.length = 0;
+    await ameyoko.locator('.kept .bang').click();
+    await w.waitForTimeout(200);
+    await ameyoko.locator('.kept button', { hasText: '重新計算' }).click();
+    await w.waitForTimeout(900);
+    const k1 = await legNow();
+    report('重新計算: 大眾運輸, minutes from a transit query', k1.text.includes('41 分') && k1.icon !== walkIcon && !k1.pinned && !k1.hint && asked.join() === 'transit', JSON.stringify({ ...k1, asked }));
+    await drag('.col [data-drag-id="ueno"]', '.col [data-drag-id="ameyoko"]', false, w);
+    const k2 = await legNow();
+    report('after 重新計算: moving the previous place updates the travel, no hint', k2.text.includes('17 分') && k2.icon === walkIcon && !k2.pinned && !k2.hint, JSON.stringify(k2));
+    await api.close();
 
     // 手機：行程卡拖到分頁列的「景點」上停一下 → 景點頁，放進景點池（原本不在景點池的地點會加進去）
     const ctx = await b.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });

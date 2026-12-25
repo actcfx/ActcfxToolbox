@@ -3,7 +3,7 @@
 import type { TripDoc } from "./schema";
 import { MODE_LABEL, TIP_LABEL } from "./schema";
 import { tripTimeline } from "./timeline";
-import { formatDuration, parseOffset } from "./time";
+import { formatDuration, formatTime, parseOffset } from "./time";
 import { mapsPlaceUrl } from "./links";
 
 function utc(epoch: number): string {
@@ -63,14 +63,14 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
         for (const s of day.slots) {
             if (s.skipped) continue;
             const desc: string[] = [];
-            if (s.travel) desc.push(`交通：${MODE_LABEL[s.item.travel?.mode ?? "transit"]} ${formatDuration(s.travel)}（${new Date(s.departAt).toISOString()} 出發）`);
+            if (s.travel) desc.push(`交通：${MODE_LABEL[s.item.travel?.mode ?? "transit"]} ${formatDuration(s.travel)}（${formatTime(s.depart, false)} 出發）`);
             if (s.leadTime) desc.push(`提前 ${formatDuration(s.leadTime)} 抵達`);
             if (s.queue && !s.fixed) desc.push(`排隊約 ${formatDuration(s.queue)}`);
             if (s.item.kind && s.item.stay) {
                 const st = stays.get(s.item.stay);
                 if (st) desc.push(s.item.kind === "checkin" ? `規定入住時間 ${st.checkIn.time}` : `規定退房時間 ${st.checkOut.time}`);
             }
-            for (const t of [...(s.place?.tips ?? []), ...(s.item.tips ?? [])]) desc.push(`【${TIP_LABEL[t.kind]}】${t.text}`);
+            for (const t of s.item.tips ?? s.place?.tips ?? []) desc.push(`【${TIP_LABEL[t.kind]}】${t.text}`);
             if (s.item.clear) desc.push(`結束後行程：${s.item.clear.name} ${formatDuration(s.item.clear.minutes)}`);
             if (s.item.notes) desc.push(s.item.notes);
             if (s.place?.notes) desc.push(s.place.notes);

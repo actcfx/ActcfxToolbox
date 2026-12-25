@@ -1,7 +1,7 @@
 // 景點池：排入行程、放回景點池、新增和修改景點。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
 import { readDoc } from "../../lib/ops";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
-import type { PoolEntry as SchemaPoolEntry } from "../../lib/schema";
+import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
 import { poolRows, type Row } from "../timeline";
 import {
     type ItemEditorDraft,
@@ -14,8 +14,10 @@ import {
     CAT_TO_ZH,
     editorPartsToSchema,
     itemToPoolEntryData,
+    mergeItemIntoPoolEntry,
     poolResultToSchema,
     PRI_TO_ZH,
+    stripStayPrefix,
     ZH_TO_CAT,
     ZH_TO_PRI,
 } from "../docAdapter";
@@ -24,17 +26,21 @@ import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncT
 import { shownDays } from "./view.svelte";
 import { effectiveAddressOf, infoAddressOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
 
-export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string): Record<string, unknown> {
+export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string, places: SchemaPlace[]): Record<string, unknown> {
     const item: Record<string, unknown> = { id: newId };
-    if (entry.place) item.place = entry.place;
-    else item.title = entry.name || "景點";
+    if (entry.place) {
+        item.place = entry.place;
+        // 自己取的名稱；和地點相同時不另外存
+        if (entry.name && entry.name !== places.find((p) => p.id === entry.place)?.name) item.title = entry.name;
+    } else item.title = entry.name || "景點";
     if (entry.category) item.category = entry.category;
     if (entry.priority) item.priority = entry.priority;
     if (entry.duration !== undefined) item.duration = entry.duration;
     if (entry.queue !== undefined) item.queue = entry.queue;
     if (entry.leadTime !== undefined) item.leadTime = entry.leadTime;
-    if (entry.info?.length) item.info = entry.info;
-    if (entry.tips?.length) item.tips = entry.tips;
+    if (entry.info) item.info = entry.info;
+    if (entry.tips) item.tips = entry.tips;
+    if (entry.notes) item.notes = entry.notes;
     return item;
 }
 
@@ -47,7 +53,7 @@ export function movePoolToDay(di: number, poolId: string, to: number, newItemId 
     const entry = poolIdx >= 0 ? doc.pool[poolIdx] : undefined;
     if (!entry) return undefined;
     const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? poolId;
-    const newItem = buildPoolToDayItem(entry, newItemId);
+    const newItem = buildPoolToDayItem(entry, newItemId, doc.places);
 
     store.transact(`將「${placeName}」排入第 ${di + 1} 天`, () => {
         const poolArr = list(rootMap(store.doc), "pool");
@@ -70,7 +76,7 @@ export function addPlace(di: number, placeId: string, to: number, newItemId = ne
     const entry = doc.pool.find((x) => x.id === placeId) ?? doc.pool.find((x) => x.name === placeId);
     if (!entry) return undefined;
     const placeName = entry.name ?? (entry.place ? doc.places.find((p) => p.id === entry.place)?.name : undefined) ?? placeId;
-    const newItem = buildPoolToDayItem(entry, newItemId);
+    const newItem = buildPoolToDayItem(entry, newItemId, doc.places);
     store.transact(`加入「${placeName}」至第 ${di + 1} 天`, () => {
         const itemsArr = dayItemsArr(store, di);
         if (itemsArr) {
@@ -134,16 +140,16 @@ export function toPool(di: number, id: string, at: number): string | undefined {
     if (!rawItem) return undefined;
 
     const placeById = new Map(doc.places.map((p) => [p.id, p]));
-    const resolvedName = (rawItem.title || (rawItem.place ? placeById.get(rawItem.place)?.name : "") || id).replace(/^(入住|退房) /, "");
+    const resolvedName = stripStayPrefix(rawItem.title || (rawItem.place ? placeById.get(rawItem.place)?.name : "") || id);
     const existingIds = new Set(doc.pool.map((x) => x.id));
-    const existingIdx = doc.pool.findIndex((e) => {
-        const n = e.name ?? (e.place ? placeById.get(e.place)?.name : "");
-        return n === resolvedName;
-    });
+    // 兩邊都有地點時，同一個地點才算同一筆（名稱也相同的優先）；有一邊沒有地點時比較名稱
+    const sameName = (e: SchemaPoolEntry) => (e.name ?? (e.place ? placeById.get(e.place)?.name : "")) === resolvedName;
+    const matches = doc.pool.filter((e) => (rawItem.place && e.place ? rawItem.place === e.place : sameName(e)));
+    const existing = matches.find(sameName) ?? matches[0];
 
     const targetPoolId =
-        existingIdx >= 0
-            ? doc.pool[existingIdx].id
+        existing
+            ? existing.id
             : !existingIds.has(resolvedName)
               ? resolvedName
               : nextId("pool");
@@ -155,10 +161,10 @@ export function toPool(di: number, id: string, at: number): string | undefined {
             if (idx >= 0) itemsArr.delete(idx, 1);
         }
         const poolArr = list(rootMap(store.doc), "pool");
-        if (existingIdx >= 0) {
+        if (existing) {
             const curIdx = indexIn(poolArr, targetPoolId);
             if (curIdx >= 0) {
-                const data = poolArr.get(curIdx).toJSON();
+                const data = mergeItemIntoPoolEntry(existing, rawItem, placeById);
                 poolArr.delete(curIdx, 1);
                 const adjAt = curIdx < at ? at - 1 : at;
                 const pos = Math.max(0, Math.min(adjAt, poolArr.length));
@@ -196,8 +202,8 @@ export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
     const name = entry.name ?? place?.name ?? "";
     const cat = entry.category ?? place?.category;
     const pri = entry.priority ?? place?.priority;
-    const rawInfo = entry.info?.length ? entry.info : place?.info ?? [];
-    const rawTips = entry.tips?.length ? entry.tips : place?.tips ?? [];
+    const rawInfo = entry.info ?? place?.info ?? [];
+    const rawTips = entry.tips ?? place?.tips ?? [];
     const notes: NoteDraft[] = rawTips.map((t) => ({
         kind: t.kind === "reminder" ? "remind" : t.kind,
         text: t.text,
@@ -266,7 +272,7 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
                 info: parts.info ?? [],
                 tips: parts.tips ?? [],
             });
-        } else if (existing.place && (!linkedPlace || cleanName === linkedPlace.name)) {
+        } else if (existing.place && (!linkedPlace || cleanName === (existing.name ?? linkedPlace.name) || cleanName === linkedPlace.name)) {
             pid = existing.place;
             if (addrChanged && newAddr) {
                 const placesArr = list(rootMap(store.doc), "places");
@@ -275,16 +281,20 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
             }
         }
         const built = poolResultToSchema(res, pid);
+        // 有對應的地點時，把原本的數字或內容清空要存成 0 或空的清單，否則會變回地點的預設值。本來就沒有的不存，才會用（新）地點的預設值
+        const samePlace = !!pid && pid === existing.place;
+        const cleared = (shown: number | undefined) => (pid && (samePlace ? shown !== undefined : !!shown) ? 0 : null);
+        const emptied = (shown: unknown[] | undefined) => (pid && shown ? [] : null);
         const patch: Record<string, unknown> = {
             place: pid ?? null,
-            name: built.name ?? null,
+            name: built.name && !(samePlace && built.name === linkedPlace?.name) ? built.name : null,
             category: built.category ?? null,
             priority: built.priority ?? null,
-            duration: built.duration ?? null,
-            queue: built.queue ?? null,
-            leadTime: built.leadTime ?? null,
-            info: built.info ?? null,
-            tips: built.tips ?? null,
+            duration: built.duration ?? cleared(existing.duration ?? linkedPlace?.duration),
+            queue: built.queue ?? cleared(existing.queue ?? linkedPlace?.queue),
+            leadTime: built.leadTime ?? cleared(existing.leadTime ?? linkedPlace?.leadTime),
+            info: built.info ?? emptied(existing.info ?? linkedPlace?.info),
+            tips: built.tips ?? emptied(existing.tips ?? linkedPlace?.tips),
         };
         const poolArr = list(rootMap(store.doc), "pool");
         const idx = indexIn(poolArr, poolId);
