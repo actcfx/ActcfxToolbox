@@ -1,4 +1,5 @@
-// 行程資訊裡的子行程和備案：新增、點卡片編輯、刪除，儲存後回到資訊（電腦單日、電腦總覽的浮窗、手機）；資訊依時間排序時也改到對的那一個
+// 行程資訊裡的子行程和備案：新增、點卡片編輯、刪除，儲存後回到資訊（電腦單日、電腦總覽的浮窗、手機）；資訊依時間排序時也改到對的那一個；
+// 行程表、子行程和備案的卡片：名稱、標籤和小字、下面多的幾行靠左對齊
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
@@ -34,6 +35,26 @@ const offline = require('./lib/offline.cjs');
             await p.waitForTimeout(700);
         };
         const nameInput = () => p.locator('.editor [aria-label="行程名稱"]:visible').last();
+
+        // 名稱（前面有圖示時是圖示）和標籤那行、下面多的幾行的左緣，差多少
+        const left = await p.evaluate(() => {
+            const x = (e) => e.getBoundingClientRect().left;
+            const found = { schedule: [], 子行程: [], 備案: [] };
+            for (const row of document.querySelectorAll('.row')) {
+                const name = row.querySelector('.name');
+                const lines = [row.querySelector('.meta .line > *'), ...row.querySelectorAll(':scope > .line')].filter(Boolean);
+                if (!name || !lines.length || !row.offsetWidth || row.closest('.pool, .poolpage, .editor')) continue;
+                const detail = row.closest('.detail');
+                const list = detail ? found[row.closest('section').querySelector('h3').textContent] : found.schedule;
+                const start = x(name.querySelector('.nicon') ?? name.querySelector('.ntext'));
+                list?.push({ name: name.textContent.trim(), diff: lines.map((l) => Math.round((x(l) - start) * 100) / 100) });
+            }
+            return found;
+        });
+        for (const [list, rows] of Object.entries(left)) {
+            const off = rows.filter((r) => r.diff.some((d) => Math.abs(d) > 0.5));
+            report(`${name}: name and tags share the left edge (${list})`, rows.length > 0 && !off.length, `${rows.length} rows ${JSON.stringify(off)}`);
+        }
 
         const subs = await cards('子行程');
         await section('子行程').locator('button', { hasText: '新增' }).click();

@@ -1,12 +1,12 @@
 // 短網址頁面和分享題目的瀏覽器測試，使用真正的後端。每次執行都要用新的資料。用法（在 repo 根目錄）：
 //   npm run build
 //   npx wrangler dev --port 3990 --persist-to /tmp/short-link-test --var SHORT_LINK_PASSWORD:"測試 password"
-//   node projects/short-link/tests/e2e/page.cjs [http://localhost:3990] [截圖資料夾]
+//   node projects/short-link/tests/e2e/page.cjs [http://127.0.0.1:3990] [截圖資料夾]
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const base = process.argv[2] ?? "http://localhost:3990";
+const base = process.argv[2] ?? "http://127.0.0.1:3990";
 const shots = process.argv[3];
 const PASSWORD = "測試 password";
 const PC = { viewport: { width: 1000, height: 640 } };

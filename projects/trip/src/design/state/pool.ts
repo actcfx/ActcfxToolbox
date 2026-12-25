@@ -22,9 +22,10 @@ import {
     ZH_TO_PRI,
 } from "../docAdapter";
 import { dayItemsArr, docRef, nextId, nextUid } from "./base.svelte";
+import { PART_NAME, type PartKind } from "./items";
 import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
 import { shownDays } from "./view.svelte";
-import { effectiveAddressOf, infoAddressOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
+import { effectiveAddressOf, infoAddressOf, partRowsOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
 
 export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string, places: SchemaPlace[]): Record<string, unknown> {
     const item: Record<string, unknown> = { id: newId };
@@ -67,6 +68,42 @@ export function movePoolToDay(di: number, poolId: string, to: number, newItemId 
     });
     syncTravels(di);
     return newItemId;
+}
+
+/** 從景點池移除並接在行程的子行程或備案最後面，復原一次兩邊都回來。回傳它是第幾個；行程或景點不在時不動作，沒有回傳 */
+export function movePoolToPart(di: number, itemId: string, kind: PartKind, poolId: string): number | undefined {
+    const ref = docRef();
+    if (!ref) return undefined;
+    const { store, doc } = ref;
+    const entry = doc.pool.find((x) => x.id === poolId);
+    const item = doc.days[di]?.items.find((x) => x.id === itemId);
+    if (!entry || !item) return undefined;
+    // 景點池的一筆可能只有地點，內容要從地點補齊
+    const place = doc.places.find((p) => p.id === entry.place);
+    const name = entry.name ?? place?.name ?? "景點";
+    const category = entry.category ?? place?.category;
+    const duration = entry.duration ?? place?.duration;
+    const row = {
+        id: nextId(kind),
+        name,
+        ...(place ? { place: place.id } : {}),
+        ...(category ? { category } : {}),
+        ...(duration ? { duration } : {}),
+        ...(entry.notes ? { note: entry.notes } : {}),
+    };
+    const key = kind === "sub" ? "subs" : "backups";
+    const rows = partRowsOf(doc, item)[key] ?? [];
+    const itemName = placeNameOfRawItem(item, new Map(doc.places.map((p) => [p.id, p])));
+    store.transact(`將「${name}」加入「${itemName}」的${PART_NAME[kind]}`, () => {
+        const itemsArr = dayItemsArr(store, di);
+        const at = itemsArr ? indexIn(itemsArr, itemId) : -1;
+        if (!itemsArr || at < 0) return;
+        const poolArr = list(rootMap(store.doc), "pool");
+        const from = indexIn(poolArr, poolId);
+        if (from >= 0) poolArr.delete(from, 1);
+        patchYMap(itemsArr.get(at), { [key]: [...rows, row] });
+    });
+    return rows.length;
 }
 
 export function addPlace(di: number, placeId: string, to: number, newItemId = nextId("add")): string | undefined {

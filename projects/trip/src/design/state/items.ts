@@ -12,7 +12,7 @@ import { editorPartsToSchema, endOfViewItem, hotelResultToPlacePatch, itemResult
 import { dayItemsArr, docRef, nextId, session, stripNulls } from "./base.svelte";
 import { clearEdgeCache, resetUnpinnedBackTravel, resetUnpinnedItemTravel, syncTravels } from "./travelSync.svelte";
 import { placeDetails, shownDays } from "./view.svelte";
-import { effectiveAddressOf, infoAddressOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
+import { effectiveAddressOf, infoAddressOf, partRowsOf, placeNameOfRawItem, upsertResolvedPlace } from "./places";
 
 export const moveItem =
     (di: number) =>
@@ -196,7 +196,7 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const oldAddr = effectiveAddressOf(rawItem.info, place);
     const newAddr = infoAddressOf(res.info) || res.place?.address?.trim() || "";
     const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
-    const patch = itemResultToDocPatch(rawItem, resolvedPlaceName, res, effStart);
+    const patch = itemResultToDocPatch({ ...rawItem, ...partRowsOf(doc, rawItem) }, resolvedPlaceName, res, effStart);
     const isDep = rawItem.flight === "depart" || res.flight === "depart";
     // 班機沒有排隊時間，機場的預設值不影響班機的時間
     const isFlight = !!(rawItem.flight || res.flight);
@@ -293,7 +293,7 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
 
 /** 行程底下的子行程或備案 */
 export type PartKind = "sub" | "backup";
-const PART_NAME = { sub: "子行程", backup: "備案" };
+export const PART_NAME = { sub: "子行程", backup: "備案" };
 
 const partsOf = (di: number, id: string) => {
     const it = shownDays()[di]?.items.find((x) => x.id === id);
@@ -312,8 +312,10 @@ export function draftForPart(di: number, id: string, kind: PartKind, index: numb
 export function updatePart(di: number, id: string, kind: PartKind, index: number | null, res: ItemEditorResult | null): void {
     const ref = docRef();
     const parts = partsOf(di, id);
-    if (!ref || !parts || (index === null && !res)) return;
-    const { store } = ref;
+    const raw = ref?.doc.days[di]?.items.find((x) => x.id === id);
+    if (!ref || !raw || !parts || (index === null && !res)) return;
+    const { store, doc } = ref;
+    const old = partRowsOf(doc, raw);
     // index 是 null 時接在最後面
     const put = <T extends { name: string }>(rows: T[], next: T | null): { rows: T[]; name: string } | null => {
         if (index !== null && !rows[index]) return null;
@@ -325,12 +327,12 @@ export function updatePart(di: number, id: string, kind: PartKind, index: number
     if (kind === "sub") {
         const out = put(parts.subs, res && resultToSubDraft(res));
         if (!out) return;
-        patch = { subs: editorPartsToSchema({ subs: out.rows }).subs };
+        patch = { subs: editorPartsToSchema({ subs: out.rows }, old).subs };
         name = out.name;
     } else {
         const out = put(parts.backups, res && resultToBackupDraft(res));
         if (!out) return;
-        patch = { backups: editorPartsToSchema({ backups: out.rows }).backups };
+        patch = { backups: editorPartsToSchema({ backups: out.rows }, old).backups };
         name = out.name;
     }
     store.transact(`${!res ? "刪除" : index === null ? "新增" : "修改"}${PART_NAME[kind]}「${name}」`, () => {

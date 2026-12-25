@@ -1,7 +1,7 @@
 #!/bin/sh
 # 跑全部的畫面和互動檢查（Playwright）。先開開發伺服器：npm run dev -- trip
 # 用法（從 repo 根目錄）：sh projects/trip/tests/design/run-all.sh [網址] [截圖資料夾]
-URL="${1:-http://localhost:3001/trip/}"
+URL="${1:-http://localhost:3006/trip/}"
 OUT="${2:-/tmp/trip-design-shots}"
 DIR="$(dirname "$0")"
 mkdir -p "$OUT"
