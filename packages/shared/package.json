@@ -14,6 +14,7 @@
         "./tokens.css": "./tokens.css",
         "./icons": "./icons.ts",
         "./theme": "./theme.ts",
+        "./fonts": "./fonts/index.mjs",
         "./palette": "./palette.ts",
         "./ui": "./ui/index.ts",
         "./ui/desktop": "./ui/desktop/index.ts",
