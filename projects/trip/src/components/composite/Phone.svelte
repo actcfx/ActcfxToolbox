@@ -707,8 +707,8 @@
                         {#if !ro}<Button label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
                     <TextField phone bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" showLabel />
-                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" showLabel />
+                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" />
+                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
                     <!-- 長按拖移改變順序；拖到畫面右邊的行程圖示展開並選哪一天（停 0.35 秒切換過去，馬上放開則加到那一天最後並跳過去） -->
                     <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, shownCards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}

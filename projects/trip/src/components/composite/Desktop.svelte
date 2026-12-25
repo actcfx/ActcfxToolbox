@@ -544,8 +544,10 @@
                         {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
                     <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" showLabel />
-                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" showLabel />
+                    <div class="poolfilters">
+                        <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" />
+                        <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
+                    </div>
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
                     <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
@@ -1036,6 +1038,12 @@
         gap: var(--space-2);
         padding: var(--space-3);
         overflow-y: auto;
+    }
+    /* 兩組篩選的距離要明顯大於同一組換行的距離（4px），換行後才看得出是兩組 */
+    .poolfilters {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
     }
     /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
     .placelist {
