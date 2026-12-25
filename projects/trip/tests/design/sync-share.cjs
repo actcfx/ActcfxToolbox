@@ -62,7 +62,7 @@ const openTrip = require('./lib/open.cjs');
         };
         await typeDate('出發日期', '20270410');
         await typeDate('結束日期', '20270409');
-        const create = dp.locator('[role="dialog"] button', { hasText: '建立空白旅程' });
+        const create = dp.locator('[role="dialog"] button', { hasText: /^\s*建立\s*$/ });
         report(
             'desktop: an end date before the start shows the error on the field and blocks creation',
             (await dp.locator('[role="dialog"] .field', { hasText: '不可早於出發日期' }).count()) > 0 && (await create.isDisabled()),

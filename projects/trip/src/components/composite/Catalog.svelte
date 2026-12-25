@@ -242,7 +242,7 @@
                 </Spec>
                 <Spec name="TopBar" variant="phone" wide>
                     <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
-                    <div class="phone frame short"><TopBar phone title={trip.title} {members} /></div>
+                    <div class="phone frame short"><TopBar phone title={trip.title} /></div>
                 </Spec>
             </div>
         </section>

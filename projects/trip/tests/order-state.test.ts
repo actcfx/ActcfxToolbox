@@ -292,6 +292,16 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(order.delayDraft(1, "hotel-am")).toBeNull();
     });
 
+    it("延誤彈窗分得出班機和一般行程，沒有延誤時也一樣", () => {
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 0, flight: true });
+        expect(order.delayDraft(4, "flight")).toMatchObject({ minutes: 0, flight: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ flight: false });
+        order.setDelay(0, "nrt", 40);
+        order.setDelay(1, "ueno", 45);
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 40, flight: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ minutes: 45, flight: false });
+    });
+
     it("修改早上和晚上的飯店", () => {
         const draft = order.draftForItem(1, "hotel-am")!;
         expect(draft.mode).toBe("hotel-am");
