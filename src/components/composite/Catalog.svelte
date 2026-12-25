@@ -187,6 +187,7 @@ days:
         ["plane", "plane"],
         ["tram", "tram"],
         ["walk", "walk"],
+        ["route", "route"],
         ["share", "share"],
         ["search", "search"],
         ["theme", "theme"],
