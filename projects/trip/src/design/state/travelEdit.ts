@@ -1,10 +1,10 @@
-// 交通的詳細資訊和編輯：草稿、手動設定、改成自動計算、恢復自動計算。
+// 交通的詳細資訊和編輯：草稿、手動設定、改成自動計算、重新計算。
 import type { DirectionsPoint } from "../../lib/mapsApi";
 import { indexIn, list, rootMap } from "../../lib/ydoc";
 import type { Item as SchemaItem, Place as SchemaPlace, Travel as SchemaTravel } from "../../lib/schema";
 import type { Day, TravelInfo } from "../types";
 import { travelText } from "../timeline";
-import { modeTravelKey } from "../travel";
+import { type AutoTravelMode, modeTravelKey, travelKey } from "../travel";
 import {
     buildTravelDetail,
     type TravelDetailData,
@@ -12,9 +12,9 @@ import {
     type TravelEditorResult,
     travelToDraft,
 } from "../travelPatch";
-import { docToDesignView, endOfViewItem, travelResultToDocTravel, ZH_TO_TRAVEL_MODE } from "../docAdapter";
+import { docToDesignView, endOfViewItem, TRAVEL_MODE_TO_ZH, travelResultToDocTravel, ZH_TO_TRAVEL_MODE } from "../docAdapter";
 import { dayItemsArr, docRef, session } from "./base.svelte";
-import { clearEdgeCache, syncTravels, travelCache, travelPending } from "./travelSync.svelte";
+import { clearEdgeCache, rememberTravelMode, syncTravels, travelCache, travelModes, travelPending } from "./travelSync.svelte";
 import { shownDays } from "./view.svelte";
 
 export function travelHint(key: string, recalc: boolean): void {
@@ -78,7 +78,7 @@ export function draftForTravel(di: number, id: string): TravelEditorDraft | null
     const ref = docRef();
     if (!ref) return null;
     const { doc } = ref;
-    const viewDays = docToDesignView(doc, { travelCache, travelPending }).days;
+    const viewDays = docToDesignView(doc, { travelCache, travelPending, travelModes }).days;
     const d = viewDays[di];
     if (!d) return null;
     const schemaDay = doc.days[di];
@@ -169,6 +169,12 @@ function edgeEndpointsOf(vd: Day, id: string): { from: string; to: string } {
     return { from, to };
 }
 
+/** 使用者選了交通方式：馬上記住，查詢結果還沒回來就移走時也能恢復 */
+function rememberChosenMode(di: number, from: string, to: string, mode: AutoTravelMode): void {
+    if (from && to && from !== to) rememberTravelMode(di, travelKey(from, to), mode);
+}
+
+/** 改成自動計算，用指定的交通方式查詢路線 */
 export function autoCalcTravel(di: number, id: string, mode: "transit" | "walk" | "drive"): void {
     const ref = docRef();
     if (!ref) return;
@@ -176,11 +182,14 @@ export function autoCalcTravel(di: number, id: string, mode: "transit" | "walk" 
     const vd = shownDays()[di];
     if (!vd) return;
     const { from, to } = edgeEndpointsOf(vd, id);
-    clearEdgeCache(from, to, [mode]);
-    const label = mode === "walk" ? "步行" : mode === "drive" ? "開車" : "大眾運輸";
+    // 沒有設定路線查詢時保留同一種方式的結果：清除後也查不到。較早的資料可能把其他方式存在大眾運輸的鍵值，那種結果不能用
+    const cached = travelCache[modeTravelKey(from, to, mode)];
+    if (session.routesApiAvailable || cached?.mode !== TRAVEL_MODE_TO_ZH[mode]) clearEdgeCache(from, to, [mode]);
+    rememberChosenMode(di, from, to, mode);
 
+    // 寫入交通方式而不是刪掉交通：刪掉時，其他裝置會改用自己記住的方式
     if (id === "hotel-pm" && vd.back) {
-        store.transact(`依「${label}」自動計算第 ${di + 1} 天回飯店交通`, () => {
+        store.transact(`自動計算第 ${di + 1} 天回飯店交通`, () => {
             const dayMap = list(rootMap(store.doc), "days").get(di);
             if (!dayMap) return;
             const curBack = (doc.days[di]?.back ?? { name: vd.back!.name }) as Record<string, unknown>;
@@ -190,7 +199,7 @@ export function autoCalcTravel(di: number, id: string, mode: "transit" | "walk" 
         return;
     }
 
-    store.transact(`依「${label}」自動計算前往「${vd.items.find((x) => x.id === id)?.name ?? id}」的交通`, () => {
+    store.transact(`自動計算前往「${vd.items.find((x) => x.id === id)?.name ?? id}」的交通`, () => {
         const itemsArr = dayItemsArr(store, di);
         if (!itemsArr) return;
         const pos = indexIn(itemsArr, id);
@@ -243,34 +252,7 @@ export function updateTravel(di: number, id: string, res: TravelEditorResult): v
     });
 }
 
+/** 「!」的「重新計算」：不管原本是哪一種交通方式，都用大眾運輸查詢 */
 export function resetTravel(di: number, id: string): void {
-    const ref = docRef();
-    if (!ref) return;
-    const { store, doc } = ref;
-    const vd = shownDays()[di];
-    if (!vd) return;
-    if (session.routesApiAvailable) {
-        const { from, to } = edgeEndpointsOf(vd, id);
-        clearEdgeCache(from, to);
-    }
-
-    if (id === "hotel-pm" && vd.back) {
-        store.transact(`恢復第 ${di + 1} 天回飯店交通自動計算`, () => {
-            const dayMap = list(rootMap(store.doc), "days").get(di);
-            if (!dayMap) return;
-            const curBack = doc.days[di]?.back;
-            const { travel: _t, ...restBack } = (curBack ?? { name: vd.back!.name }) as Record<string, unknown>;
-            dayMap.set("back", { ...restBack, name: curBack?.name || vd.back!.name });
-        });
-        syncTravels(di);
-        return;
-    }
-
-    store.transact(`恢復「${vd.items.find((x) => x.id === id)?.name ?? id}」交通自動計算`, () => {
-        const itemsArr = dayItemsArr(store, di);
-        if (!itemsArr) return;
-        const pos = indexIn(itemsArr, id);
-        if (pos >= 0) itemsArr.get(pos).delete("travel");
-    });
-    syncTravels(di);
+    autoCalcTravel(di, id, "transit");
 }

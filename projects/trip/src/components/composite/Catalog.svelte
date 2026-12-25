@@ -594,7 +594,7 @@
                                 draft={demoTravelDraft}
                                 onsave={onDemoTravelSave}
                                 oncancel={() => (travelSavedNote = "已取消編輯")}
-                                onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                                onAutoCalc={() => (travelSavedNote = "觸發自動計算")}
                             />
                         {/key}
                     </div>
@@ -609,7 +609,7 @@
                                     draft={demoTravelDraft}
                                     onsave={onDemoTravelSave}
                                     oncancel={() => (travelSavedNote = "已取消編輯")}
-                                    onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                                    onAutoCalc={() => (travelSavedNote = "觸發自動計算")}
                                 />
                             {/key}
                         </div>

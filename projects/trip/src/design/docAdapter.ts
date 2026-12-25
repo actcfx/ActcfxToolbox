@@ -20,7 +20,7 @@ import { addMin, poolRow, toMin, type Row } from "./timeline";
 import { calcDurationMin, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
 import { clearOf, type ItemEditorResult } from "./itemPatch";
 import { buildTravelLegs, calcStepsTotalMinutes, rollStepTimes, type TravelEditorResult } from "./travelPatch";
-import { modeTravelKey, travelKey } from "./travel";
+import { lastTravelMode, modeTravelKey, travelKey, type TravelModes } from "./travel";
 
 type Category = NonNullable<SchemaPlace["category"]>;
 type Priority = NonNullable<SchemaPlace["priority"]>;
@@ -1028,17 +1028,13 @@ export interface DesignView {
 export function seedTravelCacheFromDoc(doc: TripDoc): Record<string, TravelInfo> {
     const out: Record<string, TravelInfo> = {};
     for (const d of doc.days) {
-        for (const it of d.items) {
-            const t = it.travel;
-            if (t && !t.pinned && t.key && t.minutes !== undefined && t.minutes > 0) {
-                const { info } = schemaTravelToDesign(t);
-                if (info) out[t.key] = info;
-            }
-        }
-        const bt = d.back?.travel;
-        if (bt && !bt.pinned && bt.key && bt.minutes !== undefined && bt.minutes > 0) {
-            const { info } = schemaTravelToDesign(bt);
-            if (info) out[bt.key] = info;
+        for (const t of [...d.items.map((it) => it.travel), d.back?.travel]) {
+            if (!t || t.pinned || !t.key || t.minutes === undefined || t.minutes <= 0) continue;
+            const { info } = schemaTravelToDesign(t);
+            if (!info) continue;
+            out[t.key] = info;
+            // 較早的資料和範例的鍵值沒有交通方式：同時用有方式的鍵值存一份，查詢時才找得到
+            if (t.mode !== "transit" && !t.key.includes("|")) out[`${t.key}|${t.mode}`] = info;
         }
     }
     return out;
@@ -1052,11 +1048,14 @@ export function docToDesignView(
     opts: {
         travelCache?: Record<string, TravelInfo>;
         travelPending?: Record<string, boolean>;
+        /** 每一段路上次用的交通方式：儲存的交通不是這一段路時使用 */
+        travelModes?: TravelModes;
         sim?: boolean;
     } = {},
 ): DesignView {
     const travelCache = opts.travelCache ?? {};
     const travelPending = opts.travelPending ?? {};
+    const travelModes = opts.travelModes ?? {};
     const sim = !!opts.sim;
 
     const placeById = new Map(doc.places.map((p) => [p.id, p]));
@@ -1114,7 +1113,7 @@ export function docToDesignView(
                 !st.pinned &&
                 (!st.key || st.key === baseKey || (!!baseKey && st.key === modeTravelKey(prevPlace, placeStr, st.mode)));
             const hasExplicitAutoMode = !!st && !st.pinned && !st.key && !!st.mode;
-            const effMode: SchemaTravelMode = st?.pinned || stMatchesEdge ? (st?.mode ?? "transit") : "transit";
+            const effMode: SchemaTravelMode = st && (st.pinned || stMatchesEdge) ? st.mode : lastTravelMode(travelModes, di, baseKey);
             const edgeKey = baseKey ? modeTravelKey(prevPlace, placeStr, effMode) : "";
             let travel: TravelInfo | undefined;
             let travelMeta: TravelMeta | undefined;
@@ -1286,8 +1285,8 @@ export function docToDesignView(
                 !bt.pinned &&
                 (!bt.key || bt.key === baseBackKey || (!!baseBackKey && bt.key === modeTravelKey(last!.place!, backName, bt.mode)));
             const hasExplicitBackMode = !!bt && !bt.pinned && !bt.key && !!bt.mode;
-            const backMode: SchemaTravelMode = bt?.pinned || btMatchesEdge ? (bt?.mode ?? "transit") : "transit";
-            const modeLabel = bt?.pinned || btMatchesEdge ? (bt ? TRAVEL_MODE_TO_ZH[bt.mode] : "大眾運輸") : "大眾運輸";
+            const backMode: SchemaTravelMode = bt && (bt.pinned || btMatchesEdge) ? bt.mode : lastTravelMode(travelModes, di, baseBackKey);
+            const modeLabel = TRAVEL_MODE_TO_ZH[backMode];
             const backEdge = baseBackKey ? modeTravelKey(last!.place!, backName, backMode) : "";
             void hasExplicitBackMode;
 

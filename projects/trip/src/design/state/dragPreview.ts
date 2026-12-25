@@ -3,7 +3,7 @@ import type { Item as SchemaItem, TripDoc } from "../../lib/schema";
 import type { Day } from "../types";
 import { docToDesignView } from "../docAdapter";
 import { docRef, dragging, session } from "./base.svelte";
-import { travelCache } from "./travelSync.svelte";
+import { travelCache, travelModes } from "./travelSync.svelte";
 import { shownDays, shownPlaces } from "./view.svelte";
 import { buildPoolToDayItem } from "./pool";
 
@@ -24,7 +24,7 @@ export function withoutItem(di: number, id: string): Day {
     if (!ref) return { n: `D${di + 1}`, label: "", count: 0, depart: "", items: [] };
     const simDoc = cloneDocForSim(ref.doc, [di]);
     simDoc.days[di].items = simDoc.days[di].items.filter((x) => x.id !== id);
-    return docToDesignView(simDoc, { travelCache, sim: true }).days[di];
+    return docToDesignView(simDoc, { travelCache, travelModes, sim: true }).days[di];
 }
 
 export function previewDrop(src: number | "pool", id: string, dst: number | "pool", to: number, updateMap = true): string {
@@ -35,7 +35,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
     const ref = docRef();
     if (!ref) return "";
     const { doc } = ref;
-    const beforeView = docToDesignView(doc, { travelCache, sim: true }).days[dst];
+    const beforeView = docToDesignView(doc, { travelCache, travelModes, sim: true }).days[dst];
     const before = beforeView?.items ?? [];
 
     const touched = src === "pool" ? [dst] : [src, dst];
@@ -67,7 +67,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
         }
     }
 
-    const simDay = docToDesignView(simDoc, { travelCache, sim: true }).days[dst];
+    const simDay = docToDesignView(simDoc, { travelCache, travelModes, sim: true }).days[dst];
     if (updateMap) Object.assign(dragging, { day: dst, preview: simDay, id: newItemId });
     const after = simDay.items;
     const me = after.find((x) => x.id === newItemId);

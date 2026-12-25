@@ -12,7 +12,6 @@
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import { ic } from "@toolbox/shared/icons";
-    import { buildGoogleMapsDirectionsUrl } from "../../lib/mapsApi";
     import type { TravelStep } from "../../design/types";
     import { durText } from "../../design/timeline";
     import {
@@ -41,14 +40,12 @@
         phone = false,
         onsave,
         oncancel,
-        onreset,
         onAutoCalc,
     }: {
         draft: TravelEditorDraft;
         phone?: boolean;
         onsave: (res: TravelEditorResult) => void;
         oncancel: () => void;
-        onreset?: () => void;
         onAutoCalc?: (mode: Exclude<TravelMode, "飛機">) => void;
     } = $props();
 
@@ -127,13 +124,6 @@
     });
 
     const canAutoMode = $derived(mode !== "飛機");
-    const liveMapsUrl = $derived(
-        buildGoogleMapsDirectionsUrl(
-            draft.originPoint ?? (draft.from ? { name: draft.from } : undefined),
-            draft.destPoint ?? (draft.to ? { name: draft.to } : undefined),
-            mode,
-        ),
-    );
     const sourceNote = $derived(!draft.pinned && mode === draft.mode ? travelSourceText(draft.source, mode) : "");
     const unavailReason = $derived(!draft.pinned && mode === draft.mode ? draft.reason || "" : "");
     const isAutoSubmit = $derived(
@@ -700,29 +690,14 @@
         <p class="sourcenote" role="status">{sourceNote}</p>
     {/if}
 
-    {#if (draft.pinned && onreset) || (canAutoMode && onAutoCalc) || liveMapsUrl}
+    {#if canAutoMode && onAutoCalc}
         <div class="footer">
-            {#if canAutoMode && onAutoCalc}
-                <Button
-                    variant="soft"
-                    size={phone ? "md" : "sm"}
-                    label={`依「${mode}」自動計算`}
-                    onclick={() => onAutoCalc(mode as Exclude<TravelMode, "飛機">)}
-                />
-            {/if}
-            {#if draft.pinned && onreset}
-                <Button variant="soft" size={phone ? "md" : "sm"} label="恢復自動計算" onclick={onreset} />
-            {/if}
-            {#if liveMapsUrl}
-                <Button
-                    variant="soft"
-                    size={phone ? "md" : "sm"}
-                    icon={ic.map}
-                    label="在 Google 地圖查看路線"
-                    href={liveMapsUrl}
-                    external
-                />
-            {/if}
+            <Button
+                variant="soft"
+                size={phone ? "md" : "sm"}
+                label="自動計算"
+                onclick={() => onAutoCalc(mode as Exclude<TravelMode, "飛機">)}
+            />
         </div>
     {/if}
 </div>
@@ -1030,9 +1005,5 @@
     .footer {
         padding-top: var(--space-1);
         display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: var(--space-2);
-        flex-wrap: wrap;
     }
 </style>

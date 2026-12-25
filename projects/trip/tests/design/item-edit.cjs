@@ -387,7 +387,7 @@ const offline = require('./lib/offline.cjs');
         const hasEditedDetails = ['停留 20 分', '晴空塔夜景', '東武博物館', '雨天方案', '全年無休', '週末人潮很多'].every((t) => detailText.includes(t));
         report('desktop: edited sub-item, backup, info, and pitfall note render in ItemDetail', hasEditedDetails);
 
-        // 關閉詳情後測試交通詳情（TravelDetail）與編輯（TravelEditor）：時間軸不直接展開也不放編輯按鈕，點擊交通開詳細資訊並從詳細資訊內編輯（含起／終／備註分欄、下班車清單、轉乘／直通運轉、恢復自動計算）
+        // 關閉詳情後測試交通詳情（TravelDetail）與編輯（TravelEditor）：時間軸不直接展開也不放編輯按鈕，點擊交通開詳細資訊並從詳細資訊內編輯（含起／終／備註分欄、下班車清單、轉乘／直通運轉、自動計算）
         await dp.locator('.col [data-drag-id="sensoji"]').click();
         await dp.waitForTimeout(250);
 
@@ -802,14 +802,17 @@ const offline = require('./lib/offline.cjs');
 
         await dp.locator('.pane .detail [aria-label="編輯交通"]').click();
         await dp.waitForTimeout(200);
-        await dp.locator('.pane .editor button', { hasText: '恢復自動計算' }).click();
+        // 上面改成了大眾運輸，原本是步行：選回步行，沿用範例行程的 8 分
+        await dp.locator('.pane .editor .seg button', { hasText: '步行' }).click();
+        await dp.waitForTimeout(150);
+        await dp.locator('.pane .editor button', { hasText: '自動計算' }).click();
         await dp.waitForTimeout(300);
         await dp.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
         await dp.waitForTimeout(200);
         const sensojiTrReset = !(await sensojiBlock.locator('.travel').evaluate((el) => el.classList.contains('pinned')));
         const sensojiResetTime = (await sensojiBlock.locator('.time').first().innerText()).trim();
         report(
-            'desktop: resetting sensoji travel clears pinned state and restores 14:23 start',
+            'desktop: auto-calculating sensoji travel clears pinned state and restores 14:23 start',
             sensojiTrReset && sensojiResetTime === '14:23',
             JSON.stringify({ sensojiTrReset, sensojiResetTime }),
         );
@@ -837,14 +840,29 @@ const offline = require('./lib/offline.cjs');
         await dp.waitForTimeout(200);
         await dp.locator('.pane .detail [aria-label="編輯交通"]').click();
         await dp.waitForTimeout(200);
-        await dp.locator('.pane .editor button', { hasText: '恢復自動計算' }).click();
+        // 飛機沒有「自動計算」；儲存成飛機再打開也沒有，選其他交通方式才出現
+        const autoBtn = dp.locator('.pane .editor button', { hasText: '自動計算' });
+        const autoCounts = [await autoBtn.count()];
+        await dp.locator('.pane .editor .seg button', { hasText: '飛機' }).click();
+        await dp.waitForTimeout(150);
+        autoCounts.push(await autoBtn.count());
+        await dp.locator('.pane .editor button', { hasText: '儲存' }).click();
+        await dp.waitForTimeout(300);
+        await dp.locator('.pane .detail [aria-label="編輯交通"]').click();
+        await dp.waitForTimeout(200);
+        autoCounts.push(await autoBtn.count());
+        await dp.locator('.pane .editor .seg button', { hasText: '大眾運輸' }).click();
+        await dp.waitForTimeout(150);
+        autoCounts.push(await autoBtn.count());
+        await autoBtn.click();
         await dp.waitForTimeout(950);
+        const ichiranMode = (await dp.locator('.pane .detail h2').innerText()).trim();
         const ichiranReset = !(await ichiranBlock.locator('.travel').evaluate((el) => el.classList.contains('pinned')));
         const ichiranTrText = (await ichiranBlock.locator('.travel').innerText()).trim();
         report(
-            'desktop: originally pinned ichiran travel recalculates when reset',
-            ichiranReset && !ichiranTrText.includes('計算中') && ichiranTrText.length > 0,
-            JSON.stringify({ ichiranReset, ichiranTrText }),
+            'desktop: flight has no auto-calculate button; another mode shows it and recalculates the pinned ichiran travel',
+            autoCounts.join() === '1,0,0,1' && ichiranMode.includes('大眾運輸') && ichiranReset && !ichiranTrText.includes('計算中') && ichiranTrText.length > 0,
+            JSON.stringify({ autoCounts, ichiranMode, ichiranReset, ichiranTrText }),
         );
         await dp.close();
 
@@ -1102,7 +1120,7 @@ const offline = require('./lib/offline.cjs');
         const autoSteps = await trSec.locator('.steplist .step').count();
         const autoStepCards = await trSec.locator('.steplist .card').count();
         const autoLinks = await trSec.locator('.steplist .linkbar').count();
-        const noResetOnAuto = (await trSec.locator('button', { hasText: '恢復自動計算' }).count()) === 0;
+        const autoBtnOnAuto = (await trSec.locator('button', { hasText: '自動計算' }).count()) === 2;
         await trSec.locator('button.chip', { hasText: '手動設定' }).click();
         await cp.waitForTimeout(150);
         const trDetPinnedText = await trDetSec.innerText();
@@ -1133,7 +1151,7 @@ const offline = require('./lib/offline.cjs');
                 );
             }),
         );
-        const resetOnPinned = (await trSec.locator('button', { hasText: '恢復自動計算' }).count()) >= 2;
+        const autoBtnOnPinned = (await trSec.locator('button', { hasText: '自動計算' }).count()) === 2;
         const pinnedLinks = await trSec.locator('.steplist .linkbar').count();
         const pinnedDirectChips = await trSec.locator('.steplist .linkbar button.chip', { hasText: '直通運轉' }).count();
         const pinnedNoTransferChipOrTag =
@@ -1193,7 +1211,7 @@ const offline = require('./lib/offline.cjs');
             }),
         );
         report(
-            'catalog: TravelDetail and TravelEditor render desktop, phone, flat routes, separated fields, nextTrains, connectors, and reset states cleanly',
+            'catalog: TravelDetail and TravelEditor render desktop, phone, flat routes, separated fields, nextTrains, connectors, and auto-calculate states cleanly',
             trDetCount >= 2 &&
                 trDetNoScard &&
                 trDetSteps >= 6 &&
@@ -1211,8 +1229,8 @@ const offline = require('./lib/offline.cjs');
                 autoSteps >= 6 &&
                 autoStepCards === 0 &&
                 autoLinks === 0 &&
-                noResetOnAuto &&
-                resetOnPinned &&
+                autoBtnOnAuto &&
+                autoBtnOnPinned &&
                 pinnedLinks === 4 &&
                 pinnedDirectChips === 2 &&
                 pinnedNoTransferChipOrTag &&
@@ -1241,8 +1259,8 @@ const offline = require('./lib/offline.cjs');
                 autoSteps,
                 autoStepCards,
                 autoLinks,
-                noResetOnAuto,
-                resetOnPinned,
+                autoBtnOnAuto,
+                autoBtnOnPinned,
                 pinnedLinks,
                 pinnedDirectChips,
                 pinnedNoTransferChipOrTag,
