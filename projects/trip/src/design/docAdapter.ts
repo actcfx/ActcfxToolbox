@@ -1413,20 +1413,44 @@ export function docToDesignView(
     };
 }
 
-/** 將編輯詳情區的子項目與備註、資訊轉成 schemaVersion 2 欄位。 */
+/** 表單的子行程、備案沒有 id 和地點：同名的是原本那一筆，兩個都留著；改了名稱的只留 id；新增的給新的 id */
+function keepPartRefs<T extends { id: string; name: string; place?: string }>(rows: T[], old: T[], prefix: string): T[] {
+    const left = new Set(old.keys());
+    const from: (T | undefined)[] = rows.map(() => undefined);
+    const match = (find: (row: T, i: number) => number | undefined) =>
+        rows.forEach((row, i) => {
+            const at = from[i] ? undefined : find(row, i);
+            if (at !== undefined && left.delete(at)) from[i] = old[at];
+        });
+    const same = (row: T, at: number) => left.has(at) && old[at].name.trim() === row.name;
+    match((row, i) => (same(row, i) ? i : undefined));
+    match((row) => [...left].find((at) => same(row, at)));
+    match((_, i) => i);
+    const used = new Set(from.map((x) => x?.id));
+    return rows.map((row, i) => {
+        const prev = from[i];
+        if (prev) return { ...row, id: prev.id, ...(prev.place && prev.name.trim() === row.name ? { place: prev.place } : {}) };
+        let n = i + 1;
+        while (used.has(`${prefix}_${n}`)) n++;
+        used.add(`${prefix}_${n}`);
+        return { ...row, id: `${prefix}_${n}` };
+    });
+}
+
+/** 將編輯詳情區的子項目與備註、資訊轉成 schemaVersion 2 欄位。old 是修改前的子行程和備案。 */
 export function editorPartsToSchema(res: {
     subs?: ItemEditorResult["subs"];
     backups?: ItemEditorResult["backups"];
     info?: ItemEditorResult["info"];
     notes?: ItemEditorResult["notes"];
-}): {
+}, old: Pick<SchemaItem, "subs" | "backups"> = {}): {
     subs?: SubItem[];
     backups?: BackupItem[];
     info?: InfoEntry[];
     tips?: Tip[];
 } {
     const subs: SubItem[] = (res.subs ?? [])
-        .map((s, i) => {
+        .map((s) => {
             const name = s.name.trim();
             if (!name) return null;
             const time = parseTimeMin(s.time.trim()) !== null ? s.time.trim() : undefined;
@@ -1434,7 +1458,7 @@ export function editorPartsToSchema(res: {
             const meet = s.meet.trim();
             const via = s.via.trim();
             const note = s.note.trim();
-            const out: SubItem = { id: `sub_${i + 1}`, name };
+            const out: SubItem = { id: "", name };
             if (time) out.time = time;
             if (s.stay > 0) out.duration = s.stay;
             if (cat) out.category = cat;
@@ -1446,12 +1470,12 @@ export function editorPartsToSchema(res: {
         .filter((x): x is SubItem => x !== null);
 
     const backups: BackupItem[] = (res.backups ?? [])
-        .map((b, i) => {
+        .map((b) => {
             const name = b.name.trim();
             if (!name) return null;
             const cat = b.category ? ZH_TO_CAT[b.category.trim()] : undefined;
             const note = b.note.trim();
-            const out: BackupItem = { id: `bk_${i + 1}`, name };
+            const out: BackupItem = { id: "", name };
             if (cat) out.category = cat;
             if (b.stay) out.duration = b.stay;
             if (note) out.note = note;
@@ -1472,7 +1496,7 @@ export function editorPartsToSchema(res: {
         })
         .filter((x): x is Tip => x !== null);
 
-    return { subs, backups, info, tips };
+    return { subs: keepPartRefs(subs, old.subs ?? [], "sub"), backups: keepPartRefs(backups, old.backups ?? [], "bk"), info, tips };
 }
 
 /** 將 ItemEditor 送出的結果轉成可套用至 SchemaItem（以 null 表示清除該欄位）的更新補丁。 */
@@ -1483,7 +1507,7 @@ export function itemResultToDocPatch(
     effStart: string,
 ): Record<string, unknown> {
     const cleanName = res.name.trim();
-    const parts = editorPartsToSchema(res);
+    const parts = editorPartsToSchema(res, existing ?? {});
 
     if (res.flight) {
         const start = parseTimeMin(res.start) !== null ? res.start : existing?.start || "12:00";

@@ -1,12 +1,16 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
     import { Button, Icon, IconButton, MetaLine, RowActions, Tag } from "@toolbox/shared/ui";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
     import { clockText } from "../../design/clock.svelte";
     import { detailRows, type Row, type Sel } from "../../design/timeline";
+    import { reveal, shift } from "../../design/ui/motion";
+    import { dropList, type Slot } from "../../design/ui/reorder";
 
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
     //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
+    //   電腦：景點池的卡片可以拖進子行程、備案（data-part），放的位置在最後面（新加的沒有時間，本來就排在最後）
     //   資訊、注意事項：滑鼠在這個區塊裡，標題旁才出現「＋」；滑到某一列時那一列出現編輯和刪除
     //   標題旁：電腦是關閉（浮窗）；手機的底部面板往下拉或點暗處就關閉，所以沒有關閉，改放編輯行程和刪除
     let {
@@ -35,6 +39,26 @@
     // 每一列右邊的編輯和刪除只有電腦在非唯讀時顯示；手機之後用往左滑
     const rowActions = $derived(!phone && !!onedit);
     const rows = $derived(detailRows(sel));
+    const droppable = $derived(!phone && !!onpart);
+    // 拖移時的放的位置（ui/reorder.ts 告訴這裡）：在哪一個區塊、多高、提示
+    let slot = $state.raw<{ kind: "sub" | "backup"; s: NonNullable<Slot> } | null>(null);
+    const setSlot = (kind: "sub" | "backup") => (s: Slot) => {
+        if (s) slot = { kind, s };
+        else if (slot?.kind === kind) slot = null;
+    };
+    type Part = { kind: "sub" | "backup"; what: string; rows: Row[]; at: number[]; empty: string; slot?: NonNullable<Slot> };
+    const slotOf = (kind: "sub" | "backup") => (slot?.kind === kind ? slot.s : undefined);
+    const parts = $derived<Part[]>([
+        // 有時間的子行程排在前面，at 是它在行程資料裡的第幾個
+        { kind: "sub", what: "子行程", rows: rows.subs, at: sel.subs.map((x) => x.at), empty: phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡", slot: slotOf("sub") },
+        { kind: "backup", what: "備案", rows: rows.backups, at: sel.backups.map((_, i) => i), empty: phone ? "從景點池加入備案" : "從景點池拖備案到這裡", slot: slotOf("backup") },
+    ]);
+    // 每一個區塊是列表的一項：出現放的位置或卡片增減時，下面的區塊滑開。key 包括名稱，換成別的行程時直接換掉
+    const sections = $derived<{ key: string; part?: Part; body?: Snippet }[]>([
+        ...(sel.places ? parts.map((part) => ({ key: part.kind, part })) : []),
+        ...(sel.info.length ? [{ key: "info", body: infoList }] : []),
+        ...(sel.notes.length ? [{ key: "notes", body: noteList }] : []),
+    ]);
 </script>
 
 <div class="detail" class:phone class:closable class:editable={!!onedit}>
@@ -60,73 +84,59 @@
         </div>
     </div>
 
-    {#if sel.places}
-        <section>
-            <div class="sechead">
-                <h3>子行程</h3>
-                {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart("sub", null)} />{/if}
-            </div>
-            {#if sel.subs.length}
-                <!-- 子行程：一張一張的行程卡（有時間的是行程表那種，沒有時間的也留著時間欄） -->
-                <div class="cards">
-                    {#each rows.subs as r, i (r.id + r.name)}{@render part("sub", "子行程", r, sel.subs[i].at)}{/each}
-                </div>
-            {:else}
-                <div class="drop">{!onedit ? "沒有子行程" : phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡"}</div>
-            {/if}
+    {#each sections as s (sel.name + ":" + s.key)}
+        <section class:sec={!s.part} data-part={droppable ? s.part?.kind : undefined} use:dropList={droppable && s.part ? setSlot(s.part.kind) : undefined} animate:shift>
+            {#if s.part}{@render partList(s.part)}{:else}{@render s.body?.()}{/if}
         </section>
-
-        <section>
-            <div class="sechead">
-                <h3>備案</h3>
-                {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart("backup", null)} />{/if}
-            </div>
-            {#if sel.backups.length}
-                <!-- 備案：沒有時間的行程卡（景點池那種） -->
-                <div class="cards">
-                    {#each rows.backups as r, i (r.id + r.name)}{@render part("backup", "備案", r, i)}{/each}
-                </div>
-            {:else}
-                <div class="drop">{!onedit ? "沒有備案" : phone ? "從景點池加入備案" : "從景點池拖備案到這裡"}</div>
-            {/if}
-        </section>
-    {/if}
-
-    {#if sel.info.length}
-        <section class="sec">
-            <div class="sechead">
-                <h3>資訊</h3>
-                {#if rowActions}<span class="add"><RowActions what="資訊" add /></span>{/if}
-            </div>
-            <div class="list">
-                {#each sel.info as f, i (i + ":" + f.k)}
-                    <div class="irow">
-                        <span class="ico"><Icon d={f.icon} size={16} label={f.k} /></span><span>{f.v}</span>
-                        {#if rowActions}{@render actions("資訊")}{/if}
-                    </div>
-                {/each}
-            </div>
-        </section>
-    {/if}
-
-    {#if sel.notes.length}
-        <section class="sec">
-            <div class="sechead">
-                <h3>注意事項</h3>
-                {#if rowActions}<span class="add"><RowActions what="注意事項" add /></span>{/if}
-            </div>
-            <div class="list">
-                {#each sel.notes as n, i (i + ":" + n.kind + ":" + n.text)}
-                    <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
-                    <div class="tip">
-                        <Tag label={n.kind} bg={n.bg} size="md" /><span class="tiptext">{n.text}</span>
-                        {#if rowActions}{@render actions("注意事項")}{/if}
-                    </div>
-                {/each}
-            </div>
-        </section>
-    {/if}
+    {/each}
 </div>
+
+<!-- 子行程（有時間的是行程表那種，沒有時間的也留著時間欄）、備案（沒有時間，景點池那種）：一張一張的行程卡，放的位置也是列表裡的一項 -->
+{#snippet partList(p: Part)}
+    <div class="sechead">
+        <h3>{p.what}</h3>
+        {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart(p.kind, null)} />{/if}
+    </div>
+    {#if p.rows.length || p.slot}
+        <div class="cards">
+            {#each p.rows as r, i (r.id + r.name)}{@render part(p.kind, p.what, r, p.at[i])}{/each}
+            {#if p.slot}<div class="slotwrap" style:height="{p.slot.height}px" use:reveal><TripCard key="part-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>{/if}
+        </div>
+    {:else}
+        <div class="drop">{onedit ? p.empty : "沒有" + p.what}</div>
+    {/if}
+{/snippet}
+
+{#snippet infoList()}
+    <div class="sechead">
+        <h3>資訊</h3>
+        {#if rowActions}<span class="add"><RowActions what="資訊" add /></span>{/if}
+    </div>
+    <div class="list">
+        {#each sel.info as f, i (i + ":" + f.k)}
+            <div class="irow">
+                <span class="ico"><Icon d={f.icon} size={16} label={f.k} /></span><span>{f.v}</span>
+                {#if rowActions}{@render actions("資訊")}{/if}
+            </div>
+        {/each}
+    </div>
+{/snippet}
+
+{#snippet noteList()}
+    <div class="sechead">
+        <h3>注意事項</h3>
+        {#if rowActions}<span class="add"><RowActions what="注意事項" add /></span>{/if}
+    </div>
+    <div class="list">
+        {#each sel.notes as n, i (i + ":" + n.kind + ":" + n.text)}
+            <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
+            <div class="tip">
+                <Tag label={n.kind} bg={n.bg} size="md" /><span class="tiptext">{n.text}</span>
+                {#if rowActions}{@render actions("注意事項")}{/if}
+            </div>
+        {/each}
+    </div>
+{/snippet}
 
 <!-- 子行程、備案的行程卡：和編輯表單裡的一樣，點卡片或編輯都打開它的表單 -->
 {#snippet part(kind: "sub" | "backup", what: string, r: Row, i: number)}
@@ -136,6 +146,7 @@
         {what}
         shell
         clickEdit={!!onpart}
+        landId={droppable ? `part-${kind}-${i}` : undefined}
         actions={!!onpart}
         row={onpart ? { ...r, onPick: () => onpart(kind, i) } : r}
         onedit={() => onpart?.(kind, i)}
@@ -267,6 +278,15 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-2);
+    }
+    /* 放的位置：TripCard placeholder 填滿這一格（高度由拖移決定） */
+    .slotwrap {
+        display: grid;
+    }
+    /* 拖移時捲到放的位置或新的卡片：和捲動區塊的邊留一點距離 */
+    .cards > .slotwrap,
+    .cards > :global(.card) {
+        scroll-margin: var(--space-4);
     }
     /* 沒有子行程、備案時：灰色虛線框，提示可以拖進來 */
     .drop {

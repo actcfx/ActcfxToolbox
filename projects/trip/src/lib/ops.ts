@@ -227,10 +227,10 @@ export function removePlace(doc: Y.Doc, who: string, id: string) {
                     it.delete("place");
                     if (!it.get("title")) it.set("title", name);
                 }
-                const backups = it.get("backups");
-                if (backups instanceof Y.Array) {
-                    for (const bk of backups) {
-                        if (bk instanceof Y.Map && bk.get("place") === id) bk.delete("place");
+                for (const parts of [it.get("subs"), it.get("backups")]) {
+                    if (!(parts instanceof Y.Array)) continue;
+                    for (const part of parts) {
+                        if (part instanceof Y.Map && part.get("place") === id) part.delete("place");
                     }
                 }
             }
