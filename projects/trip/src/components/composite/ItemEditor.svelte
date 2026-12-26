@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Button, ChoiceChip, IconButton, ListRow, Segmented, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
+    import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
@@ -9,10 +10,13 @@
     import TripCard from "./TripCard.svelte";
     import { catTag, priorityTag, remindTag, tipTag } from "../../design/tags";
     import { durText, type Row, type RowKind } from "../../design/timeline";
+    import { exclusiveField } from "../../design/ui/exclusiveField";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
     import {
         backupToDraft,
         resultToBackupDraft,
         resultToSubDraft,
+        shownMinutes,
         subToDraft,
         type BackupDraft,
         type ItemEditorDraft,
@@ -125,7 +129,10 @@
     const flightTimeValid = $derived(!isFlight || (parseTimeMin(start) !== null && normalizeTime(start, MAX_HOUR).valid));
     const hotelTimeValid = $derived(!isHotelAm || (parseTimeMin(start) !== null && normalizeTime(start).valid));
     const nameInvalid = $derived(triedSave && !name.trim());
-    const canSave = $derived(!!name.trim() && startValid && endValid && flightTimeValid && hotelTimeValid);
+    const minutesValid = $derived(shownMinutes({ mode: draft.mode, flight, start, booked, duration, queue, lead, hold, clearMin }).every(minutesOk));
+    // 每個欄位的內容都正確；名稱空白另外檢查
+    const fieldsValid = $derived(startValid && endValid && flightTimeValid && hotelTimeValid && minutesValid);
+    const canSave = $derived(!!name.trim() && fieldsValid);
 
     const heading = $derived(
         draft.mode === "create"
@@ -185,6 +192,16 @@
         const n = Number(raw);
         return Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined;
     };
+
+    // 結束時間和停留時間只留一個
+    const exclusive = exclusiveField();
+    function onEnd(v: string, done = false) {
+        duration = exclusive(duration, parseTimeMin(v) !== null, done);
+        if (done) end = rollPastMidnight(effStart, v);
+    }
+    function onDuration(v: string, done = false) {
+        end = exclusive(end, !!v && minutesOk(v), done);
+    }
 
     const anySubTime = $derived(subs.some((s) => !!s.time));
 
@@ -461,7 +478,7 @@
 
     function submit() {
         triedSave = true;
-        if (!canSave) return;
+        if (!canSave) return void focusInvalid(rootEl);
         onsave({
             dayIndex,
             name: name.trim(),
@@ -498,7 +515,7 @@
         });
     }
     function backOrSave() {
-        if (canSave) submit();
+        if (canSave || !fieldsValid) submit();
         else oncancel();
     }
 </script>
@@ -534,7 +551,7 @@
                         variant="primary"
                         size={phone ? "md" : "sm"}
                         label={isCreate ? "加入" : "儲存"}
-                        disabled={!canSave}
+                        disabled={!canSave && fieldsValid}
                         onclick={submit}
                     />
                 </div>
@@ -605,13 +622,8 @@
                         invalid={endInvalid}
                         hint={endInvalid ? "不可早於開始時間" : ""}
                         label="結束時間"
-                        oninput={(v) => {
-                            if (v) duration = "";
-                        }}
-                        onchange={(v) => {
-                            if (v) duration = "";
-                            end = rollPastMidnight(effStart, v);
-                        }}
+                        oninput={(v) => onEnd(v)}
+                        onchange={(v) => onEnd(v, true)}
                     />
                 </div>
                 <div class="col">
@@ -625,12 +637,8 @@
                         align="right"
                         placeholder={minAuto || "0"}
                         label="停留時間"
-                        oninput={(v) => {
-                            if (v) end = "";
-                        }}
-                        onchange={(v) => {
-                            if (v) end = "";
-                        }}
+                        oninput={(v) => onDuration(v)}
+                        onchange={(v) => onDuration(v, true)}
                     />
                 </div>
             </div>
@@ -800,13 +808,8 @@
                         invalid={endInvalid}
                         hint={endInvalid ? "不可早於開始時間" : ""}
                         label="結束時間"
-                        oninput={(v) => {
-                            if (v) duration = "";
-                        }}
-                        onchange={(v) => {
-                            if (v) duration = "";
-                            end = rollPastMidnight(effStart, v);
-                        }}
+                        oninput={(v) => onEnd(v)}
+                        onchange={(v) => onEnd(v, true)}
                     />
                 </div>
                 <div class="col">
@@ -820,12 +823,8 @@
                         align="right"
                         placeholder={minAuto || "0"}
                         label="停留時間"
-                        oninput={(v) => {
-                            if (v) end = "";
-                        }}
-                        onchange={(v) => {
-                            if (v) end = "";
-                        }}
+                        oninput={(v) => onDuration(v)}
+                        onchange={(v) => onDuration(v, true)}
                     />
                 </div>
             </div>
@@ -1055,6 +1054,10 @@
         --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1.5px;
         --tw: 44px;
+    }
+    /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
+    .editor :global(.tf) {
+        scroll-margin-top: calc(var(--control-l) + var(--space-8));
     }
     .head {
         position: sticky;

@@ -6,9 +6,11 @@
 //   returnHome      沒有地方放：浮起來的卡片回到原本的位置
 //   landAfterJump   手機側邊捷徑直接放開：先換到那一天或景點池，新頁滑好後（需要時先捲到新的卡片）浮起來的卡片再落進去
 //   landInto        放下時選一個：growIn 或 land
+//   reveal          放的位置在捲動區塊外面時捲進來（行程資訊的子行程、備案固定加在最後面）
+//   shift           列表裡高度會變的項目讓開（行程資訊的區塊）
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
-import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion } from "@toolbox/shared/ui/motion";
+import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion, smoothOut } from "@toolbox/shared/ui/motion";
 import TripCard from "../../components/composite/TripCard.svelte";
 import type { Row } from "../timeline";
 
@@ -217,6 +219,19 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
     setTimeout(done, total + 300);
 }
 
+// ---- 高度會變的項目讓開（animate:shift）：和 reflow 一樣從原本的位置滑到新的位置，但不縮放（reflow 會照高度的變化壓縮裡面的字）----
+export function shift(_node: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
+    const dy = from.top - to.top;
+    if (reducedMotion() || !from.height || !to.height || Math.abs(dy) < 0.5) return { duration: 0 };
+    return { duration: MOVE_MS, easing: smoothOut, css: (_t: number, u: number) => `transform: translate3d(0, ${dy * u}px, 0)` };
+}
+
+// ---- 放的位置捲進畫面（use:reveal）----
+//   只捲到剛好看得到，滑鼠還是在同一個區塊上，不會因為捲動換到別的列表
+export function reveal(node: HTMLElement) {
+    node.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "instant" : "smooth" });
+}
+
 const activeGrowIns = new WeakMap<HTMLElement, () => void>();
 
 // 中斷並立即收尾指定卡片（或其外層 .rows）正在進行的 growIn，清除殘留的 clip-path、內聯尺寸與暫時複製的節點
@@ -390,11 +405,14 @@ export function landAfterJump(g: HTMLElement, id: string, phone: boolean) {
 //   先取消 dest 本身與其列表項容器正在跑的 animate:reflow，避免原本就在列表裡的卡片（例如行程卡拖回景點池）量到舊位置而錯位
 export function landInto(g: HTMLElement | null, id: string, phone: boolean, fallback?: DOMRect) {
     if (!g) return;
-    const dest = [...document.querySelectorAll<HTMLElement>(`[data-drag-id="${CSS.escape(id)}"]`)].find(
+    const key = CSS.escape(id);
+    const dest = [...document.querySelectorAll<HTMLElement>(`[data-drag-id="${key}"], [data-land-id="${key}"]`)].find(
         (el) => !el.closest(".off, .leaving, .block.hidden"),
     ) ?? null;
     if (dest) {
-        for (let p: HTMLElement | null = dest; p && !p.matches(".placelist, .col, .column, .daylist, .dayblock"); p = p.parentElement) {
+        // 固定加在最後面的列表：還在捲過去時就放開，先捲到新的卡片再量位置
+        if (dest.dataset.landId) dest.scrollIntoView({ block: "nearest", behavior: "instant" });
+        for (let p: HTMLElement | null = dest; p && !p.matches(".placelist, .col, .column, .daylist, .dayblock, .detail"); p = p.parentElement) {
             for (const a of p.getAnimations()) a.cancel();
         }
         const rows = dest.closest<HTMLElement>(".rows");

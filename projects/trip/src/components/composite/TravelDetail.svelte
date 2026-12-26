@@ -1,6 +1,6 @@
 <script lang="ts">
     import { clockText } from "../../design/clock.svelte";
-    import { Button, Icon, IconButton, Tag } from "@toolbox/shared/ui";
+    import { Icon, IconButton, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { travelSourceText, type TravelDetailData } from "../../design/travelPatch";
 
@@ -166,19 +166,6 @@
 
     {#if sourceNote}
         <p class="sourcenote" role="status">{sourceNote}</p>
-    {/if}
-
-    {#if detail.mapsUrl}
-        <div class="actions">
-            <Button
-                variant="soft"
-                size={phone ? "md" : "sm"}
-                icon={ic.map}
-                label="在 Google 地圖查看路線"
-                href={detail.mapsUrl}
-                external
-            />
-        </div>
     {/if}
 
     {#if detail.pinned && detail.autoText}
@@ -500,12 +487,6 @@
         font-size: var(--text-xs);
         line-height: var(--line-xs);
         color: var(--ink2);
-    }
-    .actions {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        flex-wrap: wrap;
     }
     .autonote {
         font-size: var(--text-xs);

@@ -23,6 +23,7 @@
     "dependencies": {
         "@astrojs/svelte": "^9.1.6",
         "@fontsource-variable/m-plus-2": "^5.3.1",
+        "@fontsource/line-seed-jp": "^5.3.3",
         "@toolbox/shared": "*",
         "astro": "^7.4.13",
         "svelte": "^5.59.1"

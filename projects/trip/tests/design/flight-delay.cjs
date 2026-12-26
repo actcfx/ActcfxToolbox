@@ -83,15 +83,23 @@ const offline = require('./lib/offline.cjs');
             await p.waitForTimeout(700);
         }
 
+        // 重新整理後，彈窗的時間仍然和卡片相同；班機不能切換顯示方式，所以時間不是按鈕
+        const shownTime = async () => (await p.locator('[role=dialog] .time').innerText()).replace(/\s+/g, '');
+        await p.waitForTimeout(500);
+        await p.reload();
+        await p.locator('[data-drag-id]').first().waitFor();
+        await p.waitForTimeout(700);
+        await openDay('D1');
+        report(`${kind}: flight delay is kept after a reload`, await wait(p, 'nrt', '12:00>12:40 13:40'), await times(p, 'nrt'));
         await open('nrt');
-        report(`${kind}: delay is kept when reopened`, (await p.locator('[role=dialog] .new').innerText()) === '12:40');
+        report(`${kind}: flight dialog shows the same time as the card`, (await shownTime()) === '12:0012:40', await shownTime());
+        report(`${kind}: flight time in the dialog is not a button`, (await p.locator('[role=dialog] button.new').count()) === 0);
         await p.locator('[role=dialog] button', { hasText: '清除延誤' }).click();
         await field.waitFor({ state: 'hidden', timeout: 4000 });
         report(`${kind}: clearing restores the times`, await wait(p, 'nrt', '12:00 13:00'), await times(p, 'nrt'));
 
         await openDay('D2');
         // 彈窗的時間和卡片一起切換；上野公園原本就有 30 分的延誤，所以打開時欄位顯示 30
-        const shownTime = async () => (await p.locator('[role=dialog] .time').innerText()).replace(/\s+/g, '');
         await open('ueno');
         report(`${kind}: dialog shows +N like the card, and the minutes`, (await shownTime()) === '09:20+30' && (await field.inputValue()) === '30' && await wait(p, 'ueno', '09:20>+30'), await shownTime());
         await save('40');
@@ -154,6 +162,13 @@ const offline = require('./lib/offline.cjs');
         }
         report(`${kind}: booked item has no delay action`, (await p.locator('[data-drag-id="lunch"]').first().locator('xpath=..').locator('[aria-label="延誤行程"]').count()) === 0);
         await openDay('D5');
+        // 延誤不多時，到機場那一列仍然會晚到（+N）：儲存班機的延誤不會切換它的顯示方式
+        await open('flight');
+        await save('10');
+        report(`${kind}: a flight delay keeps the +N of the airport row`, await wait(p, 'flight', '08:40>+5 11:00>11:10'), await times(p, 'flight'));
+        await open('flight');
+        await save('12');
+        report(`${kind}: editing the flight delay keeps it too`, await wait(p, 'flight', '08:42>+3 11:00>11:12'), await times(p, 'flight'));
         await open('flight');
         await save('90');
         report(`${kind}: departure delay moves the airport time too`, await wait(p, 'flight', '10:00 11:00>12:30'), await times(p, 'flight'));

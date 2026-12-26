@@ -1,4 +1,5 @@
-// 地圖顯示資料轉換：把 TripDoc（與拖曳預覽用的 Day）整理成真實座標標記、折線、導航連結與後備投影座標。
+// 地圖顯示資料轉換：把 TripDoc（與拖曳預覽用的 Day）整理成真實座標標記、折線、路線和導航的連結與後備投影座標。
+import type { IconName } from "@toolbox/shared/icons";
 import type { Place, TravelMode, TripDoc } from "../lib/schema";
 import { appleMapsUrl, dayRouteUrl, directionsUrl, mapsPlaceUrl } from "../lib/links";
 import { formatDayLabel } from "./docAdapter";
@@ -18,10 +19,13 @@ export interface MapStop {
     category?: string;
     kind: "hotel" | "stop";
     selected: boolean;
+    /** 這個地點的資訊開著；看交通時目的地只是標出來（selected），沒有打開 */
+    opened: boolean;
     dimmed: boolean;
     hot?: boolean;
     mapsUrl: string;
     appleUrl: string;
+    /** 從目前位置到這裡的路線 */
     navUrl: string;
 }
 
@@ -30,10 +34,19 @@ export interface MapPolyline {
     points: { lat: number; lng: number }[];
 }
 
+/** 地圖上按鈕的文字和圖示：「路線」從固定的起點到終點，「導航」到一個地點 */
+const NAV_BUTTON = {
+    route: { navLabel: "路線", navIcon: "route" },
+    place: { navLabel: "導航", navIcon: "nav" },
+} as const satisfies Record<string, { navLabel: string; navIcon: IconName }>;
+
 export interface MapDataset {
     stops: MapStop[];
     polylines: MapPolyline[];
+    /** 按鈕的連結、文字和圖示，三個一起決定；沒有連結就不顯示按鈕 */
     navUrl?: string;
+    navLabel?: string;
+    navIcon?: IconName;
     missingCoords: number;
 }
 
@@ -93,6 +106,8 @@ interface RawHotelGroup {
     name: string;
     ids: string[];
     place: Place;
+    /** 前往飯店的交通方式，依行程的 id */
+    modes: Record<string, TravelMode>;
 }
 
 interface RawStopEntry {
@@ -102,10 +117,16 @@ interface RawStopEntry {
     mode: TravelMode;
 }
 
+/**
+ * 一天的地圖。按鈕依打開的詳細資訊決定：
+ * - 交通：「路線」，那一段路（和交通詳細資訊的 mapsUrl 相同，沒有就不顯示）
+ * - 行程和選到的地點：「導航」，從目前位置到那裡
+ * - 都沒有：「路線」，整天的路線。整天只有一個地點時沒有路線，用「導航」打開那個地點
+ */
 export function buildDayMapData(
     doc: TripDoc,
     dayIndex: number,
-    opts?: { selectedId?: string; hot?: boolean; designDay?: Day },
+    opts?: { selectedId?: string; hot?: boolean; designDay?: Day; travel?: { mapsUrl?: string } | null },
 ): MapDataset {
     const schemaDay = doc.days[dayIndex];
     if (!schemaDay && !opts?.designDay) {
@@ -117,22 +138,22 @@ export function buildDayMapData(
     const hot = !!opts?.hot;
 
     const hotelGroups: RawHotelGroup[] = [];
-    const addHotel = (place: Place, displayName: string, id: string) => {
+    const addHotel = (place: Place, displayName: string, id: string, mode?: TravelMode) => {
         const clean = displayName.replace(/^(入住|退房)\s*/, "").trim() || place.name;
-        const found = hotelGroups.find(
+        let group = hotelGroups.find(
             (h) => (place.id && h.place.id === place.id) || h.name === clean,
         );
-        if (found) {
-            if (!found.ids.includes(id)) found.ids.push(id);
-        } else {
-            hotelGroups.push({ name: clean, ids: [id], place });
+        if (!group) {
+            group = { name: clean, ids: [], place, modes: {} };
+            hotelGroups.push(group);
         }
+        if (!group.ids.includes(id)) group.ids.push(id);
+        if (mode) group.modes[id] = mode;
     };
 
     const rawStops: RawStopEntry[] = [];
     let morningPlace: Place | undefined;
     let eveningPlace: Place | undefined;
-    let backMode: TravelMode = "transit";
 
     if (opts?.designDay) {
         const dd = opts.designDay;
@@ -151,12 +172,15 @@ export function buildDayMapData(
                 checkinItem?.place ?? (h.ids.includes("hotel-pm") ? schemaDay?.back?.place : undefined),
                 h.name,
             );
-            for (const id of h.ids) addHotel(p, h.name, id);
+            for (const id of h.ids) {
+                const checkin = dd.items.find((x) => x.id === id);
+                const mode = schemaDay?.items.find((x) => x.id === id)?.travel?.mode ?? checkin?.travel?.mode;
+                addHotel(p, h.name, id, checkin && toTravelMode(mode));
+            }
         }
         if (dd.back?.name) {
             eveningPlace = resolvePlaceForStop(doc, schemaDay?.back?.place, dd.back.name);
-            backMode = toTravelMode(dd.back.mode ?? schemaDay?.back?.travel?.mode);
-            addHotel(eveningPlace, dd.back.name, "hotel-pm");
+            addHotel(eveningPlace, dd.back.name, "hotel-pm", toTravelMode(dd.back.mode ?? schemaDay?.back?.travel?.mode));
         }
         for (const it of stopsOf(dd)) {
             const schemaIt = schemaDay?.items.find((x) => x.id === it.id);
@@ -172,7 +196,7 @@ export function buildDayMapData(
         for (const it of schemaDay.items) {
             if (it.kind === "checkin") {
                 const p = resolvePlaceForStop(doc, it.place, it.title || "飯店");
-                addHotel(p, it.title || p.name, it.id);
+                addHotel(p, it.title || p.name, it.id, toTravelMode(it.travel?.mode));
                 continue;
             }
             if (it.kind === "checkout") continue;
@@ -186,9 +210,16 @@ export function buildDayMapData(
         }
         if (schemaDay.back) {
             eveningPlace = resolvePlaceForStop(doc, schemaDay.back.place, schemaDay.back.name || "飯店");
-            backMode = toTravelMode(schemaDay.back.travel?.mode);
-            addHotel(eveningPlace, schemaDay.back.name || eveningPlace.name, "hotel-pm");
+            addHotel(eveningPlace, schemaDay.back.name || eveningPlace.name, "hotel-pm", toTravelMode(schemaDay.back.travel?.mode));
         }
+    }
+
+    // 退房沒有自己的點，選到時標出那間飯店
+    for (const it of schemaDay?.items ?? []) {
+        if (it.kind !== "checkout") continue;
+        const place = resolvePlaceForStop(doc, it.place, it.title || "飯店");
+        const group = hotelGroups.find((h) => h.place.id === place.id);
+        if (group && !group.ids.includes(it.id)) group.ids.push(it.id);
     }
 
     const orderedPlaces: Place[] = [];
@@ -199,11 +230,6 @@ export function buildDayMapData(
     const stops: MapStop[] = [];
     for (const h of hotelGroups) {
         const selected = hasSel && h.ids.includes(selectedId);
-        const mapsUrl = mapsPlaceUrl(h.place);
-        let navUrl = mapsUrl;
-        if (h.ids.includes("hotel-pm") && rawStops.length > 0) {
-            navUrl = directionsUrl(rawStops[rawStops.length - 1].place, h.place, backMode);
-        }
         const primaryId = h.ids.includes(selectedId) ? selectedId : h.ids[0];
         stops.push({
             id: primaryId,
@@ -218,19 +244,17 @@ export function buildDayMapData(
             category: h.place.category,
             kind: "hotel",
             selected,
+            opened: selected && !opts?.travel,
             dimmed: hasSel && !selected,
             hot: hot && selected,
-            mapsUrl,
+            mapsUrl: mapsPlaceUrl(h.place),
             appleUrl: appleMapsUrl(h.place),
-            navUrl,
+            navUrl: directionsUrl(h.place, h.modes[primaryId] ?? h.modes["hotel-pm"]),
         });
     }
 
-    let prevPlace = morningPlace;
     rawStops.forEach((s, i) => {
         const selected = hasSel && s.id === selectedId;
-        const mapsUrl = mapsPlaceUrl(s.place);
-        const navUrl = prevPlace ? directionsUrl(prevPlace, s.place, s.mode) : mapsUrl;
         stops.push({
             id: s.id,
             dayIndex,
@@ -244,39 +268,40 @@ export function buildDayMapData(
             category: s.place.category,
             kind: "stop",
             selected,
+            opened: selected && !opts?.travel,
             dimmed: hasSel && !selected,
             hot: hot && selected,
-            mapsUrl,
+            mapsUrl: mapsPlaceUrl(s.place),
             appleUrl: appleMapsUrl(s.place),
-            navUrl,
+            navUrl: directionsUrl(s.place, s.mode),
         });
-        prevPlace = s.place;
     });
 
     const routePts = orderedPlaces.filter(hasCoords).map((p) => ({ lat: p.lat, lng: p.lng }));
     const polylines: MapPolyline[] = routePts.length >= 2 ? [{ dayIndex, points: routePts }] : [];
 
     const selectedStop = hasSel ? stops.find((s) => s.selected) : undefined;
-    const navUrl = selectedStop
-        ? selectedStop.navUrl
-        : orderedPlaces.length >= 2
-          ? dayRouteUrl(orderedPlaces)
+    const nav: { navUrl?: string; navLabel: string; navIcon: IconName } = opts?.travel
+        ? { navUrl: opts.travel.mapsUrl, ...NAV_BUTTON.route }
+        : selectedStop
+          ? { navUrl: selectedStop.navUrl, ...NAV_BUTTON.place }
           : orderedPlaces.length === 1
-            ? mapsPlaceUrl(orderedPlaces[0])
-            : undefined;
+            ? { navUrl: mapsPlaceUrl(orderedPlaces[0]), ...NAV_BUTTON.place }
+            : { navUrl: dayRouteUrl(orderedPlaces), ...NAV_BUTTON.route };
 
     const missingCoords = stops.filter((s) => !hasCoords(s)).length;
-    return { stops, polylines, navUrl, missingCoords };
+    return { stops, polylines, ...(nav.navUrl ? nav : {}), missingCoords };
 }
 
 export function buildOverviewMapData(
     doc: TripDoc,
     mapDay: number,
-    opts?: { selectedDay?: number; selectedId?: string },
+    opts?: { selectedDay?: number; selectedId?: string; designDay?: Day },
 ): MapDataset {
     if (mapDay >= 0 && mapDay < doc.days.length) {
         return buildDayMapData(doc, mapDay, {
             selectedId: opts?.selectedDay === mapDay ? opts.selectedId : undefined,
+            designDay: opts?.designDay,
         });
     }
     const stops: MapStop[] = [];
@@ -296,6 +321,7 @@ export function buildOverviewMapData(
                 order: String(di + 1),
                 dayLabel: formatDayLabel(doc.days[di].date),
                 selected,
+                opened: selected,
                 dimmed: hasSel && !selected,
             });
         }
@@ -311,13 +337,22 @@ export function projectStopsToBox(
     width: number,
     height: number,
     pad = 36,
+    padTop?: number,
 ): ProjectedPin[] {
     if (width <= 0 || height <= 0) return [];
     const valid = stops.filter((s): s is MapStop & { lat: number; lng: number } => hasCoords(s));
     if (!valid.length) return [];
 
+    // 每一邊的留白最多是四分之一；上面另外指定時最多是一半，所以很矮的地圖也有地方畫
+    const safePadX = Math.min(pad, width * 0.25);
+    const safePadY = Math.min(pad, height * 0.25);
+    const safePadTop = padTop === undefined ? safePadY : Math.min(padTop, height * 0.5);
+    const innerW = Math.max(1, width - safePadX * 2);
+    const innerH = Math.max(1, height - safePadTop - safePadY);
+    const center = { x: safePadX + innerW / 2, y: safePadTop + innerH / 2 };
+
     if (valid.length === 1) {
-        return [{ stop: valid[0], x: width / 2, y: height / 2 }];
+        return [{ stop: valid[0], ...center }];
     }
 
     const avgLat = valid.reduce((sum, s) => sum + s.lat, 0) / valid.length;
@@ -337,13 +372,9 @@ export function projectStopsToBox(
     const spanX = maxX - minX;
     const spanY = maxY - minY;
     if (spanX < 1e-9 && spanY < 1e-9) {
-        return pts.map(({ stop }) => ({ stop, x: width / 2, y: height / 2 }));
+        return pts.map(({ stop }) => ({ stop, ...center }));
     }
 
-    const safePadX = Math.min(pad, width * 0.25);
-    const safePadY = Math.min(pad, height * 0.25);
-    const innerW = Math.max(1, width - safePadX * 2);
-    const innerH = Math.max(1, height - safePadY * 2);
     const scale = Math.min(
         spanX > 1e-9 ? innerW / spanX : Infinity,
         spanY > 1e-9 ? innerH / spanY : Infinity,
@@ -351,7 +382,7 @@ export function projectStopsToBox(
     const usedW = spanX * scale;
     const usedH = spanY * scale;
     const offsetX = safePadX + (innerW - usedW) / 2;
-    const offsetY = safePadY + (innerH - usedH) / 2;
+    const offsetY = safePadTop + (innerH - usedH) / 2;
 
     return pts.map(({ stop, px, py }) => ({
         stop,
@@ -360,213 +391,106 @@ export function projectStopsToBox(
     }));
 }
 
-export interface LayoutPin {
+/** 圓點和上面的按鈕至少離多遠（px） */
+const BUTTON_GAP = 4;
+
+/** 圓點都要在按鈕下面時，上面的留白。buttonBottom 是按鈕下緣離地圖上緣的距離，pinSize 是最大的圓點 */
+export const padBelowButton = (buttonBottom: number, pinSize: number) => buttonBottom + BUTTON_GAP + pinSize / 2;
+
+/** 比這個近的地點疊成一疊（px） */
+const PILE_DIST = 10;
+/** 一疊裡，下面每一層往右下移的距離（px） */
+const PILE_STEP = 5;
+/** 最上面的地點下面，最多看得到幾層 */
+const PILE_LAYERS = 2;
+
+/** 一疊裡看得到的一個圓點 */
+export interface PileLayer {
     stop: MapStop;
-    x: number;
-    y: number;
-    anchorX: number;
-    anchorY: number;
-    nudged: boolean;
-    clusterKey?: string;
+    size: number;
+    /** 左上角離最上面那個圓點左上角的距離（x 和 y 相同） */
+    offset: number;
+    /** 和全部圓點的上下順序，越大越上面 */
+    z: number;
 }
 
-export interface MapCluster {
+/** 位置幾乎相同的地點疊成一疊；沒有重疊的地點是只有一個的一疊 */
+export interface MapPile {
+    /** 選到的地點改變時不變 */
     key: string;
+    /** 整疊的地點，依行程順序 */
+    stops: MapStop[];
+    top: MapStop;
+    /** 點一下要打開的地點：先是最上面的，已經打開時是行程順序的下一個，最後回到第一個 */
+    next: MapStop;
+    /** 看得到的圓點，由下往上 */
+    layers: PileLayer[];
+    /** 整疊的左上角和大小 */
     x: number;
     y: number;
-    stops: MapStop[];
-    expanded: boolean;
-    hasSelected: boolean;
-    hasHot: boolean;
-    allDimmed: boolean;
+    size: number;
 }
 
 export interface MapPinLayout {
     raw: ProjectedPin[];
-    pins: LayoutPin[];
-    clusters: MapCluster[];
+    /** 依行程順序 */
+    piles: MapPile[];
 }
 
-export interface PinLayoutOptions {
-    pad?: number;
-    minDist?: number;
-    clusterMinSize?: number;
-    expandedClusterKey?: string | null;
+/** 疊放的順序，小的在上面：選到的、主題色的、沒有變灰的；相同時依行程順序 */
+const stackRank = (s: MapStop) => (s.selected ? 0 : s.hot ? 1 : s.dimmed ? 3 : 2);
+
+/** 已經換算成像素的地點：位置幾乎相同的疊成一疊，下面的圓點往右下露出邊緣。Google 地圖和後備地圖共用。 */
+export function stackPins(raw: ProjectedPin[], sizeOf: (stop: MapStop) => number): MapPile[] {
+    // 依行程順序分疊，不看選到哪一個，所以輪流打開的順序不會改變
+    const groups: { key: string; pins: ProjectedPin[] }[] = [];
+    raw.forEach((p, i) => {
+        const near = groups.find((g) => Math.hypot(g.pins[0].x - p.x, g.pins[0].y - p.y) < PILE_DIST);
+        if (near) near.pins.push(p);
+        else groups.push({ key: String(i), pins: [p] });
+    });
+
+    const piles = groups.map(({ key, pins }): MapPile => {
+        const [top, ...under] = [...pins].sort((a, b) => stackRank(a.stop) - stackRank(b.stop));
+        const topSize = sizeOf(top.stop);
+        const layers = [
+            { stop: top.stop, size: topSize, offset: 0, z: 0 },
+            ...under.slice(0, PILE_LAYERS).map(({ stop }, i) => {
+                const size = sizeOf(stop);
+                // 圓點比上面的小時多移一點，露出的邊緣才會一樣寬
+                const shift = PILE_STEP * (i + 1) + (topSize - size) / (2 * Math.SQRT2);
+                return { stop, size, offset: (topSize - size) / 2 + shift, z: 0 };
+            }),
+        ];
+        const opened = pins.findIndex((p) => p.stop.opened);
+        return {
+            key,
+            stops: pins.map((p) => p.stop),
+            top: top.stop,
+            next: opened < 0 ? top.stop : pins[(opened + 1) % pins.length].stop,
+            layers: layers.reverse(),
+            x: top.x - topSize / 2,
+            y: top.y - topSize / 2,
+            size: Math.max(...layers.map((l) => l.offset + l.size)),
+        };
+    });
+    // 每一疊最上面的圓點都在全部的下層上面，下層才不會蓋住旁邊的地點
+    [...piles]
+        .sort((a, b) => stackRank(b.top) - stackRank(a.top) || piles.indexOf(b) - piles.indexOf(a))
+        .forEach((pile, i) => {
+            for (const l of pile.layers) l.z = l.stop === pile.top ? piles.length + i : i;
+        });
+
+    return piles;
 }
 
-/** 計算無金鑰後備地圖的標記排版：小群組重疊自動環狀推開，大群組收合為可點擊展開的群聚圓點。 */
+/** 沒有金鑰時的後備地圖：依經緯度放進指定的寬高，再疊成一疊一疊。 */
 export function layoutMapPins(
     stops: MapStop[],
     width: number,
     height: number,
-    opts?: PinLayoutOptions,
+    opts: { pad?: number; padTop?: number; size: (stop: MapStop) => number },
 ): MapPinLayout {
-    const pad = opts?.pad ?? 36;
-    const minDist = opts?.minDist ?? 36;
-    const clusterMinSize = opts?.clusterMinSize ?? 4;
-    const raw = projectStopsToBox(stops, width, height, pad);
-    if (!raw.length) return { raw, pins: [], clusters: [] };
-
-    const safePad = Math.min(pad, width * 0.16, height * 0.16);
-    const minX = safePad;
-    const maxX = Math.max(safePad, width - safePad);
-    const minY = safePad;
-    const maxY = Math.max(safePad, height - safePad);
-    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-    // 以 minDist 距離建立連通分量，識別重疊點群組
-    const visited = new Uint8Array(raw.length);
-    const components: number[][] = [];
-    for (let i = 0; i < raw.length; i++) {
-        if (visited[i]) continue;
-        visited[i] = 1;
-        const queue = [i];
-        const comp: number[] = [];
-        while (queue.length) {
-            const cur = queue.shift()!;
-            comp.push(cur);
-            for (let j = 0; j < raw.length; j++) {
-                if (visited[j]) continue;
-                const d = Math.hypot(raw[cur].x - raw[j].x, raw[cur].y - raw[j].y);
-                if (d < minDist) {
-                    visited[j] = 1;
-                    queue.push(j);
-                }
-            }
-        }
-        components.push(comp);
-    }
-
-    const pins: LayoutPin[] = [];
-    const clusters: MapCluster[] = [];
-
-    for (const comp of components) {
-        if (comp.length === 1) {
-            const p = raw[comp[0]];
-            pins.push({
-                stop: p.stop,
-                x: p.x,
-                y: p.y,
-                anchorX: p.x,
-                anchorY: p.y,
-                nudged: false,
-            });
-            continue;
-        }
-
-        const compPoints = comp.map((idx) => raw[idx]);
-        const compStops = compPoints.map((p) => p.stop);
-        const rawCx = compPoints.reduce((sum, p) => sum + p.x, 0) / compPoints.length;
-        const rawCy = compPoints.reduce((sum, p) => sum + p.y, 0) / compPoints.length;
-        const cx = clamp(rawCx, minX, maxX);
-        const cy = clamp(rawCy, minY, maxY);
-
-        if (comp.length >= clusterMinSize) {
-            const key = "c:" + compStops.map((s) => `${s.dayIndex}:${s.id}`).sort().join("|");
-            const hasSelected = compStops.some((s) => s.selected);
-            const hasHot = compStops.some((s) => !!s.hot);
-            const allDimmed = compStops.every((s) => s.dimmed);
-            const expanded = opts?.expandedClusterKey === key || hasSelected || hasHot;
-            clusters.push({
-                key,
-                x: cx,
-                y: cy,
-                stops: compStops,
-                expanded,
-                hasSelected,
-                hasHot,
-                allDimmed,
-            });
-            if (expanded) {
-                const count = comp.length;
-                const radius = Math.max(minDist * 1.15, (minDist * count) / (2 * Math.PI) + 4);
-                for (let k = 0; k < count; k++) {
-                    const angle = -Math.PI / 2 + (2 * Math.PI * k) / count;
-                    const x = clamp(cx + Math.cos(angle) * radius, minX, maxX);
-                    const y = clamp(cy + Math.sin(angle) * radius, minY, maxY);
-                    pins.push({
-                        stop: compPoints[k].stop,
-                        x,
-                        y,
-                        anchorX: cx,
-                        anchorY: cy,
-                        nudged: true,
-                        clusterKey: key,
-                    });
-                }
-            }
-            continue;
-        }
-
-        // 2 到 clusterMinSize - 1 個重疊點：依相對質心的方位排序後均勻環狀展開
-        const ordered = compPoints
-            .map((p, idx) => {
-                const dx = p.x - rawCx;
-                const dy = p.y - rawCy;
-                const dist = Math.hypot(dx, dy);
-                return { p, idx, angle: dist > 1e-6 ? Math.atan2(dy, dx) : NaN };
-            })
-            .sort((a, b) => {
-                if (Number.isNaN(a.angle) && Number.isNaN(b.angle)) return a.idx - b.idx;
-                if (Number.isNaN(a.angle)) return 1;
-                if (Number.isNaN(b.angle)) return -1;
-                return a.angle - b.angle || a.idx - b.idx;
-            });
-
-        const count = ordered.length;
-        const radius = minDist / (2 * Math.sin(Math.PI / count)) + 3;
-        const startAngle = Number.isNaN(ordered[0].angle) ? -Math.PI / 2 : ordered[0].angle;
-        for (let k = 0; k < count; k++) {
-            const p = ordered[k].p;
-            const angle = startAngle + (2 * Math.PI * k) / count;
-            const x = clamp(cx + Math.cos(angle) * radius, minX, maxX);
-            const y = clamp(cy + Math.sin(angle) * radius, minY, maxY);
-            pins.push({
-                stop: p.stop,
-                x,
-                y,
-                anchorX: p.x,
-                anchorY: p.y,
-                nudged: Math.hypot(x - p.x, y - p.y) > 4,
-            });
-        }
-    }
-
-    // 確定性成對排斥，確保展開後或鄰近圓點之間彼此距離至少達 minDist
-    for (let iter = 0; iter < 18; iter++) {
-        let moved = false;
-        for (let i = 0; i < pins.length; i++) {
-            for (let j = i + 1; j < pins.length; j++) {
-                const a = pins[i];
-                const b = pins[j];
-                let dx = b.x - a.x;
-                let dy = b.y - a.y;
-                let d = Math.hypot(dx, dy);
-                if (d >= minDist) continue;
-                moved = true;
-                if (d < 1e-4) {
-                    const ang = (i + 1) * 2.39996;
-                    dx = Math.cos(ang);
-                    dy = Math.sin(ang);
-                    d = 1;
-                }
-                const push = (minDist - d) / 2 + 0.5;
-                const ux = dx / d;
-                const uy = dy / d;
-                a.x = clamp(a.x - ux * push, minX, maxX);
-                a.y = clamp(a.y - uy * push, minY, maxY);
-                b.x = clamp(b.x + ux * push, minX, maxX);
-                b.y = clamp(b.y + uy * push, minY, maxY);
-            }
-        }
-        if (!moved) break;
-    }
-
-    for (const p of pins) {
-        if (!p.clusterKey) {
-            p.nudged = Math.hypot(p.x - p.anchorX, p.y - p.anchorY) > 4;
-        }
-    }
-
-    return { raw, pins, clusters };
+    const raw = projectStopsToBox(stops, width, height, opts.pad, opts.padTop);
+    return { raw, piles: stackPins(raw, opts.size) };
 }

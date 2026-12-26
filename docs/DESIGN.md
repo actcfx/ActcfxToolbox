@@ -150,10 +150,17 @@
 | 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。 |
 | 作答選擇題 | [ChoiceRow](../packages/shared/components/base/ChoiceRow.svelte)，整列都可以點，內容可以放數學式和程式碼。單選用 `type="radio"`，多選用 `type="checkbox"`。相鄰的列用 `gap: var(--space-row)` 排成一組，底色用 `--row-bg`。批改後用 `result` 顯示結果，這時不能修改：綠色是選對，紅色是選錯，黃色是該選卻沒有選。黃色在這裡不代表選中。內容的右邊要放 ✓ 或 ✗ 圖示，不能只靠顏色分辨。短的選項用 `ChoiceChip`。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
-| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。時間用 `type="time"`，可以輸入的最大小時是 `maxHour`（預設 23）。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。 |
+| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。時間用 `type="time"`，可以輸入的最大小時是 `maxHour`（預設 23）。數字用 `type="number"`，有單位時加上 `unit` 和 `align="right"`。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。頁面上的文字原地變成欄位時用 `keep`，字的大小用 `textSize` 對齊原本的文字。`SelectField` 只放圖示或標籤時用 `short`。`ChoiceChip` 和手機的欄位排在同一列時用 `touch`。 |
 | 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。 |
 
 共用元件從 `@toolbox/shared/ui` 引入。版面差異先用現有的 `phone` 變種處理。平台專屬操作從 `@toolbox/shared/ui/desktop` 或 `@toolbox/shared/ui/phone` 引入。各工具的資料和業務規則留在工具內。
+
+**數字和時間欄位的錯誤：**
+
+- 打錯的字留在欄位裡，下面顯示原因：「請輸入數字」、「不可小於 0」、「請輸入整數」或「時間須為 00:00–23:59」。
+- 欄位有錯時，`value` 就是打錯的字，所以表單要自己檢查並停止儲存。分鐘用 [numberInput.ts](../packages/shared/ui/numberInput.ts) 的 `minutesOk`，時間用 [timeInput.ts](../packages/shared/ui/timeInput.ts) 的 `normalizeTime`，和欄位是同一套規則。
+- 刪掉打錯的字再離開，會恢復原本的值。
+- 刪掉正確的值再離開：`keep` 的欄位會清空，其他欄位恢復原本的值，有 `clearable` 時用清除按鈕清空。
 
 ### 按鈕與連結
 
@@ -200,8 +207,8 @@
 | 層級 | 責任 | 範例 |
 |---|---|---|
 | 動畫基礎 | 定義曲線、時間與手勢速度。 | [tokens.css](../packages/shared/tokens.css) 提供 `--ease-smooth-out`、`--ease-in-out` 和時間倍數 `--motion-scale`。[motion.ts](../packages/shared/ui/motion.ts) 提供同樣的曲線、時間倍數 `MOTION_SCALE` 和標準時間。[spring.ts](../packages/shared/ui/spring.ts) 提供 `springTo` 和速度追蹤。 |
-| 通用動畫 | 把相同的動作寫成可重用的函式，處理中斷與減少動態效果。 | [glide.ts](../packages/shared/ui/glide.ts) 移動選取底色。[motion.ts](../packages/shared/ui/motion.ts) 處理排序、浮窗、面板、選單、對話框、按鈕文字、換頁和主題切換。 |
-| 元件行為 | 決定觸發時機、作用對象與最終狀態。 | [Button](../packages/shared/components/base/Button.svelte) 自行處理滑過和按下。[NavBar](../packages/shared/components/composite/NavBar.svelte) 和 [Segmented](../packages/shared/components/composite/Segmented.svelte) 都用 `glide`。[BottomSheet](../packages/shared/components/composite/BottomSheet.svelte) 協調面板、背景和拖曳。 |
+| 通用動畫 | 把相同的動作寫成可重用的函式，處理中斷與減少動態效果。 | [glide.ts](../packages/shared/ui/glide.ts) 移動選取底色。[motion.ts](../packages/shared/ui/motion.ts) 處理排序、浮窗、面板、選單、對話框、按鈕文字、檢視和編輯、換頁和主題切換。 |
+| 元件行為 | 決定觸發時機、作用對象與最終狀態。 | [Button](../packages/shared/components/base/Button.svelte) 自行處理滑過和按下。[NavBar](../packages/shared/components/composite/NavBar.svelte) 和 [Segmented](../packages/shared/components/composite/Segmented.svelte) 都用 `glide`。[BottomSheet](../packages/shared/components/composite/BottomSheet.svelte) 協調面板、背景和拖曳；`onclose` 沒有關閉面板時，面板滑回打開的位置。 |
 
 頁面只傳入資料、狀態和事件，不覆寫元件的標準動畫。若多個元件必須同步，由共同的上層協調順序和位置。例如列表決定新順序，再讓 `reflow` 移動各列。[旅攜歸的行程卡動畫](../projects/trip/src/design/ui/motion.ts)則協調景點池與行程表之間的移動。
 
@@ -217,6 +224,7 @@
 | 下拉選單、對話框 | `transition:fadeZoom`。選單從靠近欄位的一側由 0.97 倍展開，關閉時縮到 0.99 倍。對話框由 0.96 倍展開，背景同步淡入。關到一半再打開時，從目前的狀態繼續。 | 預設曲線，開啟 250 ms，關閉 150 ms。 |
 | 按鈕文字改變 | `swapLabel` 由 Button 自動使用。舊文字先往上離開，新文字再從下方進入；回到原本的文字時方向相反，新文字從上方進入。移動 4px 並模糊 2px。按鈕寬度跟著改變。 | 淡入淡出用 `ease-in-out`，位移和寬度用預設曲線。離開和進入各 150 ms，依序播放。 |
 | 列表重新排列 | `reflow` 依每個項目的識別碼追蹤原位置。 | 預設曲線，300 ms。旅攜歸的拖移、放下和刪除動畫同時播放，用同樣的曲線和時間。 |
+| 檢視和編輯 | `settle(root, change)`。留下來的元素加上 `data-keep="名稱"`，會變成欄位的文字再加上 `data-text`，用字的位置對齊，所以字不會跳動。新的內容跟著打開的空間出現，欄位的底色淡入。root 要有 `position: relative`。 | 預設曲線，350 ms；欄位的單位和按鈕淡入 250 ms。 |
 | 原地展開、收起內容 | 內容高度不固定時，用 `grid-template-rows` 在 `0fr` 和 `1fr` 之間改變高度；高度已知時直接改變 `height`。箭頭同時旋轉。一組展開時另一組收起，兩邊用同樣的時間，總高度才不會變。 | 預設曲線，展開 350 ms，收起 250 ms。 |
 | 側邊索引 | [IndexRail](../packages/shared/components/composite/IndexRail.svelte) 自行處理。目前位置的標記滑到新的刻度，靠近的刻度放大。 | 預設曲線，出現、標記和放大 250 ms，離開和還原 150 ms。 |
 | 手勢放開 | `springTo` 從放手的位置和速度繼續移動。 | 臨界阻尼 spring，依剩餘距離與速度停下。 |

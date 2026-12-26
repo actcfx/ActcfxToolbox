@@ -99,8 +99,8 @@
                 <div class="empty">
                     <h2>還沒有旅程</h2>
                     <div class="buttons">
-                        <Button size={phone ? "lg" : "md"} label="建立空白旅程" disabled={busy} onclick={onNew} />
-                        <Button variant="soft" size={phone ? "lg" : "md"} label="建立東京範例" disabled={busy} onclick={() => void run(onSample)} />
+                        <Button variant="soft" size={phone ? "lg" : "md"} label="範例" disabled={busy} onclick={() => void run(onSample)} />
+                        <Button size={phone ? "lg" : "md"} label="建立" disabled={busy} onclick={onNew} />
                     </div>
                 </div>
             {/if}
@@ -187,12 +187,5 @@
         align-items: center;
         justify-content: center;
         gap: var(--space-4);
-    }
-    /* 電腦版的底色和灰色按鈕太接近，放在面板上 */
-    .home:not(.phone) .empty {
-        flex: none;
-        padding: var(--space-8) var(--space-4);
-        border-radius: var(--radius-l);
-        background: var(--panel);
     }
 </style>

@@ -75,6 +75,9 @@ describe("timeInput", () => {
         expect(isTimePartiallyInvalid("25:00")).toBe(true);
         expect(isTimePartiallyInvalid("08:2")).toBe(false);
         expect(isTimePartiallyInvalid("14:23")).toBe(false);
+        expect(isTimePartiallyInvalid("")).toBe(false);
+        expect(isTimePartiallyInvalid("abc")).toBe(true);
+        expect(isTimePartiallyInvalid("ㄅ")).toBe(true);
     });
 
     it("parses and formats minute totals and computes end time or duration", () => {

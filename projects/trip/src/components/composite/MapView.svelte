@@ -2,12 +2,12 @@
     import { untrack } from "svelte";
     import { Button, ListRow } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { acquireSharedMap, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type SharedMapHandle } from "../../lib/gmaps";
-    import { layoutMapPins, type MapDataset, type MapStop } from "../../design/mapData";
+    import { acquireSharedMap, createPinLayer, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type PinLayer, type SharedMapHandle } from "../../lib/gmaps";
+    import { layoutMapPins, padBelowButton, stackPins, type MapDataset, type MapPile, type MapStop, type ProjectedPin } from "../../design/mapData";
     import type { Pin } from "../../design/timeline";
 
     // 地圖元件：提供 dataset 時優先使用 Google Maps（若有 PUBLIC_GOOGLE_MAPS_KEY 與座標），
-    // 否則依真實經緯度等比例投影並提供導航與地點清單連結；未提供 dataset 時維持原本示意模式（元件總覽用）。
+    // 否則依真實經緯度等比例投影並提供路線、導航與地點清單連結；未提供 dataset 時維持原本示意模式（元件總覽用）。
     let {
         height = "100%",
         pins = [],
@@ -15,6 +15,7 @@
         nav = true,
         dataset,
         compact = false,
+        belowNav = false,
         onSelect,
     }: {
         height?: string;
@@ -23,38 +24,42 @@
         nav?: boolean;
         dataset?: MapDataset;
         compact?: boolean;
+        /** 地圖很矮時使用：全部的圓點都在「路線」或「導航」按鈕下面 */
+        belowNav?: boolean;
         onSelect?: (dayIndex: number, id: string) => void;
     } = $props();
 
     let mapW = $state(0);
     let mapH = $state(0);
+    let navEl = $state<HTMLDivElement | null>(null);
+    let navH = $state(0);
     let listOpen = $state(false);
-    let expandedCluster = $state<string | null>(null);
     let mapHost = $state<HTMLDivElement | undefined>();
     let sharedHandle = $state.raw<SharedMapHandle | null>(null);
     let gmapFailed = $state(isMapsAuthFailed());
-    let overlays: (google.maps.Marker | google.maps.Polyline)[] = [];
+    let overlays: google.maps.Polyline[] = [];
+    type CoordStop = MapStop & { lat: number; lng: number };
+    let pinsEl = $state<HTMLDivElement | null>(null);
+    let pinLayer = $state.raw<PinLayer<CoordStop> | null>(null);
+    let placed = $state.raw<ProjectedPin[]>([]);
 
     const coordStops = $derived(
-        dataset ? dataset.stops.filter((s) => typeof s.lat === "number" && Number.isFinite(s.lat) && typeof s.lng === "number" && Number.isFinite(s.lng)) : [],
+        dataset ? dataset.stops.filter((s): s is CoordStop => typeof s.lat === "number" && Number.isFinite(s.lat) && typeof s.lng === "number" && Number.isFinite(s.lng)) : [],
     );
     const useGmap = $derived(!!dataset && hasMapsKey && coordStops.length > 0 && !gmapFailed);
 
+    const pinSizes = $derived(compact ? { normal: 24, selected: 32 } : { normal: 28, selected: 36 });
+    const pinSize = (s: MapStop) => (s.selected ? pinSizes.selected : pinSizes.normal);
     const pinLayout = $derived(
         dataset
             ? layoutMapPins(dataset.stops, mapW || 420, mapH || 260, {
                   pad: compact ? 28 : 42,
-                  minDist: compact ? 28 : 38,
-                  clusterMinSize: compact ? 3 : 4,
-                  expandedClusterKey: expandedCluster,
+                  padTop: belowNav && navEl && navH ? padBelowButton(navEl.offsetTop + navH, pinSizes.selected) : undefined,
+                  size: pinSize,
               })
-            : { raw: [], pins: [], clusters: [] },
+            : { raw: [], piles: [] },
     );
-    $effect(() => {
-        if (expandedCluster && !pinLayout.clusters.some((c) => c.key === expandedCluster)) {
-            expandedCluster = null;
-        }
-    });
+    const gmapPiles = $derived(stackPins(placed, pinSize));
     const coordKey = (lat: number, lng: number) => `${lat.toFixed(6)},${lng.toFixed(6)}`;
     const projectedLines = $derived.by(() => {
         if (!dataset || !pinLayout.raw.length) return [];
@@ -112,7 +117,7 @@
         let cancelled = false;
         let acquired: SharedMapHandle | null = null;
         acquireSharedMap(host, {
-            center: { lat: first.lat!, lng: first.lng! },
+            center: { lat: first.lat, lng: first.lng },
             zoom: 14,
             compact: isCompact,
             dark: isDarkTheme(),
@@ -169,7 +174,7 @@
             return;
         }
         clearOverlays();
-        const next: (google.maps.Marker | google.maps.Polyline)[] = [];
+        const next: google.maps.Polyline[] = [];
 
         for (const line of data.polylines) {
             if (line.points.length < 2) continue;
@@ -195,40 +200,17 @@
 
         const bounds = new libs.LatLngBounds();
         for (const s of stops) {
-            const pos = { lat: s.lat!, lng: s.lng! };
-            bounds.extend(pos);
-            const marker = new libs.Marker({
-                position: pos,
-                map,
-                title: s.name,
-                label: {
-                    text: s.order,
-                    color: s.hot ? "#1d1d1f" : "#1d1d1f",
-                    fontSize: s.selected ? "12px" : "12px",
-                    fontWeight: "700",
-                },
-                icon: {
-                    path: libs.SymbolPath.CIRCLE,
-                    scale: s.selected ? (compact ? 14 : 16) : compact ? 11 : 13,
-                    fillColor: s.hot ? "#e8c44a" : s.dimmed ? "#8e8e93" : "#6aa7c9",
-                    fillOpacity: 1,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 2,
-                },
-                zIndex: s.selected ? 10 : 1,
-            });
-            marker.addListener("click", () => onSelect?.(s.dayIndex, s.id));
-            next.push(marker);
+            bounds.extend({ lat: s.lat, lng: s.lng });
         }
         overlays = next;
 
         globalThis.google?.maps?.event?.trigger?.(map, "resize");
         const focused = stops.find((s) => s.selected);
         if (compact && focused) {
-            map.setCenter({ lat: focused.lat!, lng: focused.lng! });
+            map.setCenter({ lat: focused.lat, lng: focused.lng });
             map.setZoom(15);
         } else if (stops.length === 1) {
-            map.setCenter({ lat: stops[0].lat!, lng: stops[0].lng! });
+            map.setCenter({ lat: stops[0].lat, lng: stops[0].lng });
             map.setZoom(15);
         } else if (stops.length > 1) {
             map.fitBounds(bounds, compact ? 32 : 56);
@@ -237,94 +219,101 @@
         return () => clearOverlays();
     });
 
-    function pinSize(s: MapStop): number {
-        if (compact) return s.selected ? 32 : 24;
-        return s.selected ? 36 : 28;
+    // 地圖換了地點時不重做這一層，按鈕才不會失去鍵盤焦點
+    $effect(() => {
+        const handle = sharedHandle;
+        const el = pinsEl;
+        if (!handle || !el) return;
+        const layer = createPinLayer<CoordStop>(handle.libs, handle.map, el, (pins) => (placed = pins));
+        pinLayer = layer;
+        return () => {
+            layer.remove();
+            pinLayer = null;
+            placed = [];
+        };
+    });
+
+    $effect(() => pinLayer?.update(coordStops));
+
+    // 用鍵盤移到畫面外的圓點時，瀏覽器會捲動地圖的外框，圖磚就會偏掉；改成移動地圖
+    function resetScroll(e: Event) {
+        const el = e.target as HTMLElement;
+        el.scrollTop = 0;
+        el.scrollLeft = 0;
+    }
+    function revealPin(e: FocusEvent) {
+        const pin = e.target as HTMLElement;
+        if (!mapHost || !pin.matches(".pinbtn:focus-visible")) return;
+        const p = pin.getBoundingClientRect();
+        const box = mapHost.getBoundingClientRect();
+        if (p.left >= box.left && p.right <= box.right && p.top >= box.top && p.bottom <= box.bottom) return;
+        sharedHandle?.map.panBy(p.left + p.width / 2 - (box.left + box.width / 2), p.top + p.height / 2 - (box.top + box.height / 2));
     }
 
-    function handleMapBgClick(e: MouseEvent) {
-        if (!expandedCluster) return;
-        const target = e.target as Element | null;
-        if (target === e.currentTarget || target?.classList.contains("routesvg")) {
-            expandedCluster = null;
-        }
+    /** 按下以後移動超過這個距離（px）是拖動地圖，不是點圓點 */
+    const DRAG_DIST = 10;
+    let press = { x: 0, y: 0 };
+    function clickPile(e: MouseEvent, pile: MapPile) {
+        e.stopPropagation();
+        // 用鍵盤按時 detail 是 0，沒有按下的位置
+        if (e.detail && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_DIST) return;
+        onSelect?.(pile.next.dayIndex, pile.next.id);
+    }
+
+    // 一疊是一個按鈕，所以被蓋住的地點也要讀得到
+    function pileLabel(pile: MapPile): string {
+        const others = pile.stops.filter((s) => s !== pile.top).map((s) => s.name);
+        return others.length ? `${pile.top.name}，和${others.join("、")}重疊` : pile.top.name;
     }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="map" style:height bind:clientWidth={mapW} bind:clientHeight={mapH} onclick={handleMapBgClick}>
+<!-- Google 地圖會擋住往上傳的點擊，所以用 capture：事件直接綁在按鈕上 -->
+{#snippet pinPiles(piles: MapPile[])}
+    {#each piles as pile (pile.key)}
+        <button
+            type="button"
+            class="pinbtn"
+            style:left="{pile.x}px"
+            style:top="{pile.y}px"
+            style:width="{pile.size}px"
+            style:height="{pile.size}px"
+            title={pile.top.name}
+            aria-label={pileLabel(pile)}
+            aria-current={pile.top.selected ? "true" : undefined}
+            onpointerdowncapture={(e) => (press = { x: e.clientX, y: e.clientY })}
+            onclickcapture={(e) => clickPile(e, pile)}
+        >
+            {#each pile.layers as l, i (i)}
+                <span
+                    class="pin"
+                    class:off={l.stop.dimmed}
+                    class:hot={l.stop.hot}
+                    style:left="{l.offset}px"
+                    style:top="{l.offset}px"
+                    style:width="{l.size}px"
+                    style:height="{l.size}px"
+                    style:z-index={l.z}
+                >{#if l.stop === pile.top}<span class="t">{l.stop.order}</span>{/if}</span>
+            {/each}
+        </button>
+    {/each}
+{/snippet}
+
+<div class="map" style:height bind:clientWidth={mapW} bind:clientHeight={mapH}>
     {#if dataset}
         {#if useGmap}
-            <div class="gmap" bind:this={mapHost}></div>
+            <div class="gmap" bind:this={mapHost} onscrollcapture={resetScroll} onfocusincapture={revealPin}></div>
+            <!-- createPinLayer 會把裡面那一層移到 Google 地圖上 -->
+            <div hidden><div class="pins ongmap" bind:this={pinsEl}>{@render pinPiles(gmapPiles)}</div></div>
         {:else if pinLayout.raw.length > 0}
             <svg class="routesvg" viewBox="0 0 {mapW || 420} {mapH || 260}" preserveAspectRatio="none" aria-hidden="true">
                 {#each projectedLines as line (line.dayIndex + ":" + line.attr)}
                     <polyline points={line.attr} class="svgroute" />
                 {/each}
-                {#each pinLayout.pins as p (p.stop.dayIndex + ":" + p.stop.id + ":" + p.stop.order + ":lead")}
-                    {#if p.nudged}
-                        <line x1={p.anchorX} y1={p.anchorY} x2={p.x} y2={p.y} class="svgleader" />
-                        <circle cx={p.anchorX} cy={p.anchorY} r="3" class="svganchor" />
-                    {/if}
-                {/each}
             </svg>
-            {#each pinLayout.pins as p (p.stop.dayIndex + ":" + p.stop.id + ":" + p.stop.order)}
-                {@const size = pinSize(p.stop)}
-                <button
-                    type="button"
-                    class="pin pinbtn"
-                    class:off={p.stop.dimmed}
-                    class:hot={p.stop.hot}
-                    class:sel={p.stop.selected}
-                    style:left="{p.x - size / 2}px"
-                    style:top="{p.y - size / 2}px"
-                    style:width="{size}px"
-                    style:height="{size}px"
-                    title={p.stop.name}
-                    aria-label={p.stop.name}
-                    onclick={(e) => {
-                        e.stopPropagation();
-                        onSelect?.(p.stop.dayIndex, p.stop.id);
-                    }}
-                >
-                    <span class="t">{p.stop.order}</span>
-                </button>
-            {/each}
-            {#each pinLayout.clusters as c (c.key)}
-                {#if !c.expanded}
-                    {@const cSize = compact ? 30 : 34}
-                    <button
-                        type="button"
-                        class="pin clusterbtn"
-                        class:off={c.allDimmed}
-                        style:left="{c.x - cSize / 2}px"
-                        style:top="{c.y - cSize / 2}px"
-                        style:width="{cSize}px"
-                        style:height="{cSize}px"
-                        title="{c.stops.length} 個地點（點擊展開）"
-                        aria-label="展開 {c.stops.length} 個重疊地點"
-                        onclick={(e) => {
-                            e.stopPropagation();
-                            expandedCluster = c.key;
-                        }}
-                    >
-                        <span class="t">{c.stops.length}</span>
-                    </button>
-                {:else}
-                    <button
-                        type="button"
-                        class="clusterclose"
-                        style:left="{c.x - 11}px"
-                        style:top="{c.y - 11}px"
-                        title="收合重疊地點"
-                        aria-label="收合重疊地點"
-                        onclick={(e) => {
-                            e.stopPropagation();
-                            expandedCluster = null;
-                        }}
-                    >×</button>
-                {/if}
-            {/each}
+            <div class="pins">
+                {@render pinPiles(pinLayout.piles)}
+            </div>
         {:else if pins.length > 0 || route}
             {#if route}
                 <div class="route" style:left="{route.left}px" style:top="{route.top}px" style:width="{route.w}px" style:height="{route.h}px"></div>
@@ -374,8 +363,8 @@
             {/if}
         {/if}
 
-        {#if nav && dataset.navUrl}
-            <div class="nav"><Button variant="primary" size="sm" label="導航" icon={ic.nav} href={dataset.navUrl} external /></div>
+        {#if nav && dataset.navUrl && dataset.navLabel && dataset.navIcon}
+            <div class="nav" bind:this={navEl} bind:offsetHeight={navH}><Button variant="primary" size="sm" label={dataset.navLabel} icon={ic[dataset.navIcon]} href={dataset.navUrl} external /></div>
         {/if}
     {:else}
         {#if route}
@@ -420,15 +409,6 @@
         stroke-linejoin: round;
         opacity: 0.65;
     }
-    .svgleader {
-        stroke: var(--ink2);
-        stroke-width: 1.5;
-        opacity: 0.45;
-    }
-    .svganchor {
-        fill: var(--sec);
-        opacity: 0.7;
-    }
     .route {
         position: absolute;
         border: 3px dashed var(--sec);
@@ -451,54 +431,49 @@
         box-shadow: 0 2px 6px rgba(var(--shadow-rgb), 0.25);
         padding: 0;
     }
+    /* 疊放的順序（z-index）只在圓點之間比較，不會蓋住地圖上的按鈕 */
+    .pins {
+        position: absolute;
+        inset: 0;
+        isolation: isolate;
+        pointer-events: none;
+    }
+    /* 位置由 createPinLayer 設定。Google 地圖有自己的字體，所以在這裡設回網站的字體 */
+    .pins.ongmap {
+        inset: auto;
+        font-family: var(--font);
+    }
+    /* 按鈕是整疊的外框，只有圓點本身可以點。按鈕不能有 z-index 或 transform，圓點才能和其他疊的圓點比較上下順序 */
     .pinbtn {
+        position: absolute;
+        border: 0;
+        padding: 0;
+        background: none;
         cursor: pointer;
+    }
+    .pinbtn .pin {
+        pointer-events: auto;
         transition: transform calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
-    .pinbtn:hover {
+    .pinbtn:hover .pin {
         transform: scale(1.1);
-        z-index: 4;
     }
-    .pin.sel {
-        z-index: 5;
+    .pinbtn:focus-visible {
+        outline: none;
     }
+    .pinbtn:focus-visible .pin:last-child {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+    }
+    /* 變灰的圓形在深色模式是深灰色，所以數字跟著主題換成淺色 */
     .pin.off {
         background: var(--pin-off);
+        color: var(--ink);
     }
     /* 主題色的點（拖移中的行程） */
     .pin.hot {
         background: var(--accent);
         color: var(--accent-ink);
-    }
-    .clusterbtn {
-        cursor: pointer;
-        background: var(--ink);
-        color: var(--panel);
-        box-shadow: 0 0 0 4px rgba(106, 167, 201, 0.34), 0 2px 6px rgba(var(--shadow-rgb), 0.28);
-        z-index: 6;
-        transition: transform calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
-    }
-    .clusterbtn:hover {
-        transform: scale(1.08);
-    }
-    .clusterclose {
-        position: absolute;
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        corner-shape: round;
-        border: 1.5px solid #ffffff;
-        background: var(--ink);
-        color: var(--panel);
-        font-size: var(--text-s);
-        line-height: var(--line-s);
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        z-index: 6;
-        box-shadow: 0 2px 6px rgba(var(--shadow-rgb), 0.25);
     }
     .empty {
         position: absolute;

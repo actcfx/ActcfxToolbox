@@ -4,12 +4,12 @@
     import { channelBadge, type AppVersionInfo } from "@toolbox/shared/appVersion";
     import type { SyncStatus } from "../../lib/store.svelte";
 
-    // 頂欄：左邊返回、行程名稱、同步點和頭像（唯讀模式另顯示「唯讀」標籤）；右邊復原、重做、共用。
+    // 頂欄：左邊返回、行程名稱、同步點，電腦還有同行者的頭像（唯讀模式另顯示「唯讀」標籤）；右邊復原、重做、共用。
     //   電腦（預設）：三欄圓角面板（52px），中間放換頁導航欄（NavBar），右邊加主題切換（180 度旋轉）與文字共用按鈕。
     //   手機（phone = true）：高 60px，大圖示按鈕（lg）與純圖示黃底共用（右邊離螢幕邊緣 16px），換頁在下方膠囊。
     let {
         title,
-        members,
+        members = [],
         tabs = [],
         onTheme,
         canUndo = true,
@@ -25,7 +25,7 @@
         phone = false,
     }: {
         title: string;
-        members: { id?: string | number; name: string; color: string; title?: string }[];
+        members?: { id?: string | number; name: string; color: string; title?: string }[];
         tabs?: { label: string; icon: string; iconOn?: string; on: boolean; pick: () => void }[];
         onTheme?: (e?: MouseEvent) => void;
         canUndo?: boolean;
@@ -40,6 +40,14 @@
         versionTag?: string;
         phone?: boolean;
     } = $props();
+    // 手機的同步點沒有頭像，報讀軟體只念出目前的同步狀態
+    const SYNC_LABEL: Record<SyncStatus, string> = {
+        local: "僅儲存在這台裝置",
+        connecting: "連線同步中",
+        connected: "已同步",
+        offline: "離線，變更暫存於本機",
+        denied: "連結權限無效",
+    };
     let themeTurn = $state(0);
     const chBadge = $derived(channel ? channelBadge(channel) : "");
 </script>
@@ -49,12 +57,17 @@
         <IconButton icon={ic.back} label="回到旅程清單" size={phone ? "lg" : "md"} onclick={onBack} />
     {/snippet}
     {#snippet status()}
-        {#if onShare}
+        <!-- 手機只顯示同步點，不能點，空間留給旅程名稱；同步狀態的說明和線上同行者在「共用」裡查看 -->
+        {#if phone}
+            <span class="syncdot" role="img" aria-label={`同步狀態：${SYNC_LABEL[syncStatus ?? "connected"]}`}>
+                <Avatar members={[]} status={syncStatus} synced={syncStatus === undefined} phone />
+            </span>
+        {:else if onShare}
             <button type="button" class="presencebtn" aria-label="同步狀態與共用設定" onclick={onShare}>
-                <Avatar {members} status={syncStatus} synced={syncStatus === undefined} {phone} />
+                <Avatar {members} status={syncStatus} synced={syncStatus === undefined} />
             </button>
         {:else}
-            <Avatar {members} status={syncStatus} synced={syncStatus === undefined} {phone} />
+            <Avatar {members} status={syncStatus} synced={syncStatus === undefined} />
         {/if}
         {#if readonly}<Tag label="唯讀" bg="var(--tag-other)" size="sm" />{/if}
     {/snippet}
@@ -73,6 +86,10 @@
 </TopBar>
 
 <style>
+    .syncdot {
+        display: inline-flex;
+        flex: none;
+    }
     .presencebtn {
         display: inline-flex;
         align-items: center;

@@ -9,17 +9,20 @@
         TextField,
         type SelectOption,
     } from "@toolbox/shared/ui";
+    import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import { ic } from "@toolbox/shared/icons";
-    import { buildGoogleMapsDirectionsUrl } from "../../lib/mapsApi";
     import type { TravelStep } from "../../design/types";
     import { durText } from "../../design/timeline";
+    import { exclusiveField } from "../../design/ui/exclusiveField";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
     import {
         allowedLinkKinds,
         calcStepsTotalMinutes,
         draftToStep,
         isScheduledStepMode,
+        linkMinutesOk,
         nextTrainToDraft,
         rollStepTimes,
         STEP_MODE_TO_ICON,
@@ -41,14 +44,12 @@
         phone = false,
         onsave,
         oncancel,
-        onreset,
         onAutoCalc,
     }: {
         draft: TravelEditorDraft;
         phone?: boolean;
         onsave: (res: TravelEditorResult) => void;
         oncancel: () => void;
-        onreset?: () => void;
         onAutoCalc?: (mode: Exclude<TravelMode, "飛機">) => void;
     } = $props();
 
@@ -86,8 +87,8 @@
         const arriveValid = !arriveRaw || (normalizeTime(arriveRaw, MAX_HOUR).valid && !arriveInvalid);
         const effMinutes =
             minutesRaw.trim() !== ""
-                ? Number.isFinite(Number(minutesRaw)) && Number(minutesRaw) >= 0
-                    ? Math.round(Number(minutesRaw))
+                ? minutesOk(minutesRaw)
+                    ? Number(minutesRaw)
                     : null
                 : minCalc !== null && minCalc >= 0
                   ? minCalc
@@ -127,13 +128,6 @@
     });
 
     const canAutoMode = $derived(mode !== "飛機");
-    const liveMapsUrl = $derived(
-        buildGoogleMapsDirectionsUrl(
-            draft.originPoint ?? (draft.from ? { name: draft.from } : undefined),
-            draft.destPoint ?? (draft.to ? { name: draft.to } : undefined),
-            mode,
-        ),
-    );
     const sourceNote = $derived(!draft.pinned && mode === draft.mode ? travelSourceText(draft.source, mode) : "");
     const unavailReason = $derived(!draft.pinned && mode === draft.mode ? draft.reason || "" : "");
     const isAutoSubmit = $derived(
@@ -142,18 +136,21 @@
             ((!manualEdited && mode !== draft.mode) || (minutes.trim() === "" && depart.trim() === "" && arrive.trim() === "")),
     );
     const mainTime = $derived(evalTimeFields(depart, rollPastMidnight(depart, arrive), minutes));
-    const canSave = $derived(
+    // 每個欄位的內容都正確；沒有填交通時間另外檢查
+    const fieldsValid = $derived(
         hasSteps
-            ? stepTimes.length > 0 &&
-              stepTimes.every(
-                  (st, i) =>
-                      st.departValid &&
-                      st.arriveValid &&
-                      st.effMinutes !== null &&
-                      (!isScheduledStepMode(steps[i].mode) ||
-                          nextTrainTimes[i].every((nt) => nt.departValid && nt.arriveValid)),
+            ? steps.every(
+                  (s, i) =>
+                      stepTimes[i].departValid &&
+                      stepTimes[i].arriveValid &&
+                      minutesOk(s.minutes) &&
+                      (i === 0 || linkMinutesOk(steps[i - 1].mode, s.mode, s.link)) &&
+                      (!isScheduledStepMode(s.mode) || nextTrainTimes[i].every((nt) => nt.departValid && nt.arriveValid)),
               )
-            : mainTime.departValid && mainTime.arriveValid && (mainTime.effMinutes !== null || isAutoSubmit),
+            : mainTime.departValid && mainTime.arriveValid && minutesOk(minutes),
+    );
+    const canSave = $derived(
+        fieldsValid && (hasSteps ? stepTimes.every((st) => st.effMinutes !== null) : mainTime.effMinutes !== null || isAutoSubmit),
     );
 
     const stepModeOptions: SelectOption[] = TRANSIT_STEP_MODES.map((m) => ({ value: m, label: m }));
@@ -218,8 +215,15 @@
         });
     }
 
+    // 抵達時間和交通時間只留一個
+    const exclusive = exclusiveField();
+    const timeOk = (v: string) => parseTimeMin(v) !== null;
+    const minOk = (v: string) => !!v && minutesOk(v);
+
+    let root: HTMLDivElement | undefined = $state();
+
     function submit() {
-        if (!canSave) return;
+        if (!canSave) return void focusInvalid(root);
         if (hasSteps) {
             const builtSteps: TravelStep[] = rolled.map((s, i) => draftToStep(s, i > 0 ? steps[i - 1].mode : null));
             onsave({
@@ -256,7 +260,7 @@
     }
 </script>
 
-<div class="editor" class:phone>
+<div class="editor" class:phone bind:this={root}>
     <div class="head">
         <div class="headtitle">
             <h2>編輯交通</h2>
@@ -267,7 +271,7 @@
                 variant="primary"
                 size={phone ? "md" : "sm"}
                 label="儲存"
-                disabled={!canSave}
+                disabled={!canSave && fieldsValid}
                 onclick={submit}
             />
         </div>
@@ -334,11 +338,11 @@
                         label="抵達時間"
                         oninput={(v) => {
                             manualEdited = true;
-                            if (v) minutes = "";
+                            minutes = exclusive(minutes, timeOk(v));
                         }}
                         onchange={(v) => {
                             manualEdited = true;
-                            if (v) minutes = "";
+                            minutes = exclusive(minutes, timeOk(v), true);
                             arrive = rollPastMidnight(depart, v);
                         }}
                     />
@@ -357,11 +361,11 @@
                         label="交通時間"
                         oninput={(v) => {
                             manualEdited = true;
-                            if (v) arrive = "";
+                            arrive = exclusive(arrive, minOk(v));
                         }}
                         onchange={(v) => {
                             manualEdited = true;
-                            if (v) arrive = "";
+                            arrive = exclusive(arrive, minOk(v), true);
                         }}
                     />
                 </div>
@@ -495,11 +499,9 @@
                                             invalid={st.arriveInvalid}
                                             hint={st.arriveInvalid ? "不可早於出發時間" : ""}
                                             label="抵達時間"
-                                            oninput={(v) => {
-                                                if (v) s.minutes = "";
-                                            }}
+                                            oninput={(v) => (s.minutes = exclusive(s.minutes, timeOk(v)))}
                                             onchange={(v) => {
-                                                if (v) s.minutes = "";
+                                                s.minutes = exclusive(s.minutes, timeOk(v), true);
                                                 applyRolled();
                                             }}
                                         />
@@ -516,12 +518,8 @@
                                             placeholder={st.minAuto || "0"}
                                             tone={s.minutes ? "accent" : "default"}
                                             label="交通時間"
-                                            oninput={(v) => {
-                                                if (v) s.arrive = "";
-                                            }}
-                                            onchange={(v) => {
-                                                if (v) s.arrive = "";
-                                            }}
+                                            oninput={(v) => (s.arrive = exclusive(s.arrive, minOk(v)))}
+                                            onchange={(v) => (s.arrive = exclusive(s.arrive, minOk(v), true))}
                                         />
                                     </div>
                                 </div>
@@ -700,29 +698,14 @@
         <p class="sourcenote" role="status">{sourceNote}</p>
     {/if}
 
-    {#if (draft.pinned && onreset) || (canAutoMode && onAutoCalc) || liveMapsUrl}
+    {#if canAutoMode && onAutoCalc}
         <div class="footer">
-            {#if canAutoMode && onAutoCalc}
-                <Button
-                    variant="soft"
-                    size={phone ? "md" : "sm"}
-                    label={`依「${mode}」自動計算`}
-                    onclick={() => onAutoCalc(mode as Exclude<TravelMode, "飛機">)}
-                />
-            {/if}
-            {#if draft.pinned && onreset}
-                <Button variant="soft" size={phone ? "md" : "sm"} label="恢復自動計算" onclick={onreset} />
-            {/if}
-            {#if liveMapsUrl}
-                <Button
-                    variant="soft"
-                    size={phone ? "md" : "sm"}
-                    icon={ic.map}
-                    label="在 Google 地圖查看路線"
-                    href={liveMapsUrl}
-                    external
-                />
-            {/if}
+            <Button
+                variant="soft"
+                size={phone ? "md" : "sm"}
+                label="自動計算"
+                onclick={() => onAutoCalc(mode as Exclude<TravelMode, "飛機">)}
+            />
         </div>
     {/if}
 </div>
@@ -735,6 +718,10 @@
         color: var(--ink);
         font-size: var(--text-s);
         line-height: var(--line-s);
+    }
+    /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
+    .editor :global(.tf) {
+        scroll-margin-top: calc(var(--control-l) + var(--space-8));
     }
     .head {
         position: sticky;
@@ -1030,9 +1017,5 @@
     .footer {
         padding-top: var(--space-1);
         display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: var(--space-2);
-        flex-wrap: wrap;
     }
 </style>

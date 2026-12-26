@@ -93,11 +93,11 @@ export function normalizeTime(raw: string, maxHour = 23): { value: string; valid
 }
 
 /**
- * 輸入過程中判斷目前字元是否已經確定超出有效範圍（00:00 到最大小時的 59 分）。
+ * 輸入過程中判斷目前字元是否已經確定有錯：超出有效範圍（00:00 到最大小時的 59 分），或完全沒有數字。
  */
 export function isTimePartiallyInvalid(raw: string, maxHour = 23): boolean {
     const clean = toHalfWidth(raw).replace(/[^0-9:]/g, "");
-    if (!clean) return false;
+    if (!/\d/.test(clean)) return clean === "" && raw.trim() !== "";
     const ci = clean.indexOf(":");
     if (ci === -1) return false;
 

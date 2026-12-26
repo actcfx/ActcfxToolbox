@@ -103,12 +103,12 @@
     import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
     import { createEditFlow } from "../../design/editFlow.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
-    import { buildDay, detailOf, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
+    import { buildDay, detailOf, lateAfterDelay, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
 
     let { onTheme }: { onTheme?: (e?: MouseEvent) => void } = $props();
 
     // 手機（和電腦更像，但符合手機的操作）：
-    //   頂欄（返回、行程名稱、同步、頭像；復原、重做、共用）→ 日期列（總覽固定在最左邊，日期可以左右滑）
+    //   頂欄（返回、行程名稱、同步點；復原、重做、共用）→ 日期列（總覽固定在最左邊，日期可以左右滑）
     //   總覽：一天一段排出全部的行程；單日：標題列 + 行程表
     //   點行程：底部面板（往下拉或點暗處關閉）；行程往左滑：編輯、刪除
     //   分頁列懸浮在底部上方
@@ -156,7 +156,7 @@
     });
     const {
         openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
@@ -174,16 +174,6 @@
     const curShared = $derived(isShared());
     const curSync = $derived(syncStatus());
     const peers = $derived(syncPeers());
-    const barMembers = $derived(
-        curShared
-            ? peers.map((p) => ({
-                id: p.clientId,
-                name: [...p.name][0] || "訪",
-                color: p.color,
-                title: p.item ? `${p.name}（檢視中）` : p.name,
-            }))
-            : members,
-    );
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
     const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
@@ -225,9 +215,10 @@
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
+        const flight = !!delayDraft(di, id)?.flight;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
     }
     const last = $derived(days.length - 1);
     function handleUndo() {
@@ -273,6 +264,7 @@
             ? buildOverviewMapData(rawDoc, mapDay, {
                   selectedDay: mapFocus?.di,
                   selectedId: mapFocus?.id,
+                  designDay: shown[mapDay],
               })
             : undefined,
     );
@@ -283,11 +275,11 @@
     );
     const travelMiniMapData = $derived(
         rawDoc && travelSheet
-            ? buildDayMapData(rawDoc, travelSheet.di, { selectedId: travelSheet.id })
+            ? buildDayMapData(rawDoc, travelSheet.di, { selectedId: travelSheet.id, designDay: shown[travelSheet.di], travel: travelDetail })
             : undefined,
     );
     const itemMiniMapData = $derived(
-        rawDoc && sheet ? buildDayMapData(rawDoc, safeDay, { selectedId: sheet }) : undefined,
+        rawDoc && sheet ? buildDayMapData(rawDoc, safeDay, { selectedId: sheet, designDay: shown[safeDay] }) : undefined,
     );
     const del = (di: number, n: string) => (id: string) => {
         if (ro) return;
@@ -684,7 +676,6 @@
         <TopBar
             phone
             title={trip.title}
-            members={barMembers}
             syncStatus={curSync}
             readonly={ro}
             canUndo={canUndo()}
@@ -707,8 +698,8 @@
                         {#if !ro}<Button label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
                     <TextField phone bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" showLabel />
-                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" showLabel />
+                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" />
+                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
                     <!-- 長按拖移改變順序；拖到畫面右邊的行程圖示展開並選哪一天（停 0.35 秒切換過去，馬上放開則加到那一天最後並跳過去） -->
                     <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, shownCards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
@@ -1018,7 +1009,6 @@
                         draft={travelDraft}
                         onsave={saveTravelEdit}
                         oncancel={cancelEdit}
-                        onreset={resetTravelEdit}
                         onAutoCalc={autoCalcTravelEdit}
                     />
                 {/key}
@@ -1050,7 +1040,7 @@
                 {/key}
             {:else if travelDetail}
                 {@const travelMapDay = shown[travelSheet?.di ?? safeDay]}
-                <div class="minimap"><MapView height="160px" compact dataset={travelMiniMapData} pins={travelMapDay ? pinsOf(travelMapDay, [[90, 110], [150, 36], [250, 50], [300, 110]], travelSheet?.id ?? "", 34, 26, routeMini) : []} route={routeMini} /></div>
+                <div class="minimap"><MapView height="160px" compact belowNav dataset={travelMiniMapData} pins={travelMapDay ? pinsOf(travelMapDay, [[90, 110], [150, 36], [250, 50], [300, 110]], travelSheet?.id ?? "", 34, 26, routeMini) : []} route={routeMini} /></div>
                 <TravelDetail
                     phone
                     closable={false}
@@ -1058,7 +1048,7 @@
                     onedit={ro ? undefined : () => travelSheet && openTravelEdit(travelSheet.di, travelSheet.id, true)}
                 />
             {:else if sel && curShown}
-                <div class="minimap"><MapView height="160px" compact dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
+                <div class="minimap"><MapView height="160px" compact belowNav dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} /></div>
                 <ItemDetail
                     {sel}
                     phone
