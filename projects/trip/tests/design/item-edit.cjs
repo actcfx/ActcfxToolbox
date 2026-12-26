@@ -63,7 +63,7 @@ const offline = require('./lib/offline.cjs');
         const afterDigitVal = await startInput.inputValue();
         report(
             'desktop: ASCII non-numeric typing shows digit hint',
-            digitHint === '請輸入數字' && afterDigitVal === '',
+            digitHint === '請輸入數字' && afterDigitVal === 'abc',
             JSON.stringify({ digitHint, afterDigitVal }),
         );
 
@@ -78,7 +78,7 @@ const offline = require('./lib/offline.cjs');
         const afterImeVal = await startInput.inputValue();
         report(
             'desktop: IME composition non-numeric input shows IME warning hint',
-            imeHint === '請切換為英數輸入' && afterImeVal === '',
+            imeHint === '請切換為英數輸入' && afterImeVal === 'ㄅ',
             JSON.stringify({ imeHint, afterImeVal }),
         );
 

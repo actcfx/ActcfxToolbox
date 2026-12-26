@@ -24,6 +24,7 @@
         "./ui/swipe.svelte": "./ui/swipe.svelte.ts",
         "./ui/timeInput": "./ui/timeInput.ts",
         "./ui/dateInput": "./ui/dateInput.ts",
+        "./ui/numberInput": "./ui/numberInput.ts",
         "./Spec.svelte": "./components/composite/Spec.svelte",
         "./ui/highlight": "./ui/highlight.ts",
         "./ui/scrollbar": "./ui/scrollbar.ts",
