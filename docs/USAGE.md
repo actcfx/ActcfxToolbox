@@ -130,17 +130,19 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 每個專案用自己的 worktree 和 branch，每個 session 只改一個專案。下面的步驟由 Claude 執行：在 session 裡說「開 worktree 做 <專案>」就可以。
 
-1. 從本地的 `alpha` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
+合併的順序是：功能 branch → `dev` → `alpha`（測試網站）→ `main`（正式網站）。`dev` 用來集中完成的修改，不會部署。要在測試網站上確認時，再把 `dev` 合併到 `alpha`。
+
+1. 從本地的 `dev` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
    ```bash
-   git worktree add -b feat/<名稱> .claude/worktrees/<名稱> alpha
+   git worktree add -b feat/<名稱> .claude/worktrees/<名稱> dev
    cp .dev.vars .claude/worktrees/<名稱>/
    cp projects/trip/.env .claude/worktrees/<名稱>/projects/trip/
    cd .claude/worktrees/<名稱> && npm install
    ```
-   不要直接用 `claude --worktree`：它預設從遠端的 `main` 建立 branch，不是 `alpha`。
-2. 共用的檔案（`packages/shared/`、`docs/`、入口網站、`scripts/`、`worker/index.js`、`wrangler.toml`、`package.json`、`package-lock.json`）需要修改時，用另外的小 branch 改，並先合併到 `alpha`。
-3. 每完成一個可以運作的小功能，就合併到 `alpha`，不要累積很多 commit。
-4. `alpha` 更新後，其他 branch 馬上合併 `alpha`。有衝突時，由正在開發那個專案的 session 處理。
+   不要直接用 `claude --worktree`：它預設從遠端的 `main` 建立 branch，不是 `dev`。
+2. 共用的檔案（`packages/shared/`、`docs/`、入口網站、`scripts/`、`worker/index.js`、`wrangler.toml`、`package.json`、`package-lock.json`）需要修改時，用另外的小 branch 改，並先合併到 `dev`。
+3. 每完成一個可以運作的小功能，就合併到 `dev`，不要累積很多 commit。
+4. `dev` 更新後，其他 branch 馬上合併 `dev`。有衝突時，由正在開發那個專案的 session 處理。
 5. 完成後用 `git worktree remove .claude/worktrees/<名稱>` 移除 worktree。
 
 - `package-lock.json` 有衝突時，不要手動修改：先解決 `package.json` 的衝突，再執行 `npm install` 重新產生。
@@ -166,7 +168,7 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 6. 祕密值要另外設定一次：下面「祕密值」列出的每一個都執行 `npx wrangler secret put <名稱> --env alpha`。
 7. 連結預覽圖：alpha Worker → Settings → Build → Variables and secrets 加上 `SITE_URL`，值是 alpha 的網址（例如 `https://alpha.tool.actcfx.net`）。預覽圖和連結（`og:image`、`og:url`）要完整網址，沒有設定時會指到正式版的 `https://tool.actcfx.net`。這是建置時的變數，不是執行時的。
 
-之後把要測試的修改 merge（或 push）到 `alpha`，alpha 網址就會更新；正式版只跟著 `main`。
+之後把 `dev` 合併到 `alpha` 並 push，alpha 網址就會更新；正式版只跟著 `main`。
 
 ## 版本號與發布（Git tag）
 
