@@ -5,8 +5,8 @@
     import type { SyncStatus } from "../../lib/store.svelte";
 
     // 頂欄：左邊返回、行程名稱、同步點，電腦還有同行者的頭像（唯讀模式另顯示「唯讀」標籤）；右邊復原、重做、共用。
-    //   電腦（預設）：三欄圓角面板（56px），中間放換頁導航欄（NavBar），右邊加主題切換（180 度旋轉）與文字共用按鈕。
-    //   手機（phone = true）：精簡高度（52px），大圖示按鈕（lg）與純圖示黃底共用（右留 18px 與左邊對齊），換頁在下方膠囊。
+    //   電腦（預設）：三欄圓角面板（52px），中間放換頁導航欄（NavBar），右邊加主題切換（180 度旋轉）與文字共用按鈕。
+    //   手機（phone = true）：高 60px，大圖示按鈕（lg）與純圖示黃底共用（右邊離螢幕邊緣 16px），換頁在下方膠囊。
     let {
         title,
         members = [],
@@ -80,7 +80,6 @@
             <IconButton icon={ic.share} label="共用" size="lg" tone="primary" onclick={onShare} />
         {:else}
             <IconButton icon={ic.theme} label="切換主題" turn={themeTurn} onclick={(e) => ((themeTurn += 180), onTheme?.(e))} />
-            <span class="gap"></span>
             <Button label="共用" icon={ic.share} onclick={onShare} />
         {/if}
     {/snippet}
@@ -110,8 +109,5 @@
     }
     .presencebtn:active {
         background: var(--ghost-press);
-    }
-    .gap {
-        width: 8px;
     }
 </style>

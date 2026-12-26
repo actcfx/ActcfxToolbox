@@ -3,8 +3,8 @@
     import { ic } from "../../icons";
     import { toggleTheme } from "../../theme";
 
-    // 電腦頂欄用 sm（預設），手機頂欄用 lg
-    let { size = "sm" }: { size?: "sm" | "md" | "lg" } = $props();
+    // 電腦頂欄用 md（預設），手機頂欄用 lg
+    let { size = "md" }: { size?: "sm" | "md" | "lg" } = $props();
     let turn = $state(0);
 </script>
 

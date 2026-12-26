@@ -252,7 +252,7 @@ days:
             <section class="card" data-comp="IconButton">
                 <h3 class="catalog-h3">圖示按鈕 IconButton</h3>
                 <p class="catalog-file"><code>packages/shared/components/base/IconButton.svelte</code></p>
-                <p class="catalog-p">只有圖示的按鈕。電腦頂欄用預設的 40px，手機頂欄用 44px。</p>
+                <p class="catalog-p">只有圖示的按鈕。預設 40px，放在電腦頂欄時是 36px；手機頂欄用 44px。</p>
                 <div class="specs">
                     <Spec name="IconButton"><IconButton icon={ic.undo} label="復原" /></Spec>
                     <Spec name="IconButton" variant={'size="sm" filled'}><IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled /></Spec>
@@ -547,13 +547,13 @@ days:
             <section class="card" data-comp="FilterGroup">
                 <h3 class="catalog-h3">篩選按鈕組 FilterGroup</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/FilterGroup.svelte</code></p>
-                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。兩組以上時用 <code class="catalog-code">showLabel</code> 顯示每一組的名稱。</p>
+                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。每一種標籤用一組，<code class="catalog-code">label</code> 只給螢幕報讀軟體使用。</p>
                 <div class="specs">
                     <Spec name="FilterGroup"><FilterGroup bind:selected={filterMd} options={filterMdOpts} label="標籤篩選" /></Spec>
-                    <Spec name="FilterGroup" variant={'size="sm" showLabel'}>
+                    <Spec name="FilterGroup" variant={'size="sm"'}>
                         <div class="filterpair">
-                            <FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="分類" showLabel />
-                            <FilterGroup bind:selected={filterPri} options={filterPriOpts} size="sm" label="優先度" showLabel />
+                            <FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="分類" />
+                            <FilterGroup bind:selected={filterPri} options={filterPriOpts} size="sm" label="優先度" />
                         </div>
                     </Spec>
                 </div>

@@ -89,7 +89,7 @@
         {:else}
             <div class="hit">{@render content()}</div>
         {/if}
-        {#if actions}<div class="actions">{@render actions()}</div>{/if}
+        {#if actions}<div class="actions bare-ib">{@render actions()}</div>{/if}
     </div>
     {#if children}<div class="more">{@render children()}</div>{/if}
 </div>

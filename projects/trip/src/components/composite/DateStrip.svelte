@@ -5,7 +5,7 @@
 
     // 日期列：總覽固定在最左邊，切換時選中白底會以 glide 在總覽與每一天之間滑動。
     //   電腦（預設）：日期放不下時兩端出現左右箭頭捲動按鈕。
-    //   手機（phone = true）：手指直接左右滑動，左右內距加寬到 16px 對齊手機內容邊界。
+    //   手機（phone = true）：高 40px，日期（32px）貼齊上緣、下面留 8px，因為頂欄的按鈕下面已經有 8px。手指直接左右滑動，左右內距加寬到 16px 對齊手機內容邊界。
     let {
         days,
         overviewOn,
@@ -116,8 +116,12 @@
         gap: var(--space-2);
         padding-left: var(--space-3);
     }
+    /* 細線改用陰影畫在外面，不佔高度，下面的留白才是完整的 8px */
     .dates.phone {
-        height: 52px;
+        height: 40px;
+        align-items: flex-start;
+        border-bottom: 0;
+        box-shadow: 0 1px 0 var(--sep);
     }
     .dates.phone .fixed {
         padding-left: var(--space-4);
@@ -146,8 +150,14 @@
         overscroll-behavior-x: contain;
         scrollbar-width: none;
     }
+    /* 捲動區塊往上多 4px：鍵盤選到的外框（2px，距離 2px）和滑塊的陰影才不會被裁掉，日期的位置不變 */
+    .dates.phone .scrollwrap {
+        height: calc(100% + var(--space-1));
+        margin-top: calc(var(--space-1) * -1);
+    }
     .dates.phone .scroller {
-        padding: 0 var(--space-4) 0 0;
+        align-items: flex-start;
+        padding: var(--space-1) var(--space-4) 0 0;
     }
     .scroller::-webkit-scrollbar {
         display: none;

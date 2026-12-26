@@ -57,7 +57,7 @@
 <div class="home" class:phone>
     <TopBar title="旅攜歸" {phone} badge={channel ? channelBadge(channel) : ""} badgeTitle={versionTag}>
         {#snippet leading()}
-            <IconButton icon={ic.home} label="回到工具箱首頁" size={phone ? "lg" : "md"} href="/" />
+            <IconButton icon={ic.back} label="回到工具箱首頁" size={phone ? "lg" : "md"} href="/" />
         {/snippet}
     </TopBar>
 

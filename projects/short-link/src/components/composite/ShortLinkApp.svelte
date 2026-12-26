@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Button, IconButton, ListRow, TextField, ThemeToggle, TopBar } from "@toolbox/shared/ui";
+    import { Button, IconButton, ListRow, TextField, TopBar } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { reflow } from "@toolbox/shared/ui/motion";
     import { copyLater, copyText } from "@toolbox/shared/ui/copy";
@@ -108,8 +108,7 @@
 <main>
     <div class="head">
         <TopBar title="短網址" {phone}>
-            {#snippet leading()}<IconButton icon={ic.home} label="回到首頁" href="/" size={phone ? "lg" : "md"} />{/snippet}
-            {#snippet actions()}<ThemeToggle size={phone ? "lg" : "sm"} />{/snippet}
+            {#snippet leading()}<IconButton icon={ic.back} label="回到首頁" href="/" size={phone ? "lg" : "md"} />{/snippet}
         </TopBar>
     </div>
     {#if screen !== "checking"}

@@ -845,7 +845,7 @@
                     <div class="mapcontrols">
                         {#if focusedMapStop}
                             <div class="mapfocuscard">
-                                <div class="mfhead">
+                                <div class="mfhead bare-ib">
                                     <strong>{focusedMapStop.name}</strong>
                                     <IconButton icon={ic.close} size="sm" label="關閉地點卡" onclick={() => (mapFocus = null)} />
                                 </div>
@@ -1193,8 +1193,9 @@
     }
     .subhead {
         position: sticky;
-        top: calc(52px + env(safe-area-inset-top));
-        z-index: 5;
+        top: calc(var(--topbar-phone) + env(safe-area-inset-top));
+        /* 疊在頂欄上面：日期的鍵盤外框會超出日期列上緣 4px，才不會被頂欄的底色蓋住 */
+        z-index: 7;
         background: var(--bg);
     }
     .scroll {
@@ -1324,7 +1325,7 @@
     }
     /* 地圖頁：頂欄下面整塊都是地圖 */
     .page.map {
-        height: calc(100dvh - 52px - env(safe-area-inset-top));
+        height: calc(100dvh - var(--topbar-phone) - env(safe-area-inset-top));
     }
     .mapfill {
         position: relative;

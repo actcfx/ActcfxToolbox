@@ -32,7 +32,7 @@ const chBadge = channelBadge();
     <body>
         <header class="bar">
             <div class="bar-in">
-                <a class="home" href="/" aria-label="回到首頁"><Icon name="home" /></a>
+                <a class="home" href="/" aria-label="回到首頁"><Icon name="back" /></a>
                 <a class="bar-title" href="#top">{meta.title}</a>
                 {chBadge && (
                     <span class="ch-mark" title={appVersion.tag} aria-label={appVersion.tag}>
@@ -48,7 +48,7 @@ const chBadge = channelBadge();
         <main>
             <section class="hero" id="top">
                 <div class="tools">
-                    <a class="home" href="/" aria-label="回到首頁"><Icon name="home" /></a>
+                    <a class="home" href="/" aria-label="回到首頁"><Icon name="back" /></a>
                     <button class="foldall" type="button" aria-checked="true" title="顯示或收起每個詞底下的對照詞"><Icon name="fold" /><span class="fl">收起全部對照</span></button>
                     <button class="theme" type="button" aria-label="切換深色／淺色"><Icon name="sun" /><Icon name="moon" /></button>
                 </div>

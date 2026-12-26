@@ -298,7 +298,7 @@
                 </Spec>
                 <Spec name="DateStrip" variant="phone" note="slideIn / slideOut" wide>
                     <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>） ＋ 水平滑頁（<code class="catalog-code">slideIn</code> / <code class="catalog-code">slideOut</code>）</h4>
-                    <div class="phone frame short">
+                    <div class="phone frame short" style="padding-top: var(--space-2)">
                         <DateStrip phone {days} {overviewOn} {dayOn} onOverview={() => pickDateDemo(true, dayOn)} onDay={(i) => pickDateDemo(false, i)} />
                         <div class="slide-stage">
                             {#key overviewOn ? "m-ov" : "m-" + dayOn}
