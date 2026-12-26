@@ -109,6 +109,29 @@ export interface ItemEditorResult {
     place?: ResolvedPlaceData;
 }
 
+/** 這種表單畫面上的分鐘欄位（還沒有轉成數字）：任何一個有錯就不能儲存 */
+export function shownMinutes(d: Pick<ItemEditorDraft, "mode" | "flight" | "start" | "booked" | "duration" | "queue" | "lead" | "hold" | "clearMin">): string[] {
+    switch (d.mode) {
+        case "flight":
+        case "flight-create":
+            return [d.flight === "arrive" ? d.clearMin : d.lead];
+        case "hotel-am":
+        case "hotel-pm":
+            return [];
+        case "sub-create":
+        case "sub-edit":
+        case "backup-create":
+        case "backup-edit":
+            return [d.duration];
+        case "pool-create":
+        case "pool-edit":
+            return [d.duration, d.queue, d.lead];
+        default:
+            // 沒有預約時，保留時間的欄位不在畫面上
+            return [d.duration, d.queue, d.lead, d.clearMin, ...(d.start && d.booked ? [d.hold] : [])];
+    }
+}
+
 const CATEGORIES = new Set(["景點", "美食", "購物", "其他"]);
 const PRIORITIES = new Set(["必去", "想去"]);
 
