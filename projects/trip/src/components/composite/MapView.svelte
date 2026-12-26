@@ -2,8 +2,8 @@
     import { untrack } from "svelte";
     import { Button, ListRow } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { acquireSharedMap, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type SharedMapHandle } from "../../lib/gmaps";
-    import { layoutMapPins, padBelowButton, type MapDataset, type MapPile, type MapStop } from "../../design/mapData";
+    import { acquireSharedMap, createPinLayer, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type PinLayer, type SharedMapHandle } from "../../lib/gmaps";
+    import { layoutMapPins, padBelowButton, stackPins, type MapDataset, type MapPile, type MapStop, type ProjectedPin } from "../../design/mapData";
     import type { Pin } from "../../design/timeline";
 
     // 地圖元件：提供 dataset 時優先使用 Google Maps（若有 PUBLIC_GOOGLE_MAPS_KEY 與座標），
@@ -37,10 +37,14 @@
     let mapHost = $state<HTMLDivElement | undefined>();
     let sharedHandle = $state.raw<SharedMapHandle | null>(null);
     let gmapFailed = $state(isMapsAuthFailed());
-    let overlays: (google.maps.Marker | google.maps.Polyline)[] = [];
+    let overlays: google.maps.Polyline[] = [];
+    type CoordStop = MapStop & { lat: number; lng: number };
+    let pinsEl = $state<HTMLDivElement | null>(null);
+    let pinLayer = $state.raw<PinLayer<CoordStop> | null>(null);
+    let placed = $state.raw<ProjectedPin[]>([]);
 
     const coordStops = $derived(
-        dataset ? dataset.stops.filter((s) => typeof s.lat === "number" && Number.isFinite(s.lat) && typeof s.lng === "number" && Number.isFinite(s.lng)) : [],
+        dataset ? dataset.stops.filter((s): s is CoordStop => typeof s.lat === "number" && Number.isFinite(s.lat) && typeof s.lng === "number" && Number.isFinite(s.lng)) : [],
     );
     const useGmap = $derived(!!dataset && hasMapsKey && coordStops.length > 0 && !gmapFailed);
 
@@ -55,6 +59,7 @@
               })
             : { raw: [], piles: [] },
     );
+    const gmapPiles = $derived(stackPins(placed, pinSize));
     const coordKey = (lat: number, lng: number) => `${lat.toFixed(6)},${lng.toFixed(6)}`;
     const projectedLines = $derived.by(() => {
         if (!dataset || !pinLayout.raw.length) return [];
@@ -112,7 +117,7 @@
         let cancelled = false;
         let acquired: SharedMapHandle | null = null;
         acquireSharedMap(host, {
-            center: { lat: first.lat!, lng: first.lng! },
+            center: { lat: first.lat, lng: first.lng },
             zoom: 14,
             compact: isCompact,
             dark: isDarkTheme(),
@@ -169,7 +174,7 @@
             return;
         }
         clearOverlays();
-        const next: (google.maps.Marker | google.maps.Polyline)[] = [];
+        const next: google.maps.Polyline[] = [];
 
         for (const line of data.polylines) {
             if (line.points.length < 2) continue;
@@ -195,40 +200,17 @@
 
         const bounds = new libs.LatLngBounds();
         for (const s of stops) {
-            const pos = { lat: s.lat!, lng: s.lng! };
-            bounds.extend(pos);
-            const marker = new libs.Marker({
-                position: pos,
-                map,
-                title: s.name,
-                label: {
-                    text: s.order,
-                    color: s.hot ? "#1d1d1f" : "#1d1d1f",
-                    fontSize: s.selected ? "12px" : "12px",
-                    fontWeight: "700",
-                },
-                icon: {
-                    path: libs.SymbolPath.CIRCLE,
-                    scale: s.selected ? (compact ? 14 : 16) : compact ? 11 : 13,
-                    fillColor: s.hot ? "#e8c44a" : s.dimmed ? "#8e8e93" : "#6aa7c9",
-                    fillOpacity: 1,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 2,
-                },
-                zIndex: s.selected ? 10 : 1,
-            });
-            marker.addListener("click", () => onSelect?.(s.dayIndex, s.id));
-            next.push(marker);
+            bounds.extend({ lat: s.lat, lng: s.lng });
         }
         overlays = next;
 
         globalThis.google?.maps?.event?.trigger?.(map, "resize");
         const focused = stops.find((s) => s.selected);
         if (compact && focused) {
-            map.setCenter({ lat: focused.lat!, lng: focused.lng! });
+            map.setCenter({ lat: focused.lat, lng: focused.lng });
             map.setZoom(15);
         } else if (stops.length === 1) {
-            map.setCenter({ lat: stops[0].lat!, lng: stops[0].lng! });
+            map.setCenter({ lat: stops[0].lat, lng: stops[0].lng });
             map.setZoom(15);
         } else if (stops.length > 1) {
             map.fitBounds(bounds, compact ? 32 : 56);
@@ -237,6 +219,47 @@
         return () => clearOverlays();
     });
 
+    // 地圖換了地點時不重做這一層，按鈕才不會失去鍵盤焦點
+    $effect(() => {
+        const handle = sharedHandle;
+        const el = pinsEl;
+        if (!handle || !el) return;
+        const layer = createPinLayer<CoordStop>(handle.libs, handle.map, el, (pins) => (placed = pins));
+        pinLayer = layer;
+        return () => {
+            layer.remove();
+            pinLayer = null;
+            placed = [];
+        };
+    });
+
+    $effect(() => pinLayer?.update(coordStops));
+
+    // 用鍵盤移到畫面外的圓點時，瀏覽器會捲動地圖的外框，圖磚就會偏掉；改成移動地圖
+    function resetScroll(e: Event) {
+        const el = e.target as HTMLElement;
+        el.scrollTop = 0;
+        el.scrollLeft = 0;
+    }
+    function revealPin(e: FocusEvent) {
+        const pin = e.target as HTMLElement;
+        if (!mapHost || !pin.matches(".pinbtn:focus-visible")) return;
+        const p = pin.getBoundingClientRect();
+        const box = mapHost.getBoundingClientRect();
+        if (p.left >= box.left && p.right <= box.right && p.top >= box.top && p.bottom <= box.bottom) return;
+        sharedHandle?.map.panBy(p.left + p.width / 2 - (box.left + box.width / 2), p.top + p.height / 2 - (box.top + box.height / 2));
+    }
+
+    /** 按下以後移動超過這個距離（px）是拖動地圖，不是點圓點 */
+    const DRAG_DIST = 10;
+    let press = { x: 0, y: 0 };
+    function clickPile(e: MouseEvent, pile: MapPile) {
+        e.stopPropagation();
+        // 用鍵盤按時 detail 是 0，沒有按下的位置
+        if (e.detail && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_DIST) return;
+        onSelect?.(pile.next.dayIndex, pile.next.id);
+    }
+
     // 一疊是一個按鈕，所以被蓋住的地點也要讀得到
     function pileLabel(pile: MapPile): string {
         const others = pile.stops.filter((s) => s !== pile.top).map((s) => s.name);
@@ -244,10 +267,44 @@
     }
 </script>
 
+<!-- Google 地圖會擋住往上傳的點擊，所以用 capture：事件直接綁在按鈕上 -->
+{#snippet pinPiles(piles: MapPile[])}
+    {#each piles as pile (pile.key)}
+        <button
+            type="button"
+            class="pinbtn"
+            style:left="{pile.x}px"
+            style:top="{pile.y}px"
+            style:width="{pile.size}px"
+            style:height="{pile.size}px"
+            title={pile.top.name}
+            aria-label={pileLabel(pile)}
+            aria-current={pile.top.selected ? "true" : undefined}
+            onpointerdowncapture={(e) => (press = { x: e.clientX, y: e.clientY })}
+            onclickcapture={(e) => clickPile(e, pile)}
+        >
+            {#each pile.layers as l, i (i)}
+                <span
+                    class="pin"
+                    class:off={l.stop.dimmed}
+                    class:hot={l.stop.hot}
+                    style:left="{l.offset}px"
+                    style:top="{l.offset}px"
+                    style:width="{l.size}px"
+                    style:height="{l.size}px"
+                    style:z-index={l.z}
+                >{#if l.stop === pile.top}<span class="t">{l.stop.order}</span>{/if}</span>
+            {/each}
+        </button>
+    {/each}
+{/snippet}
+
 <div class="map" style:height bind:clientWidth={mapW} bind:clientHeight={mapH}>
     {#if dataset}
         {#if useGmap}
-            <div class="gmap" bind:this={mapHost}></div>
+            <div class="gmap" bind:this={mapHost} onscrollcapture={resetScroll} onfocusincapture={revealPin}></div>
+            <!-- createPinLayer 會把裡面那一層移到 Google 地圖上 -->
+            <div hidden><div class="pins ongmap" bind:this={pinsEl}>{@render pinPiles(gmapPiles)}</div></div>
         {:else if pinLayout.raw.length > 0}
             <svg class="routesvg" viewBox="0 0 {mapW || 420} {mapH || 260}" preserveAspectRatio="none" aria-hidden="true">
                 {#each projectedLines as line (line.dayIndex + ":" + line.attr)}
@@ -255,36 +312,7 @@
                 {/each}
             </svg>
             <div class="pins">
-                {#each pinLayout.piles as pile (pile.key)}
-                    <button
-                        type="button"
-                        class="pinbtn"
-                        style:left="{pile.x}px"
-                        style:top="{pile.y}px"
-                        style:width="{pile.size}px"
-                        style:height="{pile.size}px"
-                        title={pile.top.name}
-                        aria-label={pileLabel(pile)}
-                        aria-current={pile.top.selected ? "true" : undefined}
-                        onclick={(e) => {
-                            e.stopPropagation();
-                            onSelect?.(pile.next.dayIndex, pile.next.id);
-                        }}
-                    >
-                        {#each pile.layers as l, i (i)}
-                            <span
-                                class="pin"
-                                class:off={l.stop.dimmed}
-                                class:hot={l.stop.hot}
-                                style:left="{l.offset}px"
-                                style:top="{l.offset}px"
-                                style:width="{l.size}px"
-                                style:height="{l.size}px"
-                                style:z-index={l.z}
-                            >{#if l.stop === pile.top}<span class="t">{l.stop.order}</span>{/if}</span>
-                        {/each}
-                    </button>
-                {/each}
+                {@render pinPiles(pinLayout.piles)}
             </div>
         {:else if pins.length > 0 || route}
             {#if route}
@@ -410,6 +438,11 @@
         isolation: isolate;
         pointer-events: none;
     }
+    /* 位置由 createPinLayer 設定。Google 地圖有自己的字體，所以在這裡設回網站的字體 */
+    .pins.ongmap {
+        inset: auto;
+        font-family: var(--font);
+    }
     /* 按鈕是整疊的外框，只有圓點本身可以點。按鈕不能有 z-index 或 transform，圓點才能和其他疊的圓點比較上下順序 */
     .pinbtn {
         position: absolute;
@@ -432,8 +465,10 @@
         outline: 2px solid var(--ink);
         outline-offset: 2px;
     }
+    /* 變灰的圓形在深色模式是深灰色，所以數字跟著主題換成淺色 */
     .pin.off {
         background: var(--pin-off);
+        color: var(--ink);
     }
     /* 主題色的點（拖移中的行程） */
     .pin.hot {

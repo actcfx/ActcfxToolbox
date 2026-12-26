@@ -35,9 +35,8 @@ export function loadMaps(): Promise<void> {
 export interface LoadedMapLibs {
     Map: typeof google.maps.Map;
     Polyline: typeof google.maps.Polyline;
-    Marker: typeof google.maps.Marker;
+    OverlayView: typeof google.maps.OverlayView;
     LatLngBounds: typeof google.maps.LatLngBounds;
-    SymbolPath: typeof google.maps.SymbolPath;
     ColorScheme: typeof google.maps.ColorScheme;
 }
 
@@ -46,17 +45,12 @@ export function loadMapLibraries(): Promise<LoadedMapLibs> {
     if (!KEY) return Promise.reject(new Error("沒有設定 PUBLIC_GOOGLE_MAPS_KEY"));
     mapLibsReady ??= (async () => {
         ensureOptions();
-        const [core, maps, marker] = await Promise.all([
-            importLibrary("core"),
-            importLibrary("maps"),
-            importLibrary("marker"),
-        ]);
+        const [core, maps] = await Promise.all([importLibrary("core"), importLibrary("maps")]);
         return {
             Map: maps.Map,
             Polyline: maps.Polyline,
-            Marker: marker.Marker,
+            OverlayView: maps.OverlayView,
             LatLngBounds: core.LatLngBounds,
-            SymbolPath: core.SymbolPath,
             ColorScheme: core.ColorScheme,
         };
     })().catch((err) => {
@@ -268,6 +262,87 @@ export function isMapsAuthFailed(): boolean {
 
 export function onMapsAuthFailure(fn: () => void): () => void {
     return defaultManager.onAuthFailure(fn);
+}
+
+export interface PinLayer<T> {
+    /** 換成另一組地點；地圖還沒準備好時，等到第一次 draw() 才放上去 */
+    update: (stops: T[]) => void;
+    remove: () => void;
+}
+
+/** 地點之間的距離改變超過這個數字（px）才算縮放 */
+const SHIFT_TOLERANCE = 1;
+
+/**
+ * 把一個網頁元素放在地圖上，讓裡面的圓點跟著地圖移動。
+ * onPlace 收到每個地點離元素左上角的距離。平移時只移動元素本身；地點換了，或縮放讓地點之間的距離改變時，才會呼叫 onPlace。
+ */
+export function createPinLayer<T extends { lat: number; lng: number }>(
+    libs: Pick<LoadedMapLibs, "OverlayView">,
+    map: google.maps.Map,
+    el: HTMLElement,
+    onPlace: (pins: { stop: T; x: number; y: number }[]) => void,
+): PinLayer<T> {
+    let stops: T[] = [];
+    let last: { stop: T; x: number; y: number }[] = [];
+    let dirty = false;
+    let ready = false;
+    let removed = false;
+
+    const place = () => {
+        const projection = view.getProjection();
+        if (!ready || removed || !projection) return;
+        const points = stops.flatMap((stop) => {
+            const p = projection.fromLatLngToDivPixel({ lat: stop.lat, lng: stop.lng });
+            return p ? [{ stop, x: p.x, y: p.y }] : [];
+        });
+        // 地圖沒有大小時算不出位置，等下一次 draw()
+        if (stops.length && !points.length) return;
+        const origin = points[0] ?? { x: 0, y: 0 };
+        el.style.left = `${origin.x}px`;
+        el.style.top = `${origin.y}px`;
+        const next = points.map((p) => ({ stop: p.stop, x: p.x - origin.x, y: p.y - origin.y }));
+        const same =
+            !dirty &&
+            next.length === last.length &&
+            next.every((p, i) => p.stop === last[i].stop && Math.abs(p.x - last[i].x) <= SHIFT_TOLERANCE && Math.abs(p.y - last[i].y) <= SHIFT_TOLERANCE);
+        if (same) return;
+        dirty = false;
+        last = next;
+        onPlace(next);
+    };
+
+    class PinOverlay extends libs.OverlayView {
+        override onAdd() {
+            // 這一層收得到滑鼠和觸控
+            if (!removed) this.getPanes()?.overlayMouseTarget.append(el);
+        }
+        override draw() {
+            ready = true;
+            place();
+        }
+        override onRemove() {
+            ready = false;
+        }
+    }
+
+    const view = new PinOverlay();
+    // 只擋點擊：從圓點開始拖動或縮放時，地圖仍然會動
+    libs.OverlayView.preventMapHitsFrom(el);
+    view.setMap(map);
+
+    return {
+        update(next) {
+            stops = next;
+            dirty = true;
+            place();
+        },
+        remove() {
+            removed = true;
+            view.setMap(null);
+            el.remove();
+        },
+    };
 }
 
 const FIELDS = ["id", "displayName", "formattedAddress", "location", "primaryType", "types", "googleMapsURI"];

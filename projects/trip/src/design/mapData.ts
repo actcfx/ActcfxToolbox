@@ -440,15 +440,8 @@ export interface MapPinLayout {
 /** 疊放的順序，小的在上面：選到的、主題色的、沒有變灰的；相同時依行程順序 */
 const stackRank = (s: MapStop) => (s.selected ? 0 : s.hot ? 1 : s.dimmed ? 3 : 2);
 
-/** 沒有金鑰時的後備地圖：圓點放在實際的位置，幾乎相同的位置疊成一疊，下面的圓點往右下露出邊緣。 */
-export function layoutMapPins(
-    stops: MapStop[],
-    width: number,
-    height: number,
-    opts: { pad?: number; padTop?: number; size: (stop: MapStop) => number },
-): MapPinLayout {
-    const raw = projectStopsToBox(stops, width, height, opts.pad, opts.padTop);
-
+/** 已經換算成像素的地點：位置幾乎相同的疊成一疊，下面的圓點往右下露出邊緣。Google 地圖和後備地圖共用。 */
+export function stackPins(raw: ProjectedPin[], sizeOf: (stop: MapStop) => number): MapPile[] {
     // 依行程順序分疊，不看選到哪一個，所以輪流打開的順序不會改變
     const groups: { key: string; pins: ProjectedPin[] }[] = [];
     raw.forEach((p, i) => {
@@ -459,11 +452,11 @@ export function layoutMapPins(
 
     const piles = groups.map(({ key, pins }): MapPile => {
         const [top, ...under] = [...pins].sort((a, b) => stackRank(a.stop) - stackRank(b.stop));
-        const topSize = opts.size(top.stop);
+        const topSize = sizeOf(top.stop);
         const layers = [
             { stop: top.stop, size: topSize, offset: 0, z: 0 },
             ...under.slice(0, PILE_LAYERS).map(({ stop }, i) => {
-                const size = opts.size(stop);
+                const size = sizeOf(stop);
                 // 圓點比上面的小時多移一點，露出的邊緣才會一樣寬
                 const shift = PILE_STEP * (i + 1) + (topSize - size) / (2 * Math.SQRT2);
                 return { stop, size, offset: (topSize - size) / 2 + shift, z: 0 };
@@ -488,5 +481,16 @@ export function layoutMapPins(
             for (const l of pile.layers) l.z = l.stop === pile.top ? piles.length + i : i;
         });
 
-    return { raw, piles };
+    return piles;
+}
+
+/** 沒有金鑰時的後備地圖：依經緯度放進指定的寬高，再疊成一疊一疊。 */
+export function layoutMapPins(
+    stops: MapStop[],
+    width: number,
+    height: number,
+    opts: { pad?: number; padTop?: number; size: (stop: MapStop) => number },
+): MapPinLayout {
+    const raw = projectStopsToBox(stops, width, height, opts.pad, opts.padTop);
+    return { raw, piles: stackPins(raw, opts.size) };
 }
