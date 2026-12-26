@@ -154,6 +154,7 @@ export const ClearActivity = z.object({
 export const SubItem = z.object({
     id,
     name: z.string().min(1),
+    place: ref.optional(),
     time: lateTime.optional(),
     duration: minutes.optional(),
     category: Category.optional(),

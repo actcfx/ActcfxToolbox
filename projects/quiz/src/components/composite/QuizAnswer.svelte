@@ -61,7 +61,7 @@
         {#snippet leading()}<IconButton icon={ic.back} label="回到題目清單" onclick={onback} size={phone ? "lg" : "md"} />{/snippet}
         {#snippet status()}<span class="count" role="status" aria-label="已作答 {done} 題，共 {total} 題">{done} / {total}</span>{/snippet}
         {#snippet actions()}
-            <ThemeToggle size={phone ? "lg" : "sm"} />
+            <ThemeToggle size={phone ? "lg" : "md"} />
             {#if !gradable}
                 {@render act("匯出", ic.share, () => (exporting = true))}
             {:else if graded}

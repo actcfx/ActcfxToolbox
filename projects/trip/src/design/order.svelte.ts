@@ -24,9 +24,10 @@ export {
 export { createStay, deleteStay, draftForStayCreate, updateStay } from "./state/stays";
 export {
     addPlace, createPoolPlace, draftForPoolCreate, draftForPoolEdit, duplicatePlace, movePlace, movePoolToDay,
+    movePoolToPart,
     poolRowOf, removePlace, toPool, updatePoolPlace,
 } from "./state/pool";
 export {
     autoCalcTravel, detailForTravel, draftForTravel, resetTravel, travelHint, updateTravel,
 } from "./state/travelEdit";
-export { endDragPreview, keepItem, previewDrop, withoutItem } from "./state/dragPreview";
+export { endDragPreview, keepItem, previewDrop, previewPart, withoutItem } from "./state/dragPreview";

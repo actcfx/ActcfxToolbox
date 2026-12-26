@@ -118,15 +118,10 @@
         transition:
             opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
             background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
-        --meta-gap: var(--space-4);
     }
     /* 電腦：可以拖的卡片（有 drag id）游標是手掌，其他是一般可以點的游標；手機用長按 */
     :global([data-drag-id]) .row:not(.phone) {
         cursor: grab;
-    }
-    .phone {
-        grid-template-columns: 44px auto minmax(0, 1fr);
-        --meta-gap: var(--space-4);
     }
     /* 只有兩行的列（a 有小字、c 有結束時間）才有行距；一行的列第二列是空的，不留空間 */
     .a,
@@ -183,7 +178,6 @@
         grid-row: 1;
         align-self: center;
         min-width: 0;
-        margin-left: var(--space-3);
         font-weight: var(--bold);
     }
     /* 第二行：結束時間和小字一樣大，都在第二行置中，所以底部對齊（小字那行有標籤、比較高時也一樣） */
@@ -200,7 +194,6 @@
     /* 小字下面多的幾行（集合地點、預約方式）：灰字的標題，內容是一般的字色，連結是藍色 */
     .line {
         grid-column: 3;
-        margin-left: var(--meta-gap);
         font-size: var(--text-s);
         line-height: var(--line-s);
         color: var(--ink2);
@@ -212,15 +205,17 @@
     .line .link {
         color: var(--accent-text);
     }
-    .notime .line {
-        margin-left: 0;
-    }
     .meta {
         grid-column: 3;
         grid-row: 2;
         align-self: center;
         min-width: 0;
-        margin-left: var(--meta-gap);
+    }
+    /* 名稱、標籤那行和下面多的幾行用同一個左緣，只在這裡設定 */
+    .name,
+    .meta,
+    .line {
+        margin-left: var(--space-3);
     }
     .a .time,
     .a .w1,
@@ -243,7 +238,8 @@
         padding-inline: var(--space-3);
     }
     .notime .name,
-    .notime .meta {
+    .notime .meta,
+    .notime .line {
         margin-left: 0;
     }
     .fixed .time,

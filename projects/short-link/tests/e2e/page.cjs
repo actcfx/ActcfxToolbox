@@ -1,12 +1,12 @@
 // 短網址頁面和分享題目的瀏覽器測試，使用真正的後端。每次執行都要用新的資料。用法（在 repo 根目錄）：
 //   npm run build
 //   npx wrangler dev --port 3990 --persist-to /tmp/short-link-test --var SHORT_LINK_PASSWORD:"測試 password"
-//   node projects/short-link/tests/e2e/page.cjs [http://localhost:3990] [截圖資料夾]
+//   node projects/short-link/tests/e2e/page.cjs [http://127.0.0.1:3990] [截圖資料夾]
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const base = process.argv[2] ?? "http://localhost:3990";
+const base = process.argv[2] ?? "http://127.0.0.1:3990";
 const shots = process.argv[3];
 const PASSWORD = "測試 password";
 const PC = { viewport: { width: 1000, height: 640 } };
@@ -152,6 +152,10 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         const page = await open("/short-link/", options);
         await page.getByLabel("密碼").waitFor();
         await check(page, `login-${name}`);
+        if (options.isMobile) {
+            const right = await button(page, "切換主題").evaluate((el) => innerWidth - el.getBoundingClientRect().right);
+            assert.equal(right, 8, "手機頂欄的主題按鈕離螢幕 8px");
+        }
         await login(page);
         await shorten(page, `https://www.google.com/maps/dir/?api=1&origin=京都駅&destination=清水寺&travelmode=transit&note=${name}${"很長的網址".repeat(30)}`);
         await page.getByRole("button", { name: /^刪除/ }).first().click();

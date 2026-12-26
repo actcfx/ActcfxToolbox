@@ -1,5 +1,7 @@
 // 入口網站的分頁位置：手機獨立固定在畫面底部，電腦和頂欄放在一起；換頁後選中的分頁會更新，最後的內容不會被擋住
+// 也檢查共用頂欄在其他專案的樣子：旅攜歸的電腦版、日語動詞新頁面的手機版
 const { chromium } = require('playwright');
+const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -24,7 +26,7 @@ const { chromium } = require('playwright');
     // 手機：頂欄一列、沒有分頁；分頁在底部，捲動時不動
     const p = await open({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const s = await state(p);
-    report('phone: top bar is one row without tabs', s.headH === 52 && !s.inHead, JSON.stringify(s));
+    report('phone: top bar is one row without tabs', s.headH === 60 && !s.inHead, JSON.stringify(s));
     report('phone: tabs are fixed at the bottom, page does not scroll sideways', s.tabBottom === 12 && !s.sideways);
     await p.screenshot({ path: `${out}/site-nav-phone.png` });
     await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -59,7 +61,7 @@ const { chromium } = require('playwright');
     const back = await p.locator('.site-tabs [aria-current="page"]').innerText();
     report('phone: going back restores the selection', back.trim() === '共用元件', back.trim());
 
-    // 首頁沒有分頁，頂欄一樣是手機版，標題和圖示對齊頁面左右 16px
+    // 首頁沒有分頁，頂欄一樣是手機版，標題對齊頁面左邊 16px；主題按鈕離右邊 8px，所以圖示離右邊 20px
     await p.goto(new URL('/', process.argv[2]).href);
     await p.waitForTimeout(800);
     const home = await p.evaluate(() => {
@@ -68,13 +70,13 @@ const { chromium } = require('playwright');
         range.selectNodeContents(bar.querySelector('.title'));
         return { h: bar.offsetHeight, left: Math.round(range.getBoundingClientRect().left), right: Math.round(innerWidth - bar.querySelector('button svg').getBoundingClientRect().right), wide: document.documentElement.scrollWidth, tabs: document.querySelectorAll('.site-tabs').length };
     });
-    report('phone: home uses the same bar, aligned with the page', home.h === 52 && home.left === 16 && home.right === 16 && home.wide === 402 && home.tabs === 0, JSON.stringify(home));
+    report('phone: home uses the same bar, title aligned with the page', home.h === 60 && home.left === 16 && home.right === 20 && home.wide === 402 && home.tabs === 0, JSON.stringify(home));
 
     // 電腦：分頁在頂欄裡、同一列，底部沒有分頁；剛超過切換點的寬度也一樣
     for (const width of [1280, 780]) {
         const d = await open({ viewport: { width, height: 900 } });
         const t = await state(d);
-        report(`desktop ${width}px: tabs are in the top bar on one row`, t.inHead && t.headH === 56 && t.tabBottom === null && !t.sideways, JSON.stringify(t));
+        report(`desktop ${width}px: tabs are in the top bar on one row`, t.inHead && t.headH === 52 && t.tabBottom === null && !t.sideways, JSON.stringify(t));
         await d.screenshot({ path: `${out}/site-nav-${width}.png` });
         // 視窗變窄再變寬：分頁換位置，滑塊仍然在選中的分頁上
         if (width === 1280) {
@@ -85,6 +87,174 @@ const { chromium } = require('playwright');
             report('resize to 600px: tabs move to the bottom', !n.inHead && n.tabBottom === 12 && pillW > 50, JSON.stringify({ ...n, pillW }));
         }
     }
+    // 旅攜歸的電腦頂欄：「共用」、分頁和圖示按鈕一樣高，上下對齊；選中的底色頂滿灰底，圓角一樣
+    const t = await open({ viewport: { width: 1280, height: 800 } });
+    await openTrip(t, new URL('/trip/', process.argv[2]).href);
+    await t.waitForTimeout(800);
+    const bar = await t.evaluate(() => {
+        const head = [...document.querySelectorAll('header.top')].find((e) => e.offsetWidth);
+        const H = head.getBoundingClientRect();
+        const scale = parseFloat(getComputedStyle(head).getPropertyValue('--corner-scale')) || 1;
+        const one = (e) => {
+            const r = e.getBoundingClientRect();
+            return { h: r.height, top: r.top - H.top, bottom: H.bottom - r.bottom, right: H.right - r.right, left: r.left, end: r.right, icon: e.querySelector('svg')?.getBoundingClientRect().width, radius: Math.round((parseFloat(getComputedStyle(e).borderTopLeftRadius) / scale) * 10) / 10 };
+        };
+        const right = [...head.querySelectorAll('.right .ib, .right .btn')].map(one);
+        return { back: one(head.querySelector('.left .ib')), item: one(head.querySelector('nav .item')), right, gaps: right.slice(1).map((r, i) => Math.round(r.left - right[i].end)) };
+    });
+    const share = bar.right.at(-1);
+    const row = [bar.back, bar.item, ...bar.right];
+    report('trip desktop: share, tabs and icon buttons are 36px high and 8px from the bar edges', row.every((r) => r.h === 36 && r.top === 8 && r.bottom === 8) && share.right === 8, JSON.stringify(row.map((r) => [r.h, r.top, r.bottom])) + ' right ' + share.right);
+    report('trip desktop: tab and share radius 8', bar.item.radius === 8 && share.radius === 8, JSON.stringify([bar.item.radius, share.radius]));
+    report('trip desktop: icons are 16px, back is 20px, 8px before share', bar.back.icon === 20 && bar.right.every((r) => r.icon === 16) && bar.gaps.join() === '4,4,8', JSON.stringify([bar.back.icon, bar.right.map((r) => r.icon), bar.gaps]));
+
+    // 灰底（外框的 content box）和分頁一樣高、圓角一樣；選到兩端和中間時，滑塊都和分頁重疊（滑塊的位置和寬度取整數，相差不到 1px）。
+    // 鍵盤的外框（2px，距離 2px）放得進外框的留白，不會被裁掉
+    const flush = async (p, nav) => {
+        const got = [];
+        for (const i of [0, 1, 2]) {
+            await p.locator(`${nav} .item`).nth(i).click();
+            await p.waitForTimeout(1200);
+            got.push(await p.evaluate(([sel, n]) => {
+                const bar = document.querySelector(sel);
+                const css = getComputedStyle(bar);
+                const scale = parseFloat(css.getPropertyValue('--corner-scale')) || 1;
+                const pad = parseFloat(css.paddingTop);
+                const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+                const same = (x, y) => x.every((v, k) => Math.abs(v - y[k]) < 1);
+                const [l, t, r, b] = box(bar);
+                const base = [l + pad, t + pad, r - pad, b - pad];
+                const tabs = [...bar.querySelectorAll('.item')].map(box);
+                return {
+                    base: css.backgroundClip === 'content-box' && tabs.every((x) => same([x[1], x[3]], [base[1], base[3]])) && same([tabs[0][0], tabs.at(-1)[2]], [base[0], base[2]]),
+                    radius: Math.round((parseFloat(css.borderTopLeftRadius) / scale - pad) * 10) / 10,
+                    pill: same(box(bar.querySelector(':scope > span[aria-hidden]')), tabs[n]),
+                    pad,
+                };
+            }, [nav, i]));
+        }
+        await p.locator(`${nav} .item`).first().click();
+        await p.waitForTimeout(1200);
+        return [got.every((g) => g.base && g.pill && g.radius === 8 && g.pad >= 4), JSON.stringify(got)];
+    };
+    report('trip desktop: the selected tab fills the grey base at both ends and in the middle', ...(await flush(t, 'header.top nav')));
+
+    // 滑過選中的分頁：頂欄裡維持原本的顏色（滑過的淺灰和頂欄的底色幾乎一樣），按下才變；頂欄外的 NavBar 滑過時仍然變色
+    for (const colorScheme of ['light', 'dark']) {
+        const h = await open({ viewport: { width: 1280, height: 900 }, colorScheme });
+        const colors = async (nav) => {
+            const pill = () => h.locator(`${nav} > span[aria-hidden]`).evaluate((e) => getComputedStyle(e).backgroundColor);
+            const wait = () => h.waitForTimeout(500);
+            await h.mouse.move(2, 600);
+            await wait();
+            const rest = await pill();
+            await h.locator(`${nav} .item.on`).hover();
+            await wait();
+            const hover = await pill();
+            await h.mouse.down();
+            await wait();
+            const press = await pill();
+            await h.mouse.move(2, 600);
+            await h.mouse.up();
+            return { rest, hover, press };
+        };
+        const inBar = await colors('.site-head nav');
+        const outside = await colors('.sections nav');
+        report(`hub ${colorScheme}: the selected tab keeps its color on hover in the top bar only`, inBar.hover === inBar.rest && inBar.press !== inBar.rest && outside.hover !== outside.rest && outside.press !== outside.hover, JSON.stringify({ inBar, outside }));
+        await h.context().close();
+    }
+
+    // 按分頁的上緣和下緣也會換頁（入口網站是連結，旅攜歸是按鈕），而且不會出現捲軸
+    const pressEdge = async (p, nav, label, edge) => {
+        const tab = await p.locator(`${nav} .item`, { hasText: label }).boundingBox();
+        await p.mouse.click(tab.x + tab.width / 2, edge === 'top' ? tab.y + 1 : tab.y + tab.height - 1);
+        await p.waitForTimeout(1200);
+        return p.evaluate((sel) => {
+            const n = document.querySelector(sel);
+            return [n.querySelector('[aria-current="page"]').textContent.trim(), n.scrollHeight - n.clientHeight, n.scrollWidth - n.clientWidth].join();
+        }, nav);
+    };
+    const hub = await open({ viewport: { width: 1280, height: 900 } });
+    report('hub desktop: the selected tab fills the grey base at both ends and in the middle', ...(await flush(hub, '.site-head nav')));
+    const links = [await pressEdge(hub, '.site-head nav', '旅攜歸', 'top'), await pressEdge(hub, '.site-head nav', '共用元件', 'bottom')];
+    report('desktop links: the upper and lower edges of the tab bar open the page', links.join(' ') === '旅攜歸,0,0 共用元件,0,0', links.join(' '));
+    const buttons = [await pressEdge(t, 'header.top nav', '分帳', 'top'), await pressEdge(t, 'header.top nav', '行程', 'bottom')];
+    report('trip desktop buttons: the upper and lower edges of the tab bar change the page', buttons.join(' ') === '分帳,0,0 行程,0,0', buttons.join(' '));
+
+    // 日語動詞新頁面的頂欄。760px 以下和手機的頂欄一樣：沒有面板，第一列 60px，按鈕 44px、離螢幕 8px，章節連結在第二列並對齊內容；更寬時是電腦的面板。
+    // 第二列和旅攜歸的日期列一樣：40px，分頁 32px、14px 的字、下面留 8px；觸控範圍 48px（從第一列按鈕的下緣到細線），不蓋住按鈕和內容
+    // 返回連結沒有看不見的外圍，所以本身就要 44px
+    for (const width of [320, 390, 541, 700, 760, 761, 800, 865, 880, 900, 1280]) {
+        const phone = width <= 760;
+        const j = await open({ viewport: { width, height: 844 }, ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+        await j.goto(new URL('/jp-verbs/new/', process.argv[2]).href);
+        await j.waitForTimeout(1000);
+        const jp = await j.evaluate(() => {
+            const head = document.querySelector('header.top');
+            const css = getComputedStyle(head);
+            const box = (e) => e.getBoundingClientRect();
+            const ib = [...head.querySelectorAll('.ib')].filter((e) => e.offsetWidth);
+            const title = head.querySelector('.title');
+            const range = document.createRange();
+            range.selectNodeContents(title);
+            const sticky = getComputedStyle(document.querySelector('.jv-head')).backgroundColor;
+            const tab = head.querySelector('nav .item');
+            const T = box(tab);
+            // 在分頁的中線往下找：按得到這個分頁的範圍。用整數座標，因為小數座標會同時碰到上下兩個像素
+            const hit = [];
+            for (let y = 0; y < 160; y++) if (document.elementFromPoint(T.left + T.width / 2, y)?.closest('.item') === tab) hit.push(y);
+            return {
+                buttons: [...new Set(ib.map((e) => [e.offsetWidth, e.offsetHeight, box(e.querySelector('svg')).width].join()))].join(' '),
+                top: box(ib[0]).top,
+                left: box(ib[0]).left,
+                right: innerWidth - box(ib.at(-1)).right,
+                title: Math.round(box(range).left),
+                nav: T.left,
+                tabs: [T.top, T.height, getComputedStyle(tab).fontSize, box(head).bottom].join(),
+                touch: [hit[0], hit.at(-1) + 1].join(),
+                noScroll: ((n) => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)(head.querySelector('nav')),
+                content: box(document.querySelector('.table')).left,
+                rows: T.top >= box(head.querySelector('.left')).bottom,
+                panel: css.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(css.borderTopLeftRadius) > 0,
+                opaque: /^rgb\(/.test(sticky) && sticky === getComputedStyle(document.body).backgroundColor,
+                fits: title.scrollWidth <= title.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+            };
+        });
+        const looks = phone
+            ? jp.buttons === '44,44,20' && jp.top === 8 && jp.left === 8 && jp.right === 8 && jp.title === 56 && jp.nav === jp.content && jp.rows && !jp.panel && jp.tabs === '60,32,14px,100' && jp.touch === '52,100' && jp.noScroll
+            : jp.panel && jp.rows === width < 900;
+        report(`jp-verbs ${width}px: ${phone ? 'phone bar without a panel, tabs in line with the content' : 'desktop panel'}`, looks && jp.opaque && jp.fits, JSON.stringify(jp));
+
+        // 點章節連結、從課次索引或對照詞的課次跳過去：標題都在頂欄下面，選中的章節也正確
+        const land = (id) => j.evaluate((key) => {
+            const el = document.getElementById(key);
+            const range = document.createRange();
+            range.selectNodeContents(el.querySelector('h3, .dic') ?? el);
+            const bar = document.querySelector('.jv-head').getBoundingClientRect().bottom;
+            return { gap: Math.round(range.getBoundingClientRect().top - bar), on: document.querySelector('header.top nav [aria-current]').textContent.trim() };
+        }, id);
+        const tabs = j.locator('header.top nav a.item');
+        const names = (await tabs.allInnerTexts()).map((t) => t.trim());
+        const hits = [];
+        for (const i of [1, 0]) {
+            if (phone) await tabs.nth(i).tap();
+            else await tabs.nth(i).click();
+            await j.waitForTimeout(700);
+            hits.push({ ...(await land(decodeURIComponent((await tabs.nth(i).getAttribute('href')).slice(1)))), want: names[i] });
+        }
+        // 索引的刻度很窄，用座標按；索引捲到位置後才改網址，所以等動畫結束
+        const tick = await j.locator('nav[aria-label="課次索引"] .grp.open a.tk').nth(8).boundingBox();
+        await j.mouse.click(tick.x + tick.width / 2, tick.y + tick.height / 2);
+        await j.waitForTimeout(1500);
+        const hash = () => j.evaluate(() => decodeURIComponent(location.hash.slice(1)));
+        hits.push(await land(await hash()));
+        await j.locator('.table a[href^="#v"]').first().evaluate((e) => e.click());
+        await j.waitForTimeout(700);
+        hits.push(await land(await hash()));
+        report(`jp-verbs ${width}px: headings stop below the bar`, hits.length === 4 && hits.every((h) => h.gap >= 8 && (!h.want || h.on === h.want)), JSON.stringify(hits));
+        await j.context().close();
+    }
+
     report('no page errors', errs.length === 0, errs.join(' / '));
     await b.close();
 })();

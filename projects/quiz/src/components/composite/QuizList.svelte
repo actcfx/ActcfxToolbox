@@ -18,18 +18,16 @@
 </script>
 
 <div class="head">
-    <TopBar title="題目練習" {phone}>
-        {#snippet leading()}<IconButton icon={ic.home} label="回到首頁" href="/" size={phone ? "lg" : "md"} />{/snippet}
-        {#snippet actions()}
-            <ThemeToggle size={phone ? "lg" : "sm"} />
-            {#if items.length}
-                {#if phone}
-                    <IconButton icon={ic.plus} label="匯入題目" size="lg" tone="primary" onclick={() => (importing = true)} />
-                {:else}
-                    <Button label="匯入題目" icon={ic.plus} size="sm" onclick={() => (importing = true)} />
-                {/if}
-            {/if}
-        {/snippet}
+    {#snippet tools()}
+        <ThemeToggle size={phone ? "lg" : "md"} />
+        {#if phone}
+            <IconButton icon={ic.plus} label="匯入題目" size="lg" tone="primary" onclick={() => (importing = true)} />
+        {:else}
+            <Button label="匯入題目" icon={ic.plus} size="sm" onclick={() => (importing = true)} />
+        {/if}
+    {/snippet}
+    <TopBar title="題目練習" {phone} actions={items.length ? tools : undefined}>
+        {#snippet leading()}<IconButton icon={ic.back} label="回到首頁" href="/" size={phone ? "lg" : "md"} />{/snippet}
     </TopBar>
 </div>
 <div class="content page-in">

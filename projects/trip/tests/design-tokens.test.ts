@@ -47,7 +47,7 @@ const exceptions: Record<string, string[]> = {
     [`${S}/composite/BottomSheet.svelte`]: ["border-radius: 2px"],
     [`${S}/composite/IndexRail.svelte`]: ["border-radius: 1px", "border-radius: 1px"],
     [`${T}/MapView.svelte`]: ["border-radius: 40px 120px 60px 20px"],
-    "src/styles/catalog.css": ["scroll-margin-top: calc(var(--heading-offset, 68px) + 68px)"],
+    "src/styles/catalog.css": ["scroll-margin-top: calc(var(--heading-offset, 64px) + 68px)"],
 };
 
 // 還沒處理：不在規範裡的數值，改了畫面會變。只能減少，不要再加；改好一處就刪掉一處

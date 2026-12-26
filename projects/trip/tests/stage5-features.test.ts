@@ -1,7 +1,9 @@
+import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import MapView from "../src/components/composite/MapView.svelte";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
-import { buildDayMapData, buildOverviewMapData, layoutMapPins, projectStopsToBox } from "../src/design/mapData";
+import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, stackPins, type MapDataset, type MapStop } from "../src/design/mapData";
 import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
 import { buildDay } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
@@ -101,54 +103,201 @@ describe("mapData", () => {
         }
     });
 
-    it("layoutMapPins separates overlapping D1 Asakusa pins with minimum spacing and no clusters", () => {
+    // 手機小地圖的「路線」「導航」按鈕：離地圖上緣 12px，高 32px
+    const BUTTON_BOTTOM = 12 + 32;
+    // 各種地圖的寬、高、留白和圓點的大小：[一般, 選到的]
+    const BOX = {
+        desktop: { w: 560, h: 780, pad: 42, sizes: [28, 36] },
+        desktopSmall: { w: 420, h: 220, pad: 28, sizes: [24, 32] },
+        phoneSmall: { w: 350, h: 160, pad: 28, padTop: padBelowButton(BUTTON_BOTTOM, 32), sizes: [24, 32] },
+    };
+    type Box = { w: number; h: number; pad: number; padTop?: number; sizes: number[] };
+    const layout = (d: MapDataset, b: Box) => layoutMapPins(d.stops, b.w, b.h, { pad: b.pad, padTop: b.padTop, size: (s) => b.sizes[s.selected ? 1 : 0] });
+    const pileOf = (d: MapDataset, b: Box, id: string) => layout(d, b).piles.find((p) => p.stops.some((s) => s.id === id))!;
+    const ids = (stops: MapStop[]) => stops.map((s) => s.id);
+    // 第 1 天：小地圖三個地點疊成一疊；大地圖的晴空塔離得比較遠，自己一個
+    const D1_PILE = ["in1", "sensoji", "skytree"];
+    const SMALL = [BOX.desktopSmall, BOX.phoneSmall];
+
+    it("位置幾乎相同的地點疊成一疊，最上面的在實際的位置，下面的露出一樣寬的邊緣", () => {
         const doc = designSampleDoc();
-        const day = buildDayMapData(doc, 0);
-        const layout = layoutMapPins(day.stops, 402, 600, { pad: 42, minDist: 38, clusterMinSize: 4 });
-        expect(layout.clusters).toHaveLength(0);
-        expect(layout.pins).toHaveLength(day.stops.length);
-        expect(layout.pins.some((p) => p.nudged)).toBe(true);
-        for (const p of layout.pins) {
-            expect(p.x).toBeGreaterThanOrEqual(42);
-            expect(p.x).toBeLessThanOrEqual(360);
-            expect(p.y).toBeGreaterThanOrEqual(42);
-            expect(p.y).toBeLessThanOrEqual(558);
-        }
-        for (let i = 0; i < layout.pins.length; i++) {
-            for (let j = i + 1; j < layout.pins.length; j++) {
-                const dist = Math.hypot(layout.pins[i].x - layout.pins[j].x, layout.pins[i].y - layout.pins[j].y);
-                expect(dist).toBeGreaterThanOrEqual(36);
+        const cases = [undefined, "nrt", ...D1_PILE].flatMap((id) => Object.values(BOX).map((b) => [buildDayMapData(doc, 0, { selectedId: id }), b] as const));
+        for (const b of Object.values(BOX)) cases.push([buildOverviewMapData(doc, -1), b]);
+        for (const [d, b] of cases) {
+            const { raw, piles } = layout(d, b);
+            expect(piles.flatMap((p) => p.stops)).toHaveLength(raw.length);
+            for (const p of piles) {
+                const at = raw.find((r) => r.stop === p.top)!;
+                const top = p.layers.at(-1)!;
+                expect(top.stop).toBe(p.top);
+                expect([p.x + top.size / 2, p.y + top.size / 2]).toEqual([expect.closeTo(at.x), expect.closeTo(at.y)]);
+                expect(p.layers).toHaveLength(Math.min(3, p.stops.length));
+                // 右下方露出的邊緣：每一層都比上一層多 5√2 px
+                const reach = p.layers.map((l) => (l.offset + l.size / 2) * Math.SQRT2 + l.size / 2).reverse();
+                reach.slice(1).forEach((r, i) => expect(r - reach[i]).toBeCloseTo(5 * Math.SQRT2));
+                // 整疊都在地圖裡
+                expect(Math.min(p.x, p.y)).toBeGreaterThanOrEqual(0);
+                expect(p.x + p.size).toBeLessThanOrEqual(b.w);
+                expect(p.y + p.size).toBeLessThanOrEqual(b.h);
+            }
+            for (const [i, a] of piles.entries()) for (const c of piles.slice(i + 1)) {
+                const [pa, pc] = [a, c].map((p) => raw.find((r) => r.stop === p.stops[0])!);
+                expect(Math.hypot(pa.x - pc.x, pa.y - pc.y)).toBeGreaterThanOrEqual(10);
             }
         }
     });
 
-    it("layoutMapPins clusters dense overview stops and expands on click or selection", () => {
+    it("手機小地圖的圓點都在按鈕下面，南北很長的行程和只有一個地點時也一樣", () => {
         const doc = designSampleDoc();
-        const ov = buildOverviewMapData(doc, -1);
-        const collapsed = layoutMapPins(ov.stops, 402, 600, { pad: 42, minDist: 38, clusterMinSize: 4 });
-        expect(collapsed.clusters.length).toBeGreaterThanOrEqual(1);
-        const target = collapsed.clusters[0];
-        expect(target.expanded).toBe(false);
-
-        const expanded = layoutMapPins(ov.stops, 402, 600, {
-            pad: 42,
-            minDist: 38,
-            clusterMinSize: 4,
-            expandedClusterKey: target.key,
-        });
-        expect(expanded.clusters.find((c) => c.key === target.key)?.expanded).toBe(true);
-        expect(expanded.pins.length).toBe(collapsed.pins.length + target.stops.length);
-        for (let i = 0; i < expanded.pins.length; i++) {
-            for (let j = i + 1; j < expanded.pins.length; j++) {
-                const dist = Math.hypot(expanded.pins[i].x - expanded.pins[j].x, expanded.pins[i].y - expanded.pins[j].y);
-                expect(dist).toBeGreaterThanOrEqual(36);
+        const [base] = buildDayMapData(doc, 0).stops;
+        const at = (id: string, lat: number, lng: number): MapStop => ({ ...base, id, lat, lng });
+        // 札幌、仙台、東京；和同一條經線上的三個地點
+        const long = [at("a", 43.06, 141.35), at("b", 38.26, 140.88), at("c", 35.68, 139.77)];
+        const line = [at("a", 43, 140), at("b", 39, 140), at("c", 35, 140)];
+        const routes = [...doc.days.map((_, i) => buildDayMapData(doc, i).stops), long, line, [base]];
+        const b = BOX.phoneSmall;
+        expect(b.padTop).toBe(64);
+        for (const stops of routes) {
+            expect(stops.length).toBeGreaterThan(0);
+            for (const open of [undefined, ...stops]) {
+                const { raw, piles } = layoutMapPins(
+                    stops.map((s) => ({ ...s, selected: s === open })),
+                    b.w,
+                    b.h,
+                    { pad: b.pad, padTop: b.padTop, size: (s) => b.sizes[s.selected ? 1 : 0] },
+                );
+                expect(raw.length).toBeGreaterThan(0);
+                expect(Math.min(...piles.map((p) => p.y))).toBeGreaterThanOrEqual(BUTTON_BOTTOM + 4 - 1e-6);
+                expect(Math.max(...piles.map((p) => p.y + p.size))).toBeLessThanOrEqual(b.h);
             }
         }
+        // 南北很長的行程用滿按鈕下面的高度，三個地點都分得開
+        const drawn = layout({ stops: line } as MapDataset, b);
+        expect(drawn.piles).toHaveLength(3);
+        expect(drawn.raw[2].y - drawn.raw[0].y).toBeCloseTo(b.h - 64 - 28);
+    });
 
-        const selStop = target.stops[0];
-        const ovSelected = buildOverviewMapData(doc, -1, { selectedDay: selStop.dayIndex, selectedId: selStop.id });
-        const autoExpanded = layoutMapPins(ovSelected.stops, 402, 600, { pad: 42, minDist: 38, clusterMinSize: 4 });
-        expect(autoExpanded.clusters.find((c) => c.key === target.key)?.expanded).toBe(true);
+    it("上面的留白另外指定時，很矮的地圖仍然有四分之一的高度可以畫，其他三邊不變", () => {
+        const { stops } = buildDayMapData(designSampleDoc(), 0);
+        const line = [35, 39, 43].map((lat, i): MapStop => ({ ...stops[0], id: String(i), lat, lng: 140 }));
+        for (const h of [1, 40, 80, 100, 128, 160, 220]) {
+            const ys = projectStopsToBox(line, 350, h, 28, 64).map((p) => p.y);
+            expect(Math.min(...ys)).toBeCloseTo(Math.min(64, h / 2));
+            expect(Math.max(...ys)).toBeCloseTo(Math.max(h - Math.min(28, h / 4), Math.min(64, h / 2) + 1));
+            const [one] = projectStopsToBox([stops[0]], 350, h, 28, 64);
+            expect(one.x).toBe(175);
+            expect(one.y).toBeCloseTo((Math.min(...ys) + Math.max(...ys)) / 2);
+        }
+        const xs = (padTop?: number) => projectStopsToBox(stops, 350, 160, 28, padTop).map((p) => p.x);
+        xs(64).forEach((x, i) => expect(x).toBeCloseTo(xs()[i]));
+    });
+
+    it("疊放的順序：選到的在最上面，再來是主題色的、沒有變灰的，最後依行程順序", () => {
+        const doc = designSampleDoc();
+        for (const b of SMALL) {
+            const order = (d: MapDataset) => ids(pileOf(d, b, "sensoji").layers.map((l) => l.stop).reverse());
+            expect(order(buildDayMapData(doc, 0))).toEqual(D1_PILE);
+            expect(order(buildDayMapData(doc, 0, { selectedId: "skytree" }))).toEqual(["skytree", "in1", "sensoji"]);
+            const day = buildDayMapData(doc, 0, { selectedId: "nrt" });
+            const change = (id: string, patch: Partial<MapStop>) => ({ ...day, stops: day.stops.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+            expect(order(change("skytree", { dimmed: false }))).toEqual(["skytree", "in1", "sensoji"]);
+            expect(order(change("sensoji", { hot: true }))).toEqual(["sensoji", "in1", "skytree"]);
+            const pins = layout(day, b).piles.flatMap((p) => p.layers);
+            expect(pins.reduce((a, l) => (l.z > a.z ? l : a)).stop.id).toBe("nrt");
+        }
+    });
+
+    it("一直點同一疊會依行程順序輪流打開每一個地點，順序和分疊不受選到的地點影響", () => {
+        const doc = designSampleDoc();
+        for (const b of SMALL) {
+            let open: string | undefined;
+            const seen: string[] = [];
+            const keys = new Set<string>();
+            for (let i = 0; i < 4; i++) {
+                const pile = pileOf(buildDayMapData(doc, 0, { selectedId: open }), b, "sensoji");
+                expect(ids(pile.stops)).toEqual(D1_PILE);
+                keys.add(pile.key);
+                open = pile.next.id;
+                seen.push(open);
+            }
+            expect(seen).toEqual([...D1_PILE, "in1"]);
+            expect(keys.size).toBe(1);
+        }
+        // 全部天數：每一疊的每一個地點都輪得到
+        const all = (s?: MapStop) => layout(buildOverviewMapData(doc, -1, { selectedDay: s?.dayIndex, selectedId: s?.id }), BOX.desktop).piles;
+        const place = (s: MapStop) => `${s.dayIndex}:${s.name}`;
+        for (const [i, pile] of all().entries()) {
+            let open: MapStop | undefined;
+            const seen = pile.stops.map(() => place((open = all(open)[i].next)));
+            expect(seen).toEqual(pile.stops.map(place));
+        }
+    });
+
+    it("一疊的下層不會蓋住旁邊的地點", () => {
+        // 三個同位置的地點，第二層的下面剛好是另一個地點
+        const [a, b] = buildDayMapData(designSampleDoc(), 0).stops;
+        const at = (id: string, x: number, y: number): MapStop => ({ ...(id === "far" ? b : a), id, lat: -y, lng: x });
+        const stops = [at("a", 0, 0), at("b", 0, 0), at("c", 0, 0), at("side", 10, 10), at("far", 300, 300)];
+        const { piles } = layoutMapPins(stops, 384, 384, { pad: 42, size: () => 28 });
+        expect(piles.map((p) => ids(p.stops))).toEqual([["a", "b", "c"], ["side"], ["far"]]);
+        const side = piles[1].layers[0].z;
+        expect(piles[0].layers.map((l) => l.z > side)).toEqual([false, false, true]);
+    });
+
+    it("已經換算成像素的地點用同樣的規則分疊；放大後離得夠遠的地點會分開，點過的順序不變", () => {
+        const [base] = buildDayMapData(designSampleDoc(), 0).stops;
+        // a 和 b 在同一個位置，c 離 6px，d 離得很遠
+        const spots = { a: [0, 0], b: [0, 0], c: [6, 0], d: [90, 40] } as const;
+        const at = (scale: number, open?: string) =>
+            stackPins(
+                Object.entries(spots).map(([id, [x, y]]) => ({ stop: { ...base, id, selected: id === open, opened: id === open }, x: x * scale, y: y * scale })),
+                (s) => (s.selected ? 36 : 28),
+            );
+        const groups = (scale: number, open?: string) => at(scale, open).map((p) => ids(p.stops).join("")).join(" ");
+        expect(groups(1)).toBe("abc d");
+        expect(groups(2)).toBe("ab c d");
+        // 完全相同的位置放大多少都分不開
+        expect(groups(1000)).toBe("ab c d");
+        for (const open of Object.keys(spots)) expect(groups(2, open)).toBe(groups(2));
+
+        const turn = (scale: number, times: number) => {
+            const seen: string[] = [];
+            for (let i = 0; i < times; i++) seen.push(at(scale, seen.at(-1))[0].next.id);
+            return seen.join("");
+        };
+        expect(turn(1, 5)).toBe("abcab");
+        expect(turn(2, 3)).toBe("aba");
+
+        // 選到的在全部的圓點上面，位置是圓點的中心
+        const piles = at(2, "b");
+        const top = piles.flatMap((p) => p.layers).reduce((m, l) => (l.z > m.z ? l : m));
+        expect(top.stop.id).toBe("b");
+        expect([piles[0].x, piles[0].y]).toEqual([-18, -18]);
+        expect(stackPins([], () => 28)).toEqual([]);
+    });
+
+    it("看交通時目的地只是標出來，點那一疊會先打開目的地", () => {
+        const doc = designSampleDoc();
+        const travel = { mapsUrl: "https://www.google.com/maps/dir/" } as NonNullable<NonNullable<Parameters<typeof buildDayMapData>[2]>["travel"]>;
+        const pile = pileOf(buildDayMapData(doc, 0, { selectedId: "sensoji", travel }), BOX.desktopSmall, "sensoji");
+        expect([pile.top.id, pile.next.id]).toEqual(["sensoji", "sensoji"]);
+    });
+
+    it("一疊是一個按鈕，讀得到被蓋住的地點，畫面上只有最上面的數字", () => {
+        const draw = (selectedId?: string) => {
+            const { body } = render(MapView, { props: { compact: true, dataset: buildDayMapData(designSampleDoc(), 0, { selectedId }) } });
+            return [...body.matchAll(/<button[^>]*class="pinbtn[^>]*>.*?<\/button>/gs)].map(([html]) => ({
+                label: /aria-label="([^"]*)"/.exec(html)![1],
+                current: html.includes('aria-current="true"'),
+                pins: html.match(/class="pin /g)!.length,
+                text: html.replace(/<!--.*?-->|<[^>]+>/gs, "").trim(),
+            }));
+        };
+        expect(draw()).toEqual([
+            { label: "淺草站前飯店，和淺草寺、東京晴空塔重疊", current: false, pins: 3, text: "0" },
+            { label: "成田機場第 2 航廈", current: false, pins: 1, text: "1" },
+        ]);
+        expect(draw("skytree")[0]).toEqual({ label: "東京晴空塔，和淺草站前飯店、淺草寺重疊", current: true, pins: 3, text: "3" });
     });
 });
 

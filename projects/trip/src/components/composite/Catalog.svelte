@@ -11,9 +11,10 @@
     import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
     import type { Day } from "../../design/types";
     import { toggleTheme } from "@toolbox/shared/theme";
-    import { buildDay, detailOf, detailRows, pinsOf, poolRows, type Row } from "../../design/timeline";
+    import { buildDay, detailOf, detailRows, pinsOf, poolRow, poolRows, type Row } from "../../design/timeline";
     import { popSlide, reflow, slideIn, slideOut } from "../../design/ui/motion";
     import { deleteWithMerge } from "../../design/ui/motion";
+    import { reorder, type Slot } from "../../design/ui/reorder";
     import { backupToDraft, detailToDraftParts, emptyDraft, hotelToDraft, itemToDraft, subToDraft, type ItemEditorResult } from "../../design/itemPatch";
     import { buildTravelDetail, travelToDraft, type TravelEditorResult } from "../../design/travelPatch";
     let nav = $state("trip");
@@ -160,6 +161,35 @@
     // 動畫 reflow 的示範：打亂順序時每一張卡片滑到新的位置
     let demo = $state(poolRows(pool).slice(0, 4));
     const sel = $derived(detailOf(days[0], built(0).extra, "sensoji")!);
+    // 從景點池拖進子行程、備案：放下後只改這裡的示範資料
+    const partPool = pool.slice(0, 4);
+    let parts = $state<{ sub: typeof pool; backup: typeof pool }>({ sub: [pool[5]], backup: [] });
+    let partHide = $state("");
+    let partSlot = $state.raw<Slot>(null);
+    let partStage = $state<HTMLElement>();
+    const partSel = $derived.by(() => {
+        const row = ([name, cat, , stay]: (typeof pool)[number], at: number) => ({ at, time: "", name, stay, note: "", tags: poolRow(name, [name, cat, "", 0, 0]).tags ?? [], booked: false, meet: "", via: "" });
+        return { ...sel, info: [], notes: [], subs: parts.sub.map(row), backups: parts.backup.map(row) };
+    });
+    const partView = $derived.by(() => {
+        const used = [...parts.sub, ...parts.backup].map(([name]) => name);
+        const list: { key: string; row?: Row; slot?: NonNullable<Slot> }[] = poolRows(partPool).filter((r) => !used.includes(r.id) && r.id !== partHide).map((r) => ({ key: r.id, row: r }));
+        if (partSlot) list.splice(partSlot.index, 0, { key: "slot", slot: partSlot });
+        return list;
+    });
+    const partMove = {
+        target: (x: number, y: number) => {
+            const list = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-part]");
+            return list && partStage?.contains(list) ? list : null;
+        },
+        lift: (id: string) => (partHide = id),
+        drop: (id: string, _to: number, list: HTMLElement) => {
+            const kind = list.dataset.part as "sub" | "backup";
+            parts[kind].push(partPool.find(([name]) => name === id)!);
+            return `part-${kind}-${parts[kind].length - 1}`;
+        },
+        end: () => (partHide = ""),
+    };
     const route = { left: 90, top: 40, w: 220, h: 90 };
     const pins = pinsOf(days[0], [[90, 110], [150, 36], [250, 50], [300, 110]], "sensoji", 34, 26, route);
 
@@ -242,7 +272,7 @@
                 </Spec>
                 <Spec name="TopBar" variant="phone" wide>
                     <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
-                    <div class="phone frame short"><TopBar phone title={trip.title} {members} /></div>
+                    <div class="phone frame short"><TopBar phone title={trip.title} /></div>
                 </Spec>
             </div>
         </section>
@@ -268,7 +298,7 @@
                 </Spec>
                 <Spec name="DateStrip" variant="phone" note="slideIn / slideOut" wide>
                     <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>） ＋ 水平滑頁（<code class="catalog-code">slideIn</code> / <code class="catalog-code">slideOut</code>）</h4>
-                    <div class="phone frame short">
+                    <div class="phone frame short" style="padding-top: var(--space-2)">
                         <DateStrip phone {days} {overviewOn} {dayOn} onOverview={() => pickDateDemo(true, dayOn)} onDay={(i) => pickDateDemo(false, i)} />
                         <div class="slide-stage">
                             {#key overviewOn ? "m-ov" : "m-" + dayOn}
@@ -419,6 +449,24 @@
                                 <ItemDetail {sel} onpart={noop} onpartdelete={noop} onclose={() => (popDemo = false)} />
                             </div>
                         {/if}
+                    </div>
+                </Spec>
+                <Spec name="ItemDetail" note="dropList" wide>
+                    <h4 class="catalog-h4">電腦版：從景點池拖進子行程、備案（<code class="catalog-code">dropList</code> ＋ <code class="catalog-code">shift</code>）</h4>
+                    <div class="demo"><Button size="sm" label="重設" onclick={() => (parts = { sub: [pool[5]], backup: [] })} /></div>
+                    <div class="part-stage" bind:this={partStage}>
+                        <div class="panel pad stack" use:reorder={{ onMove: () => {}, transfer: partMove, slot: (s) => (partSlot = s) }}>
+                            {#each partView as p (p.key)}
+                                <div animate:reflow>
+                                    {#if p.slot}
+                                        <div class="partslot" style:height="{p.slot.height}px"><TripCard key="part-demo-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>
+                                    {:else if p.row}
+                                        <TripCard key={"pd" + p.key} what="景點" shell dragId={p.key} actions={false} row={p.row} />
+                                    {/if}
+                                </div>
+                            {/each}
+                        </div>
+                        <div class="panel pad"><ItemDetail sel={partSel} onpart={noop} onpartdelete={(kind, i) => parts[kind].splice(i, 1)} onedit={() => {}} closable={false} /></div>
                     </div>
                 </Spec>
                 <Spec name="ItemDetail" variant="phone" note="放在 BottomSheet 裡" wide>
@@ -594,7 +642,7 @@
                                 draft={demoTravelDraft}
                                 onsave={onDemoTravelSave}
                                 oncancel={() => (travelSavedNote = "已取消編輯")}
-                                onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                                onAutoCalc={() => (travelSavedNote = "觸發自動計算")}
                             />
                         {/key}
                     </div>
@@ -609,7 +657,7 @@
                                     draft={demoTravelDraft}
                                     onsave={onDemoTravelSave}
                                     oncancel={() => (travelSavedNote = "已取消編輯")}
-                                    onreset={() => (travelSavedNote = "觸發恢復自動計算")}
+                                    onAutoCalc={() => (travelSavedNote = "觸發自動計算")}
                                 />
                             {/key}
                         </div>
@@ -723,6 +771,16 @@
         border-radius: var(--radius-m);
         padding: var(--space-3);
         background: var(--bg);
+    }
+    /* 左邊是景點池，右邊是行程資訊 */
+    .part-stage {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: var(--space-3);
+        align-items: start;
+    }
+    .partslot {
+        display: grid;
     }
     /* 對話框的背景是 position: fixed；外層加 transform，讓它固定在這個框裡，不蓋住整頁 */
     .dialogframe {

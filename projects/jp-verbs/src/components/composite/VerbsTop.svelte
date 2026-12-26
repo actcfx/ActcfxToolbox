@@ -72,7 +72,7 @@
     tabs={sections.map((s, i) => ({ label: s.label, href: `#${s.id}`, on: i === 0 }))}
 >
     {#snippet leading()}
-        <IconButton icon={ic.home} label="回到首頁" href="/" />
+        <IconButton icon={ic.back} label="回到首頁" href="/" />
     {/snippet}
     {#snippet status()}
         <span class="cur" aria-live="polite">{lesson}</span>

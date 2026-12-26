@@ -3,6 +3,8 @@
         value: string;
         label: string;
         bg?: string;
+        // short 的觸發器只顯示圖示（選單裡還是文字）
+        icon?: string;
     }
 </script>
 
@@ -17,9 +19,10 @@
         value = $bindable(""),
         options,
         label,
-        placeholder = "請選擇",
+        placeholder = "",
         phone = false,
         disabled = false,
+        short = false,
         onchange,
     }: {
         value?: string;
@@ -28,6 +31,8 @@
         placeholder?: string;
         phone?: boolean;
         disabled?: boolean;
+        // short：只放得下圖示或標籤的欄位，沒有箭頭
+        short?: boolean;
         onchange?: (value: string) => void;
     } = $props();
 
@@ -174,7 +179,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="sel" class:phone class:open class:up={openUp} bind:this={rootEl} onkeydown={onKeydown}>
+<div class="sel" class:phone class:short class:open class:up={openUp} bind:this={rootEl} onkeydown={onKeydown}>
     <button
         bind:this={trigEl}
         type="button"
@@ -187,12 +192,14 @@
     >
         <span class="content">
             {#if cur?.bg}
-                <Tag label={cur.label} bg={cur.bg} size={phone ? "md" : "sm"} />
+                <Tag label={cur.label} bg={cur.bg} size={phone || short ? "md" : "sm"} />
+            {:else if short && cur?.icon}
+                <Icon d={cur.icon} size={16} label={cur.label} />
             {:else}
-                <span class="val" class:empty={!cur || !cur.value}>{cur?.label || placeholder}</span>
+                <span class="val" class:empty={!cur || !cur.value}>{(!cur?.value && placeholder) || cur?.label || "請選擇"}</span>
             {/if}
         </span>
-        <span class="chev"><Icon d={ic.chev} size={12} /></span>
+        {#if !short}<span class="chev"><Icon d={ic.chev} size={12} /></span>{/if}
     </button>
 
     {#if open}
@@ -308,6 +315,17 @@
         color: var(--ink2);
         transform: rotate(90deg);
         transition: transform calc(0.2s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .short {
+        width: auto;
+        flex: none;
+    }
+    .short .trigger {
+        width: auto;
+    }
+    .short .content {
+        flex: none;
+        color: var(--ink2);
     }
     .open .chev {
         transform: rotate(-90deg);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { designSampleDoc, docToDesignView, itemResultToDocPatch } from "../src/design/docAdapter";
 import type { ItemEditorResult } from "../src/design/itemPatch";
-import { buildDay, detailOf } from "../src/design/timeline";
+import { buildDay, detailOf, lateAfterDelay } from "../src/design/timeline";
 
 /** 範例行程加上延誤：第 1 天抵達（12:00 降落）、第 5 天出發（11:00 起飛，提前 150 分到，原本會晚 15 分） */
 function delayed({ arrive = 0, depart = 0 }) {
@@ -35,6 +35,25 @@ describe("班機延誤", () => {
     it("出發的班機：延誤比較短時，只減少晚到的時間", () => {
         const [airport] = rowsOf(delayed({ depart: 10 }), 4).slice(-2);
         expect(airport).toMatchObject({ time: "08:40", warn: "+5" });
+    });
+
+    it("儲存班機的延誤不會切換到機場那一列的顯示方式", () => {
+        const airport = (depart: number, late: Record<string, boolean>) =>
+            buildDay(delayed({ depart }).days[4], () => () => {}, { late, toggleLate: () => {} }, true).rows.at(-2)!;
+        // 沒有按過「+N」和按過「+N」：每次儲存後都維持原本的顯示
+        for (const [chosen, newTime] of [[{}, undefined], [{ "D5:flight": true }, "08:45"]] as const) {
+            let late: Record<string, boolean> = chosen;
+            for (const [minutes, time, warn] of [[10, "08:40", "+5"], [12, "08:42", "+3"], [0, "08:30", "+15"]] as const) {
+                late = lateAfterDelay(late, "D5:flight", { minutes, applied: true, flight: true });
+                const row = airport(minutes, late);
+                expect([row.time, row.warn, row.newTime]).toEqual([time, warn, newTime]);
+            }
+        }
+        // 一般行程：新加的直接套用，修改時維持目前的顯示方式，清除時還原
+        const save = (minutes: number, applied: boolean) => lateAfterDelay({ "D1:nrt": true }, "D2:ueno", { minutes, applied, flight: false });
+        expect(save(20, true)).toEqual({ "D1:nrt": true, "D2:ueno": true });
+        expect(save(40, false)["D2:ueno"]).toBe(false);
+        expect(save(0, true)["D2:ueno"]).toBe(false);
     });
 
     it("延誤很久時，延誤前就到不了的時間不會標成來不及", () => {
