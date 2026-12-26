@@ -36,7 +36,7 @@
 8. 深色模式不是反轉：用深灰、越上層越亮，鮮豔的顏色降低彩度。
 9. 要閱讀的字對比至少 4.5:1，而且要在字實際會放的每一種底色上都做到（頁面、區塊、卡片、按鈕底色、資訊列）。不只用顏色表達（同時用字或圖示）。
     - 放在 `--sec-soft`（資訊列）上的藍字用 `--sec-text`，不用 `--accent-text`（對比只有 4.18:1）。
-    - 停用狀態（透明度 0.35，沒有底色的圖示按鈕 0.2）不受 4.5:1 限制，但要搭配游標或其他提示。按鈕停用時留在原位，不隱藏。
+    - 停用狀態（透明度 0.35，沒有底色的圖示按鈕 0.2，電腦頂欄的圖示按鈕 0.28）不受 4.5:1 限制，但要搭配游標或其他提示。按鈕停用時留在原位，不隱藏。
 10. 淺色模式的陰影取自藍色色階最深的一階 `#253456`。深色模式用半透明黑色。
 11. 標籤（Tag）：淺色的底加深色的字（深色模式：低彩度的暗底加淺灰字）。字不用標籤的色相。
 
@@ -79,7 +79,7 @@
 - **對齊只用 CSS 的對齊**（grid 的 `align-self`、flex 的 `align-items`），不用 px 或 em 的位移。在 Chromium 調好的位移在 iPhone Safari 會偏。修正字體上下空隙不一樣的位移是例外（見[尺寸與間距](#4-尺寸與間距)的〈例外〉）。
 - 色塊和圖示旁的字用 `text-box: trim-both cap alphabetic`（class `.t`），讓字的框剛好是字的大小，再用 `align-items: center` 置中。
 - 優先使用[共用圖示](../packages/shared/icons.ts)。只有圖示的按鈕要提供可供螢幕報讀軟體讀取的操作名稱。
-- 圖示大小用 12px（12px 的字旁邊）、16px（小按鈕、列表內、14px 的字旁邊）、20px（一般按鈕、頂欄）或 24px（手機的分頁列）。
+- 圖示大小用 12px（12px 的字旁邊）、16px（小按鈕、列表內、14px 的字旁邊、電腦頂欄）、20px（圖示按鈕、44px 的按鈕、電腦頂欄的返回）或 24px（手機的分頁列）。
 
 ## 4. 尺寸與間距
 
@@ -94,13 +94,13 @@
 | 連續圓角 | 全部的圓角都是連續圓角（`corner-shape: superellipse(1.5)`），由 `tokens.css` 統一設定。同樣的數值看起來比較方，所以 `--radius-*` 會乘以 `--corner-scale`（1.35）；上面寫的是放大前的數值。膠囊和圓形要寫 `corner-shape: round`，單元測試會檢查。瀏覽器不支援時，使用一般的圓角和原本的數值。 |
 | 四邊的留白 | 同一層的上、下、左、右看起來要相等，從看得到的字或圖示量到邊緣。文字的行高、靠右對齊的欄位和沒有底色的圖示按鈕本身就有留白，所以數值要扣掉這些距離，例如行程列寫 `16px 16px 16px 12px`。例外：景點池的卡片左右是 12px，小字才放得下；按鈕和輸入欄依下面的高度規則。 |
 | 控制項高度 | 24px（跟著內容臨時出現的小按鈕，`--control-2xs`）、28px（小選項、篩選，`--control-xs`）、32px（小按鈕、分頁、分段控制、選項，`--control-s`）、36px（一般按鈕、輸入欄，`--control-m`）、44px（大，手機，`--control-l`） |
-| 按鈕的留白和圓角 | 依高度換算，再取 4 的倍數：左右留白約高度的 1/3，圓角約高度的 0.22。32px 和 36px 的按鈕是留白 12px、圓角 8px；44px 的按鈕是留白 16px、圓角 12px。沒有底色的按鈕（`link`、`plain`）留白比較小，避免字和旁邊的東西離太遠。 |
-| 圖示按鈕 | 32px（小，`--control-s`）、40px（一般，電腦頂欄，`--control-icon`）、44px（大，手機頂欄，`--control-l`）。圓角：32px 和 40px 用 8px（頂欄圓角 16px − 按鈕到邊緣的 8px），44px 用 12px。 |
+| 按鈕的留白和圓角 | 依高度換算，再取 4 的倍數：左右留白約高度的 1/3，圓角約高度的 0.22。32px 和 36px 的按鈕是留白 12px、圓角 8px；44px 的按鈕是留白 16px、圓角 12px。沒有底色的按鈕（`link`、`plain`）留白比較小，避免字和旁邊的東西離太遠。電腦頂欄裡有文字的按鈕都是 36px，由 `TopBar` 設定，不分 `sm` 和預設。 |
+| 圖示按鈕 | 32px（小，`--control-s`）、36px（電腦頂欄，由 `TopBar` 設定）、40px（一般，`--control-icon`）、44px（大，手機頂欄，`--control-l`）。圖示是 20px；32px 的按鈕和電腦頂欄用 16px，電腦頂欄的返回按鈕旁邊是 18px 的粗體標題，用 20px。不能按的圖示透明度是 0.2，電腦頂欄是 0.28。圓角：32px 到 40px 用 8px（頂欄圓角 16px − 按鈕到邊緣的 8px），44px 用 12px。 |
 | 標籤高度 | 16px（小）、20px（一般） |
-| 頂欄高度 | 56px（電腦）、52px（手機） |
+| 頂欄高度 | 52px（電腦）、60px（手機，`--topbar-phone`）。電腦的圖示按鈕、有文字的按鈕和分頁列都是 36px，離上下和左右邊緣 8px。分頁列的灰底和分頁一樣高，圓角都是 8px，分頁的左右留白 12px；選中的底色上下和兩端頂滿灰底，不露出灰邊；滑過選中的分頁時顏色不變，按下才變。圖示按鈕之間 4px，有文字的按鈕和前面的按鈕距離 8px。手機的圖示按鈕也離上下和左右邊緣 8px。手機的 `actions` 有自訂的操作時，離螢幕右邊 16px。 |
 | 手機分頁列 | 高 64px（`--tabbar-height`），離底部 12px（`--tabbar-gap`）。`--tabbar-clear` 是它總共佔用的高度，含 iPhone 的 Home 指示條。捲動內容底部的留白是 `calc(var(--tabbar-clear) + var(--space-10))`。 |
 | 捲軸 | 滑塊 6px，外圍共 10px，顏色用 `--sep`。圓角區塊裡會捲動的元素加上 `.inset-scroll`（[tokens.css](../packages/shared/tokens.css)）和 `use:scrollHide`（[scrollbar.ts](../packages/shared/ui/scrollbar.ts)）。平常隱藏，捲動中或滑鼠靠近捲軸時才出現，停止 0.8 秒後淡出。滑過滑塊時變深，抓住時更深。捲軸兩端留 12px，不排到圓角外面；圓角是 16px 時把 `--scroll-inset` 設成 `16px`。內容仍然捲到區塊的邊緣。 |
-| 最小觸控範圍 | 電腦 32×32px，手機 44×44px。看起來比較小的控制項，用透明的外圍補足（手機的按鈕往外多 8px，見 `tokens.css`）。 |
+| 最小觸控範圍 | 電腦 32×32px，手機 44×44px。看起來比較小的控制項，用透明的外圍補足（手機的按鈕往外多 8px，見 `tokens.css`；分頁列的分頁往上下多 4px，見 `NavBar`）。 |
 
 **例外**（都不是排版用的間距）：
 
@@ -140,10 +140,10 @@
 | 要做的事 | 元件與用法 |
 |---|---|
 | 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。跟著內容臨時出現的按鈕用 `pill`，例如交通提示的「重新計算」和「保留」；一直都在的按鈕不用 `pill`。 |
-| 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。寬度不夠時，先截斷標題。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。 |
-| 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。 |
+| 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。標題用 `text-box` 切到字的大小，和旁邊的圖示置中。寬度不夠時，先截斷標題。離開工具、回到上一層的按鈕都用 `ic.back`，不用房子圖示。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。例外是日語動詞新頁面：章節連結放在頂欄的 `tabs`。寬度 760px 以下時，頂欄沒有面板底色，第一列和手機的頂欄相同，章節連結放在第二列，對齊頁面的內容；這一列和旅攜歸手機的日期列一樣高 40px，分頁 32px，觸控範圍 48px。 |
+| 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。頂欄沒有其他操作時，`TopBar` 會自己放，不用傳 `actions`。 |
 | 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。浮動清單（搜尋結果、地圖的地點清單）用 `variant="result"`；搜尋結果再加上 `option`，外層用 `role="listbox"`。編號這類不是圖示的內容放在 `lead`。 |
-| 用圖示操作 | `IconButton` 用於工具列，`RowActions` 用於行程卡。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
+| 用圖示操作 | `IconButton` 用於工具列，滑過時出現灰底。`RowActions` 用於行程卡。卡片和列表列上的圖示按鈕都沒有灰底：滑過時圖示變深，按下時變淡。`ListRow` 的 `actions` 已經設定好；其他卡片放 `IconButton` 時，在外層加上 `.bare-ib`（[tokens.css](../packages/shared/tokens.css)）。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
 | 需要按住才執行的操作 | `HoldTarget`，用在誤按代價高的操作。 |
@@ -174,7 +174,7 @@
 - **列表上方**用 [FilterGroup](../packages/shared/components/composite/FilterGroup.svelte)。選取分類會改變可見的工具，控制項要顯示選取狀態。
 - **卡片內**用 [Tag](../packages/shared/components/base/Tag.svelte)。標籤只說明工具的分類。點選標籤所在區域會開啟工具，和點選卡片其他區域的結果相同。
 
-標籤有不同種類時，每一種用一組 FilterGroup，並加上 `showLabel` 顯示名稱，例如景點池的「分類」和「優先度」。同一組選多個時，符合其中一個就顯示；不同組要同時符合。每一組最後都有「無」，代表沒有這種標籤的地點。
+標籤有不同種類時，每一種用一組 FilterGroup，例如景點池的「分類」和「優先度」。畫面上不顯示每一組的名稱，`label` 只給螢幕報讀軟體使用。同一組選多個時，符合其中一個就顯示；不同組要同時符合。每一組最後都有「無」，代表沒有這種標籤的地點。
 
 如果需要讓卡片內的分類也能篩選，將篩選按鈕移到卡片連結外，讓兩個動作各有獨立的鍵盤焦點。
 

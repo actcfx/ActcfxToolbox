@@ -71,7 +71,8 @@
         position: relative;
         box-sizing: border-box;
         flex: none;
-        height: var(--control-m);
+        /* --btn-height：放在電腦頂欄時由頂欄設定，sm 和預設都一樣高 */
+        height: var(--btn-height, var(--control-m));
         padding: 0 var(--space-3);
         border: 0;
         display: inline-flex;
@@ -88,8 +89,7 @@
         text-decoration: none;
     }
     .sm {
-        height: var(--control-s);
-        font-size: var(--text-s);
+        height: var(--btn-height, var(--control-s));
     }
     /* 左右留白約高度的 1/3、圓角約高度的 0.22（取 4 的倍數）：sm 和預設是 12、8，lg 是 16、12 */
     .lg {

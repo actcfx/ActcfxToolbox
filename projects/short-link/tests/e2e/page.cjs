@@ -152,6 +152,10 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         const page = await open("/short-link/", options);
         await page.getByLabel("密碼").waitFor();
         await check(page, `login-${name}`);
+        if (options.isMobile) {
+            const right = await button(page, "切換主題").evaluate((el) => innerWidth - el.getBoundingClientRect().right);
+            assert.equal(right, 8, "手機頂欄的主題按鈕離螢幕 8px");
+        }
         await login(page);
         await shorten(page, `https://www.google.com/maps/dir/?api=1&origin=京都駅&destination=清水寺&travelmode=transit&note=${name}${"很長的網址".repeat(30)}`);
         await page.getByRole("button", { name: /^刪除/ }).first().click();

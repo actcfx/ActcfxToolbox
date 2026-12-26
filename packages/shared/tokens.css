@@ -171,6 +171,9 @@
     --control-icon: 40px;
     --control-l: 44px;
 
+    /* 手機的頂欄：44px 的按鈕，上下各 8px。固定在頂欄下面的內容用它計算位置（另外加上 safe-area-inset-top） */
+    --topbar-phone: 60px;
+
     /* 手機懸浮的分頁列：高度、離底部的距離，以及它總共佔掉的高度（含 iPhone 的 Home 指示條）。捲動內容底部的留白用 --tabbar-clear 計算 */
     --tabbar-height: 64px;
     --tabbar-gap: 12px;
@@ -286,6 +289,13 @@ body {
     --radius-inner: max(0px, calc(var(--nest-radius) - var(--nest-gap) * var(--corner-scale)));
     padding: var(--nest-gap);
     border-radius: var(--nest-radius);
+}
+
+/* 卡片和列表列上的 IconButton 沒有灰底：滑過時只有圖示變深，按下時變淡（和 RowActions 一樣）。加在按鈕的外層 */
+.bare-ib {
+    --ib-hover: transparent;
+    --ib-press: transparent;
+    --ib-press-op: 0.6;
 }
 
 button,
