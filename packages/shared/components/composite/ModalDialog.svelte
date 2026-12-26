@@ -90,6 +90,8 @@
         flex: 1;
         min-height: 0;
         overflow-y: auto;
+        /* 捲到底時，後面的頁面不會跟著捲動 */
+        overscroll-behavior: contain;
         /* 捲軸的軌道上下各縮 16px，不碰到對話框的圓角 */
         --scroll-inset: var(--space-4);
         padding: var(--space-1) var(--space-5) var(--space-5);
