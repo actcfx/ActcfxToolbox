@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import MapView from "../src/components/composite/MapView.svelte";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
-import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, type MapDataset, type MapStop } from "../src/design/mapData";
+import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, stackPins, type MapDataset, type MapStop } from "../src/design/mapData";
 import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
 import { buildDay } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
@@ -242,6 +242,38 @@ describe("mapData", () => {
         expect(piles.map((p) => ids(p.stops))).toEqual([["a", "b", "c"], ["side"], ["far"]]);
         const side = piles[1].layers[0].z;
         expect(piles[0].layers.map((l) => l.z > side)).toEqual([false, false, true]);
+    });
+
+    it("已經換算成像素的地點用同樣的規則分疊；放大後離得夠遠的地點會分開，點過的順序不變", () => {
+        const [base] = buildDayMapData(designSampleDoc(), 0).stops;
+        // a 和 b 在同一個位置，c 離 6px，d 離得很遠
+        const spots = { a: [0, 0], b: [0, 0], c: [6, 0], d: [90, 40] } as const;
+        const at = (scale: number, open?: string) =>
+            stackPins(
+                Object.entries(spots).map(([id, [x, y]]) => ({ stop: { ...base, id, selected: id === open, opened: id === open }, x: x * scale, y: y * scale })),
+                (s) => (s.selected ? 36 : 28),
+            );
+        const groups = (scale: number, open?: string) => at(scale, open).map((p) => ids(p.stops).join("")).join(" ");
+        expect(groups(1)).toBe("abc d");
+        expect(groups(2)).toBe("ab c d");
+        // 完全相同的位置放大多少都分不開
+        expect(groups(1000)).toBe("ab c d");
+        for (const open of Object.keys(spots)) expect(groups(2, open)).toBe(groups(2));
+
+        const turn = (scale: number, times: number) => {
+            const seen: string[] = [];
+            for (let i = 0; i < times; i++) seen.push(at(scale, seen.at(-1))[0].next.id);
+            return seen.join("");
+        };
+        expect(turn(1, 5)).toBe("abcab");
+        expect(turn(2, 3)).toBe("aba");
+
+        // 選到的在全部的圓點上面，位置是圓點的中心
+        const piles = at(2, "b");
+        const top = piles.flatMap((p) => p.layers).reduce((m, l) => (l.z > m.z ? l : m));
+        expect(top.stop.id).toBe("b");
+        expect([piles[0].x, piles[0].y]).toEqual([-18, -18]);
+        expect(stackPins([], () => 28)).toEqual([]);
     });
 
     it("看交通時目的地只是標出來，點那一疊會先打開目的地", () => {
