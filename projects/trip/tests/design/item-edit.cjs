@@ -63,7 +63,7 @@ const offline = require('./lib/offline.cjs');
         const afterDigitVal = await startInput.inputValue();
         report(
             'desktop: ASCII non-numeric typing shows digit hint',
-            digitHint === '請輸入數字' && afterDigitVal === '',
+            digitHint === '請輸入數字' && afterDigitVal === 'abc',
             JSON.stringify({ digitHint, afterDigitVal }),
         );
 
@@ -78,7 +78,7 @@ const offline = require('./lib/offline.cjs');
         const afterImeVal = await startInput.inputValue();
         report(
             'desktop: IME composition non-numeric input shows IME warning hint',
-            imeHint === '請切換為英數輸入' && afterImeVal === '',
+            imeHint === '請切換為英數輸入' && afterImeVal === 'ㄅ',
             JSON.stringify({ imeHint, afterImeVal }),
         );
 
@@ -589,9 +589,12 @@ const offline = require('./lib/offline.cjs');
         await dp.keyboard.type('1310');
         await step1.locator('textarea[aria-label="車種"]').click();
         const nextInvalidHint = (await nt1.locator('.hint').innerText()).trim();
-        const saveBlockedByInvalidNext = await dp.locator('.pane .editor button', { hasText: '儲存' }).isDisabled();
-        await nt1.locator('button[aria-label="清除下班車抵達時間"]').click();
-        await nt1.locator('input[aria-label="下班車抵達時間"]').click();
+        // 有錯的欄位：按「儲存」不會關掉表單，游標移到那個欄位
+        await dp.locator('.pane .editor button', { hasText: '儲存' }).click();
+        await dp.waitForTimeout(150);
+        const saveBlockedByInvalidNext =
+            (await dp.locator('.pane .editor h2').innerText()) === '編輯交通' &&
+            (await nt1.locator('input[aria-label="下班車抵達時間"]').evaluate((el) => el === document.activeElement));
         await dp.keyboard.type('1350');
         await nt1.locator('textarea[aria-label="下班車車種"]').fill('のぞみ');
         await nt1.locator('textarea[aria-label="下班車車次"]').fill('29 號');

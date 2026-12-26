@@ -1,8 +1,10 @@
 <script lang="ts">
     import { Button, TextField } from "@toolbox/shared/ui";
     import { ModalDialog } from "@toolbox/shared/ui/desktop";
+    import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { addMin } from "../../design/timeline";
     import { clockText } from "../../design/clock.svelte";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
 
     // 延誤的彈窗（電腦和手機都是置中的對話框）：班機和時間不固定的行程共用。只改延誤的分鐘數，不動行程的其他內容
     let {
@@ -34,7 +36,8 @@
 
     // svelte-ignore state_referenced_locally
     let value = $state(minutes ? String(minutes) : "");
-    const next = $derived(Math.max(0, Math.round(Number(value) || 0)));
+    // 輸入錯誤時，上面的時間維持原本的延誤
+    const next = $derived(minutesOk(value) ? Number(value) : minutes);
     const size = $derived(phone ? "md" : "sm");
 
     let form: HTMLFormElement | undefined = $state();
@@ -44,6 +47,7 @@
 
     function submit(e?: SubmitEvent) {
         e?.preventDefault();
+        if (!minutesOk(value)) return void focusInvalid(form);
         onsave(next);
     }
 </script>

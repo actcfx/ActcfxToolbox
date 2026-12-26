@@ -3,6 +3,7 @@
     import { ic } from "../../icons";
     import { displayDate, formatDateInput, parseDateInput, weekdayOf } from "../../ui/dateInput";
     import { highlightYaml } from "../../ui/highlight";
+    import { blankResult, cleanNumber, numberError } from "../../ui/numberInput";
     import { scrollHide } from "../../ui/scrollbar";
     import { formatTimeInput, isTimePartiallyInvalid, normalizeTime, parseTimeMin } from "../../ui/timeInput";
 
@@ -18,6 +19,8 @@
     //   type="code" 是程式碼（YAML）：等寬字體、不換行，名稱、字串、數值和註解有不同的顏色；高度是 rows 行，可以往下拉高。
     //   type="password" 不顯示內容，瀏覽器可以記住並自動填入密碼。
     //   readonly 只能看和複製：點一下選取全部的字（例如共用連結）。
+    //   時間和數字輸入錯誤時，打過的字會留著，value 就是那些字，所以表單用同一個規則檢查就知道不能儲存；
+    //     刪掉錯的字再離開，會恢復原本的值。
     //   英文非數字顯示「請輸入數字」，非英數輸入法顯示「請切換為英數輸入」。
     let {
         value = $bindable(""),
@@ -27,6 +30,8 @@
         unit = "",
         icon = "",
         phone = false,
+        keep = false,
+        textSize = "field",
         tone = "default",
         align = "left",
         clearable,
@@ -55,6 +60,11 @@
         unit?: string;
         icon?: string;
         phone?: boolean;
+        // keep：頁面上的文字原地變成欄位。所有類型的內距相同；點下去時保留原本的字並選取，清除按鈕在輸入時才出現，所以字不會移動
+        //   --field-end 是右邊留給按鈕的寬度
+        keep?: boolean;
+        // 和 keep 一起用：字的大小和原本的文字相同（body 是內文、title 是標題），框的高度不變
+        textSize?: "field" | "body" | "title";
         tone?: "default" | "accent";
         align?: "left" | "right";
         clearable?: boolean;
@@ -86,6 +96,8 @@
     let numDraft = $state("");
     let numSaved = $state("");
     let inputWarn = $state<"" | "ime" | "digit">("");
+    // 這次輸入出現過錯誤，而且還沒有改成正確的內容；timeSaved、numSaved 是最後一個正確的值
+    let sawError = false;
     let composing = false;
     // 日期正在輸入（或輸入錯誤）的文字；null 是沒有在輸入，顯示目前的值
     let dateDraft = $state<string | null>(null);
@@ -105,7 +117,8 @@
     const isAutoExpand = $derived(autogrow || wrap);
     const isMultiline = $derived(type === "textarea" || isCode || isAutoExpand);
     const isNumericField = $derived(isTime || isNumber);
-    const htmlType = $derived(isTime || isDate ? "text" : type);
+    // 數字也用 text：type="number" 有錯時讀不到打過的字，看起來和空白一樣
+    const htmlType = $derived(isTime || isDate || isNumber ? "text" : type);
     const displayValue = $derived(
         isDate ? dateText : isTime && timeEditing ? timeDraft : isNumber && numEditing ? numDraft : value,
     );
@@ -114,14 +127,16 @@
     const effectiveInputmode = $derived(inputmode ?? (isNumber || isTime || isDate ? "numeric" : undefined));
     const timeInvalid = $derived(isTime && (!timeEditing ? !normalizeTime(value, maxHour).valid : timeBlurred ? !normalizeTime(timeDraft, maxHour).valid : isTimePartiallyInvalid(activeTimeText, maxHour)));
     const dateInvalid = $derived(isDate && !dateEditing && value === "" && !!dateDraft);
-    const isInvalid = $derived(invalid || timeInvalid || dateInvalid || !!inputWarn);
+    const numRule = $derived({ min: min === undefined ? undefined : Number(min), decimal: effectiveInputmode === "decimal" || (step !== undefined && step % 1 !== 0) });
+    const numError = $derived(isNumber ? numberError(numEditing ? numDraft : value, { ...numRule, typing: numEditing }) : "");
+    const isInvalid = $derived(invalid || timeInvalid || dateInvalid || !!numError || !!inputWarn);
     const activeHint = $derived(
         inputWarn === "ime"
             ? "請切換為英數輸入"
             : inputWarn === "digit"
               ? "請輸入數字"
-              : hint
-                ? hint
+              : numError || hint
+                ? numError || hint
                 : timeInvalid
                   ? `時間須為 00:00–${maxHour}:59`
                   : dateInvalid
@@ -179,16 +194,14 @@
         };
     });
 
+    // 數字欄位只用來分辨輸入法，其他的錯誤由 numberError 判斷
     function classifyNumericWarn(raw: string, isComposing: boolean): "" | "ime" | "digit" {
-        const allowDecimal = !isTime && (effectiveInputmode === "decimal" || (step !== undefined && step % 1 !== 0));
-        const allowMinus = !isTime && (min === undefined || Number(min) < 0);
         let hasBad = false;
         let hasNonAsciiBad = false;
         for (const ch of raw) {
             if (/[0-9０-９\s]/.test(ch)) continue;
             if (isTime && (ch === ":" || ch === "：")) continue;
-            if (allowDecimal && ch === ".") continue;
-            if (allowMinus && ch === "-") continue;
+            if (isNumber && ch.charCodeAt(0) <= 0x7f) continue;
             hasBad = true;
             if (ch.charCodeAt(0) > 0x7f) hasNonAsciiBad = true;
         }
@@ -207,7 +220,7 @@
     }
 
     function onBeforeInputField(e: InputEvent & { currentTarget: HTMLInputElement }) {
-        if (!isNumericField || !e.data) return;
+        if (!isTime || !e.data) return;
         const warn = classifyNumericWarn(e.data, e.isComposing || composing);
         if (warn) {
             inputWarn = warn;
@@ -235,13 +248,8 @@
         const raw = el.value;
         const bad = !!(classifyNumericWarn(raw, true) || (e.data && classifyNumericWarn(e.data, true)));
         if (bad) inputWarn = "ime";
-        if (!isTime) {
-            if (numEditing) numDraft = raw;
-            if (!bad && raw !== "") inputWarn = "";
-            if (raw !== "") handleInput(raw);
-            return;
-        }
-        const next = formatTimeInput(raw, timeDraft, maxHour);
+        if (!isTime) return typeNumber(el, raw);
+        const next = formatTimeInput(raw, timeDraft, maxHour) || (bad ? raw : "");
         timeEditing = true;
         timeBlurred = false;
         timeDraft = next;
@@ -249,10 +257,37 @@
             el.value = next;
             el.setSelectionRange(next.length, next.length);
         }
-        if (parseTimeMin(next) !== null && !isTimePartiallyInvalid(next, maxHour)) {
-            handleInput(next);
-        }
+        reportTime(next);
         if (!bad && next !== "") inputWarn = "";
+    }
+
+    // 輸入完成有效的 HH:MM 後再通知外部更新，避免未打完前自動重算閃動。有錯時馬上通知，表單才不能儲存；正在修正時先換回原本的值
+    function reportTime(next: string) {
+        if (isTimePartiallyInvalid(next, maxHour)) {
+            sawError = true;
+            handleInput(next);
+        } else if (parseTimeMin(next) !== null) {
+            sawError = false;
+            handleInput(next);
+        } else if (!normalizeTime(value, maxHour).valid) {
+            handleInput(timeSaved);
+            timeSaved = value;
+        }
+    }
+
+    function typeNumber(el: HTMLInputElement, raw: string) {
+        const next = cleanNumber(raw);
+        if (el.value !== next) el.value = next;
+        numEditing = true;
+        numDraft = next;
+        inputWarn = classifyNumericWarn(next, false);
+        if (next !== "") {
+            sawError = numberError(next, { ...numRule, typing: true }) !== "";
+            handleInput(next);
+        } else if (numberError(value, numRule)) {
+            handleInput(numSaved);
+            numSaved = value;
+        }
     }
 
     function onInputField(e: Event & { currentTarget: HTMLInputElement }) {
@@ -267,17 +302,15 @@
             }
             return;
         }
-        if (!isTime) {
-            const raw = el.value;
-            if (numEditing) numDraft = raw;
-            if (isNumber && raw !== "" && !classifyNumericWarn(raw, composing)) {
-                inputWarn = "";
-            }
-            if (!isNumber || raw !== "") {
-                handleInput(raw);
-            }
+        if (isNumber) {
+            if (!composing) return typeNumber(el, el.value);
+            // 輸入法還沒有確定：先不改欄位裡的字
+            numEditing = true;
+            numDraft = el.value;
+            if (el.value !== "" && !numberError(el.value, numRule)) handleInput(el.value);
             return;
         }
+        if (!isTime) return handleInput(el.value);
         const raw = el.value;
         const warn = classifyNumericWarn(raw, composing);
         if (composing) {
@@ -293,7 +326,7 @@
             inputWarn = "";
         }
         const atEnd = el.selectionStart === raw.length && el.selectionEnd === raw.length;
-        const next = formatTimeInput(raw, timeDraft, maxHour);
+        const next = formatTimeInput(raw, timeDraft, maxHour) || (warn ? raw : "");
         timeEditing = true;
         timeBlurred = false;
         timeDraft = next;
@@ -301,16 +334,16 @@
             el.value = next;
             if (atEnd) el.setSelectionRange(next.length, next.length);
         }
-        // 輸入完成有效的 HH:MM 後再通知外部更新，避免未打完前自動重算閃動
-        if (parseTimeMin(next) !== null && !isTimePartiallyInvalid(next, maxHour)) {
-            handleInput(next);
-        }
+        reportTime(next);
     }
 
     function commitTimeInput(el: HTMLInputElement, fromEnter = false) {
         if (!isTime || !timeEditing) return;
         if (timeDraft.trim() === "") {
+            const next = blankResult(timeSaved, { keep, wrong: sawError });
+            sawError = false;
             timeEditing = false;
+            if (next !== timeSaved) return clear();
             timeBlurred = false;
             timeDraft = "";
             if (value !== timeSaved) {
@@ -334,7 +367,10 @@
     function commitNumberInput(el: HTMLInputElement, fromEnter = false) {
         if (!isNumber || !numEditing) return;
         if (numDraft.trim() === "") {
+            const next = blankResult(numSaved, { keep, wrong: sawError });
+            sawError = false;
             numEditing = false;
+            if (next !== numSaved) return clear();
             numDraft = "";
             if (value !== numSaved) {
                 value = numSaved;
@@ -344,7 +380,7 @@
             return;
         }
         if (!fromEnter) numEditing = false;
-        numSaved = numDraft;
+        if (!numberError(numDraft, numRule)) numSaved = numDraft;
         el.value = numDraft;
         handleChange(numDraft);
     }
@@ -399,20 +435,22 @@
             return;
         }
         if (isTime) {
-            // 聚焦時間欄先清空草稿方便直接重輸入，未輸入內容時失焦回復原本時間
-            timeSaved = value;
-            timeDraft = "";
+            // 聚焦時間欄先清空草稿方便直接重輸入，未輸入內容時失焦回復原本時間。有錯的內容不清空，才看得到要修正什麼
+            sawError = !normalizeTime(value, maxHour).valid;
+            if (!sawError) timeSaved = value;
+            timeDraft = keep || sawError ? value : "";
             timeEditing = true;
             timeBlurred = false;
             inputWarn = "";
-            return;
         }
         if (isNumber) {
-            numSaved = value;
-            numDraft = "";
+            sawError = numberError(value, numRule) !== "";
+            if (!sawError) numSaved = value;
+            numDraft = keep || sawError ? value : "";
             numEditing = true;
             inputWarn = "";
         }
+        if (keep || sawError) e.currentTarget.select();
     }
 
     function onBlurField(e: FocusEvent & { currentTarget: HTMLInputElement }) {
@@ -428,7 +466,7 @@
     }
 
     function onKeydownField(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-        if (isNumericField && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !composing && e.key.length === 1) {
+        if (isTime && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !composing && e.key.length === 1) {
             const warn = classifyNumericWarn(e.key, false);
             if (warn) inputWarn = warn;
         }
@@ -466,9 +504,23 @@
         onkeydown?.(e);
     }
 
+    // 點單位：游標放進輸入框，正在輸入時也不會離開
+    // keep：點輸入框會選取全部的字（瀏覽器預設會把游標放在點的位置，選取就不見了）；點旁邊的空白會進到輸入框，正在輸入時不會離開
+    function onPressField(e: MouseEvent & { currentTarget: HTMLElement }) {
+        const el = e.currentTarget.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+        const onUnit = !!(e.target as Element).closest(".unit");
+        if (!el || (e.target as Element).closest("button")) return;
+        // 正在輸入時點文字，還有多行的文字：由瀏覽器移動游標
+        const onText = e.target === el && (isMultiline || el === document.activeElement);
+        if (!onUnit && (!keep || onText)) return;
+        e.preventDefault();
+        el.focus();
+    }
+
     function clear() {
         if (disabled) return;
         inputWarn = "";
+        sawError = false;
         dateDraft = null;
         dateSaved = "";
         timeBlurred = false;
@@ -489,10 +541,16 @@
 </script>
 
 <div class="tf">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
         class="field"
         class:phone
+        class:keep
+        class:body={textSize === "body"}
+        class:title={textSize === "title"}
         class:time={isTime}
+        class:number={isNumber}
+        class:daytext={isTime && effectivePlaceholder.length > 5}
         class:multiline={isMultiline}
         class:autogrow={isAutoExpand}
         class:accent={tone === "accent"}
@@ -502,6 +560,7 @@
         class:date={isDate}
         class:invalid={isInvalid}
         role={type === "search" ? "search" : undefined}
+        onmousedown={onPressField}
     >
         {#if isCode}
             <!-- 上色的文字在下面，字是透明的 textarea 疊在上面；兩個一樣大，由外層一起捲動，所以不會錯開 -->
@@ -587,9 +646,6 @@
                 placeholder={effectivePlaceholder}
                 {disabled}
                 readonly={readonly || (isDate && phone)}
-                min={isDate ? undefined : min}
-                max={isDate ? undefined : max}
-                {step}
                 tabindex={isDate && phone ? -1 : undefined}
                 aria-hidden={isDate && phone ? "true" : undefined}
                 inputmode={effectiveInputmode}
@@ -684,6 +740,10 @@
         padding: 0 var(--space-2);
         gap: var(--space-1);
     }
+    /* 自動計算的時間是隔天（11:00 隔天）：keep 的內距比較寬，手機的三欄要小一號才放得下 */
+    .keep.phone.daytext input::placeholder {
+        font-size: var(--text-s);
+    }
     .field.multiline {
         height: auto;
         align-items: stretch;
@@ -696,6 +756,40 @@
     }
     .field.phone.autogrow {
         padding: 0 var(--space-3);
+    }
+    .field.keep {
+        --pad: var(--space-2);
+        --line: var(--line-s);
+        --box: var(--control-m);
+    }
+    .field.keep,
+    .field.keep.phone.time,
+    .field.keep.phone.autogrow {
+        padding: 0 var(--field-end, var(--pad)) 0 var(--pad);
+        gap: var(--space-1);
+    }
+    .field.keep.phone {
+        --pad: var(--space-3);
+        --line: var(--line-m);
+        --box: var(--control-l);
+    }
+    .field.keep.body {
+        font-size: var(--text-m);
+        --line: var(--line-m);
+    }
+    .field.keep.title {
+        font-size: var(--text-h3);
+        --line: var(--line-h3);
+    }
+    .field.keep.title.phone {
+        font-size: var(--text-h2);
+        --line: var(--line-h2);
+    }
+    .keep:not(:focus-within) .clearwrap {
+        display: none;
+    }
+    .keep input {
+        text-overflow: ellipsis;
     }
     @media (hover: hover) {
         .field:not(.disabled):not(.invalid):hover {
@@ -810,6 +904,15 @@
         padding: var(--space-2) 0;
         line-height: var(--line-m);
     }
+    /* 上下的留白和單行的欄位相同，所以一行字的時候高度一樣 */
+    .field.keep textarea {
+        padding: calc((var(--box) - var(--line)) / 2) 0;
+        font-size: inherit;
+        line-height: var(--line);
+    }
+    .field.title textarea {
+        font-weight: var(--bold);
+    }
     /* 程式碼 */
     .code {
         --code-line: var(--line-s);
@@ -896,17 +999,8 @@
         text-align: right;
     }
     .time input,
-    input[type="number"] {
+    .number input {
         font-variant-numeric: tabular-nums;
-    }
-    input[type="number"] {
-        -moz-appearance: textfield;
-        appearance: textfield;
-    }
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button {
-        -webkit-appearance: none;
-        margin: 0;
     }
     input[type="search"]::-webkit-search-decoration,
     input[type="search"]::-webkit-search-cancel-button {
@@ -962,6 +1056,10 @@
         line-height: inherit;
         color: var(--ink2);
         user-select: none;
+        cursor: text;
+    }
+    .disabled .unit {
+        cursor: inherit;
     }
     .invalid .unit {
         color: var(--warn);

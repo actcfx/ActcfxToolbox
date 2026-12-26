@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { type Snippet } from "svelte";
+    import { tick, type Snippet } from "svelte";
     import { springTo, tracker } from "../../ui/spring";
     import { SHEET_IN_MS, SHEET_OUT_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
 
@@ -21,6 +21,7 @@
     let bodyPulling = false;
     let closeVel = 0;
     let closeDragged = false;
+    let leaving = false;
     let dragStartPull = 0;
     let dragFrame = 0;
     let pendingPull: number | null = null;
@@ -96,6 +97,7 @@
         const fromTr = mounted ? readTr(node) : null;
         const fromOp = mounted ? readOp(node) : 0;
         mounted = true;
+        leaving = false;
         grabbed = false;
         pull = fromTr ? readY(node) : 0;
         closeVel = 0;
@@ -237,6 +239,14 @@
             if (scrim) scrim.style.opacity = curOp < 1 ? String(curOp) : "";
         }
         onclose();
+        // 外層沒有關閉（例如內容有錯，要留在編輯）：回到打開的位置
+        void tick().then(() => {
+            if (leaving || !sheet) return;
+            closeVel = 0;
+            closeDragged = grabbed = false;
+            sheet.style.opacity = "";
+            go(0, 0);
+        });
     }
     function readSheetOut() {
         const to = readHeight();
@@ -398,6 +408,7 @@
     in:enterSheet|global
     out:sheetOut|global={readSheetOut}
     onintroend={settleOpen}
+    onoutrostart={() => (leaving = true)}
 >
     <div class="handle" aria-hidden="true" bind:this={handle} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><span></span></div>
     <div class="body" bind:this={body}>{@render children()}</div>
