@@ -105,6 +105,13 @@ days:
         ["新宿中央公園", "東京都新宿區西新宿 2 丁目 11"],
         ["新宿站", ""],
     ];
+    let lessonSel = $state("第4課");
+    const demoLessons = [
+        ["第4課", "働く、休む（休憩）、終わる、起きる、寝る"],
+        ["第5課", "行く、帰る、来る"],
+        ["第14課", "手伝う、急ぐ、消す、電気を点ける、話す、待つ、持つ、呼ぶ、曲がる、取る、雨が降る、開ける、閉める、見せる、止める、始める"],
+        ["第15課", "使う、置く、立つ、座る、住む、作る、売る、知る、思い出す"],
+    ];
     let rowAsk = $state(false);
     const catOpts = [
         { value: "", label: "無" },
@@ -635,6 +642,15 @@ days:
                             </div>
                         </div>
                     </Spec>
+                    <Spec name="ListRow" variant={'variant="card"'} note="多欄排列，例如課次總覽" wide>
+                        <div class="framebg demo">
+                            <div class="lessons" lang="ja">
+                                {#each demoLessons as [name, verbs] (name)}
+                                    <ListRow variant="card" title={name} sub={verbs} selected={lessonSel === name} onclick={() => (lessonSel = name)} />
+                                {/each}
+                            </div>
+                        </div>
+                    </Spec>
                     <Spec name="ListRow" variant="phone" wide><div class="phone frame short padpanel stack">{@render trips(true)}{@render settings()}</div></Spec>
                 </div>
             </section>
@@ -1104,6 +1120,13 @@ days:
         gap: var(--space-row);
         background: var(--card);
         box-shadow: var(--pop-shadow);
+    }
+    /* 卡片示範：最多兩欄，框太窄時改成一欄 */
+    .lessons {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(max(160px, (100% - var(--space-2)) / 2), 100%), 1fr));
+        gap: var(--space-2);
     }
     .num {
         flex: none;
