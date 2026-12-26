@@ -20,6 +20,7 @@
         showActions = true,
         canDelete = true,
         dragId,
+        landId,
         shell = false,
         gap = 0,
         cover = "var(--bg)",
@@ -45,6 +46,8 @@
         showActions?: boolean;
         canDelete?: boolean;
         dragId?: string;
+        // 不能拖、但可以放下新卡片的列表（行程資訊的子行程、備案）：放下的動畫用它找到新的卡片
+        landId?: string;
         shell?: boolean;
         gap?: number;
         // 手機：卡片的底色（蓋住列和列之間的空隙）
@@ -94,7 +97,7 @@
         </SwipeRow>
     </div>
 {:else}
-    <div class="card desk" class:shell class:clickedit={clickEdit} data-drag-id={dragId} style:gap="{gap}px">
+    <div class="card desk" class:shell class:clickedit={clickEdit} data-drag-id={dragId} data-land-id={landId} style:gap="{gap}px">
         {@render inner()}
     </div>
 {/if}
@@ -215,7 +218,7 @@
         --edit-op: 0.6;
     }
     /* 編輯和刪除：放安全區的那一層（TimelineRow 的 .act）和裡面的按鈕，
-       只有滑鼠在這張卡片上面（或用鍵盤選到）才出現；不然右邊的字會被安全區的底色蓋住 */
+       只有滑鼠在這張卡片上面（或用鍵盤選到）才出現，拖動中不出現；不然右邊的字會被安全區的底色蓋住 */
     .cact {
         display: flex;
     }
@@ -226,7 +229,7 @@
         opacity: 1;
     }
     @media (hover: hover) {
-        .card:hover :global(.act) {
+        :global(html:not([data-dragging])) .card:hover :global(.act) {
             opacity: 1;
         }
     }

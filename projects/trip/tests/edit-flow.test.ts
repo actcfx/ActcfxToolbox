@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditPanel } from "../src/design/editFlow.svelte";
+import { render } from "svelte/server";
+import TravelEditor from "../src/components/composite/TravelEditor.svelte";
+import { schemaTravelToDesign } from "../src/design/docAdapter";
 import type { ItemEditorResult } from "../src/design/itemPatch";
+import { travelToDraft } from "../src/design/travelPatch";
+import type { Travel } from "../src/lib/schema";
 
 let order: typeof import("../src/design/order.svelte");
 let edit: ReturnType<typeof import("../src/design/editFlow.svelte").createEditFlow>;
@@ -132,7 +137,7 @@ describe.each([
         expect(panel.item).toBe("");
     });
 
-    it("交通：儲存、自動計算、恢復自動計算和取消", () => {
+    it("交通：儲存、自動計算和取消", () => {
         const travel = () => order.rawTripDoc()!.days[0].items.find((x) => x.id === "skytree")?.travel;
         const ref = { di: 0, id: "skytree" };
         panel.item = "sensoji";
@@ -143,12 +148,14 @@ describe.each([
         expect(travel()).toMatchObject({ mode: "walk", minutes: 25, pinned: true });
         expect(panel.travel).toEqual(ref);
         edit.openTravelEdit(0, "skytree", false);
-        edit.resetTravelEdit();
+        edit.autoCalcTravelEdit("步行");
+        expect(travel()?.mode).toBe("walk");
         expect(travel()?.pinned).toBeFalsy();
         expect(panel.travel).toBeNull();
         edit.openTravelEdit(0, "skytree");
         edit.autoCalcTravelEdit("開車");
         expect(travel()?.mode).toBe("drive");
+        expect(panel.travel).toEqual(ref);
         edit.openTravelEdit(0, "skytree", false);
         edit.cancelEdit();
         expect(panel.travel).toBeNull();
@@ -182,4 +189,27 @@ describe.each([
         edit.close();
         expect(edit.target).toBeNull();
     });
+});
+
+describe("交通編輯畫面的「自動計算」按鈕", () => {
+    /** 打開手動設定的交通，回傳選到的交通方式、「自動計算」按鈕的數量，以及有沒有放按鈕的區域 */
+    const open = (mode: Travel["mode"]) => {
+        const { info, meta } = schemaTravelToDesign({ mode, minutes: 20, pinned: true });
+        const draft = travelToDraft("A", "B", info, true, "", meta);
+        const { body } = render(TravelEditor, { props: { draft, onsave() {}, oncancel() {}, onAutoCalc() {} } });
+        expect(body).not.toContain("<a ");
+        const text = body.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "|");
+        return [draft.mode, text.match(/\|\s*自動計算\s*\|/g)?.length ?? 0, /class="footer/.test(body)];
+    };
+
+    it.each([
+        ["walk", "步行"],
+        ["transit", "大眾運輸"],
+        ["drive", "開車"],
+        // 沒有自己的選項，顯示成大眾運輸
+        ["bicycle", "大眾運輸"],
+        ["other", "大眾運輸"],
+    ] as const)("手動設定的 %s 只有一個按鈕", (mode, shown) => expect(open(mode)).toEqual([shown, 1, true]));
+
+    it("飛機沒有按鈕，也不留下空的區域", () => expect(open("flight")).toEqual(["飛機", 0, false]));
 });

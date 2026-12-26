@@ -4,12 +4,12 @@ import type { Day, Detail } from "../types";
 import type { Row } from "../timeline";
 import { docToDesignView } from "../docAdapter";
 import { session } from "./base.svelte";
-import { travelCache, travelPending } from "./travelSync.svelte";
+import { travelCache, travelModes, travelPending } from "./travelSync.svelte";
 
 const designView = $derived.by(() => {
     const data = session.store?.data;
     if (!data) return null;
-    return docToDesignView(data, { travelCache, travelPending });
+    return docToDesignView(data, { travelCache, travelPending, travelModes });
 });
 
 export const tripInfo = () => designView?.trip ?? { title: "東京五日遊", range: "" };

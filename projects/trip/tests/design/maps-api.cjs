@@ -360,7 +360,7 @@ const openTrip = require('./lib/open.cjs');
         await page.waitForTimeout(200);
         await page.locator('.pane .editor .seg button', { hasText: '步行' }).click();
         await page.waitForTimeout(150);
-        const walkAutoBtn = page.locator('.pane .editor button', { hasText: '依「步行」自動計算' });
+        const walkAutoBtn = page.locator('.pane .editor button', { hasText: '自動計算' });
         const walkBtnVisible = await walkAutoBtn.isVisible();
         await walkAutoBtn.click();
         await page.waitForTimeout(550);
@@ -374,7 +374,7 @@ const openTrip = require('./lib/open.cjs');
         await page.waitForTimeout(200);
         await page.locator('.pane .editor .seg button', { hasText: '大眾運輸' }).click();
         await page.waitForTimeout(150);
-        await page.locator('.pane .editor button', { hasText: '依「大眾運輸」自動計算' }).click();
+        await page.locator('.pane .editor button', { hasText: '自動計算' }).click();
         await page.waitForTimeout(550);
         const transitTravelText = (await meijiRow.locator('.travel').innerText()).trim();
         const transitDetailReimported = (await page.locator('.pane .detail').innerText()).includes('東京メトロ半藏門線');
@@ -419,33 +419,40 @@ const openTrip = require('./lib/open.cjs');
             JSON.stringify({ addrCall, addrRowText }),
         );
 
-        // 6b. NAVITIME 來源標註與一鍵開啟 Google 地圖路線連結（TravelDetail 與 TravelEditor）
+        // 6b. NAVITIME 來源標註；地圖上的「路線」打開這一段路，交通詳細資訊和編輯畫面沒有另外的地圖連結
         const daikanRow = page.locator('.col .block', { hasText: '代官山咖啡館' }).first();
         await daikanRow.locator('.travel.can').click();
         await page.waitForTimeout(300);
         const navDetailText = await page.locator('.pane .detail').innerText();
-        const navDetailHref = (await page.locator('.pane .detail a', { hasText: '在 Google 地圖查看路線' }).getAttribute('href')) || '';
+        const legNav = page.locator('.pane .map .nav a');
+        const navDetailHref = (await legNav.getAttribute('href')) || '';
+        const navDetailLabel = (await legNav.innerText()).trim();
+        const navDetailLinks = await page.locator('.pane .detail a').count();
         await page.locator('.pane .detail [aria-label="編輯交通"]').click();
         await page.waitForTimeout(200);
         const navEditorText = await page.locator('.pane .editor').innerText();
-        const navEditorHref = (await page.locator('.pane .editor a', { hasText: '在 Google 地圖查看路線' }).getAttribute('href')) || '';
+        const navEditorLinks = await page.locator('.pane .editor a').count();
         report(
-            'maps: NAVITIME source note and Google Maps directions link render in TravelDetail and TravelEditor',
+            'maps: NAVITIME source note renders, and the map opens the route of this leg',
             navDetailText.includes('NAVITIME 平均時間估算（不含時刻表與公車）') &&
                 navDetailHref.startsWith('https://www.google.com/maps/dir/?api=1') &&
+                navDetailLabel === '路線' &&
+                navDetailHref.includes('origin=') &&
+                !navDetailHref.includes('waypoints=') &&
+                navDetailLinks === 0 &&
                 navEditorText.includes('NAVITIME 平均時間估算（不含時刻表與公車）') &&
-                navEditorHref.startsWith('https://www.google.com/maps/dir/?api=1'),
-            JSON.stringify({ navDetailHref, navEditorHref }),
+                navEditorLinks === 0,
+            JSON.stringify({ navDetailLabel, navDetailHref, navDetailLinks, navEditorLinks }),
         );
 
-        // 6c. 切換開車觸發 404 → 不補假估算，顯示「？」與原因及 Google 地圖連結
+        // 6c. 切換開車觸發 404 → 不補假估算，顯示「？」與原因，「路線」仍然打開這一段路
         await page.locator('.pane .editor .seg button', { hasText: '開車' }).click();
         await page.waitForTimeout(150);
-        await page.locator('.pane .editor button', { hasText: '依「開車」自動計算' }).click();
+        await page.locator('.pane .editor button', { hasText: '自動計算' }).click();
         await page.waitForTimeout(550);
         const daikanTravelAfter404 = (await daikanRow.locator('.travel').innerText()).trim();
         const estDetailText = await page.locator('.pane .detail').innerText();
-        const estDetailHref = (await page.locator('.pane .detail a', { hasText: '在 Google 地圖查看路線' }).getAttribute('href')) || '';
+        const estDetailHref = (await legNav.getAttribute('href')) || '';
         report(
             'maps: 404 route displays ？ with failure reason and Google Maps link without fake estimates',
             daikanTravelAfter404.includes('？') &&

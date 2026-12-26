@@ -10,7 +10,7 @@
 - 畫面資料由 `src/design/docAdapter.ts` 從儲存的資料轉換，型別在 [types.ts](../src/design/types.ts)。時間長度（停留、排隊、提前到、交通）都存成分鐘數，顯示時才用 `durText`、`travelText` 轉成文字，不從文字反推數字。範例行程的畫面內容記錄在 `tests/view-format.test.ts` 的 snapshot；畫面內容真的要改時，用 `npm test -w @toolbox/trip -- -u` 更新。
 - 行程狀態在 [src/design/state/](../src/design/state/)，畫面元件統一從 `src/design/order.svelte.ts` 引入。引用方向只能由上往下，上面的檔案不引用下面的檔案：
     - `base.svelte.ts`：目前打開的行程，以及讀寫 Yjs 文件的小工具。
-    - `travelSync.svelte.ts`：查詢交通時間、快取和寫回結果。
+    - `travelSync.svelte.ts`：查詢交通時間、快取和寫回結果。也記住每一段路上次用的交通方式（先看同一天，再看其他天），地點移走再移回來時沿用；只在旅程打開的期間有效，不存進行程。查詢失敗的結果只寫進行程，不留在快取。
     - `view.svelte.ts`：給畫面讀取的資料。
     - `session.ts`：首頁和旅程的切換、建立、移除、共用、快照和復原。
     - `expenses.ts`、`places.ts`：分帳、地點搜尋。

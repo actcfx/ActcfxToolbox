@@ -72,6 +72,18 @@
 
 全站使用 [M PLUS 2](https://fonts.google.com/specimen/M+PLUS+2)（套件 `@fontsource-variable/m-plus-2`，字型檔跟著網站一起部署，不連 Google）。字型檔依字元範圍切成很多小檔，瀏覽器只下載頁面用到的部分。M PLUS 2 沒有的字（例如「值」「啟」「夠」「查」）會改用後面列的系統字體。
 
+入口網站也在 `/fonts/` 提供字型檔，之後全站會改用這裡的檔案。內容由 [packages/shared/fonts/index.mjs](../packages/shared/fonts/index.mjs) 產生：
+
+- `mplus.css` 是 M PLUS 2。`line.css` 的數字和英文用 M PLUS 2，中文用 Toolbox Sans TC，其他用 LINE Seed JP。
+- `files/` 的檔名包含內容的 hash，在 `public/_headers` 設定快取一年。
+- `OFL-*.txt` 是三個字體的授權。
+
+Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留原本的名稱而改名，檔案在 `packages/shared/fonts/toolbox-sans-tc/`。建置時不會重新產生。更新字體時：
+
+1. 修改 [scripts/fonts/slice.py](../scripts/fonts/slice.py) 的版本和 integrity，執行 `uv run scripts/fonts/slice.py`（需要 [uv](https://docs.astral.sh/uv/)，約 2 分鐘）。
+2. 執行 `uv run scripts/fonts/slice.py --check`，比較切片和來源的字元、字形、寬度和名稱。
+3. 執行 `node tests/fonts.cjs`，檢查介面的字有沒有缺少。建置後用 `node tests/fonts.cjs dist` 檢查輸出的檔案。
+
 ## 網站圖示與連結預覽
 
 - 修改圖示原始檔後，執行 `npm run icons` 重新產生 `public/` 內的圖示。
@@ -203,10 +215,11 @@
 
 ```
 src/pages/index.astro、404.astro  入口網站的首頁、404
+src/pages/fonts/               輸出全站的字型檔（/fonts/）
 src/layouts/Site.astro         入口網站的版型
 src/styles/home.css            入口網站的樣式
 src/components/composite/      入口網站的元件：首頁卡片、共用元件總覽
-public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖
+public/                        原封不動複製的檔案：網站圖示、site.webmanifest、og/ 預覽圖、_headers（Cloudflare 的快取設定）
 projects/<slug>/               各專案（建置成 dist/<slug>/）
 projects/<slug>/project.json   首頁卡片資訊
 projects/<slug>/docs/usage.md  專案的說明
@@ -215,6 +228,7 @@ projects/trip/plugin/          旅攜歸的 Claude Code plugin（MCP 連線設�
 .claude-plugin/marketplace.json  列出這個 repo 的 Claude Code plugin
 packages/shared/                    共用套件 @toolbox/shared：PageMeta.astro、site.json、版本號計算模組與 dev/ 工具
 packages/shared/components/         共用元件：base/ 基礎元件、composite/ 組合元件（從 ui/index.ts 匯出）
+packages/shared/fonts/              字型檔和 @font-face（見「字體」）
 .github/workflows/release-tag.yml 推上 main、alpha、beta 時自動建立並推送 Git tag 的 GitHub Actions 設定
 .worktreeinclude               Claude Code 建立 worktree 時要複製的檔案
 version.json                        版本號基準紀錄（記錄目前大版本與預發布次數，配合 Git tag 與 Cloudflare shallow clone）
@@ -227,6 +241,7 @@ scripts/dev.mjs                開全部開發伺服器
 scripts/new.mjs                建立新專案
 scripts/icons.mjs              產生分頁與主畫面圖示
 scripts/og.mjs                 截取連結預覽圖
+scripts/fonts/slice.py         把 LINE Seed TW 切成小檔（手動執行）
 scripts/version.mjs            顯示目前分支的版本號推算明細
 scripts/release.mjs            更新 version.json、建立版本 commit 與 Git tag
 worker/index.js                後端 API 的入口（依 /<slug>/api 分派到各專案）

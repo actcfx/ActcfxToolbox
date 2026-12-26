@@ -58,6 +58,12 @@ export function retargetDrag() {
 // 提示（晚到或重複提示）、要藏起來的卡片（被拖的那一張；藏起來但要留在頁面上，手機的觸控事件還要送到它）。null 是拿掉
 export type Slot = { index: number; height: number; mode: "sort" | "add"; label: string; hide: string } | null;
 const slotFns = new WeakMap<HTMLElement, (s: Slot) => void>();
+// 只能放進來的列表（裡面的卡片不能拖，例如行程資訊的子行程、備案）：<div use:dropList={slot}>；沒有給 slot 就不能放
+export function dropList(node: HTMLElement, slot?: (s: Slot) => void) {
+    const set = (fn?: (s: Slot) => void) => (fn ? slotFns.set(node, fn) : slotFns.delete(node));
+    set(slot);
+    return { update: set, destroy: () => set() };
+}
 type Opts = { onMove: (id: string, to: number) => void; transfer?: Transfer; slot: (s: Slot) => void; disabled?: boolean };
 
 const HOLD = 450;

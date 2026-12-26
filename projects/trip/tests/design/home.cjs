@@ -39,14 +39,33 @@ const offline = require('./lib/offline.cjs');
 
         // 第一次使用
         await p.goto(url);
-        await button('建立東京範例').waitFor();
+        await button('範例').waitFor();
         await p.waitForTimeout(500);
         report(`${kind}: first visit shows the empty home page and creates nothing`, (await atHome()) && (await p.evaluate(() => JSON.parse(localStorage.getItem('trip-list') || '[]').length)) === 0);
         report(`${kind}: home link goes to the toolbox`, (await p.locator('.home a[aria-label="回到工具箱首頁"]').getAttribute('href')) === '/');
+        const empty = await p.locator('.home .empty').evaluate((el) => {
+            const buttons = [...el.querySelectorAll('button')];
+            const style = getComputedStyle(el);
+            const main = el.closest('main').getBoundingClientRect();
+            const h2 = el.querySelector('h2').getBoundingClientRect();
+            const last = buttons.at(-1).getBoundingClientRect();
+            return {
+                labels: buttons.map((b) => b.textContent.trim()),
+                lefts: buttons.map((b) => b.getBoundingClientRect().left),
+                tops: buttons.map((b) => b.getBoundingClientRect().top),
+                background: style.backgroundColor,
+                shadow: style.boxShadow,
+                offset: (h2.top + last.bottom) / 2 - (main.top + main.bottom) / 2,
+            };
+        });
+        const emptyInfo = JSON.stringify(empty);
+        report(`${kind}: 範例 is on the left and 建立 is on the right`, empty.labels.join() === '範例,建立' && empty.lefts[0] < empty.lefts[1] && empty.tops[0] === empty.tops[1], emptyInfo);
+        report(`${kind}: the empty state has no card`, empty.background === 'rgba(0, 0, 0, 0)' && empty.shadow === 'none', emptyInfo);
+        report(`${kind}: the empty state is in the middle of the page`, Math.abs(empty.offset) <= 8, emptyInfo);
         await shot('empty');
 
         // 範例
-        await button('建立東京範例').click();
+        await button('範例').click();
         await opened();
         const first = await hash();
         report(`${kind}: creating the sample opens it with its own address`, (await title()).includes('東京五日遊') && /^#\/t\/local_/.test(first), first);
@@ -54,6 +73,30 @@ const offline = require('./lib/offline.cjs');
         await p.locator('header h1:visible').first().waitFor();
         await p.waitForTimeout(700);
         report(`${kind}: reload stays in the trip`, (await title()).includes('東京五日遊') && (await hash()) === first);
+        if (kind === 'phone') {
+            // 手機的頂欄：只有同步點，沒有頭像，也不能點；390px 寬時旅程名稱完整顯示
+            await p.setViewportSize({ width: 390, height: 874 });
+            await p.waitForTimeout(300);
+            const bar = await p.locator('header.bar:visible').evaluate((el) => {
+                const dots = [...el.querySelectorAll('.dot')];
+                const h1 = el.querySelector('h1');
+                return {
+                    dots: dots.length,
+                    visible: dots.every((d) => d.getBoundingClientRect().width > 0),
+                    label: dots[0]?.getAttribute('aria-label') || '',
+                    clickable: dots.some((d) => d.closest('button')),
+                    avatars: el.querySelectorAll('.avatar').length,
+                    title: h1.textContent.trim(),
+                    scrollWidth: h1.scrollWidth,
+                    clientWidth: h1.clientWidth,
+                };
+            });
+            const info = JSON.stringify(bar);
+            report('phone: the top bar shows only the sync dot, without avatars', bar.dots === 1 && bar.visible && bar.label !== '' && !bar.clickable && bar.avatars === 0, info);
+            report('phone: the trip title is not cut off at 390px', bar.title === '東京五日遊' && bar.scrollWidth <= bar.clientWidth, info);
+            await p.setViewportSize(options.viewport);
+            await p.waitForTimeout(300);
+        }
         await back();
         report(`${kind}: the back button goes to the home page`, (await atHome()) && (await rows()).length === 1);
 
@@ -63,7 +106,7 @@ const offline = require('./lib/offline.cjs');
         await p.waitForTimeout(500);
         await shot('form');
         await popup.locator('input[aria-label="旅程名稱"]').fill('大阪三日');
-        await popup.locator('button', { hasText: '建立空白旅程' }).click();
+        await popup.locator('button', { hasText: /^\s*建立\s*$/ }).click();
         await opened();
         const second = await hash();
         report(`${kind}: creating a blank trip opens it and closes the form`, (await title()).includes('大阪三日') && second !== first && (await popup.count()) === 0);
