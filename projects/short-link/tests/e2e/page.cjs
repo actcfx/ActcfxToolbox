@@ -32,7 +32,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isM
         if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
     };
     const login = async (page) => {
-        await page.getByLabel("密碼").fill(PASSWORD);
+        await page.getByLabel("密碼", { exact: true }).fill(PASSWORD);
         await page.keyboard.press("Enter");
         await page.getByLabel("網址", { exact: true }).waitFor();
     };
@@ -104,7 +104,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isM
 
     const links = async () => {
         const page = await open("/short-link/");
-        await page.getByLabel("密碼").fill("wrong");
+        await page.getByLabel("密碼", { exact: true }).fill("wrong");
         await button(page, "登入").click();
         await page.getByText("密碼錯誤").waitFor();
         await check(page, "login-pc");
@@ -206,7 +206,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isM
 
     const layout = async (name, options) => {
         const page = await open("/short-link/", options);
-        await page.getByLabel("密碼").waitFor();
+        await page.getByLabel("密碼", { exact: true }).waitFor();
         await check(page, `login-${name}`);
         if (options.isMobile) {
             const right = await button(page, "切換主題").evaluate((el) => innerWidth - el.getBoundingClientRect().right);
@@ -243,7 +243,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isM
         await page.locator("astro-island[ssr]").first().waitFor({ state: "detached" });
         const card = page.locator(".card").last();
         const height = () => card.evaluate((el) => el.offsetHeight);
-        const field = card.getByLabel("密碼");
+        const field = card.getByLabel("密碼", { exact: true });
         assert.match(await card.innerText(), /短網址[^]*尚未開放/, "排在最後");
         assert.equal(await card.locator("a").count(), 0);
         await check(page, `home-closed-${name}`);

@@ -23,4 +23,4 @@
     | 分享題目的大小和保留時間 | 100 KB、1 年（再分享相同的題目會重新計算） |
 
 - 短網址會保留到刪除為止。刪除後馬上失效，不能復原。
-- 測試：`npm test -w @toolbox/short-link`（單元測試，vitest）。後端測試是 `projects/short-link/tests/e2e/api.mjs`，瀏覽器測試是 `projects/short-link/tests/e2e/page.cjs`（包括分享題目和首頁的卡片），執行的方法寫在檔案開頭。
+- 測試：`npm test -w @toolbox/short-link`（單元測試，vitest）。後端測試是 `projects/short-link/tests/e2e/api.mjs`，瀏覽器測試是 `projects/short-link/tests/e2e/page.cjs`（包括分享題目和首頁的卡片）和 `projects/short-link/tests/e2e/password.cjs`（顯示密碼的按鈕），執行的方法寫在檔案開頭。
