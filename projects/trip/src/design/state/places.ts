@@ -14,6 +14,7 @@ import type {
     Item as SchemaItem,
     Place as SchemaPlace,
     Tip as SchemaTip,
+    TripDoc,
 } from "../../lib/schema";
 import type { ResolvedPlaceData } from "../itemPatch";
 import { ensureRoom, nextId, session } from "./base.svelte";
@@ -111,4 +112,10 @@ export function placeNameOfRawItem(it: SchemaItem | undefined, places: Map<strin
     if (!it) return "";
     if (it.place && places.has(it.place)) return places.get(it.place)!.name;
     return (it.title || "").replace(/^(入住|退房) /, "") || it.id;
+}
+
+/** 行程的子行程和備案；複製出來的行程自己沒有時，用來源的 */
+export function partRowsOf(doc: TripDoc, it: SchemaItem): Pick<SchemaItem, "subs" | "backups"> {
+    const origin = it.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === it.origin) : undefined;
+    return { subs: it.subs ?? origin?.subs, backups: it.backups ?? origin?.backups };
 }

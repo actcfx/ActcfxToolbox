@@ -690,7 +690,7 @@
                                 </span>
                             </div>
                         {/if}
-                        <div class="expright">
+                        <div class="expright bare-ib">
                             <span class="expamt">{formatMoney(expenseTotal(e), e.currency)}</span>
                             {#if !readonly}
                                 <IconButton

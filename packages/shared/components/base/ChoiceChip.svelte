@@ -5,17 +5,20 @@
         on = false,
         size = "md",
         tone = "default",
+        touch = false,
         onclick,
     }: {
         label: string;
         on?: boolean;
         size?: "sm" | "md";
         tone?: "default" | "accent";
+        // 和欄位排在同一列時：外觀不變，點擊範圍的高度是 44px
+        touch?: boolean;
         onclick?: () => void;
     } = $props();
 </script>
 
-<button type="button" class="chip" class:on class:sm={size === "sm"} class:accent={tone === "accent"} aria-pressed={on} {onclick}><span class="w" data-text={label}><span class="t">{label}</span></span></button>
+<button type="button" class="chip" class:on class:sm={size === "sm"} class:accent={tone === "accent"} class:touch aria-pressed={on} {onclick}><span class="w" data-text={label}><span class="t">{label}</span></span></button>
 
 <style>
     /* 字變粗時寬度不變：先用看不見的粗體字撐出寬度（::after，高 0），切換時按鈕不會變寬、後面的選項不會移動，
@@ -55,6 +58,18 @@
         height: var(--control-xs);
         padding: 0 var(--space-2);
         font-size: var(--text-xs);
+    }
+    .touch {
+        position: relative;
+    }
+    .touch::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: var(--control-l);
+        transform: translateY(-50%);
     }
     .on {
         background: var(--chip-on);

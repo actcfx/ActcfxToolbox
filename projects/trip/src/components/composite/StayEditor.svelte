@@ -6,6 +6,7 @@
     import { stayWarnings } from "../../lib/stays";
     import { remindTag, tipTag } from "../../design/tags";
     import type { NoteKind } from "../../design/itemPatch";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
     import {
         stayDateOptions,
         type StayDayOption,
@@ -44,6 +45,7 @@
     let luggageBefore = $state(draft.luggageBefore);
     let luggageAfter = $state(draft.luggageAfter);
     let triedSave = $state(false);
+    let root: HTMLDivElement | undefined = $state();
 
     let rowUid = 0;
     type InfoRow = { _id: number; k: string; v: string };
@@ -69,9 +71,8 @@
     const plannedInValid = $derived(!plannedCheckIn || (parseTimeMin(plannedCheckIn) !== null && normalizeTime(plannedCheckIn).valid));
     const plannedOutValid = $derived(!plannedCheckOut || (parseTimeMin(plannedCheckOut) !== null && normalizeTime(plannedCheckOut).valid));
     const nameInvalid = $derived(triedSave && !name.trim());
-    const canSave = $derived(
-        !!name.trim() && datesValid && checkInTimeValid && checkOutTimeValid && plannedInValid && plannedOutValid,
-    );
+    const timesValid = $derived(checkInTimeValid && checkOutTimeValid && plannedInValid && plannedOutValid);
+    const canSave = $derived(!!name.trim() && datesValid && timesValid);
 
     const warnings = $derived(
         stayWarnings({
@@ -250,7 +251,7 @@
 
     function submit() {
         triedSave = true;
-        if (!canSave) return;
+        if (!canSave) return void focusInvalid(root);
         onsave({
             name: name.trim(),
             checkInDate,
@@ -268,7 +269,7 @@
     }
 </script>
 
-<div class="editor" class:phone>
+<div class="editor" class:phone bind:this={root}>
     <div class="head">
         <div class="headtitle">
             <h2>{draft.mode === "create" ? "新增飯店" : "編輯飯店"}</h2>
@@ -279,7 +280,7 @@
                 variant="primary"
                 size={phone ? "md" : "sm"}
                 label={draft.mode === "create" ? "加入" : "儲存"}
-                disabled={!canSave}
+                disabled={!canSave && timesValid}
                 onclick={submit}
             />
         </div>
@@ -464,6 +465,10 @@
         color: var(--ink);
         font-size: var(--text-s);
         line-height: var(--line-s);
+    }
+    /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
+    .editor :global(.tf) {
+        scroll-margin-top: calc(var(--control-l) + var(--space-8));
     }
     .head {
         position: sticky;

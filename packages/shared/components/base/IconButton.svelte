@@ -6,6 +6,7 @@
     // 卡片和每一列的編輯、刪除不用這個，用 RowActions
     // 提供 href 時以連結呈現（例如頂欄回到首頁），外觀相同
     // 滑過、按下（依「狀態」看板）：黃底用色階；灰底深一階；透明的出現灰底；圖示變深
+    // 放在卡片上時沒有灰底，只有圖示變深、按下時變淡（和 RowActions 一樣）：外層加上 .bare-ib（tokens.css）
     let {
         icon,
         label,
@@ -19,16 +20,17 @@
     }: { icon: string; label: string; size?: "sm" | "md" | "lg"; filled?: boolean; tone?: "neutral" | "primary"; turn?: number; disabled?: boolean; href?: string; onclick?: (e: MouseEvent) => void } = $props();
     // turn：圖示轉幾度（例如深淺切換每按一次往右轉 180 度），轉的時候有動畫，時間和切換主題的圓形擴散（SLOW_MS）相同
 
-    const box = $derived({ sm: "var(--control-s)", md: "var(--control-icon)", lg: "var(--control-l)" }[size]);
+    // 放在電腦頂欄時由頂欄設定：--ib-size（按鈕 36px）、--ib-icon（圖示大小）、--ib-off-op（不能按時的透明度）
+    const box = $derived({ sm: "var(--control-s)", md: "var(--ib-size, var(--control-icon))", lg: "var(--control-l)" }[size]);
     const glyph = $derived({ sm: 16, md: 20, lg: 20 }[size]);
 </script>
 
 {#if href}
-    <a class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} {href} aria-label={label} title={label} {onclick}>
+    <a class="ib" class:filled class:md={size === "md"} class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} {href} aria-label={label} title={label} {onclick}>
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </a>
 {:else}
-    <button class="ib" class:filled class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} aria-label={label} title={label} {disabled} {onclick}>
+    <button class="ib" class:filled class:md={size === "md"} class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} aria-label={label} title={label} {disabled} {onclick}>
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </button>
 {/if}
@@ -61,13 +63,18 @@
     }
     @media (hover: hover) {
         .ib:hover {
-            background: var(--ghost-hover);
+            background: var(--ib-hover, var(--ghost-hover));
             color: var(--ink);
         }
     }
     .ib:active {
-        background: var(--ghost-press);
+        background: var(--ib-press, var(--ghost-press));
         color: var(--ink);
+        opacity: var(--ib-press-op, 1);
+    }
+    .md :global(svg) {
+        width: var(--ib-icon, 20px);
+        height: var(--ib-icon, 20px);
     }
     .lg {
         border-radius: var(--radius-m);
@@ -114,6 +121,6 @@
     }
     /* 沒有底色的只剩圖示，而且一般狀態就是灰色，要更淡才看得出來不能按 */
     .ib:disabled:not(.filled, .primary) {
-        opacity: 0.2;
+        opacity: var(--ib-off-op, 0.2);
     }
 </style>

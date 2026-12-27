@@ -55,6 +55,7 @@
         meValue,
         movePlace,
         movePoolToDay,
+        movePoolToPart,
         moveItem,
         moveToDay,
         keepItem,
@@ -71,6 +72,7 @@
         endDragPreview,
         poolRowOf,
         previewDrop,
+        previewPart,
         resolvePlace,
         restoreSnapshot,
         saveExpense,
@@ -95,13 +97,14 @@
         updateStay,
         updateTripRate,
         whoName,
+        type PartKind,
     } from "../../design/order.svelte";
     import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
     import { createEditFlow } from "../../design/editFlow.svelte";
     import { scrollHide } from "@toolbox/shared/ui/scrollbar";
     import { reorder, type Slot } from "../../design/ui/reorder";
     import { deleteWithMerge, pageOut, PAGE_SHIFT, popSlide, reflow } from "../../design/ui/motion";
-    import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, pinsOf, statsOf, stopsOf, type Pin } from "../../design/timeline";
+    import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, lateAfterDelay, pinsOf, statsOf, stopsOf, type Pin } from "../../design/timeline";
 
     let { onTheme }: { onTheme: (e?: MouseEvent) => void } = $props();
 
@@ -219,9 +222,10 @@
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
+        const flight = !!delayDraft(di, id)?.flight;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = { ...late, [days[di].n + ":" + id]: minutes > 0 && applied };
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
     }
     // 拖移後的順序（電腦和手機共用，order.svelte.ts 讀取 TripStore）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子
@@ -270,7 +274,7 @@
     });
     const {
         openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, resetTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
@@ -361,10 +365,12 @@
     const routeSmall = { left: 110, top: 44, w: 300, h: 130 };
     // 拖移中：地圖照放下去以後的那一天畫，拖著的行程是選中的（大的點）
     const dragDay = $derived(dragging.preview && dragging.day === safeDay ? dragging.preview : cur);
-    const mapSel = $derived(dragging.preview && dragging.day === safeDay ? dragging.id : item);
+    // 打開交通時，標出這一段的目的地
+    const travelDest = $derived(travelDetail && travelSel?.di === safeDay ? travelSel.id : "");
+    const mapSel = $derived(dragging.preview && dragging.day === safeDay ? dragging.id : item || travelDest);
     // 拖移中：拖著的行程用主題色，其他的點變灰
     const mapHot = $derived(!!dragging.preview && dragging.day === safeDay);
-    const dayMapData = $derived(rawDoc ? buildDayMapData(rawDoc, safeDay, { selectedId: mapSel, hot: mapHot, designDay: dragDay }) : undefined);
+    const dayMapData = $derived(rawDoc ? buildDayMapData(rawDoc, safeDay, { selectedId: mapSel, hot: mapHot, designDay: dragDay, travel: travelDetail }) : undefined);
     const ovMapData = $derived(rawDoc ? buildOverviewMapData(rawDoc, mapDay) : undefined);
     function selectMapStop(di: number, id: string) {
         view = "day";
@@ -421,15 +427,43 @@
     // 拖行程卡（reorder 的 transfer）：景點池和行程表的行程卡都一樣（src 是從哪裡拖起來的：景點池或第幾天）。
     // 滑鼠在哪一個列表上面（景點池、這一天的行程表、總覽的某一天）就放進那裡：
     //   景點 → 行程是加進去；行程 → 別天是移過去；行程 → 景點池是拿掉（放回景點池）。時間和交通由 arrange 重新計算
-    // 可以放進去的列表：景點池、這一天的行程表、總覽的每一天
+    // 可以放進去的列表：景點池、這一天的行程表、總覽的每一天；景點池的卡片還可以放進打開的行程資訊的子行程、備案（data-part）
     const lists = ".placelist, .col[data-day], .column[data-day]";
+    const partOf = (list: HTMLElement) => list.dataset.part as PartKind | undefined;
+    // 子行程和備案中間的空隙算比較近的那一個，放的位置才不會在經過空隙時消失又出現
+    function partAt(at: Element, y: number): HTMLElement | null {
+        const parts = [...(at.closest(".detail")?.querySelectorAll<HTMLElement>("[data-part]") ?? [])];
+        const away = (n: HTMLElement) => Math.max(n.getBoundingClientRect().top - y, y - n.getBoundingClientRect().bottom);
+        const near = parts.sort((a, b) => away(a) - away(b))[0];
+        // 區塊之間是 16px，所以往外多算一半
+        return near && away(near) <= 8 ? near : null;
+    }
     const cardMove = (src: number | "pool") => ({
-        target: (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>(lists) ?? null,
+        target: (x: number, y: number) => {
+            const at = document.elementFromPoint(x, y);
+            if (!at) return null;
+            return (
+                (src === "pool" ? partAt(at, y) : null) ??
+                at.closest<HTMLElement>(lists) ??
+                // 景點池的列表只有卡片那麼高：下面的空白（沒有卡片時是整個景點池）也算
+                at.closest(".poolscroll")?.querySelector<HTMLElement>(".placelist") ??
+                null
+            );
+        },
         // 虛線框裡寫放下去會怎樣（「+」下面寫當天是否已有相同地點、哪個固定行程會晚到）；也讓地圖顯示拖著的行程在哪裡
-        preview: (id: string, to: number, list: HTMLElement) => previewDrop(src, id, list.dataset.day === undefined ? "pool" : Number(list.dataset.day), to),
+        preview: (id: string, to: number, list: HTMLElement) => {
+            const part = partOf(list);
+            return part ? previewPart(safeDay, item, part, id) : previewDrop(src, id, list.dataset.day === undefined ? "pool" : Number(list.dataset.day), to);
+        },
         // 放開：回傳新的卡片的 id（浮起來的卡片要滑進那一張）
         // 移完以後行程不見了（不應該發生）：復原，回到原本的位置（keepItem）
         drop: (id: string, to: number, list: HTMLElement) => {
+            const part = partOf(list);
+            if (part) {
+                // 行程資訊留著；行程已經不在時（別人刪掉了）回到景點池
+                const at = movePoolToPart(safeDay, item, part, id);
+                return at === undefined ? undefined : `part-${part}-${at}`;
+            }
             if (list.dataset.day === undefined) {
                 const fullTo = mapFilteredPoolIndex(allCards, cards, id, to);
                 if (src === "pool") {
@@ -513,8 +547,10 @@
                         {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
                     <TextField bind:value={poolQuery} type="search" label="搜尋景點池" placeholder="搜尋名稱、地址、筆記" />
-                    <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" showLabel />
-                    <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" showLabel />
+                    <div class="poolfilters">
+                        <FilterGroup bind:selected={filter.cat} options={poolFilterOptions.cat} size="sm" label="分類" />
+                        <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
+                    </div>
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
                     <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
@@ -600,7 +636,7 @@
                                 {#if travelDraft}
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
-                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                                            <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                                         {/key}
                                     </div>
                                 {:else if stayDraft}
@@ -890,7 +926,7 @@
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
-                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onreset={resetTravelEdit} onAutoCalc={autoCalcTravelEdit} />
+                    <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                 {/key}
             </div>
         {:else if stayDraft}
@@ -1005,6 +1041,12 @@
         gap: var(--space-2);
         padding: var(--space-3);
         overflow-y: auto;
+    }
+    /* 兩組篩選的距離要明顯大於同一組換行的距離（4px），換行後才看得出是兩組 */
+    .poolfilters {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
     }
     /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
     .placelist {
@@ -1125,8 +1167,10 @@
         font-weight: var(--bold);
         text-box: trim-both cap alphabetic;
     }
-    /* 上面留 10px：最上面的卡片滑過時往上浮，才不會被捲動區塊切掉 */
+    /* 上面留 10px：最上面的卡片滑過時往上浮，才不會被捲動區塊切掉
+       isolation：裡面的層級（交通列在卡片上面一層）只在行程表裡比較，不會蓋到右邊的浮窗 */
     .scroll {
+        isolation: isolate;
         flex: 1;
         min-height: 0;
         overflow: auto;

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import { Button, IconButton, ThemeToggle, TopBar } from "@toolbox/shared/ui";
+    import { Button, IconButton, TopBar } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { parseQuiz } from "../../lib/quiz";
     import { loadShared } from "../../lib/share";
@@ -30,7 +30,6 @@
 <div class="head">
     <TopBar title="題目練習" {phone}>
         {#snippet leading()}<IconButton icon={ic.back} label="回到題目清單" onclick={onback} size={phone ? "lg" : "md"} />{/snippet}
-        {#snippet actions()}<ThemeToggle size={phone ? "lg" : "sm"} />{/snippet}
     </TopBar>
 </div>
 {#if source !== undefined || failed}

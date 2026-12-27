@@ -3,8 +3,10 @@ import type { Item as SchemaItem, TripDoc } from "../../lib/schema";
 import type { Day } from "../types";
 import { docToDesignView } from "../docAdapter";
 import { docRef, dragging, session } from "./base.svelte";
-import { travelCache } from "./travelSync.svelte";
+import { travelCache, travelModes } from "./travelSync.svelte";
 import { shownDays, shownPlaces } from "./view.svelte";
+import type { PartKind } from "./items";
+import { partRowsOf } from "./places";
 import { buildPoolToDayItem } from "./pool";
 
 function cloneDocForSim(doc: TripDoc, dayIndices: number[]): TripDoc {
@@ -24,7 +26,7 @@ export function withoutItem(di: number, id: string): Day {
     if (!ref) return { n: `D${di + 1}`, label: "", count: 0, depart: "", items: [] };
     const simDoc = cloneDocForSim(ref.doc, [di]);
     simDoc.days[di].items = simDoc.days[di].items.filter((x) => x.id !== id);
-    return docToDesignView(simDoc, { travelCache, sim: true }).days[di];
+    return docToDesignView(simDoc, { travelCache, travelModes, sim: true }).days[di];
 }
 
 export function previewDrop(src: number | "pool", id: string, dst: number | "pool", to: number, updateMap = true): string {
@@ -35,7 +37,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
     const ref = docRef();
     if (!ref) return "";
     const { doc } = ref;
-    const beforeView = docToDesignView(doc, { travelCache, sim: true }).days[dst];
+    const beforeView = docToDesignView(doc, { travelCache, travelModes, sim: true }).days[dst];
     const before = beforeView?.items ?? [];
 
     const touched = src === "pool" ? [dst] : [src, dst];
@@ -46,7 +48,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
         const entry = doc.pool.find((x) => x.id === id);
         if (entry) {
             newItemId = "add-preview";
-            const built = buildPoolToDayItem(entry, newItemId) as unknown as SchemaItem;
+            const built = buildPoolToDayItem(entry, newItemId, doc.places) as unknown as SchemaItem;
             const arr = simDoc.days[dst].items;
             arr.splice(Math.max(0, Math.min(to, arr.length)), 0, built);
         }
@@ -67,7 +69,7 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
         }
     }
 
-    const simDay = docToDesignView(simDoc, { travelCache, sim: true }).days[dst];
+    const simDay = docToDesignView(simDoc, { travelCache, travelModes, sim: true }).days[dst];
     if (updateMap) Object.assign(dragging, { day: dst, preview: simDay, id: newItemId });
     const after = simDay.items;
     const me = after.find((x) => x.id === newItemId);
@@ -81,6 +83,18 @@ export function previewDrop(src: number | "pool", id: string, dst: number | "poo
     if (late.length) parts.push(late.join("、"));
     if (me.warn) parts.push("晚 " + me.warn.slice(1) + " 分");
     return parts.join("\n");
+}
+
+/** 景點池的卡片拖到行程的子行程或備案上：地圖不顯示它，只在已經有同名的時候提示 */
+export function previewPart(di: number, itemId: string, kind: PartKind, poolId: string): string {
+    Object.assign(dragging, { day: -1, preview: null, id: "" });
+    const doc = docRef()?.doc;
+    const item = doc?.days[di]?.items.find((x) => x.id === itemId);
+    const entry = doc?.pool.find((x) => x.id === poolId);
+    if (!doc || !item || !entry) return "";
+    const name = entry.name ?? doc.places.find((p) => p.id === entry.place)?.name;
+    const rows = partRowsOf(doc, item)[kind === "sub" ? "subs" : "backups"] ?? [];
+    return rows.some((x) => x.name === name) ? `已有 ${name}` : "";
 }
 
 export function keepItem(fn: () => string | void, id: string, inPool = false): string {

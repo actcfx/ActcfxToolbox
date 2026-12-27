@@ -18,6 +18,8 @@
     // 相鄰的列合成一組：外層用 gap: 2px 排，第一列和最後一列自動加上大圓角。
     // 底色用 --row-bg（預設是卡片）；放在白色的底部面板上時，外層設成 var(--sub) 才看得出一列一列。
     // variant="result" 用在浮動清單（搜尋結果、地圖的地點清單）：沒有自己的底色，字小一級，每一列圓角相同。
+    // variant="card" 用在多欄排列（例如課次總覽）：每一列是一張獨立的卡片，四個角都是大圓角。
+    //   在 grid 裡和同一排最高的卡片一樣高，內容靠上，整張卡片都可以點。
     // option：這一列是選項（例如搜尋結果），外層要有 role="listbox"。
     // lead 放在名稱左邊，取代 icon（例如地點的編號）。
     let {
@@ -38,7 +40,7 @@
         actions,
         children,
     }: {
-        variant?: "row" | "result";
+        variant?: "row" | "result" | "card";
         title: string;
         sub?: string;
         icon?: string;
@@ -70,7 +72,7 @@
     {#if chevron}<span class="chev"><Icon d={ic.chev} size={12} /></span>{/if}
 {/snippet}
 
-<div class="lr" class:result={variant === "result"} class:sel={selected} class:warn={tone === "warn"} class:disabled>
+<div class="lr" class:result={variant === "result"} class:card={variant === "card"} class:sel={selected} class:warn={tone === "warn"} class:disabled>
     <div class="line">
         {#if href !== undefined && !disabled}
             <a class="hit can" {href} aria-current={selected ? "true" : undefined} {onclick}>{@render content()}</a>
@@ -89,7 +91,7 @@
         {:else}
             <div class="hit">{@render content()}</div>
         {/if}
-        {#if actions}<div class="actions">{@render actions()}</div>{/if}
+        {#if actions}<div class="actions bare-ib">{@render actions()}</div>{/if}
     </div>
     {#if children}<div class="more">{@render children()}</div>{/if}
 </div>
@@ -113,6 +115,19 @@
     .lr.result {
         --lr-bg: transparent;
         border-radius: var(--radius-inner, var(--radius-s));
+    }
+    /* 卡片：這一列本身被 grid 拉高時，可以點的範圍跟著填滿 */
+    .lr.card {
+        display: flex;
+        flex-direction: column;
+        border-radius: var(--radius-m);
+    }
+    .card .line {
+        flex: 1;
+    }
+    .card .hit {
+        align-self: stretch;
+        align-items: flex-start;
     }
     /* 選中：深色混得比較少，補充資訊的對比才有 4.5:1 */
     .lr.sel {
@@ -250,6 +265,7 @@
     .more:empty {
         display: none;
     }
+    .lr.card .more,
     .lr:last-child .more {
         border-radius: 0 0 var(--radius-m) var(--radius-m);
     }

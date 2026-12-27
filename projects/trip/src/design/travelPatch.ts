@@ -1,5 +1,6 @@
 // 交通編輯表單的資料轉換與純邏輯：頂層交通分類、大眾運輸多段路線、轉乘／直通運轉限制與自動加總。
 import type { IconName } from "@toolbox/shared/icons";
+import { minutesOk } from "@toolbox/shared/ui/numberInput";
 import { calcDurationMin, calcEndTime, formatTimeMin, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
 import { MAX_HOUR } from "./clock";
 import { buildGoogleMapsDirectionsUrl, type DirectionsPoint } from "../lib/mapsApi";
@@ -167,6 +168,12 @@ export function linkEffectiveMinutes(link?: { kind: "transfer" | "direct"; minut
               ? Number(link.minutes)
               : NaN;
     return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
+}
+
+/** 轉乘時間可以儲存；步行相鄰或直通運轉時沒有這個欄位 */
+export function linkMinutesOk(prevMode: TransitStepMode, curMode: TransitStepMode, link: TravelLinkDraft): boolean {
+    const allowed = allowedLinkKinds(prevMode, curMode);
+    return !allowed.transfer || (allowed.direct && link.kind === "direct") || minutesOk(link.minutes);
 }
 
 /**

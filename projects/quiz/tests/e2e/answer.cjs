@@ -178,13 +178,18 @@ const URL_ = "http://localhost/quiz/";
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} ${part} overflow`);
             if (shots) await page.screenshot({ path: path.join(shots, `quiz-${part}-${name}.png`) });
         };
+        // 手機頂欄最右邊的按鈕：只有切換主題時離螢幕 8px，有「匯入題目」時離 16px
+        const lastButton = () =>
+            page.locator("header .right button").last().evaluate((el) => [el.getAttribute("aria-label"), innerWidth - el.getBoundingClientRect().right]);
         await check("empty");
+        if (options.isMobile) assert.deepEqual(await lastButton(), ["切換主題", 8], `${name} empty bar`);
         await page.getByRole("button", { name: "使用範例題目" }).click();
         await page.locator("#q-21").waitFor();
         await check("sample");
         await page.getByRole("button", { name: "回到題目清單" }).click();
         await page.locator("main .lr").waitFor();
         await check("list");
+        if (options.isMobile) assert.deepEqual(await lastButton(), ["匯入題目", 16], `${name} list bar`);
         await page.getByRole("button", { name: "匯入題目" }).click();
         await page.locator("textarea").fill(`${demo}\n## 沒有答案的題目 ____`);
         await copied(page, "複製出題說明", false);

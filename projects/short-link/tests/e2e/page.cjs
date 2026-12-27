@@ -1,16 +1,16 @@
 // 短網址頁面和分享題目的瀏覽器測試，使用真正的後端。每次執行都要用新的資料。用法（在 repo 根目錄）：
 //   npm run build
 //   npx wrangler dev --port 3990 --persist-to /tmp/short-link-test --var SHORT_LINK_PASSWORD:"測試 password"
-//   node projects/short-link/tests/e2e/page.cjs [http://localhost:3990] [截圖資料夾]
+//   node projects/short-link/tests/e2e/page.cjs [http://127.0.0.1:3990] [截圖資料夾]
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const base = process.argv[2] ?? "http://localhost:3990";
+const base = process.argv[2] ?? "http://127.0.0.1:3990";
 const shots = process.argv[3];
 const PASSWORD = "測試 password";
-const PC = { viewport: { width: 1000, height: 640 } };
-const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true };
+const PC = { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 2 };
+const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
 (async () => {
     const browser = await chromium.launch();
@@ -32,7 +32,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
     };
     const login = async (page) => {
-        await page.getByLabel("密碼").fill(PASSWORD);
+        await page.getByLabel("密碼", { exact: true }).fill(PASSWORD);
         await page.keyboard.press("Enter");
         await page.getByLabel("網址", { exact: true }).waitFor();
     };
@@ -104,7 +104,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
 
     const links = async () => {
         const page = await open("/short-link/");
-        await page.getByLabel("密碼").fill("wrong");
+        await page.getByLabel("密碼", { exact: true }).fill("wrong");
         await button(page, "登入").click();
         await page.getByText("密碼錯誤").waitFor();
         await check(page, "login-pc");
@@ -114,7 +114,9 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
             await page.keyboard.press("Enter");
             await page.getByText("請輸入 http 或 https 開頭的網址").waitFor();
         }
-        for (const [bad, message] of [[`${base}/s/abcdef`, "已是短網址"], [`https://a.com/${"x".repeat(8000)}`, "網址過長"]]) {
+        // 本站的短網址：開頭寫 http 或 https 都一樣
+        const own = new URL(base).host;
+        for (const [bad, message] of [[`http://${own}/s/abcdef`, "已是短網址"], [`https://${own}/s/abcdef`, "已是短網址"], [`https://a.com/${"x".repeat(8000)}`, "網址過長"]]) {
             await page.getByLabel("網址", { exact: true }).fill(bad);
             await page.keyboard.press("Enter");
             await page.getByText(message).waitFor();
@@ -133,6 +135,62 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         await page.getByText("zh.wikipedia.org/wiki/循環群").waitFor(); // 記住密碼，不用再登入
         assert.equal(await page.getByLabel("密碼").count(), 0);
         await check(page, "links-pc");
+
+        // 自訂代碼
+        const urlField = page.getByLabel("網址", { exact: true });
+        const codeField = page.getByLabel("自訂代碼", { exact: true });
+        const hintOf = (id) => page.locator(`.tf:has(#${id}) .hint`);
+        let posts = 0;
+        page.on("request", (r) => r.method() === "POST" && posts++);
+        await urlField.fill(target);
+        for (const [bad, message] of [["a_b", "只能使用英文、數字和 -"], ["-a", "開頭和結尾不能是 -"], ["a".repeat(33), "最多 32 個字元"]]) {
+            await codeField.fill(bad);
+            await codeField.press("Enter");
+            await hintOf("code").getByText(message, { exact: true }).waitFor();
+            assert.deepEqual([await codeField.getAttribute("aria-invalid"), await urlField.getAttribute("aria-invalid")], ["true", null]);
+        }
+        await codeField.fill("");
+        assert.equal(await hintOf("code").count(), 0, "修改後錯誤消失");
+        await codeField.fill("a_b");
+        await urlField.fill("hello");
+        await urlField.press("Enter");
+        await hintOf("url").waitFor();
+        await hintOf("code").waitFor();
+        await check(page, "code-both-errors-pc");
+        assert.equal(posts, 0, "格式錯誤時不送出");
+        const make = async (url, code, send) => {
+            await page.evaluate(() => navigator.clipboard.writeText(""));
+            await urlField.fill(url);
+            await codeField.fill(code);
+            await send();
+        };
+        const made = async (code) => {
+            await page.waitForFunction(() => !document.querySelector("#url").value && !document.querySelector("#code").value);
+            assert.equal(await clip(page), `${base}/s/${code}`);
+            await rows.filter({ hasText: `/s/${code}` }).waitFor();
+        };
+        const custom = `Page-${Date.now().toString(36)}`;
+        await make(target, custom, () => codeField.press("Enter"));
+        await made(custom.toLowerCase());
+        assert.equal(await rows.count(), before + 1, "隨機的代碼還在");
+        await make(target, `${custom}-2`, () => urlField.press("Enter"));
+        await made(`${custom}-2`.toLowerCase());
+        await make(target, `${custom}-2`, () => button(page, "縮短並複製").click());
+        await made(`${custom}-2`.toLowerCase());
+        assert.equal(await rows.count(), before + 2, "相同的網址和代碼不會重複");
+        await make("https://example.com/", custom, () => codeField.press("Enter"));
+        await hintOf("code").getByText("代碼已使用", { exact: true }).waitFor();
+        assert.deepEqual([await hintOf("url").count(), await urlField.inputValue(), await codeField.inputValue()], [0, "https://example.com/", custom], "錯誤時保留輸入的文字");
+        await check(page, "code-taken-pc");
+        assert.equal((await page.request.get(`${base}/s/${custom}`, { maxRedirects: 0 })).headers().location, new URL(target).href);
+        for (const code of [custom, `${custom}-2`].map((c) => c.toLowerCase())) {
+            const made = rows.filter({ has: page.getByRole("button", { name: `刪除 /s/${code}`, exact: true }) });
+            await page.getByRole("button", { name: `刪除 /s/${code}`, exact: true }).click();
+            await button(made, "確定刪除").click();
+            await made.waitFor({ state: "detached" });
+            assert.equal((await page.request.get(`${base}/s/${code}`, { maxRedirects: 0 })).status(), 404);
+        }
+
         const row = rows.filter({ hasText: link.slice(-6) });
         await row.getByRole("button", { name: /^刪除 / }).click();
         await button(row, "確定刪除").click();
@@ -145,17 +203,32 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         await page.getByText("密碼錯誤").waitFor();
         assert.equal(await page.evaluate(() => localStorage.getItem("short-link:password")), null);
         assert.deepEqual(page.errors, []);
-        console.log("PASS sign in, shorten, reuse, remember, delete, password changed");
+        console.log("PASS sign in, shorten, reuse, remember, custom codes, delete, password changed");
     };
 
     const layout = async (name, options) => {
         const page = await open("/short-link/", options);
-        await page.getByLabel("密碼").waitFor();
+        await page.getByLabel("密碼", { exact: true }).waitFor();
         await check(page, `login-${name}`);
+        if (options.isMobile) {
+            const right = await button(page, "切換主題").evaluate((el) => innerWidth - el.getBoundingClientRect().right);
+            assert.equal(right, 8, "手機頂欄的主題按鈕離螢幕 8px");
+        }
         await login(page);
         await shorten(page, `https://www.google.com/maps/dir/?api=1&origin=京都駅&destination=清水寺&travelmode=transit&note=${name}${"很長的網址".repeat(30)}`);
         await page.getByRole("button", { name: /^刪除/ }).first().click();
         await check(page, `links-${name}`);
+        // 電腦：網址、代碼和按鈕同一行；手機：網址自己一行。錯誤訊息不影響對齊
+        await page.getByLabel("網址", { exact: true }).fill("https://example.com/");
+        await page.getByLabel("自訂代碼", { exact: true }).fill("a_b");
+        const tops = () => page.evaluate(() => [...document.querySelectorAll("form .field, form .btn")].map((el) => el.getBoundingClientRect().top));
+        const [urlTop, codeTop, buttonTop] = await tops();
+        assert.equal(codeTop, buttonTop);
+        assert.equal(codeTop > urlTop, !!options.isMobile);
+        await page.keyboard.press("Enter");
+        await page.getByText("只能使用英文、數字和 -", { exact: true }).waitFor();
+        assert.deepEqual(await tops(), [urlTop, codeTop, buttonTop]);
+        await check(page, `code-error-${name}`);
         await page.goto(`${base}/quiz/`);
         await button(page, "使用範例題目").click();
         await button(page, "回到題目清單").click();
@@ -172,7 +245,7 @@ const PHONE = { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch:
         await page.locator("astro-island[ssr]").first().waitFor({ state: "detached" });
         const card = page.locator(".card").last();
         const height = () => card.evaluate((el) => el.offsetHeight);
-        const field = card.getByLabel("密碼");
+        const field = card.getByLabel("密碼", { exact: true });
         assert.match(await card.innerText(), /短網址[^]*尚未開放/, "排在最後");
         assert.equal(await card.locator("a").count(), 0);
         await check(page, `home-closed-${name}`);

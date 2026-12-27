@@ -209,7 +209,7 @@ const openTrip = require('./lib/open.cjs');
             await dp.keyboard.type(digits);
             await dp.keyboard.press('Enter');
         }
-        await form.locator('button', { hasText: '建立空白旅程' }).click();
+        await form.locator('button', { hasText: /^\s*建立\s*$/ }).click();
         await dp.waitForTimeout(600);
 
         await openAddMenu(dp, '飯店');

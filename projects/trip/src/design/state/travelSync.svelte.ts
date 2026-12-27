@@ -1,4 +1,4 @@
-// 交通時間：查詢結果的快取、向伺服器查詢路線、把結果寫回行程，以及清除過期的結果。
+// 交通時間：查詢結果的快取、每一段路上次用的交通方式、向伺服器查詢路線、把結果寫回行程，以及清除過期的結果。
 import { untrack } from "svelte";
 import { parseTime, zonedToEpoch } from "../../lib/time";
 import { fetchRouteApiWithStatus, getMapsConfig } from "../../lib/mapsApi";
@@ -6,7 +6,7 @@ import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, rootMap } from "../../lib/ydoc";
 import type { Item as SchemaItem, Place as SchemaPlace, Travel as SchemaTravel, TripDoc } from "../../lib/schema";
 import { lateTime } from "../clock";
-import { modeTravelKey, travelKey } from "../travel";
+import { type AutoTravelMode, baseTravelKey, dayTravelKey, modeTravelKey, type TravelModes } from "../travel";
 import { rollStepTimes } from "../travelPatch";
 import type { TravelInfo } from "../types";
 import {
@@ -17,7 +17,7 @@ import {
     TRAVEL_MODE_TO_ZH,
     ZH_TO_TRAVEL_MODE,
 } from "../docAdapter";
-import { docRef, ensureRoom, session } from "./base.svelte";
+import { clearRecord, docRef, ensureRoom, session } from "./base.svelte";
 
 // 交通時間非同步查詢快取與等待中狀態（供串接地圖服務時顯示「計算中」與完整轉乘段落）
 export const travelCache = $state<Record<string, TravelInfo>>({});
@@ -27,7 +27,37 @@ export const travelPending = $state<Record<string, boolean>>({});
 export const inflight = new Set<string>();
 const edgeSeq = new Map<string, number>();
 
+// 地點移走之後，原本那段路的交通會被換掉。記住交通方式，移回來時才會是原本的步行、開車或腳踏車。
+// 只在旅程打開的期間有效，不存進行程。
+export const travelModes = $state<TravelModes>({});
+
+const isAutoMode = (mode: SchemaTravel["mode"]): mode is AutoTravelMode => mode !== "flight" && mode !== "other";
+
+export function rememberTravelMode(di: number, baseKey: string, mode: AutoTravelMode): void {
+    travelModes[dayTravelKey(di, baseKey)] = mode;
+    travelModes[baseKey] = mode;
+}
+
+/** 記住行程裡自動計算的交通方式。以行程的內容為準，所以其他裝置改過的方式會蓋掉記住的方式 */
+function rememberTravelModes(doc: TripDoc): void {
+    untrack(() => {
+        doc.days.forEach((d, di) => {
+            for (const t of [...d.items.map((it) => it.travel), d.back?.travel]) {
+                if (t?.key && !t.pinned && isAutoMode(t.mode)) rememberTravelMode(di, baseTravelKey(t.key, t.mode), t.mode);
+            }
+        });
+    });
+}
+
+/** 清除全部的快取和記住的交通方式：打開另一份旅程，或整份內容被換掉時使用 */
+export function clearTravelCaches(): void {
+    clearRecord(travelCache);
+    travelDetailCache.clear();
+    clearRecord(travelModes);
+}
+
 export function mergeTravelCacheFromDoc(doc: TripDoc): void {
+    rememberTravelModes(doc);
     const seeded = seedTravelCacheFromDoc(doc);
     untrack(() => {
         for (const [k, v] of Object.entries(seeded)) {
@@ -73,7 +103,7 @@ function buildCachedTravelObj(edgeKey: string): SchemaTravel {
 function applyFetchedEdge(edgeKey: string, travelObj: SchemaTravel): void {
     const store = session.store;
     if (!store?.data || store.readonly) return;
-    const view = untrack(() => docToDesignView(store.data!, { travelCache, travelPending: {} }));
+    const view = untrack(() => docToDesignView(store.data!, { travelCache, travelPending: {}, travelModes }));
     const targets = view.pendingEdges.filter((e) => e.key === edgeKey);
     if (!targets.length) return;
     store.transact(
@@ -216,7 +246,9 @@ export function syncTravels(di: number): void {
     const ref = docRef();
     if (!ref) return;
     const { store, doc } = ref;
-    const view = untrack(() => docToDesignView(doc, { travelCache, travelPending }));
+    // 剛移走的地點還留著原本那段路的交通，要在換成新的交通之前記住
+    rememberTravelModes(doc);
+    const view = untrack(() => docToDesignView(doc, { travelCache, travelPending, travelModes }));
     const edges = view.pendingEdges.filter((e) => e.di === di);
     if (!edges.length) return;
 
@@ -254,9 +286,12 @@ export function syncTravels(di: number): void {
                 if (edgeSeq.get(e.key) !== seq) return;
                 delete travelPending[e.key];
                 inflight.delete(e.key);
+                // 失敗的結果只寫進行程，不留在快取：地點再移到這裡時會重新查詢
                 const { info } = schemaTravelToDesign(travelObj);
-                if (info) travelCache[e.key] = info;
-                travelDetailCache.set(e.key, travelObj);
+                if (info && travelObj.source !== "unavailable") {
+                    travelCache[e.key] = info;
+                    travelDetailCache.set(e.key, travelObj);
+                }
                 applyFetchedEdge(e.key, travelObj);
             })
             .catch(() => {
@@ -282,14 +317,9 @@ function dropEdge(k: string): void {
     edgeSeq.set(k, (edgeSeq.get(k) ?? 0) + 1);
 }
 
-export function clearEdgeCache(from: string, to: string, modes?: ("transit" | "walk" | "drive")[]): void {
+export function clearEdgeCache(from: string, to: string, modes: ("transit" | "walk" | "drive")[] = ["transit", "walk", "drive"]): void {
     if (!from || !to || from === to) return;
-    const base = travelKey(from, to);
-    const keys = new Set<string>([base]);
-    for (const m of modes ?? ["transit", "walk", "drive"]) {
-        keys.add(modeTravelKey(from, to, m));
-    }
-    for (const k of keys) dropEdge(k);
+    for (const m of modes) dropEdge(modeTravelKey(from, to, m));
 }
 
 /** 清除從這個地點出發或到這個地點的所有交通快取 */

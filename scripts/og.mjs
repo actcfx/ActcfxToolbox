@@ -42,8 +42,10 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
         :root {
             --font: ${OG_FONT};
         }
+        /* 示意圖的圓角是一般的圓弧，不用 tokens.css 的 superellipse，圓點才會是圓的 */
         *, *::before, *::after {
             box-sizing: border-box;
+            corner-shape: round;
         }
         html, body {
             margin: 0;
@@ -144,33 +146,32 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
             width: 2px;
         }
 
-        /* 頂欄（唯一保留圖示與標題文字） */
+        /* 頂欄（唯一保留圖示與標題文字）：尺寸和電腦的 TopBar、NavBar 相同 */
         .top {
-            height: 56px;
+            height: 52px;
             flex: none;
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
             align-items: center;
             gap: 16px;
-            padding: 0 12px 0 14px;
-            border-radius: 14px;
+            padding: 0 8px;
+            border-radius: 16px;
             background: var(--panel);
         }
         .top-left,
         .top-right {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 4px;
             min-width: 0;
         }
         .top-right {
             justify-content: flex-end;
-            gap: 6px;
         }
         .brand {
             display: flex;
             align-items: center;
-            gap: 9px;
+            gap: 8px;
             flex: none;
         }
         .brand-icon {
@@ -186,64 +187,54 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
         }
         .brand h1 {
             margin: 0;
-            font-size: 19px;
+            font-size: 18px;
             font-weight: var(--bold);
-            line-height: 1.2;
-            letter-spacing: -0.01em;
+            line-height: 24px;
             color: var(--ink);
             white-space: nowrap;
         }
         .presence {
             display: flex;
             align-items: center;
-            gap: 7px;
-            margin-left: 6px;
-            padding: 4px 8px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.04);
+            gap: 4px;
+            margin-left: 4px;
+            padding: 4px;
         }
         .sync-dot {
-            width: 7px;
-            height: 7px;
+            width: 8px;
+            height: 8px;
             border-radius: 50%;
             background: var(--ok);
             flex: none;
         }
-        .avatars {
-            display: flex;
-            align-items: center;
-        }
         .av {
-            width: 22px;
-            height: 22px;
+            width: 20px;
+            height: 20px;
             border-radius: 50%;
-            border: 2px solid var(--panel);
             flex: none;
-        }
-        .av + .av {
-            margin-left: -6px;
         }
         .nav {
             display: flex;
             align-items: center;
-            gap: 6px;
-            padding: 4px;
-            border-radius: 12px;
+            gap: 2px;
+            border-radius: 8px;
+            background: var(--sub);
         }
         .nav-tab {
-            height: 34px;
-            padding: 0 14px;
-            border-radius: 10px;
+            height: 36px;
+            padding: 0 12px;
+            border-radius: 8px;
             display: flex;
             align-items: center;
-            gap: 7px;
+            gap: 4px;
         }
         .nav-tab.on {
-            background: var(--tab-on);
+            background: var(--chip-on);
         }
         .nav-sq {
-            width: 12px;
-            height: 12px;
+            width: 14px;
+            height: 14px;
+            margin: 1px;
             border-radius: 3px;
             background: rgba(245, 245, 247, 0.24);
             flex: none;
@@ -252,25 +243,32 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
             background: var(--ink);
         }
         .ib {
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.05);
+            width: 36px;
+            height: 36px;
             display: flex;
             align-items: center;
             justify-content: center;
             flex: none;
         }
         .ib-dot {
-            width: 11px;
-            height: 11px;
+            width: 14px;
+            height: 14px;
             border-radius: 50%;
-            border: 1.8px solid rgba(245, 245, 247, 0.42);
+            border: 2px solid rgba(245, 245, 247, 0.42);
+        }
+        .ib-back {
+            width: 10px;
+            height: 10px;
+            margin-left: 5px;
+            border: solid rgba(245, 245, 247, 0.72);
+            border-width: 0 0 2px 2px;
+            transform: rotate(45deg);
         }
         .share-cta {
             width: 72px;
-            height: 32px;
-            margin-left: 6px;
+            height: 36px;
+            margin-left: 4px;
+            border-radius: 8px;
         }
 
         /* 主版面：景點池 | 分隔線 | 行程與地圖 */
@@ -610,17 +608,16 @@ function renderTripSchematicHtml({ title, iconSvg, tokensHref }) {
     <div class="app">
         <header class="top">
             <div class="top-left">
+                <span class="ib" aria-hidden="true"><span class="ib-back"></span></span>
                 <div class="brand">
                     <span class="brand-icon" aria-hidden="true">${cleanIcon}</span>
                     <h1>${safeTitle}</h1>
                 </div>
                 <div class="presence" aria-hidden="true">
                     <span class="sync-dot"></span>
-                    <div class="avatars">
-                        <span class="av" style="background: #6aa7c9;"></span>
-                        <span class="av" style="background: #d9a441;"></span>
-                        <span class="av" style="background: #8e82c4;"></span>
-                    </div>
+                    <span class="av" style="background: #6aa7c9;"></span>
+                    <span class="av" style="background: #d9a441;"></span>
+                    <span class="av" style="background: #8e82c4;"></span>
                 </div>
             </div>
             <div class="nav" aria-hidden="true">
@@ -1006,8 +1003,10 @@ function renderSiteSchematicHtml({ title, iconSvg, tokensHref, cards }) {
     <title>${safeTitle}</title>
     <link rel="stylesheet" href="${tokensHref}" />
     <style>
+        /* 示意圖的圓角是一般的圓弧，不用 tokens.css 的 superellipse，圓點才會是圓的 */
         *, *::before, *::after {
             box-sizing: border-box;
+            corner-shape: round;
         }
         html, body {
             margin: 0;
@@ -1044,12 +1043,12 @@ function renderSiteSchematicHtml({ title, iconSvg, tokensHref, cards }) {
             background: rgba(245, 245, 247, 0.13);
         }
         .top {
-            height: 56px;
+            height: 52px;
             flex: none;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 16px;
+            padding: 0 8px 0 16px;
             border-radius: 16px;
             background: var(--panel);
         }
@@ -1077,11 +1076,18 @@ function renderSiteSchematicHtml({ title, iconSvg, tokensHref, cards }) {
         .top-right {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 8px;
         }
         .ib {
-            width: 16px;
-            height: 16px;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .ib-dot {
+            width: 14px;
+            height: 14px;
             border-radius: 50%;
             border: 2px solid rgba(245, 245, 247, 0.44);
         }
@@ -1142,7 +1148,7 @@ function renderSiteSchematicHtml({ title, iconSvg, tokensHref, cards }) {
             </div>
             <div class="top-right" aria-hidden="true">
                 <span class="bar dim" style="width: 48px;"></span>
-                <span class="ib"></span>
+                <span class="ib"><span class="ib-dot"></span></span>
             </div>
         </header>
         <div class="hero" aria-hidden="true">

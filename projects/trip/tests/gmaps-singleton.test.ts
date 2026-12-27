@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSharedMapManager, type LoadedMapLibs, type SharedMapHost } from "../src/lib/gmaps";
+import { createPinLayer, createSharedMapManager, type LoadedMapLibs, type SharedMapHost } from "../src/lib/gmaps";
 
 interface FakeEl {
     style: { width: string; height: string };
@@ -58,9 +58,8 @@ function createFakeLibs() {
     const libs = {
         Map: MapCtor,
         Polyline: vi.fn(),
-        Marker: vi.fn(),
+        OverlayView: vi.fn(),
         LatLngBounds: vi.fn(),
-        SymbolPath: { CIRCLE: 0 },
         ColorScheme: { DARK: "DARK", LIGHT: "LIGHT" },
     } as unknown as LoadedMapLibs;
     return { libs, MapCtor, setOptions, mapInstances };
@@ -253,5 +252,142 @@ describe("createSharedMapManager", () => {
             "Google Maps unavailable",
         );
         expect(MapCtor).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("createPinLayer", () => {
+    type Stop = { id: string; lat: number; lng: number };
+    type Pixel = { x: number; y: number } | null;
+
+    /** 假的地圖：view 決定經緯度怎麼換成像素；ready 之前 API 還沒呼叫 onAdd() */
+    function setup() {
+        const view = { scale: 1, x: 0, y: 0, hasSize: true };
+        const views: Overlay[] = [];
+        const blocked: unknown[] = [];
+        const project = vi.fn((p: { lat: number; lng: number }): Pixel => (view.hasSize ? { x: p.lng * view.scale + view.x, y: -p.lat * view.scale + view.y } : null));
+        class Overlay {
+            map: unknown = null;
+            attached = false;
+            static preventMapHitsFrom(el: unknown) {
+                blocked.push(el);
+            }
+            constructor() {
+                views.push(this);
+            }
+            setMap(map: unknown) {
+                this.map = map;
+            }
+            getPanes() {
+                return this.attached ? { overlayMouseTarget: { append: () => el.appended++ } } : null;
+            }
+            getProjection() {
+                return this.attached ? { fromLatLngToDivPixel: project } : undefined;
+            }
+            onAdd() {}
+            draw() {}
+            onRemove() {}
+        }
+        const el = { style: { left: "", top: "" }, appended: 0, removed: 0, remove: () => el.removed++ };
+        const map = {};
+        const placed: { stop: Stop; x: number; y: number }[][] = [];
+        const layer = createPinLayer<Stop>(
+            { OverlayView: Overlay } as unknown as LoadedMapLibs,
+            map as google.maps.Map,
+            el as unknown as HTMLElement,
+            (pins) => placed.push(pins),
+        );
+        const attach = () => {
+            views[0].attached = true;
+            views[0].onAdd();
+            views[0].draw();
+        };
+        return { view, views, blocked, project, el, map, placed, layer, attach, draw: () => views[0].draw() };
+    }
+    const A: Stop = { id: "a", lat: -10, lng: 10 };
+    const C: Stop = { id: "c", lat: -20, lng: 40 };
+
+    it("waits for the map, then places the pins relative to the first one", () => {
+        const t = setup();
+        t.layer.update([A, C]);
+        expect(t.placed).toEqual([]);
+        t.attach();
+        expect(t.views).toHaveLength(1);
+        expect(t.views[0].map).toBe(t.map);
+        expect(t.blocked).toEqual([t.el]);
+        expect(t.el.appended).toBe(1);
+        expect(t.el.style).toEqual({ left: "10px", top: "10px" });
+        expect(t.placed).toEqual([[{ stop: A, x: 0, y: 0 }, { stop: C, x: 30, y: 10 }]]);
+    });
+
+    it("moves only the element on a pan, and places the pins again after a zoom", () => {
+        const t = setup();
+        t.layer.update([A, C]);
+        t.attach();
+        for (let i = 1; i <= 20; i++) {
+            t.view.x = i * 7.3;
+            t.view.y = -i * 3.1;
+            t.draw();
+        }
+        expect(t.placed).toHaveLength(1);
+        expect(parseFloat(t.el.style.left)).toBeCloseTo(156);
+        expect(parseFloat(t.el.style.top)).toBeCloseTo(-52);
+
+        t.view.scale = 2;
+        t.draw();
+        expect(t.placed).toHaveLength(2);
+        expect(t.placed[1].map((p) => [p.x, p.y])).toEqual([[0, 0], [60, 20]]);
+        t.draw();
+        expect(t.placed).toHaveLength(2);
+    });
+
+    it("small zoom steps add up instead of leaving the pins behind", () => {
+        const t = setup();
+        t.layer.update([A, C]);
+        t.attach();
+        for (let i = 1; i <= 100; i++) {
+            t.view.scale = 1 + i / 100;
+            t.draw();
+            const c = t.placed.at(-1)![1];
+            expect(Math.abs(c.x - 30 * t.view.scale)).toBeLessThanOrEqual(1);
+        }
+    });
+
+    it("replaces the places without adding the element again", () => {
+        const t = setup();
+        t.layer.update([A, C]);
+        t.attach();
+        const same = { ...A };
+        t.layer.update([same]);
+        expect(t.placed.at(-1)).toEqual([{ stop: same, x: 0, y: 0 }]);
+        expect(t.placed.at(-1)![0].stop).toBe(same);
+        t.layer.update([]);
+        expect(t.placed.at(-1)).toEqual([]);
+        expect(t.el.appended).toBe(1);
+    });
+
+    it("keeps the last positions while the projection returns null, and catches up on the next draw", () => {
+        const t = setup();
+        t.layer.update([A]);
+        t.attach();
+        t.view.hasSize = false;
+        t.layer.update([A, C]);
+        t.draw();
+        expect(t.placed).toHaveLength(1);
+        t.view.hasSize = true;
+        t.draw();
+        expect(t.placed.at(-1)!.map((p) => p.stop.id)).toEqual(["a", "c"]);
+    });
+
+    it("removes the overlay and the element, and ignores later calls from the map", () => {
+        const t = setup();
+        t.layer.update([A]);
+        t.layer.remove();
+        expect(t.views[0].map).toBeNull();
+        expect(t.el.removed).toBe(1);
+        // setMap(null) 之前排定的 onAdd() 可能比較晚到
+        t.attach();
+        t.layer.update([A, C]);
+        expect(t.el.appended).toBe(0);
+        expect(t.placed).toEqual([]);
     });
 });

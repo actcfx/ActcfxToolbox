@@ -29,7 +29,7 @@ const pages = {
     },
     hub: {
         name: "入口網站",
-        icon: ic.home,
+        icon: ic.list,
         description: "使用者先依分類縮小範圍，再從卡片開啟工具。篩選和開啟工具各有獨立的操作區。",
         links: {},
     },
@@ -106,7 +106,7 @@ const items = Object.entries(pages).map(([key, page]) => ({
 <style>
     .sections {
         position: sticky;
-        top: var(--heading-offset, 68px);
+        top: var(--heading-offset, 64px);
         z-index: 5;
         margin-top: var(--space-3);
         background: var(--bg);

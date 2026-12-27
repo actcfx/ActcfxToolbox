@@ -83,6 +83,72 @@ const offline = require('./lib/offline.cjs');
         const detailShown = await page.locator('.pane .detail').count();
         report('desktop map: clicking stop opens item detail', detailShown === 1);
 
+        // 地圖上的按鈕：打開行程時是「導航」（從目前位置出發），打開交通時是「路線」（那一段路）；關掉以後是「路線」（整天）
+        const navLinks = async (p, day, box) => {
+            const nav = p.locator(`${box} .map .nav a`);
+            // 三個重疊的地點疊成一疊：兩個按鈕、四個圓點
+            const piles = async () => [await p.locator(`${box} .map button.pinbtn`).count(), await p.locator(`${box} .map .pinbtn .pin`).count()].join();
+            await p.locator(`${day} [data-drag-id="skytree"]`).click();
+            await p.waitForTimeout(500);
+            const item = await nav.getAttribute('href');
+            const itemLabel = (await nav.innerText()).trim();
+            const itemPiles = await piles();
+            if (box === '.sheet') {
+                await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+                await p.waitForTimeout(550);
+            }
+            await p.locator(`${day} .block`, { has: p.locator('[data-drag-id="skytree"]') }).locator('.travel').click();
+            await p.waitForTimeout(500);
+            const leg = await nav.getAttribute('href');
+            const legLabel = (await nav.innerText()).trim();
+            const legPiles = await piles();
+            const marked = await p.locator(`${box} .map button.pinbtn[aria-current]`).evaluateAll((els) => els.map((e) => e.title).join('・'));
+            return { item, itemLabel, itemPiles, leg, legLabel, legPiles, marked, links: await p.locator(`${box} .detail a`, { hasText: '地圖' }).count() };
+        };
+        // 一疊重疊的地點，和選到的地點
+        const PILE = 'button.pinbtn:has(.pin:nth-child(2))';
+        const current = (p, map) => p.locator(`${map} button.pinbtn[aria-current]`).evaluateAll((els) => els.map((e) => e.title).join('・'));
+        const D1_CYCLE = '淺草站前飯店 → 淺草寺 → 東京晴空塔 → 淺草站前飯店';
+        const deskNav = await navLinks(page, '.col', '.pane');
+        const q = (href) => Object.fromEntries(new URL(href).searchParams);
+        report(
+            'desktop map: item opens directions from the current location, travel opens its own leg and marks the destination',
+            !q(deskNav.item).origin && q(deskNav.item).destination === '35.7101,139.8107' && q(deskNav.leg).origin === '35.7148,139.7967' && q(deskNav.leg).destination === '35.7101,139.8107' && deskNav.marked === '東京晴空塔' && deskNav.links === 0 && deskNav.itemLabel === '導航' && deskNav.legLabel === '路線',
+            JSON.stringify(deskNav),
+        );
+        await page.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
+        await page.waitForTimeout(400);
+        const navAfterClose = await page.locator('.pane .map .nav a').getAttribute('href');
+        const labelAfterClose = (await page.locator('.pane .map .nav a').innerText()).trim();
+        report('desktop map: closing the travel detail returns to the route of the day', navAfterClose === navHref && labelAfterClose === '路線', `${labelAfterClose} ${navAfterClose}`);
+
+        report('small map: overlapping places are one pile, for an open item and an open travel', deskNav.itemPiles === '2,4' && deskNav.legPiles === '2,4', `${deskNav.itemPiles} ${deskNav.legPiles}`);
+        // 打開機場（在這一疊外面），再一直點這一疊
+        await page.locator('.col [data-drag-id="nrt"]').click();
+        await page.waitForTimeout(700);
+        const pile = page.locator(`.pane .map ${PILE}`);
+        const deskCycle = [];
+        for (let i = 0; i < 4; i++) {
+            await pile.click();
+            await page.waitForTimeout(300);
+            deskCycle.push(await current(page, '.pane .map'));
+        }
+        report('desktop small map: more clicks on a pile open its places in turn', deskCycle.join(' → ') === D1_CYCLE, deskCycle.join(' → '));
+        // 露出的邊緣也是這一疊：點最下面那個圓點的右下角
+        const low = await pile.locator('.pin').first().boundingBox();
+        const edge = (low.width / 2 - 3) / Math.SQRT2;
+        await page.mouse.click(low.x + low.width / 2 + edge, low.y + low.height / 2 + edge);
+        await page.waitForTimeout(300);
+        const afterEdge = await current(page, '.pane .map');
+        report('desktop small map: a click on the visible edge of a lower pin counts as the pile', afterEdge === '淺草寺', afterEdge);
+        await pile.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(300);
+        const afterKey = await page.evaluate(() => [document.activeElement?.title, document.activeElement?.getAttribute('aria-label')]);
+        report('desktop small map: Enter opens the next place and the pile keeps the focus', afterKey[0] === '東京晴空塔' && /淺草站前飯店、淺草寺/.test(afterKey[1] || ''), JSON.stringify(afterKey));
+        await page.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
+        await page.waitForTimeout(400);
+
         // Pool filter: 分類 and 優先度 are separate groups; a place must match both
         const group = (l) => page.locator(`.pool [role="group"][aria-label="${l}"]`);
         const groups = await Promise.all(['分類', '優先度'].map(async (l) => (await group(l).locator('button').allInnerTexts()).join(' ')));
@@ -98,7 +164,8 @@ const offline = require('./lib/offline.cjs');
 
         // D4 full-scenario showcase: 勉強 warning on SHIBUYA SKY & 無座標 tag in MapView stop list
         await page.locator('nav.dates button', { hasText: 'D4' }).click();
-        await page.waitForTimeout(300);
+        // 等換頁的動畫結束：動畫中有新舊兩天的地圖
+        await page.waitForTimeout(700);
         const skyText = await page.locator('.col [data-drag-id="shibuya_sky"]').innerText();
         await page.locator('.pane .map button', { hasText: '地點清單' }).click();
         await page.waitForTimeout(150);
@@ -117,14 +184,13 @@ const offline = require('./lib/offline.cjs');
         await page.getByRole('button', { name: '地圖', exact: true }).click();
         await page.waitForTimeout(250);
         const ovPinAll = await page.locator('.ovmap button.pinbtn').count();
-        const ovClusters = await page.locator('.ovmap button.clusterbtn').count();
         await page.locator('.mapchips button', { hasText: 'D1' }).click();
         await page.waitForTimeout(200);
         const ovNavHref = await page.locator('.ovmap .nav a').getAttribute('href');
         report(
             'desktop overview map: switches days and exposes nav link for single day',
-            ovPinAll + ovClusters >= 2 && !!ovNavHref && ovNavHref.startsWith('https://www.google.com/maps/'),
-            JSON.stringify({ ovPinAll, ovClusters, ovNavHref }),
+            ovPinAll >= 2 && !!ovNavHref && ovNavHref.startsWith('https://www.google.com/maps/'),
+            JSON.stringify({ ovPinAll, ovNavHref }),
         );
 
         // SplitPanel: add member, add all / aa / exact expenses, refresh rates, mark paid, undo/redo, reload
@@ -311,45 +377,59 @@ const offline = require('./lib/offline.cjs');
         await openTrip(pPage, baseUrl + '?layout=phone');
         await pPage.waitForTimeout(900);
 
+        const phoneNav = await navLinks(pPage, '.daylist', '.sheet');
+        report('phone map: same links and labels as the desktop for the same item and leg', JSON.stringify(phoneNav) === JSON.stringify(deskNav), JSON.stringify(phoneNav));
+        await pPage.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await pPage.waitForTimeout(550);
+
+        // 小地圖很矮，圓點都要在「導航」按鈕下面（至少 4px）；成田機場在最右上方
+        await pPage.locator('.daylist [data-drag-id="nrt"]').click();
+        await pPage.waitForTimeout(700);
+        const airport = await pPage.locator('.sheet .map').evaluate((map) => {
+            const box = (s) => map.querySelector(s).getBoundingClientRect();
+            const bottom = box('.nav a').bottom;
+            return {
+                button: bottom - map.getBoundingClientRect().top,
+                airport: box('button.pinbtn[aria-current] .pin:last-child').top - bottom,
+                all: Math.min(...[...map.querySelectorAll('.pinbtn .pin')].map((p) => p.getBoundingClientRect().top - bottom)),
+            };
+        });
+        report('phone item map: every pin stays below the navigation button', Math.abs(airport.button - 44) < 0.5 && airport.airport >= 3.9 && airport.all >= 3.9, JSON.stringify(airport));
+        await pPage.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await pPage.waitForTimeout(550);
         await pPage.locator('nav.tabbar button[aria-label="地圖"]').dispatchEvent('click');
         await pPage.waitForTimeout(500);
         const hasNavDates = await pPage.locator('.page:not(.off):not(.leaving) nav.dates').count();
         const phonePinsBefore = await pPage.locator('.mapfill button.pinbtn').count();
-        const phoneClusterCount = await pPage.locator('.mapfill button.clusterbtn').count();
-        let clusterExpandedOk = false;
-        let clusterCollapsedOk = false;
-        if (phoneClusterCount > 0) {
-            await pPage.locator('.mapfill button.clusterbtn').first().click();
-            await pPage.waitForTimeout(200);
-            const closeVisible = (await pPage.locator('.mapfill button.clusterclose').count()) === 1;
-            const pinsAfterExpand = await pPage.locator('.mapfill button.pinbtn').count();
-            clusterExpandedOk = closeVisible && pinsAfterExpand > phonePinsBefore;
-            await pPage.locator('.mapfill button.clusterclose').click();
-            await pPage.waitForTimeout(200);
-            const pinsAfterCollapse = await pPage.locator('.mapfill button.pinbtn').count();
-            clusterCollapsedOk = (await pPage.locator('.mapfill button.clusterclose').count()) === 0 && pinsAfterCollapse === phonePinsBefore;
-        }
-        report(
-            'phone map overview: clusters dense stops, expands and collapses cleanly',
-            phoneClusterCount > 0 && clusterExpandedOk && clusterCollapsedOk,
-            JSON.stringify({ phonePinsBefore, phoneClusterCount, clusterExpandedOk, clusterCollapsedOk }),
-        );
+        const phonePiles = await pPage.locator(`.mapfill ${PILE}`).count();
+        const mostLayers = await pPage.locator('.mapfill button.pinbtn').evaluateAll((els) => Math.max(...els.map((e) => e.querySelectorAll('.pin').length)));
+        report('phone map overview: dense stops are piles with at most two lower layers', phonePiles >= 2 && mostLayers === 3, JSON.stringify({ phonePinsBefore, phonePiles, mostLayers }));
 
         await pPage.locator('.mapdaychips button', { hasText: 'D1' }).click();
         await pPage.waitForTimeout(250);
-        await pPage.locator('.mapfill button.pinbtn[aria-label="淺草站前飯店"]').click();
-        await pPage.waitForTimeout(150);
-        const focusHotel = await pPage.locator('.mapfocuscard .mfhead strong').innerText();
-        await pPage.locator('.mapfill button.pinbtn[aria-label="東京晴空塔"]').click();
-        await pPage.waitForTimeout(150);
+        const phoneCycle = [];
+        for (let i = 0; i < 4; i++) {
+            await pPage.locator(`.mapfill ${PILE}`).click();
+            await pPage.waitForTimeout(150);
+            phoneCycle.push(await pPage.locator('.mapfocuscard .mfhead strong').innerText());
+        }
+        report('phone map D1: more taps on a pile open its places in turn', phoneCycle.join(' → ') === D1_CYCLE, phoneCycle.join(' → '));
+        for (let i = 0; i < 2; i++) {
+            await pPage.locator(`.mapfill ${PILE}`).click();
+            await pPage.waitForTimeout(150);
+        }
         const focusSkytree = await pPage.locator('.mapfocuscard .mfhead strong').innerText();
+        const focusNav = await pPage.locator('.mapfill .nav a').getAttribute('href');
+        // 文字替換的動畫還沒結束時，舊文字也在按鈕裡（aria-hidden），所以只讀目前的文字
+        const focusLabel = (await pPage.locator('.mapfill .nav a .t:not([aria-hidden])').innerText()).trim();
+        report('phone map tab: a selected place uses the same link as its open item', focusNav === deskNav.item && focusLabel === '導航', `${focusLabel} ${focusNav}`);
         await pPage.locator('.mapfocuscard button', { hasText: '查看行程' }).click();
         await pPage.waitForTimeout(500);
         const activeTab = await pPage.locator('nav.tabbar [aria-current="page"]').getAttribute('aria-label');
         report(
-            'phone map D1: no nav.dates, separates overlapping Asakusa pins for direct clicks, and jumps to trip item',
-            hasNavDates === 0 && focusHotel.includes('淺草站前飯店') && focusSkytree.includes('東京晴空塔') && activeTab === '行程',
-            JSON.stringify({ hasNavDates, focusHotel, focusSkytree, activeTab }),
+            'phone map D1: no nav.dates, and the focus card jumps to the trip item',
+            hasNavDates === 0 && focusSkytree.includes('東京晴空塔') && activeTab === '行程',
+            JSON.stringify({ hasNavDates, focusSkytree, activeTab }),
         );
 
         await pPage.locator('nav.tabbar button[aria-label="分帳"]').dispatchEvent('click');

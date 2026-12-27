@@ -6,6 +6,7 @@
 //   revealCircle                        深淺主題切換的圓形擴散（View Transitions API）
 //   slideIn / slideOut / slideAway / slideBack  手機頁面與日期水平滑動轉場
 //   fadeZoom                            選單與對話框原地縮放淡入／淡出（transition:fadeZoom）
+//   settle                              同一頁在檢視和編輯之間切換時，留下來的內容滑到新的位置
 //   swapLabel                           按鈕文字改變時，新文字從下方進入；回到原本的文字時從上方進入
 import { flushSync } from "svelte";
 import { flip } from "svelte/animate";
@@ -77,6 +78,100 @@ export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
     anim.onfinish = clear;
     anim.oncancel = clear;
     return { duration: 0 };
+}
+
+// ---- 同一頁在檢視和編輯之間切換：留下來的內容從原本的位置滑到新的位置，新出現的內容跟著打開的空間出現 ----
+//   新的內容切到「下面那一塊目前的上緣」：和那一塊用同一條曲線、同樣的時間，所以中間不會有空白，也不會重疊
+//   root 裡要一起移動的元素加上 data-keep="名稱"，兩種狀態用同一個名稱；change 是切換狀態的程式
+//   data-text：這個元素是一段會變成欄位的文字，用文字（不是欄位的框）對齊，所以字不會跳動，欄位的底色另外淡入；靠右的欄位用字的實際寬度計算
+//   已經往下捲動時，畫面最上面的那一塊留在原地（內容變長或變短都由捲動位置吸收）；root 的 scroll-margin-top 是上面固定住的區塊的高度
+const settling = new WeakMap<Element, Animation>();
+export function settle(root: HTMLElement | undefined, change: () => void) {
+    if (!root) return change();
+    const kept = () => new Map([...root.querySelectorAll<HTMLElement>("[data-keep]")].map((el) => [el.dataset.keep!, el]));
+    // 靠右的輸入框：第一個字和輸入框左邊的距離
+    const indent = (el: HTMLElement) => {
+        const css = getComputedStyle(el);
+        if (!(el instanceof HTMLInputElement) || css.textAlign !== "right") return parseFloat(css.paddingLeft);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        return Math.max(0, el.clientWidth - pen.measureText(el.value || el.placeholder).width);
+    };
+    // 對齊用的點：一般元素是左上角，文字是第一個字的左邊和垂直的中間
+    const spot = (el: HTMLElement) => {
+        const text = "text" in el.dataset;
+        const at = (text && el.querySelector<HTMLElement>("input, textarea, [aria-haspopup]")) || el;
+        const r = at.getBoundingClientRect();
+        return { left: r.left + (text ? indent(at) : 0), top: text ? (r.top + r.bottom) / 2 : r.top, height: r.height, y: r.top, bottom: r.bottom, field: at !== el };
+    };
+    const old = kept();
+    const before = new Map([...old].map(([k, el]) => [k, spot(el)]));
+    let scroller = root.parentElement;
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    flushSync(change);
+    const now = kept();
+    for (const el of now.values()) settling.get(el)?.cancel();
+    if (scroller?.scrollTop) {
+        const edge = scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(root).scrollMarginTop);
+        const anchor = [...before].find(([k, r]) => r.top >= edge && r.height && now.has(k));
+        if (anchor) scroller.scrollTop += spot(now.get(anchor[0])!).top - anchor[1].top;
+    }
+    if (reducedMotion()) return;
+    // 只有檢視時才有的文字（例如預約標籤）：和前一個標籤一起移動並淡出、淡入，不會突然消失，也不會和它重疊
+    const beside = (el: Element) => (el.previousElementSibling as HTMLElement | null)?.dataset.keep ?? "";
+    const box = root.getBoundingClientRect();
+    for (const [k, el] of old) {
+        const from = before.get(k)!;
+        if (now.has(k) || from.field || !("text" in el.dataset)) continue;
+        const [a, z] = [before.get(beside(el)), now.get(beside(el))];
+        const to = a && z ? spot(z) : null;
+        const ghost = el.cloneNode(true) as HTMLElement;
+        delete ghost.dataset.keep;
+        ghost.inert = true;
+        Object.assign(ghost.style, { position: "absolute", left: `${from.left - box.left}px`, top: `${from.y - box.top}px` });
+        root.append(ghost);
+        const drop = () => ghost.remove();
+        ghost.animate({ opacity: [1, 0] }, { duration: QUICK_MS, easing: SMOOTH_OUT, fill: "forwards" });
+        ghost.animate({ transform: ["translate3d(0, 0, 0)", to ? `translate3d(${to.left - a!.left}px, ${to.top - a!.top}px, 0)` : "translate3d(0, 0, 0)"] }, { duration: MEDIUM_MS, easing: SMOOTH_OUT, fill: "forwards" }).finished.then(drop, drop);
+    }
+    const moves = new Map<Element, [number, number]>();
+    const after = new Map([...now].map(([k, el]) => [k, spot(el)]));
+    const order = [...now];
+    const ease = { duration: MEDIUM_MS, easing: SMOOTH_OUT };
+    for (const [i, [k, el]] of order.entries()) {
+        const from = before.get(k);
+        const to = after.get(k)!;
+        const outer = el.parentElement?.closest("[data-keep]");
+        const [ox, oy] = (outer && moves.get(outer)) || [0, 0];
+        const dx = from ? from.left - to.left : ox;
+        const dy = from ? from.top - to.top : oy;
+        moves.set(el, [dx, dy]);
+        const [x, y] = [dx - ox, dy - oy];
+        if (!from) {
+            // 外層也是新的：跟著外層一起出現
+            if (outer && !before.has((outer as HTMLElement).dataset.keep!)) continue;
+            // 下面第一個留下來的內容，比原本往下移多少，就是打開多少空間
+            const next = order.slice(i + 1).find(([n, e]) => before.has(n) && !el.contains(e) && after.get(n)!.y >= to.bottom - 1);
+            const gap = next ? after.get(next[0])!.y - to.bottom : 0;
+            const open = next ? after.get(next[0])!.top - before.get(next[0])!.top + oy : 0;
+            const clip = (cut: number) => (open > 0.5 ? { clipPath: `inset(-${gap}px -${gap}px ${cut - gap}px)` } : {});
+            const [bx, by] = ("text" in el.dataset && el.previousElementSibling && moves.get(el.previousElementSibling)) || [ox, oy];
+            const slide = Math.abs(bx - ox) > 0.5 || Math.abs(by - oy) > 0.5;
+            const at = (x: number, y: number) => (slide ? { transform: `translate3d(${x}px, ${y}px, 0)` } : {});
+            settling.set(el, el.animate([{ opacity: 0, ...clip(open), ...at(bx - ox, by - oy) }, { opacity: 1, ...clip(0), ...at(0, 0) }], ease));
+            continue;
+        }
+        const frames = [{ transform: `translate3d(${x}px, ${y}px, 0)` }, { transform: "translate3d(0, 0, 0)" }];
+        // 剛變成欄位：底色淡入，單位和清除按鈕等字到位之後才出現
+        if (!from.field && to.field) {
+            for (const f of el.querySelectorAll(".field, .trigger")) {
+                f.animate([{ backgroundColor: "transparent", offset: 0 }], { duration: MEDIUM_MS, easing: SMOOTH_OUT });
+                for (const x of f.querySelectorAll(":scope > :not(input, textarea, .content)")) x.animate({ opacity: [0, 1] }, { duration: FAST_MS, delay: QUICK_MS / 2, easing: SMOOTH_OUT, fill: "backwards" });
+            }
+        }
+        if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
+        settling.set(el, el.animate(frames, ease));
+    }
 }
 
 // ---- 電腦資訊浮窗：從右邊滑進來／往右滑出去，關閉比開啟快 ----

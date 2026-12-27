@@ -10,10 +10,11 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { original, palette, tagInk, themeBg, type Swatch } from "@toolbox/shared/palette";
     import {
-        dockSlide, FAST_MS, MEDIUM_MS, MOVE_MS, QUICK_MS, fadeZoom, popSlide, reflow, slideAway, slideBack, slideIn, slideOut,
+        dockSlide, FAST_MS, MEDIUM_MS, MOVE_MS, QUICK_MS, fadeZoom, popSlide, reflow, settle, slideAway, slideBack, slideIn, slideOut,
         SHEET_IN_MS, SHEET_OUT_MS, SLIDE_IN_MS, SLIDE_OUT_MS, SLOW_MS,
         SMOOTH_OUT, SWAP_EASE, SWAP_MS, ZOOM_IN_MS, ZOOM_OUT_MS,
     } from "@toolbox/shared/ui/motion";
+    import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { springTo } from "@toolbox/shared/ui/spring";
 
     // site：site.json 的網站名稱和副標（由頁面傳進來；這個資料夾沒有 tsconfig，不能直接 import JSON），PageMeta 的範例用
@@ -74,7 +75,7 @@
     ];
     let seg = $state("list");
     // 元件目錄的示範都可以操作（不跳轉、不彈出）：選項點了會切換，目標格滑鼠移上去會開始停留進度
-    let chipOn = $state([false, true, false, true, true, true]);
+    let chipOn = $state([false, true, false, true, true, true, true]);
     let rowPick = $state(0);
     let rowPicks = $state([true, false, true]);
     let holdHover = $state([false, false]);
@@ -82,6 +83,13 @@
     let tab = $state("trip");
     let selCat = $state("景點");
     let selPhoneCat = $state("美食");
+    let selKind = $state("時間");
+    let selTip = $state("踩雷");
+    const kindOpts = [
+        { value: "時間", label: "時間", icon: ic.clock },
+        { value: "地址", label: "地址", icon: ic.loc },
+    ];
+    const tipOpts = Object.values(tipTag).map(([label, bg]) => ({ value: label, label, bg }));
     let demoDate = $state("2027-03-01");
     let demoCode = $state(`# 行程檔的一部分
 trip:
@@ -105,6 +113,13 @@ days:
         ["新宿中央公園", "東京都新宿區西新宿 2 丁目 11"],
         ["新宿站", ""],
     ];
+    let lessonSel = $state("第4課");
+    const demoLessons = [
+        ["第4課", "働く、休む（休憩）、終わる、起きる、寝る"],
+        ["第5課", "行く、帰る、来る"],
+        ["第14課", "手伝う、急ぐ、消す、電気を点ける、話す、待つ、持つ、呼ぶ、曲がる、取る、雨が降る、開ける、閉める、見せる、止める、始める"],
+        ["第15課", "使う、置く、立つ、座る、住む、作る、売る、知る、思い出す"],
+    ];
     let rowAsk = $state(false);
     const catOpts = [
         { value: "", label: "無" },
@@ -115,11 +130,17 @@ days:
     ];
 
     let sheet = $state(false);
+    let sheetGuard = $state(false);
+    let sheetMin = $state("90");
     let motionSheet = $state(false);
     let motionPop = $state(false);
     let motionDock = $state(false);
     let motionDialog = $state(false);
     let motionSort = $state("date");
+    let settleRoot = $state<HTMLElement>();
+    let settleEdit = $state(false);
+    let settleName = $state("淺草寺");
+    let settleMin = $state("90");
     let motionCopied = $state(false);
     let copiedTimer = 0;
     let motionView = $state("列表");
@@ -187,6 +208,7 @@ days:
         ["plane", "plane"],
         ["tram", "tram"],
         ["walk", "walk"],
+        ["route", "route"],
         ["share", "share"],
         ["search", "search"],
         ["theme", "theme"],
@@ -237,7 +259,7 @@ days:
             <section class="card" data-comp="IconButton">
                 <h3 class="catalog-h3">圖示按鈕 IconButton</h3>
                 <p class="catalog-file"><code>packages/shared/components/base/IconButton.svelte</code></p>
-                <p class="catalog-p">只有圖示的按鈕。電腦頂欄用預設的 40px，手機頂欄用 44px。</p>
+                <p class="catalog-p">只有圖示的按鈕。預設 40px，放在電腦頂欄時是 36px；手機頂欄用 44px。</p>
                 <div class="specs">
                     <Spec name="IconButton"><IconButton icon={ic.undo} label="復原" /></Spec>
                     <Spec name="IconButton" variant={'size="sm" filled'}><IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled /></Spec>
@@ -288,6 +310,7 @@ days:
                     <Spec name="ChoiceChip" variant={'size="sm" on'}><ChoiceChip label="轉乘" size="sm" on={chipOn[3]} onclick={() => (chipOn[3] = !chipOn[3])} /></Spec>
                     <Spec name="ChoiceChip" variant={'tone="accent" on'}><ChoiceChip label="預約" tone="accent" on={chipOn[4]} onclick={() => (chipOn[4] = !chipOn[4])} /></Spec>
                     <Spec name="ChoiceChip" variant={'tone="accent" size="sm" on'}><ChoiceChip label="預約" size="sm" tone="accent" on={chipOn[5]} onclick={() => (chipOn[5] = !chipOn[5])} /></Spec>
+                    <Spec name="ChoiceChip" variant="touch" note="和手機的欄位排在同一列，可以點的高度是 44px"><ChoiceChip label="預約" tone="accent" touch on={chipOn[6]} onclick={() => (chipOn[6] = !chipOn[6])} /></Spec>
                 </div>
             </section>
 
@@ -401,6 +424,9 @@ days:
                     <Spec name="TextField" variant={'type="time"'}><TextField value="" type="time" placeholder="14:23" label="時間示範" /></Spec>
                     <Spec name="TextField" variant={'type="time" tone="accent"'}><TextField value="16:38" type="time" tone="accent" label="固定時間示範" /></Spec>
                     <Spec name="TextField" variant={'type="number" unit="分"'}><TextField value="90" type="number" unit="分" align="right" label="數字示範" /></Spec>
+                    <Spec name="TextField" variant="keep" note="頁面上的文字原地變成欄位"><TextField value="雷門口集合" keep clearable label="保留原文示範" /></Spec>
+                    <Spec name="TextField" variant={'keep textSize="title" wrap'}><TextField value="淺草寺" keep textSize="title" wrap label="標題大小示範" /></Spec>
+                    <Spec name="TextField" variant={'keep type="number" unit="分"'}><TextField value="90" keep type="number" min={0} unit="分" align="right" label="保留數字示範" /></Spec>
                     <Spec name="TextField" variant={"icon={ic.loc}"}><TextField value="" icon={ic.loc} label="前置圖示示範" placeholder="貼上 Google 地圖網址" /></Spec>
                     <Spec name="TextField" variant={'type="date"'}><TextField bind:value={demoDate} type="date" label="日期示範" /></Spec>
                     <Spec name="TextField" variant="readonly"><TextField value="https://tool.actcfx.net/trip/#/k/demo.view" readonly label="唯讀示範" /></Spec>
@@ -413,6 +439,7 @@ days:
                             <TextField phone type="search" value="" label="手機搜尋示範" placeholder="搜尋名稱、地址、筆記" />
                             <TextField phone value="東京晴空塔" label="手機輸入框示範" />
                             <TextField phone bind:value={demoDate} type="date" label="手機日期示範" />
+                            <TextField phone value="90" keep type="number" min={0} unit="分" align="right" label="手機保留數字示範" />
                         </div>
                     </Spec>
                 </div>
@@ -424,6 +451,7 @@ days:
                 <p class="catalog-p">可以顯示彩色標籤，也可以用鍵盤操作。選單浮在最上層，下方空間不夠時往上打開。</p>
                 <div class="specs tf-specs">
                     <Spec name="SelectField"><SelectField bind:value={selCat} options={catOpts} label="分類示範" /></Spec>
+                    <Spec name="SelectField" variant="short" note="只放圖示或標籤，選單裡仍然是文字"><div class="demo"><SelectField short bind:value={selKind} options={kindOpts} label="資訊項目示範" /><SelectField short bind:value={selTip} options={tipOpts} label="注意事項示範" /></div></Spec>
                     <Spec name="SelectField" variant="phone">
                         <div class="phone frame short padpanel stack">
                             <SelectField phone bind:value={selPhoneCat} options={catOpts} label="手機分類示範" />
@@ -497,6 +525,16 @@ days:
                             {/if}
                         </div>
                     </Spec>
+                    <Spec name="BottomSheet" variant="onclose" note="內容有錯時不關閉，面板滑回打開的位置">
+                        <div class="phone frame navframe">
+                            <div class="scrollpad"><Button label="編輯停留時間" onclick={() => (sheetGuard = true)} /></div>
+                            {#if sheetGuard}
+                                <BottomSheet label="停留時間" onclose={() => (sheetGuard = !minutesOk(sheetMin))}>
+                                    <TextField phone bind:value={sheetMin} type="number" min={0} unit="分" align="right" label="停留時間示範" />
+                                </BottomSheet>
+                            {/if}
+                        </div>
+                    </Spec>
                 </div>
             </section>
             <section class="card" data-comp="RowActions">
@@ -516,13 +554,13 @@ days:
             <section class="card" data-comp="FilterGroup">
                 <h3 class="catalog-h3">篩選按鈕組 FilterGroup</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/FilterGroup.svelte</code></p>
-                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。兩組以上時用 <code class="catalog-code">showLabel</code> 顯示每一組的名稱。</p>
+                <p class="catalog-p">可以複選的篩選。選中時用標籤的顏色填滿；全部選或全部不選時，回到「全部」。每一種標籤用一組，<code class="catalog-code">label</code> 只給螢幕報讀軟體使用。</p>
                 <div class="specs">
                     <Spec name="FilterGroup"><FilterGroup bind:selected={filterMd} options={filterMdOpts} label="標籤篩選" /></Spec>
-                    <Spec name="FilterGroup" variant={'size="sm" showLabel'}>
+                    <Spec name="FilterGroup" variant={'size="sm"'}>
                         <div class="filterpair">
-                            <FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="分類" showLabel />
-                            <FilterGroup bind:selected={filterPri} options={filterPriOpts} size="sm" label="優先度" showLabel />
+                            <FilterGroup bind:selected={filterSm} options={filterSmOpts} size="sm" label="分類" />
+                            <FilterGroup bind:selected={filterPri} options={filterPriOpts} size="sm" label="優先度" />
                         </div>
                     </Spec>
                 </div>
@@ -635,6 +673,15 @@ days:
                             </div>
                         </div>
                     </Spec>
+                    <Spec name="ListRow" variant={'variant="card"'} note="多欄排列，例如課次總覽" wide>
+                        <div class="framebg demo">
+                            <div class="lessons" lang="ja">
+                                {#each demoLessons as [name, verbs] (name)}
+                                    <ListRow variant="card" title={name} sub={verbs} selected={lessonSel === name} onclick={() => (lessonSel = name)} />
+                                {/each}
+                            </div>
+                        </div>
+                    </Spec>
                     <Spec name="ListRow" variant="phone" wide><div class="phone frame short padpanel stack">{@render trips(true)}{@render settings()}</div></Spec>
                 </div>
             </section>
@@ -728,6 +775,24 @@ days:
                 <div class="demo">
                     <Button label="首項移到最後" variant="soft" onclick={() => (motionOrder = [...motionOrder.slice(1), motionOrder[0]])} />
                 </div>
+            </section>
+            <section class="card" data-comp="settle">
+                <h3 class="catalog-h3">檢視和編輯</h3>
+                <p class="catalog-file"><code>packages/shared/ui/motion.ts</code></p>
+                <p class="catalog-p">同一頁的文字變成欄位時，留下來的內容從原本的位置滑到新的位置，欄位的底色另外淡入。</p>
+                <code class="catalog-code">{SMOOTH_OUT} · {MEDIUM_MS} ms</code>
+                <div class="motion-stage">
+                    <div class="settle" bind:this={settleRoot}>
+                        {#if settleEdit}
+                            <div data-keep="name" data-text><TextField keep textSize="title" wrap bind:value={settleName} label="名稱示範" /></div>
+                            <div data-keep="stay" data-text><TextField keep bind:value={settleMin} type="number" min={0} unit="分" align="right" label="停留示範" /></div>
+                        {:else}
+                            <strong data-keep="name" data-text>{settleName}</strong>
+                            <span data-keep="stay" data-text>{settleMin || 0} 分</span>
+                        {/if}
+                    </div>
+                </div>
+                <div class="demo"><Button label={settleEdit ? "完成" : "編輯"} variant="soft" onclick={() => minutesOk(settleMin) && settle(settleRoot, () => (settleEdit = !settleEdit))} /></div>
             </section>
             <section class="card" data-comp="popSlide">
                 <h3 class="catalog-h3">右側浮窗</h3>
@@ -936,6 +1001,21 @@ days:
     .zoom-field {
         width: 160px;
     }
+    /* 移走的文字用這一層定位 */
+    .settle {
+        position: relative;
+        display: grid;
+        gap: var(--space-2);
+        width: 160px;
+    }
+    .settle strong {
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
+    }
+    .settle span {
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+    }
     .zoom-stage {
         min-height: 160px;
     }
@@ -1104,6 +1184,13 @@ days:
         gap: var(--space-row);
         background: var(--card);
         box-shadow: var(--pop-shadow);
+    }
+    /* 卡片示範：最多兩欄，框太窄時改成一欄 */
+    .lessons {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(max(160px, (100% - var(--space-2)) / 2), 100%), 1fr));
+        gap: var(--space-2);
     }
     .num {
         flex: none;

@@ -186,7 +186,7 @@
                                 {/each}
                             </div>
                             {#if !readonly}
-                                <div class="acts">
+                                <div class="acts bare-ib">
                                     <IconButton
                                         icon={ic.edit}
                                         label={`編輯 ${stayName(st)}`}

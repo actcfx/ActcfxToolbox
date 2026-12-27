@@ -48,8 +48,8 @@
         </div>
     </div>
     <div class="buttons">
-        <Button variant="soft" size={phone ? "lg" : "md"} label="建立東京範例" disabled={busy} onclick={() => void run(onSample)} />
-        <Button size={phone ? "lg" : "md"} label="建立空白旅程" disabled={busy || !valid} onclick={() => void run(() => onCreate({ title, start, end }))} />
+        <Button variant="soft" size={phone ? "lg" : "md"} label="範例" disabled={busy} onclick={() => void run(onSample)} />
+        <Button size={phone ? "lg" : "md"} label="建立" disabled={busy || !valid} onclick={() => void run(() => onCreate({ title, start, end }))} />
     </div>
 </div>
 

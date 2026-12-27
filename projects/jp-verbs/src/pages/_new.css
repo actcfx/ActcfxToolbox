@@ -2,17 +2,25 @@
 * {
     box-sizing: border-box;
 }
-/* 跳到區段或課次時停在頂欄下面；NavBar 也用這個值判斷目前在哪個區段。
-   手機的頂欄有兩列（區段導航換到第二列），所以比較高。 */
+/* 頂欄下緣的位置。窄的時候區段導航換到第二列，所以比較高（TopBar 在頂欄寬 840px 以下換成兩列；
+   加上左右留白和捲軸，視窗最寬大約 895px）；手機的頂欄是 60px 加上分頁列 40px。 */
+:root {
+    --bar-bottom: 64px;
+}
+@media (max-width: 900px) {
+    :root {
+        --bar-bottom: 96px;
+    }
+}
+@media (max-width: 760px) {
+    :root {
+        --bar-bottom: 100px;
+    }
+}
+/* 跳到區段或課次時停在頂欄下面；NavBar、IndexRail 也用這個值判斷目前在哪裡 */
 .jv-sec h2,
 .lesson {
-    scroll-margin-top: 80px;
-}
-@media (max-width: 540px) {
-    .jv-sec h2,
-    .lesson {
-        scroll-margin-top: 128px;
-    }
+    scroll-margin-top: calc(var(--bar-bottom) + 16px);
 }
 /* tokens.css 把 body 設成 height: 100%，頂欄的 sticky 會在第一個畫面高度後失效 */
 body {
@@ -108,7 +116,7 @@ main {
     display: grid;
     grid-template-columns: 232px 136px 148px 128px 108px minmax(0, 1fr);
     align-items: center;
-    scroll-margin-top: 96px;
+    scroll-margin-top: calc(var(--bar-bottom) + 32px);
 }
 .c {
     min-width: 0;
@@ -300,8 +308,9 @@ main {
 
 /* ── 手機：每一列是一張卡片 ── */
 @media (max-width: 760px) {
+    /* 頂欄沒有面板，貼齊螢幕邊緣；底色蓋住下面捲過去的內容 */
     .jv-head {
-        padding: 8px 12px 0;
+        padding: 0;
     }
     /* 右邊留 40px 給貼邊的課次索引 */
     main {
