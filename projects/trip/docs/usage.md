@@ -22,11 +22,28 @@
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見[使用說明](../../../docs/USAGE.md#cloudflare-部署設定一次性)的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
 - MCP（讓 AI 應用程式讀取行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../worker/mcp.ts)，使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用），只有讀取的工具：`list_trips`（可以讀取的行程：id、名稱和日期）、`get_trip`（整個行程的摘要或完整 YAML）、`get_day`（一天的細節）、`get_pool`（景點池）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
     - 一個連線可以讀取好幾個行程。這時 `get_trip`、`get_day` 和 `get_pool` 要用 `trip` 指定行程的 id，沒有指定時會回傳可以選的行程。只有一個可以讀取的行程時不用填。一個行程讀不到時，其他行程不受影響。
-    - 目前只能在本機使用：正式的網站要等 OAuth 授權頁完成才開放，在那之前回傳 404。
+    - 目前只能在本機使用：正式的網站要等 OAuth 授權頁完成才開放，在那之前 MCP 和 OAuth 的網址都回傳 404。
     - 在 Claude Code 使用：先執行 `npm run dev`，再安裝 [plugin](../plugin/)：`/plugin marketplace add <這個 repo 的路徑>`、`/plugin install trip@actcfx-toolbox`、`/reload-plugins`。安裝時填 MCP 網址（終端機列出的後端 API 網址，後面加上 `/trip/api/mcp`）和行程 key。之後要換行程或埠號，用 `/plugin configure trip@actcfx-toolbox`。
     - 其他 AI 應用程式：網址相同，header 填 `Authorization: Bearer <key>`。
     - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。直接用 key 連線時，只能讀取那一個行程，而且只有本機接受。
-- AI 的讀取授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。MCP 端點還沒有使用它，要等 OAuth 授權頁完成。
+- MCP 的 OAuth 授權：程式在 [oauth.ts](../worker/oauth.ts)，協定的部分使用 `@cloudflare/workers-oauth-provider`，資料存在 KV（`OAUTH_KV`）。沒有設定 `OAUTH_KV` 時不開放。授權頁 `/trip/connect/` 還沒有完成。
+    - 流程：應用程式連到 MCP 端點，得到 401 和說明文件的網址；開啟 `GET /trip/api/oauth/authorize`，瀏覽器轉到授權頁；使用者選擇行程並同意；應用程式用授權碼在 `POST /trip/api/oauth/token` 換取 token。
+    - 授權頁使用的 API（網址都是 `/trip/api/oauth/authorize`）：
+
+        | 請求 | 用途 |
+        |---|---|
+        | `GET`，沿用原本的查詢字串，header 是 `Accept: application/json` | 回傳 `handle`、應用程式的名稱和網域（`client`）、接收授權的網域（`redirect.host`，`redirect.local` 表示是這台電腦上的程式）和 `scope` |
+        | `POST { "handle", "approve": true, "keys": ["<tripId>.<secret>"] }` | 同意，最多 20 個行程，每個行程一個 key。回傳要前往的網址 `redirect` |
+        | `POST { "handle", "approve": false }` | 拒絕，回傳要前往的網址 `redirect` |
+
+    - `handle` 只能用一次，10 分鐘內有效，而且只能在同一個瀏覽器使用。有行程不能授權時，全部的行程都不會授權，回應有 `error`（`invalid_trip`、`too_many_grants` 或 `temporarily_unavailable`）、有問題的 `trips` 和新的 `handle`。
+    - 應用程式要用自己網站上的說明文件（Client ID Metadata Document）證明身分，不開放自行註冊。只接受 PKCE S256，redirect URI 要完全相同（本機的網址可以用其他埠號）。
+    - 同意時，每個選擇的行程各建立一個讀取授權（見下一項），密鑰加密後和 token 存在一起。行程的 key 不會存在 KV。權限固定是 `trip:read`，只能讀取。
+    - access token 的期限是 1 小時；更新 token 每次使用都會更換，90 天沒有使用就失效。
+    - 在一個行程撤銷授權後，下一個請求就讀不到那個行程，其他行程不受影響。全部的行程都撤銷後，下一次更新 token 時要重新授權。
+    - 應用程式自己撤銷 token 後，token 馬上失效，但行程的授權清單仍然會列出它，直到 90 天沒有使用或手動撤銷。
+    - 次數限制（`OAUTH_LIMIT`）：每個 IP 每分鐘 10 次，用在授權頁的 API。計算的方式是大約的。
+- AI 的讀取授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。OAuth 的 token 用它讀取行程。
     - 授權只能讀取目前的行程：`GET /trip/api/room/<id>/state`（完整的行程）和 `/info`（名稱和日期），header 是 `x-trip-grant: <密鑰>`。內容不包括變更紀錄和已經刪除的項目（見 [grant-state.ts](../worker/grant-state.ts)）。不能用 WebSocket、修改、讀取快照，也不能管理授權。
     - 管理授權的 header 是 `x-trip-key: <secret>`（行程 key 在 `.` 後面的部分），不接受網址裡的 key：
 
@@ -40,4 +57,4 @@
     - 密鑰只在建立時回傳一次，伺服器只存 SHA-256。90 天沒有使用的授權會失效。
     - 每個行程用可編輯和唯讀的 key 各可以建立 20 個授權。名稱最多 100 個字元，網域最多 255 個字元。看不見的字元會從名稱去掉，去掉後是空白的名稱不接受。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`，AI 讀取授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（都需要 `npx wrangler dev`），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`，AI 讀取授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`，OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

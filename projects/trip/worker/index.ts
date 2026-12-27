@@ -11,6 +11,7 @@
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
 //   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；目前只能在本機使用，見 mcp.ts
+//        /trip/api/oauth/*                    MCP 的 OAuth 授權；目前只能在本機使用，見 oauth.ts
 //   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）
 //   GET  /trip/api/rates?base=TWD             匯率（open.er-api.com，快取 12 小時）
 //   GET  /trip/api/config                     伺服器功能旗標（routes、places、jpTransit）
@@ -127,14 +128,17 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
         if (kind === "mcp") {
             // 工具和 SDK 只有這裡用到，需要時才載入
             const { bearerKey, serveMcp, unauthorized } = await import("./mcp");
-            if (!isLocalHost(url.hostname)) return json({ error: "not found" }, 404);
-            const key = splitKey(bearerKey(request));
-            if (!key) return unauthorized();
+            const local = isLocalHost(url.hostname);
+            // 只有本機可以直接用行程的 key，其他的都是 OAuth 的 token
+            const key = local ? splitKey(bearerKey(request)) : undefined;
+            if (!key) return (await oauth(request, env, ctx)) ?? (local ? unauthorized() : json({ error: "not found" }, 404));
             const stub = await room(env, key[0]);
             const ask = (path: string) => stub.fetch(new Request(`https://room${path}`, { headers: { "x-trip-key": key[1] } }));
             if (!(await ask("/auth")).ok) return unauthorized();
             return await serveMcp(request, [{ id: key[0], read: ask }]);
         }
+
+        if (kind === "oauth") return (await oauth(request, env, ctx)) ?? json({ error: "not found" }, 404);
 
         if (kind === "route" && request.method === "POST") {
             const denied = await requireEditKey(request, env);
@@ -170,6 +174,20 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
         return json({ error: "server error" }, 500);
     }
     return json({ error: "not found" }, 404);
+}
+
+/**
+ * 授權頁完成前，OAuth 只能在本機使用。沒有開放時回傳 undefined，所有的 OAuth 網址都當作不存在。
+ * 套件只有 MCP 用到，需要時才載入。
+ */
+async function oauth(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | undefined> {
+    if (!isLocalHost(new URL(request.url).hostname) || !env.OAUTH_KV) return undefined;
+    return (await import("./oauth")).handleOAuth(request, env, ctx);
+}
+
+/** /.well-known/ 裡屬於旅攜歸的 OAuth 文件。不是旅攜歸的文件，或還沒有開放時，回傳 undefined */
+export async function handleTripWellKnown(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | undefined> {
+    return /^\/\.well-known\/oauth-[a-z-]+\/trip(\/|$)/.test(new URL(request.url).pathname) ? oauth(request, env, ctx) : undefined;
 }
 
 // ── Google Routes API ──

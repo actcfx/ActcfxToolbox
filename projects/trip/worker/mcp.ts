@@ -1,8 +1,9 @@
 // MCP 伺服器（POST /trip/api/mcp）：讓 AI 應用程式讀取雲端共用的行程。
 //
-// 目前只有讀取的工具，而且只能在本機使用（wrangler dev）：
-//   Authorization: Bearer <tripId>.<secret>    可編輯或唯讀的 key 都可以
-// 正式的網站要等 OAuth 授權頁完成才開放，在那之前一律回傳 404。key 不能放在網址裡。
+// 目前只有讀取的工具，而且只能在本機使用（wrangler dev），header 是下面其中一種：
+//   Authorization: Bearer <OAuth 的 token>       使用者在授權頁選擇的全部行程，見 oauth.ts
+//   Authorization: Bearer <tripId>.<secret>    一個行程，可編輯或唯讀的 key 都可以；只有本機接受
+// 正式的網站要等 OAuth 授權頁完成才開放，在那之前一律回傳 404。key 和 token 不能放在網址裡。
 //
 // 時間和問題（來不及、勉強、延後）用畫面的 docToDesignView 和 buildDay 計算，所以和畫面上看到的一樣。
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
