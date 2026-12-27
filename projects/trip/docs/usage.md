@@ -20,37 +20,40 @@
 - 每個修改都是一個 Yjs transaction，並寫一筆變更紀錄。行程和景點池的修改在 `src/design/state/`；成員、花費、匯率和 YAML 匯入使用 `src/lib/ops.ts`。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。快照有以前刪除的內容，所以只有可編輯 key 可以讀取。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見[使用說明](../../../docs/USAGE.md#cloudflare-部署設定一次性)的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
-- MCP（讓 AI 應用程式讀取行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../worker/mcp.ts)，使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用），只有讀取的工具：`list_trips`（可以讀取的行程：id、名稱和日期）、`get_trip`（整個行程的摘要或完整 YAML）、`get_day`（一天的細節）、`get_pool`（景點池）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
-    - 一個連線可以讀取好幾個行程。這時 `get_trip`、`get_day` 和 `get_pool` 要用 `trip` 指定行程的 id，沒有指定時會回傳可以選的行程。只有一個可以讀取的行程時不用填。一個行程讀不到時，其他行程不受影響。
-    - 有設定 `OAUTH_KV` 時，非本機與本機都可以透過 OAuth token 連接 MCP 端點；沒有設定 `OAUTH_KV` 時，OAuth 網址回傳 404，非本機的 `/trip/api/mcp` 也回傳 404。直接用行程 key 呼叫 `/trip/api/mcp` 仍然只在本機接受。
+- MCP（讓 AI 應用程式讀取與修改行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../worker/mcp.ts)（時間表整理在 [view.ts](../worker/view.ts)，寫入驗證與保護規則在 [mutate.ts](../worker/mutate.ts)），使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用）：
+    - 讀取工具（4 個）：`list_trips`（可以存取的行程：id、名稱、日期與 `access` 讀寫權限）、`get_trip`（整個行程的摘要或完整 YAML，附 `rev`）、`get_day`（一天的細節，附 `rev`）、`get_pool`（景點池，附 `rev`）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
+    - 寫入工具（9 個，只有連線中至少一個行程有修改權限時才會註冊）：`add_to_pool`、`add_items`、`update_items`、`move_items`、`delete_items`、`update_trip`、`manage_places`、`manage_stays_and_bookings`、`manage_expenses_and_members`。所有寫入都支援批次、選填 `rev` 樂觀鎖定（衝突回傳 `409` 與最新 `rev`）與 `summary`；`TripRoom` 會在暫存文件試跑驗證成功後才建立寫入前快照（`AI 修改前備份`）、以單一 Yjs transaction 寫入一筆合併變更紀錄（作者標註 `<應用程式名稱>（AI）` 或 `本機 MCP（AI）`），並立刻寫入 SQLite `doc` 資料表。
+    - 保護與提醒：`booked`（已預約）與 `flight`（班機）項目的時間、狀態、移動、互換備案與刪除預設受保護，須帶入 `force: true` 才會放行並在 `warnings` 提醒核對時間；住宿自動產生的入住／退房項目禁止直接改時間、移動或刪除（須透過 `manage_stays_and_bookings`）；仍被住宿使用的地點不可刪除；一般刪除會直接執行，並在回應 `warnings` 列出已刪除內容與可還原的寫入前快照編號（`snapshotId`）。
+    - 一個連線可以存取好幾個行程。這時其他工具要用 `trip` 指定行程的 id，沒有指定時會回傳可以選的行程。只有一個可以存取的行程時不用填。一個行程讀不到時，其他行程不受影響。
+    - 有設定 `OAUTH_KV` 時，非本機與本機都可以透過 OAuth token 連接 MCP 端點；沒有設定 `OAUTH_KV` 時，OAuth 網址回傳 404，非本機的 `/trip/api/mcp` 也回傳 404。直接用行程 key 呼叫 `/trip/api/mcp` 仍然只在本機接受（可編輯 key 開放全部 13 個工具，唯讀 key 只有 4 個讀取工具）。
     - 在 Claude Code 使用：先執行 `npm run dev`，再安裝 [plugin](../plugin/)：`/plugin marketplace add <這個 repo 的路徑>`、`/plugin install trip@actcfx-toolbox`、`/reload-plugins`。安裝時填 MCP 網址（終端機列出的後端 API 網址，後面加上 `/trip/api/mcp`）和行程 key。之後要換行程或埠號，用 `/plugin configure trip@actcfx-toolbox`。
     - 其他 AI 應用程式：網址相同，header 填 `Authorization: Bearer <key>`。
-    - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。直接用 key 連線時，只能讀取那一個行程，而且只有本機接受。
+    - key 是分享連結 `#/k/` 後面的 `<tripId>.<secret>`，可編輯和唯讀的都可以；不接受放在網址裡的 key。直接用 key 連線時，只能存取那一個行程，而且只有本機接受。
 - MCP 的 OAuth 授權：後端程式在 [oauth.ts](../worker/oauth.ts)，協定的部分使用 `@cloudflare/workers-oauth-provider`，資料存在 KV（`OAUTH_KV`）。只要有設定 `OAUTH_KV` 就會開放（沒有設定時不開放）。授權頁 `/trip/connect/`（[connect.astro](../src/pages/connect.astro)、[ConnectPage.svelte](../src/components/composite/ConnectPage.svelte)、[connect.ts](../src/lib/connect.ts)）與「更多」分頁裡的「開發者選項」（[DeveloperSheet.svelte](../src/components/composite/DeveloperSheet.svelte)，在「更多」最下方 2 秒內連點版本號 5 次無提示解鎖，狀態存於 `localStorage` 的 `trip-dev-mode`）都已完成。
-    - 流程：應用程式連到 MCP 端點，得到 401 和說明文件的網址；開啟 `GET /trip/api/oauth/authorize`，瀏覽器轉到授權頁；使用者選擇行程並同意；應用程式用授權碼在 `POST /trip/api/oauth/token` 換取 token。
+    - 流程：應用程式連到 MCP 端點，得到 401 和說明文件的網址；開啟 `GET /trip/api/oauth/authorize`，瀏覽器轉到授權頁；使用者選擇行程並對可編輯行程個別切換「只能讀取｜可以修改」（預設只能讀取）後同意；應用程式用授權碼在 `POST /trip/api/oauth/token` 換取 token。
     - 授權頁使用的 API（網址都是 `/trip/api/oauth/authorize`）：
 
         | 請求 | 用途 |
         |---|---|
-        | `GET`，沿用原本的查詢字串，header 是 `Accept: application/json` | 回傳 `handle`、應用程式的名稱和網域（`client`）、接收授權的網域（`redirect.host`，`redirect.local` 表示是這台電腦上的程式）和 `scope` |
-        | `POST { "handle", "approve": true, "keys": ["<tripId>.<secret>"] }` | 同意，最多 20 個行程，每個行程一個 key。回傳要前往的網址 `redirect` |
+        | `GET`，沿用原本的查詢字串，header 是 `Accept: application/json` | 回傳 `handle`、應用程式的名稱和網域（`client`）、接收授權的網域（`redirect.host`，`redirect.local` 表示是這台電腦上的程式）和 `scope`（支援 `trip:read`、`trip:write` 與 `offline_access`） |
+        | `POST { "handle", "approve": true, "trips": [{ "key": "<tripId>.<secret>", "perm": "read" \| "write" }] }` | 同意，最多 20 個行程，每個行程可設 `read` 或 `write`（也向下相容舊的 `keys` 陣列，全部視為 `read`）。回傳要前往的網址 `redirect` |
         | `POST { "handle", "approve": false }` | 拒絕，回傳要前往的網址 `redirect` |
 
-    - `handle` 只能用一次，10 分鐘內有效，而且只能在同一個瀏覽器使用。有行程不能授權時，全部的行程都不會授權，回應有 `error`（`invalid_trip`、`too_many_grants` 或 `temporarily_unavailable`）、有問題的 `trips` 和新的 `handle`。
+    - `handle` 只能用一次，10 分鐘內有效，而且只能在同一個瀏覽器使用。有行程不能授權時，全部的行程都不會授權，回應有 `error`（`invalid_trip`、`write_requires_edit`、`too_many_grants` 或 `temporarily_unavailable`）、有問題的 `trips` 和新的 `handle`。
     - 應用程式要用自己網站上的說明文件（Client ID Metadata Document）證明身分，不開放自行註冊。只接受 PKCE S256，redirect URI 要完全相同（本機的網址可以用其他埠號）。
-    - 同意時，每個選擇的行程各建立一個讀取授權（見下一項），密鑰加密後和 token 存在一起。行程的 key 不會存在 KV。權限固定是 `trip:read`，只能讀取。
+    - 同意時，每個選擇的行程各建立一個授權（見下一項），密鑰加密後和 token 存在一起。行程的 key 不會存在 KV。只有至少一個行程設為 `write` 且應用程式有申請 `trip:write` 時，token 才會核發 `trip:write`；若應用程式只申請 `trip:read`，授權頁維持純唯讀。
     - access token 的期限是 1 小時；更新 token 每次使用都會更換，90 天沒有使用就失效。
-    - 在一個行程撤銷授權後，下一個請求就讀不到那個行程，其他行程不受影響。全部的行程都撤銷後，下一次更新 token 時要重新授權。
+    - 在一個行程撤銷授權後，下一個請求就無法再存取那個行程，其他行程不受影響。全部的行程都撤銷後，下一次更新 token 時要重新授權。
     - 應用程式自己撤銷 token 後，token 馬上失效，但行程的授權清單仍然會列出它，直到 90 天沒有使用或手動撤銷。
     - 次數限制（`OAUTH_LIMIT`）：每個 IP 每分鐘 10 次，用在授權頁的 API。計算的方式是大約的。
-- AI 的讀取授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。OAuth 的 token 用它讀取行程。
-    - 授權只能讀取目前的行程：`GET /trip/api/room/<id>/state`（完整的行程）和 `/info`（名稱和日期），header 是 `x-trip-grant: <密鑰>`。內容不包括變更紀錄和已經刪除的項目（見 [grant-state.ts](../worker/grant-state.ts)）。不能用 WebSocket、修改、讀取快照，也不能管理授權。
+- AI 的授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。OAuth 的 token 用它存取行程。
+    - 授權預設只能讀取目前的行程：`GET /trip/api/room/<id>/state`（完整的行程）和 `/info`（名稱和日期），header 是 `x-trip-grant: <密鑰>`。內容不包括變更紀錄和已經刪除的項目（見 [grant-state.ts](../worker/grant-state.ts)）。具備 `perm: "write"` 的授權另外可以呼叫 `POST /trip/api/room/<id>/mutate`。不能用 WebSocket、讀取快照，也不能管理授權。
     - 管理授權的 header 是 `x-trip-key: <secret>`（行程 key 在 `.` 後面的部分），不接受網址裡的 key：
 
         | 請求 | 用途 |
         |---|---|
-        | `GET /trip/api/room/<id>/grants` | 列出授權：`id`、`client`、`host`、`created`、`used`、`role` |
-        | `POST /trip/api/room/<id>/grants` | 建立授權，內容是 `{ "client": "名稱", "host": "網域" }`，回傳 `id` 和 `secret` |
+        | `GET /trip/api/room/<id>/grants` | 列出授權：`id`、`client`、`host`、`created`、`used`、`role`、`perm` |
+        | `POST /trip/api/room/<id>/grants` | 建立授權，內容是 `{ "client": "名稱", "host": "網域", "perm"?: "read" \| "write" }`（唯讀 key 要求 `write` 回傳 403），回傳 `id`、`secret` 和 `perm` |
         | `DELETE /trip/api/room/<id>/grants/<grantId>` | 撤銷授權，下一個請求就會失效 |
 
     - 可編輯的 key 可以查看和撤銷全部的授權；唯讀的 key 只能查看和撤銷用唯讀的 key 建立的授權。

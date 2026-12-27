@@ -1,8 +1,8 @@
 // 每份行程是一個 Durable Object（名稱是 tripId），資料存在它自己的 SQLite：
 // - doc：目前的 Yjs 狀態
-// - snapshots：定時快照（變更歷史，可以預覽和還原）
+// - snapshots：定時快照與 AI 修改前備份（變更歷史，可以預覽和還原）
 // - meta：可編輯 key 和唯讀 key 的 SHA-256
-// - grants：給 AI 應用程式的讀取授權，只存密鑰的 SHA-256（見 grants.ts）
+// - grants：給 AI 應用程式的授權，只存密鑰的 SHA-256（見 grants.ts）
 // WebSocket 同步用 y-partyserver；用唯讀 key 連進來的連線，送來的修改會被丟掉（isReadOnly）。
 import { YServer } from "y-partyserver";
 import type { Connection, ConnectionContext } from "partyserver";
@@ -12,12 +12,15 @@ import { toIcs } from "../src/lib/ics";
 import { readJson } from "./body";
 import { encodeCurrentTrip } from "./grant-state";
 import { GrantTable, newSecret, readClient } from "./grants";
+import { applyTripMutation, docRev, dryRunMutation, MutateError, MutateRequest } from "./mutate";
+import { dayDetail } from "./view";
 
 export type Role = "edit" | "view";
 
 const SNAPSHOT_EVERY = 10 * 60 * 1000;
 const MAX_SNAPSHOTS = 300;
 const MAX_GRANT_BODY = 4 * 1024;
+export const MAX_MUTATE_BODY = 128 * 1024;
 
 export async function sha256(s: string): Promise<string> {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -89,12 +92,15 @@ export class TripRoom extends YServer<Env> {
         if (!last || now - last.at >= SNAPSHOT_EVERY) this.#snapshot(state, now);
     }
 
-    #snapshot(state: Uint8Array, at: number) {
+    #snapshot(state: Uint8Array, at: number, summaryOverride?: string): number {
         const sql = this.ctx.storage.sql;
         const log = this.document.getArray<{ who: string; summary: string }>("log");
-        const recent = log.toArray().slice(-3).map((l) => `${l.who}：${l.summary}`).join("；");
-        sql.exec("INSERT INTO snapshots (at, size, data, summary) VALUES (?, ?, ?, ?)", at, state.byteLength, state, recent);
+        const recent = summaryOverride ?? log.toArray().slice(-3).map((l) => `${l.who}：${l.summary}`).join("；");
+        const inserted = sql
+            .exec<{ id: number }>("INSERT INTO snapshots (at, size, data, summary) VALUES (?, ?, ?, ?) RETURNING id", at, state.byteLength, state, recent)
+            .toArray()[0];
         sql.exec("DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT ?)", MAX_SNAPSHOTS);
+        return Number(inserted?.id ?? 0);
     }
 
     // ── 連線與權限 ──
@@ -149,13 +155,15 @@ export class TripRoom extends YServer<Env> {
             return Response.json({ ok: true });
         }
 
-        // AI 的授權只能讀取目前的行程，不包括變更紀錄。放在另一個 header，所以其他的功能都不會接受它
+        // AI 的授權讀取目前的行程，不包括變更紀錄。放在另一個 header，所以其他的功能都不會接受它
         const grant = request.headers.get("x-trip-grant");
         if ((path === "/state" || path === "/info") && grant) {
             const hash = await sha256(grant);
             if (!this.#open() || !this.#grants.use(hash, Date.now())) return denied();
             return path === "/info" ? this.#info() : this.#state(encodeCurrentTrip(this.document));
         }
+
+        if (path === "/mutate" && request.method === "POST") return this.#onMutate(request);
 
         if (path === "/grants" || path.startsWith("/grants/")) return this.#onGrants(request, path);
 
@@ -217,6 +225,89 @@ export class TripRoom extends YServer<Env> {
         });
     }
 
+    /** MCP 寫入端點：先檢查權限與 rev，再於暫存文件試跑驗證，最後建立快照、寫入並立刻持久化 */
+    async #onMutate(request: Request): Promise<Response> {
+        const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
+        if (!this.#open()) return denied();
+
+        const now = Date.now();
+        let who: string;
+        const grant = request.headers.get("x-trip-grant");
+        if (grant) {
+            const auth = this.#grants.use(await sha256(grant), now);
+            if (!auth || auth.perm !== "write") return denied();
+            who = `${auth.client}（AI）`;
+        } else {
+            const role = await this.role(request.headers.get("x-trip-key"));
+            if (role !== "edit") return denied();
+            who = "本機 MCP（AI）";
+        }
+
+        const body = await readJson(request, MAX_MUTATE_BODY);
+        if (body === undefined) return json({ error: "too large" }, 413);
+        if (body === null) return json({ error: "bad_request", message: "請求內容必須是有效的 JSON。" }, 400);
+
+        const parsed = MutateRequest.safeParse(body);
+        if (!parsed.success) {
+            const detail = parsed.error.issues.map((i) => `${i.path.join(".") || "body"}：${i.message}`).join("；");
+            return json({ error: "bad_request", message: `參數格式不正確：${detail}` }, 400);
+        }
+
+        const curDoc = readDoc(this.document);
+        const curRev = await docRev(curDoc);
+        if (parsed.data.rev && parsed.data.rev !== curRev) {
+            return json(
+                {
+                    error: "conflict",
+                    rev: curRev,
+                    message: "行程已被其他裝置修改，請重新讀取最新內容與 rev 後再試。",
+                },
+                409,
+            );
+        }
+
+        const beforeState = Y.encodeStateAsUpdate(this.document);
+        let drySummary: string;
+        try {
+            drySummary = dryRunMutation(beforeState, who, parsed.data).summary;
+        } catch (err) {
+            if (err instanceof MutateError) {
+                return json({ error: err.code, message: err.message, ...(err.rev ? { rev: err.rev } : {}) }, err.status);
+            }
+            throw err;
+        }
+
+        const snapshotId = this.#snapshot(beforeState, now, `AI 修改前備份（${who}：${drySummary}）`);
+        const applied = applyTripMutation(this.document, who, parsed.data);
+        const afterState = Y.encodeStateAsUpdate(this.document);
+        this.ctx.storage.sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", afterState, now);
+
+        const nextDoc = readDoc(this.document);
+        const nextRev = await docRev(nextDoc);
+        const warnings = [...applied.warnings];
+        if (applied.deletions.length > 0) {
+            warnings.push(
+                `已刪除：${applied.deletions.join("、")}。請提醒使用者確認；如需復原，可在「變更紀錄與快照還原」還原寫入前快照 #${snapshotId}。`,
+            );
+        }
+        const days = applied.affectedDays
+            .map((date) => {
+                const di = nextDoc.days.findIndex((d) => d.date === date);
+                return di >= 0 ? dayDetail(nextDoc, di) : undefined;
+            })
+            .filter((d): d is NonNullable<typeof d> => Boolean(d));
+
+        return json({
+            ok: true,
+            rev: nextRev,
+            snapshotId,
+            summary: applied.summary,
+            created: applied.created,
+            warnings,
+            days,
+        });
+    }
+
     /** 建立、列出和撤銷 AI 的授權。key 只能放在 header，不接受網址裡的 key */
     async #onGrants(request: Request, path: string): Promise<Response> {
         const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -230,10 +321,11 @@ export class TripRoom extends YServer<Env> {
             if (body === undefined) return json({ error: "too large" }, 413);
             const info = readClient(body);
             if (!info) return json({ error: "bad request" }, 400);
+            if (info.perm === "write" && role !== "edit") return json({ error: "need edit key" }, 403);
             // 密鑰只在這裡回傳一次，之後只留下 hash
             const secret = newSecret();
-            const id = this.#grants.add(role, await sha256(secret), info.client, info.host, Date.now());
-            return id ? json({ id, secret }, 201) : json({ error: "too many grants" }, 409);
+            const id = this.#grants.add(role, await sha256(secret), info.client, info.host, Date.now(), info.perm);
+            return id ? json({ id, secret, perm: info.perm }, 201) : json({ error: "too many grants" }, 409);
         }
 
         if (path !== "/grants" && request.method === "DELETE" && this.#grants.revoke(role, path.slice("/grants/".length))) return json({ ok: true });

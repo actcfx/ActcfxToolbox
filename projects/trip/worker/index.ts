@@ -10,7 +10,8 @@
 //                                             用授權讀取：GET /state 或 /info，header 是 x-trip-grant: <密鑰>，只有目前的行程
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
-//   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；直接用行程 key 只能在本機使用，OAuth token 依 OAUTH_KV 開放，見 mcp.ts
+//   POST /trip/api/mcp                        MCP（讓 AI 讀取或修改行程）；直接用行程 key 只能在本機使用，OAuth token 依 OAUTH_KV 開放，見 mcp.ts
+//        /trip/api/room/<id>/mutate           AI 批次寫入（需要具備寫入權限的 x-trip-grant 或可編輯 x-trip-key），見 room.ts
 //        /trip/api/oauth/*                    MCP 的 OAuth 授權；有設定 OAUTH_KV 時開放，見 oauth.ts
 //   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）
 //   GET  /trip/api/rates?base=TWD             匯率（open.er-api.com，快取 12 小時）
@@ -20,7 +21,7 @@
 import { readJson, readText } from "./body";
 import { ID_RE, isLocalHost, room, splitKey } from "./key";
 import { describeError } from "./log";
-import { sha256 } from "./room";
+import { MAX_MUTATE_BODY, sha256 } from "./room";
 import {
     expandGoogleMapsUrl,
     formatJstLocalTime,
@@ -57,12 +58,12 @@ function randomToken(bytes: number): string {
 }
 
 /** 轉給 DO：把網址改成 DO 內部的路徑，保留查詢字串和 header */
-async function forward(env: Env, id: string, request: Request, path: string, secret?: string) {
+async function forward(env: Env, id: string, request: Request, path: string, secret?: string, maxBody = MAX_BODY) {
     const url = new URL(request.url);
     url.pathname = path;
     if (secret) url.searchParams.set("k", secret);
     // 在這裡讀完內容再轉過去：DO 提早拒絕時，還沒有傳完的內容會讓 runtime 發生錯誤
-    const body = request.body ? await readText(request, MAX_BODY) : null;
+    const body = request.body ? await readText(request, maxBody) : null;
     if (body === undefined) return json({ error: "too large" }, 413);
     const inner = body === null ? new Request(url, request) : new Request(url, { method: request.method, headers: request.headers, body });
     const stub = await room(env, id);
@@ -110,7 +111,7 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
                 if (!auth.ok) return json({ error: "invalid key" }, 403);
                 return await forward(env, id, request, `/room/${id}`);
             }
-            return await forward(env, id, request, rest === "/" ? "/auth" : rest);
+            return await forward(env, id, request, rest === "/" ? "/auth" : rest, undefined, rest === "/mutate" ? MAX_MUTATE_BODY : MAX_BODY);
         }
 
         if (kind === "cal") {
@@ -134,8 +135,21 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             if (!key) return (await oauth(request, env, ctx)) ?? (local ? unauthorized() : json({ error: "not found" }, 404));
             const stub = await room(env, key[0]);
             const ask = (path: string) => stub.fetch(new Request(`https://room${path}`, { headers: { "x-trip-key": key[1] } }));
-            if (!(await ask("/auth")).ok) return unauthorized();
-            return await serveMcp(request, [{ id: key[0], read: ask }]);
+            const authRes = await ask("/auth");
+            if (!authRes.ok) return unauthorized();
+            const { role } = (await authRes.json().catch(() => ({}))) as { role?: string };
+            const write =
+                role === "edit"
+                    ? (body: unknown) =>
+                          stub.fetch(
+                              new Request("https://room/mutate", {
+                                  method: "POST",
+                                  headers: { "x-trip-key": key[1], "content-type": "application/json" },
+                                  body: JSON.stringify(body),
+                              }),
+                          )
+                    : undefined;
+            return await serveMcp(request, [{ id: key[0], read: ask, ...(write ? { write } : {}) }]);
         }
 
         if (kind === "oauth") return (await oauth(request, env, ctx)) ?? json({ error: "not found" }, 404);

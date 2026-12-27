@@ -23,9 +23,11 @@ vi.mock("y-partyserver", () => ({
     },
 }));
 
+import { readDoc } from "../src/lib/ops";
 import { importPlain, toPlain } from "../src/lib/ydoc";
 import { sampleTrip } from "../src/lib/sample";
 import { handleTrip } from "../worker/index";
+import { docRev } from "../worker/mutate";
 import { TripRoom } from "../worker/room";
 
 let stores: Map<string, DatabaseSync>;
@@ -108,6 +110,104 @@ describe("AI 的讀取授權", () => {
         expect(length).toBeGreaterThan(0);
         expect(await read({ "x-trip-grant": secret })).toEqual({ title, log: 0 });
         expect(await read({ "x-trip-key": t.view })).toEqual({ title, log: length });
+    });
+
+    it("唯讀 key 不能建立 write 授權；POST /mutate 會驗證權限、rev、先存快照並立刻寫入 doc", async () => {
+        const t = await newTrip();
+        importPlain(open(t.id).document, sampleTrip());
+        const baseDoc = readDoc(open(t.id).document);
+        const rev = await docRev(baseDoc);
+
+        expect(
+            (await as(t.id, t.view, "/grants", { method: "POST", body: JSON.stringify({ client: "AI", host: "a.com", perm: "write" }) })).status,
+        ).toBe(403);
+
+        const readGrant = (
+            (await (await as(t.id, t.edit, "/grants", { method: "POST", body: JSON.stringify({ client: "Reader", host: "r.com" }) })).json()) as {
+                secret: string;
+                perm: string;
+            }
+        );
+        expect(readGrant.perm).toBe("read");
+        const writeGrant = (
+            (await (
+                await as(t.id, t.edit, "/grants", { method: "POST", body: JSON.stringify({ client: "Writer", host: "w.com", perm: "write" }) })
+            ).json()) as { secret: string; perm: string }
+        );
+        expect(writeGrant.perm).toBe("write");
+
+        const payload = JSON.stringify({
+            rev,
+            summary: "加入測試景點",
+            command: { kind: "add_to_pool", entries: [{ name: "AI 景點" }] },
+        });
+        for (const [id, headers] of [
+            [t.id, { "x-trip-grant": readGrant.secret }],
+            [t.id, { "x-trip-key": t.view }],
+            [t.id, { "x-trip-key": "x".repeat(20) }],
+            ["unknownid123", { "x-trip-key": "x".repeat(20) }],
+        ] as [string, Record<string, string>][]) {
+            const r = await send(`/room/${id}/mutate`, { method: "POST", headers, body: payload });
+            expect([id, r.status]).toEqual([id, 403]);
+        }
+
+        // rev 過期時回傳 409 與最新 rev，不建立快照
+        const stale = await send(`/room/${t.id}/mutate`, {
+            method: "POST",
+            headers: { "x-trip-grant": writeGrant.secret },
+            body: JSON.stringify({ rev: "000000000000", command: { kind: "add_to_pool", entries: [{ name: "不該寫入" }] } }),
+        });
+        expect(stale.status).toBe(409);
+        expect(await stale.json()).toMatchObject({ error: "conflict", rev });
+        expect((await (await as(t.id, t.edit, "/snapshots")).json()) as unknown[]).toHaveLength(0);
+
+        // 試跑驗證失敗時不會寫入也不會建立快照
+        const bad = await send(`/room/${t.id}/mutate`, {
+            method: "POST",
+            headers: { "x-trip-grant": writeGrant.secret },
+            body: JSON.stringify({ command: { kind: "update_items", items: [{ id: "nope", patch: { notes: "x" } }] } }),
+        });
+        expect(bad.status).toBe(400);
+        expect((await (await as(t.id, t.edit, "/snapshots")).json()) as unknown[]).toHaveLength(0);
+
+        // 成功寫入並回傳 snapshotId 與新 rev，立刻存進 doc SQLite 表
+        const ok = await send(`/room/${t.id}/mutate`, {
+            method: "POST",
+            headers: { "x-trip-grant": writeGrant.secret },
+            body: payload,
+        });
+        expect(ok.status).toBe(200);
+        const body = (await ok.json()) as { ok: boolean; rev: string; snapshotId: number; created: { pool: string[] } };
+        expect(body.ok).toBe(true);
+        expect(body.rev).not.toBe(rev);
+        expect(body.snapshotId).toBeGreaterThan(0);
+
+        const snaps = (await (await as(t.id, t.edit, "/snapshots")).json()) as { id: number; summary: string }[];
+        expect(snaps).toHaveLength(1);
+        expect(snaps[0].summary).toContain("AI 修改前備份（Writer（AI）：加入測試景點）");
+        const docRow = stores.get(t.id)!.prepare("SELECT data FROM doc WHERE id = 1").get() as { data: Uint8Array } | undefined;
+        expect(docRow?.data).toBeTruthy();
+        const reloaded = new Y.Doc();
+        Y.applyUpdate(reloaded, new Uint8Array(docRow!.data));
+        expect(readDoc(reloaded).pool.some((p) => p.name === "AI 景點")).toBe(true);
+
+        // 刪除會附帶快照編號提醒
+        const del = await send(`/room/${t.id}/mutate`, {
+            method: "POST",
+            headers: { "x-trip-grant": writeGrant.secret },
+            body: JSON.stringify({ command: { kind: "delete_items", pool: [body.created.pool[0]] } }),
+        });
+        expect(del.status).toBe(200);
+        const delBody = (await del.json()) as { snapshotId: number; warnings: string[] };
+        expect(delBody.warnings.some((w) => w.includes("AI 景點") && w.includes(`#${delBody.snapshotId}`))).toBe(true);
+
+        // 超過 128 KB 回傳 413
+        const big = await send(`/room/${t.id}/mutate`, {
+            method: "POST",
+            headers: { "x-trip-grant": writeGrant.secret },
+            body: JSON.stringify({ summary: "x".repeat(140_000), command: { kind: "add_to_pool", entries: [{ name: "大" }] } }),
+        });
+        expect(big.status).toBe(413);
     });
 });
 

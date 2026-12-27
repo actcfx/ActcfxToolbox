@@ -69,6 +69,7 @@ const { chromium } = require('playwright');
         let getHandle = 'hnd-1';
         let getClient = REMOTE_CLIENT;
         let getRedirect = REMOTE_REDIRECT;
+        let getScope = ['trip:read', 'trip:write', 'offline_access'];
         let postBodies = [];
         let postCount = 0;
         let roomRequests = [];
@@ -85,7 +86,7 @@ const { chromium } = require('playwright');
                         handle: getHandle,
                         client: getClient,
                         redirect: getRedirect,
-                        scope: ['trip:read', 'offline_access'],
+                        scope: getScope,
                     }),
                 });
             }
@@ -109,7 +110,7 @@ const { chromium } = require('playwright');
                             handle: 'hnd-2',
                             client: REMOTE_CLIENT,
                             redirect: REMOTE_REDIRECT,
-                            scope: ['trip:read', 'offline_access'],
+                            scope: getScope,
                             error: 'invalid_trip',
                             trips: [EDIT_TRIP.localId],
                         }),
@@ -169,10 +170,11 @@ const { chromium } = require('playwright');
             localStorage.setItem('trip-list', JSON.stringify(entries));
         }, [EDIT_TRIP, VIEW_TRIP, LOCAL_TRIP]);
 
-        // 2. Ready 狀態
+        // 2. Ready 狀態（含 trip:write）
         getHandle = 'hnd-1';
         getClient = REMOTE_CLIENT;
         getRedirect = REMOTE_REDIRECT;
+        getScope = ['trip:read', 'trip:write', 'offline_access'];
         postBodies = [];
         postCount = 0;
         roomRequests = [];
@@ -184,16 +186,18 @@ const { chromium } = require('playwright');
         const allowBtn = page.locator('button', { hasText: '允許連接' });
         const allowDisabledInitially = await allowBtn.isDisabled();
         const noLocalTag = !bodyText.includes('本機程式');
+        const noPermBarInitially = (await page.locator('.perm-bar').count()) === 0;
         report(
-            `${label}: ready state renders client info, 2 unchecked cloud trips, local footnote, and disabled button`,
-            bodyText.includes('Claude 要求讀取行程') &&
+            `${label}: ready state renders client info, 2 unchecked cloud trips, local footnote, no perm bar, and disabled button`,
+            bodyText.includes('Claude 要求連接行程') &&
                 bodyText.includes('claude.ai') &&
                 bodyText.includes('1 份僅存本機的行程') &&
                 checkboxCount === 2 &&
                 checkedCount === 0 &&
                 allowDisabledInitially &&
-                noLocalTag,
-            JSON.stringify({ checkboxCount, checkedCount, allowDisabledInitially, noLocalTag }),
+                noLocalTag &&
+                noPermBarInitially,
+            JSON.stringify({ checkboxCount, checkedCount, allowDisabledInitially, noLocalTag, noPermBarInitially }),
         );
 
         // 3. 手動貼上共用連結（不存到 localStorage，secret 只放在 x-trip-key header）
@@ -212,27 +216,36 @@ const { chromium } = require('playwright');
             JSON.stringify({ pastedChecked, headersOk, roomRequests }),
         );
 
-        // 4. 勾選東京行程後送出 → 403 invalid_trip → 顯示行內錯誤 → 取消東京 → 使用新 handle 重送並轉跳
+        // 4. 勾選東京（可編輯，切到可以修改）與沖繩（唯讀，不可出現權限列）→ 403 invalid_trip → 取消東京 → 使用新 handle 重送 trips
         await page.locator('label:has-text("東京 5 天 4 夜")').click();
-        await page.locator('button', { hasText: '允許連接（2 個行程）' }).click();
+        await page.locator('label:has-text("沖繩自駕")').click();
+        await page.locator('.trip-slot', { hasText: '東京 5 天 4 夜' }).locator('.perm-bar button', { hasText: '可以修改' }).click();
+        const viewSlotHasNoPerm = (await page.locator('.trip-slot', { hasText: '沖繩自駕' }).locator('.perm-bar').count()) === 0;
+        const pastedSlotDefaultRead = await page.locator('.trip-slot', { hasText: '北海道雪祭' }).locator('.perm-bar button', { hasText: '只能讀取' }).getAttribute('aria-pressed');
+        await page.locator('button', { hasText: '允許連接（3 個行程）' }).click();
         await page.waitForSelector('.cr-err');
         const errRowText = await page.locator('label:has-text("東京 5 天 4 夜")').innerText();
         await page.locator('label:has-text("東京 5 天 4 夜")').click();
-        await page.locator('button', { hasText: '允許連接（1 個行程）' }).click();
+        await page.locator('button', { hasText: '允許連接（2 個行程）' }).click();
         await page.waitForURL('https://app.example.com/callback?code=ok');
         const retryOk =
             postBodies.length === 2 &&
             postBodies[0].handle === 'hnd-1' &&
             postBodies[0].approve === true &&
-            postBodies[0].keys.length === 2 &&
+            Array.isArray(postBodies[0].trips) &&
+            postBodies[0].trips.length === 3 &&
+            postBodies[0].trips.some((t) => t.key === EDIT_TRIP.key && t.perm === 'write') &&
+            postBodies[0].trips.some((t) => t.key === VIEW_TRIP.key && t.perm === 'read') &&
+            postBodies[0].trips.some((t) => t.key === PASTED_KEY && t.perm === 'read') &&
             postBodies[1].handle === 'hnd-2' &&
             postBodies[1].approve === true &&
-            postBodies[1].keys.length === 1 &&
-            postBodies[1].keys[0] === PASTED_KEY;
+            postBodies[1].trips.length === 2 &&
+            postBodies[1].trips.some((t) => t.key === VIEW_TRIP.key && t.perm === 'read') &&
+            postBodies[1].trips.some((t) => t.key === PASTED_KEY && t.perm === 'read');
         report(
-            `${label}: 403 invalid_trip retries with fresh handle and redirects`,
-            errRowText.includes('無效或已失效') && retryOk && page.url() === 'https://app.example.com/callback?code=ok',
-            JSON.stringify({ postBodies, finalUrl: page.url() }),
+            `${label}: per-trip read/write toggle, no perm bar on view trip, and 403 retry with fresh handle`,
+            viewSlotHasNoPerm && pastedSlotDefaultRead === 'true' && errRowText.includes('無效或已失效') && retryOk && page.url() === 'https://app.example.com/callback?code=ok',
+            JSON.stringify({ viewSlotHasNoPerm, pastedSlotDefaultRead, postBodies, finalUrl: page.url() }),
         );
 
         // 5. 拒絕流程
@@ -246,23 +259,28 @@ const { chromium } = require('playwright');
             postBodies.length === 1 &&
             postBodies[0].handle === 'hnd-deny' &&
             postBodies[0].approve === false &&
-            postBodies[0].keys === undefined;
+            postBodies[0].keys === undefined &&
+            postBodies[0].trips === undefined;
         report(
             `${label}: deny posts approve:false and redirects`,
             denyOk,
             JSON.stringify({ postBodies, finalUrl: page.url() }),
         );
 
-        // 6. 本機程式（redirect.local: true）
+        // 6. 純讀取 scope 與本機程式（redirect.local: true）
         getHandle = 'hnd-local';
         getClient = LOCAL_CLIENT;
         getRedirect = LOCAL_REDIRECT;
+        getScope = ['trip:read', 'offline_access'];
         await page.goto(baseUrl + 'connect/?response_type=code&client_id=local');
         await page.waitForSelector('text=本機程式');
+        await page.locator('label:has-text("東京 5 天 4 夜")').click();
+        const readOnlyScopeNoPerm = (await page.locator('.perm-bar').count()) === 0;
         const localText = await page.locator('main').innerText();
         report(
-            `${label}: local redirect shows 本機程式 tag and computer description`,
-            localText.includes('Claude Code 要求讀取行程') && localText.includes('本機程式') && localText.includes('這台電腦上的程式'),
+            `${label}: read-only scope hides perm bar and local redirect shows 本機程式 tag`,
+            readOnlyScopeNoPerm && localText.includes('Claude Code 要求讀取行程') && localText.includes('本機程式') && localText.includes('這台電腦上的程式'),
+            JSON.stringify({ readOnlyScopeNoPerm }),
         );
 
         await ctx.close();

@@ -120,7 +120,7 @@
 <div class="devsheet" class:phone>
     <div class="warnbar" role="note">
         <span class="warnico" aria-hidden="true"><Icon d={ic.warn} size={16} /></span>
-        <span>僅供開發者與進階使用者使用。透過 MCP 連接第三方 AI 應用程式並同意授權後，對方可讀取你勾選的行程內容；不再使用時，請隨時在下方撤銷授權。</span>
+        <span>僅供開發者與進階使用者使用。透過 MCP 連接第三方 AI 應用程式並同意授權後，對方可依你設定的權限讀取或修改勾選的行程（每次修改前會自動建立快照）；不再使用時，請隨時在下方撤銷授權。</span>
     </div>
 
     {#if !shared}
@@ -153,7 +153,14 @@
                         <ListRow
                             title={g.client}
                             sub={`${g.host} ・ 建立：${formatDate(g.created)} ・ 最近使用：${g.used ? formatDate(g.used) : "尚未使用"}`}
-                            tags={[g.role === "edit" ? { label: "可編輯連結", bg: "var(--tag-booked)" } : { label: "唯讀連結", bg: "var(--tag-other)" }]}
+                            tags={[
+                                g.perm === "write"
+                                    ? { label: "可修改", bg: "var(--tag-pitfall)" }
+                                    : { label: "只能讀取", bg: "var(--tag-other)" },
+                                g.role === "edit"
+                                    ? { label: "可編輯連結", bg: "var(--tag-booked)" }
+                                    : { label: "唯讀連結", bg: "var(--tag-other)" },
+                            ]}
                         >
                             {#snippet actions()}
                                 {#if confirmGrantId !== g.id}
@@ -172,7 +179,7 @@
                             {/snippet}
                             {#if confirmGrantId === g.id}
                                 <div class="grantask">
-                                    <p class="grantasktext">撤銷後，{g.client}（{g.host}）在下一個請求就無法再讀取這份行程。</p>
+                                    <p class="grantasktext">撤銷後，{g.client}（{g.host}）在下一個請求就無法再存取這份行程。</p>
                                     {#if revokeErr}<p class="err" role="alert">{revokeErr}</p>{/if}
                                     <div class="grantaskbtns">
                                         <Button

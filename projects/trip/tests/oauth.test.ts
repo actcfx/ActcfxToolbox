@@ -8,7 +8,7 @@ import { GrantTable, IDLE_LIMIT, MAX_GRANTS, readClient } from "../worker/grants
 const rooms = vi.hoisted(() => ({ fetch: (_id: string, _r: Request): Promise<Response> => Promise.reject(new Error("no room")) }));
 vi.mock("cloudflare:workers", () => ({ WorkerEntrypoint: class {} }));
 vi.mock("partyserver", () => ({ getServerByName: async (_ns: unknown, id: string) => ({ fetch: (r: Request) => rooms.fetch(id, r) }) }));
-vi.mock("../worker/room", () => ({ TripRoom: class {}, sha256: async (s: string) => `hash:${s}` }));
+vi.mock("../worker/room", () => ({ TripRoom: class {}, MAX_MUTATE_BODY: 128 * 1024, sha256: async (s: string) => `hash:${s}` }));
 
 import { handleTrip, handleTripWellKnown } from "../worker/index";
 
@@ -62,15 +62,21 @@ async function roomFetch(id: string, r: Request): Promise<Response> {
         doc.getMap("trip").set("trip", new Y.Map(Object.entries({ title: room.title, start: "2027-03-01", end: "2027-03-01", timezone: "Asia/Tokyo", currency: "JPY" })));
         return new Response(Y.encodeStateAsUpdate(doc) as Uint8Array<ArrayBuffer>);
     }
+    if (url.pathname === "/mutate" && r.method === "POST" && grant) {
+        const auth = room.grants.use(`hash:${grant}`, Date.now());
+        if (!auth || auth.perm !== "write") return denied;
+        return Response.json({ ok: true, rev: "updated12345", snapshotId: 1, summary: "ok", created: { pool: ["p_1"] }, warnings: [], days: [] });
+    }
     const key = r.headers.get("x-trip-key");
     const role = key === room.edit ? "edit" : key === room.view ? "view" : undefined;
     if (!role) return denied;
     if (url.pathname === "/grants" && r.method === "POST") {
         const info = readClient(await r.json());
         if (!info) return Response.json({}, { status: 400 });
+        if (info.perm === "write" && role !== "edit") return Response.json({ error: "need edit key" }, { status: 403 });
         const secret = `${id}-grant-${crypto.randomUUID()}`;
-        const made = room.grants.add(role, `hash:${secret}`, info.client, info.host, Date.now());
-        return made ? Response.json({ id: made, secret }, { status: 201 }) : Response.json({}, { status: 409 });
+        const made = room.grants.add(role, `hash:${secret}`, info.client, info.host, Date.now(), info.perm);
+        return made ? Response.json({ id: made, secret, perm: info.perm }, { status: 201 }) : Response.json({}, { status: 409 });
     }
     if (r.method === "DELETE" && room.grants.revoke(role, url.pathname.slice("/grants/".length))) return Response.json({ ok: true });
     return Response.json({}, { status: 404 });
@@ -174,12 +180,12 @@ describe("OAuth 的說明文件", () => {
         expect(r.status).toBe(401);
         const header = r.headers.get("www-authenticate")!;
         expect(header).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/trip/api/mcp"`);
-        expect(header).toContain('scope="trip:read"');
+        expect(header).toContain('scope="trip:read trip:write"');
     });
 
     it("兩份說明文件互相對應，不開放自行註冊", async () => {
         const resource = await (await wellKnown("/.well-known/oauth-protected-resource/trip/api/mcp"))!.json();
-        expect(resource).toMatchObject({ resource: RESOURCE, authorization_servers: [`${ORIGIN}/trip`], scopes_supported: ["trip:read"] });
+        expect(resource).toMatchObject({ resource: RESOURCE, authorization_servers: [`${ORIGIN}/trip`], scopes_supported: ["trip:read", "trip:write"] });
         const server = await (await wellKnown("/.well-known/oauth-authorization-server/trip"))!.json();
         expect(server).toMatchObject({
             issuer: `${ORIGIN}/trip`,
@@ -390,7 +396,61 @@ describe("OAuth 的 token", () => {
         expect(await titles(t.access_token)).toEqual(["大阪", "首爾"]);
     });
 
-    it("應用程式要求其他 scope 時，仍然只能讀取", async () => {
+    it("應用程式只要求讀取時，不會核發 trip:write，也拒絕授權 write", async () => {
+        const { cookie, body } = await begin({ scope: "trip:read offline_access" });
+        expect(body.scope).toEqual(["trip:read", "offline_access"]);
+        const deniedWrite = await decide(cookie, { handle: body.handle, approve: true, trips: [{ key: keyOf(OSAKA), perm: "write" }] });
+        expect(deniedWrite).toMatchObject({ status: 400, body: { error: "bad_request" } });
+        const t = (await exchange(await codeFor([OSAKA], { scope: "trip:read" }))).body;
+        expect(t.scope).toBe("trip:read");
+    });
+
+    it("混合讀寫授權：只有選「可以修改」的行程可以寫入，更新 token 保留寫入權限；唯讀 key 要求寫入會回傳 write_requires_edit", async () => {
+        const badView = await begin({ scope: "trip:read trip:write offline_access" });
+        expect(badView.body.scope).toEqual(["trip:read", "trip:write", "offline_access"]);
+        const viewErr = await decide(badView.cookie, {
+            handle: badView.body.handle,
+            approve: true,
+            trips: [
+                { key: keyOf(OSAKA), perm: "write" },
+                { key: keyOf(SEOUL, "view"), perm: "write" },
+            ],
+        });
+        expect(viewErr).toMatchObject({ status: 403, body: { error: "write_requires_edit", trips: [SEOUL] } });
+        expect(grantCount(OSAKA)).toBe(0);
+
+        const mixed = await decide(viewErr.cookie, {
+            handle: viewErr.body.handle,
+            approve: true,
+            trips: [
+                { key: keyOf(OSAKA), perm: "write" },
+                { key: keyOf(SEOUL), perm: "read" },
+            ],
+        });
+        expect(mixed.status).toBe(200);
+        const code = new URL(mixed.body.redirect).searchParams.get("code")!;
+        const t = (await exchange(code)).body;
+        expect(t.scope).toBe("trip:read trip:write offline_access");
+
+        const writeOsaka = await mcp(t.access_token, "add_to_pool", { trip: OSAKA, entries: [{ name: "新景點" }] });
+        const osakaBody = await writeOsaka.text();
+        expect(JSON.parse(/^data: (.+)$/m.exec(osakaBody)?.[1] ?? osakaBody).result.isError).toBeFalsy();
+
+        const writeSeoul = await mcp(t.access_token, "add_to_pool", { trip: SEOUL, entries: [{ name: "不該寫入" }] });
+        const seoulBody = await writeSeoul.text();
+        expect(JSON.parse(/^data: (.+)$/m.exec(seoulBody)?.[1] ?? seoulBody).result.isError).toBe(true);
+
+        const refreshed = (await refresh(t.refresh_token)).body;
+        expect(refreshed.scope).toBe("trip:read trip:write offline_access");
+        const writeAfterRefresh = await mcp(refreshed.access_token, "add_to_pool", { trip: OSAKA, entries: [{ name: "更新後寫入" }] });
+        const refreshBody = await writeAfterRefresh.text();
+        expect(JSON.parse(/^data: (.+)$/m.exec(refreshBody)?.[1] ?? refreshBody).result.isError).toBeFalsy();
+
+        trips[OSAKA].grants.revoke("edit", trips[OSAKA].grants.list("edit", Date.now())[0].id);
+        expect(await titles(refreshed.access_token)).toEqual(["首爾"]);
+    });
+
+    it("應用程式要求其他 scope 時，仍然只會回傳支援的 scope", async () => {
         const t = (await exchange(await codeFor([OSAKA], { scope: "trip:write admin" }))).body;
         expect(t.scope).toBe("trip:read");
     });

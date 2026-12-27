@@ -32,6 +32,7 @@ export interface GrantInfo {
     created: number;
     used: number | null;
     role: "edit" | "view";
+    perm?: "read" | "write";
 }
 
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];

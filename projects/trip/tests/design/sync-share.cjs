@@ -100,8 +100,8 @@ const openTrip = require('./lib/open.cjs');
 
         // 2. 共用與同步面板（mock API）+ 身分切換 + 複製連結回饋 + AI 授權管理
         const editGrants = [
-            { id: 'grant-claude', client: 'Claude', host: 'claude.ai', created: Date.now() - 86400000 * 5, used: Date.now() - 3600000, role: 'edit' },
-            { id: 'grant-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: null, role: 'view' },
+            { id: 'grant-claude', client: 'Claude', host: 'claude.ai', created: Date.now() - 86400000 * 5, used: Date.now() - 3600000, role: 'edit', perm: 'write' },
+            { id: 'grant-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: null, role: 'view', perm: 'read' },
         ];
         const editGrantAuthChecks = [];
         await dCtx.route('**/trip/api/**', async (route) => {
@@ -227,6 +227,8 @@ const openTrip = require('./lib/open.cjs');
         const showsBothGrants =
             grantsSecText.includes('Claude') &&
             grantsSecText.includes('Cursor') &&
+            grantsSecText.includes('可修改') &&
+            grantsSecText.includes('只能讀取') &&
             grantsSecText.includes('可編輯連結') &&
             grantsSecText.includes('唯讀連結');
         const claudeRow = dp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Claude' });
@@ -304,7 +306,7 @@ const openTrip = require('./lib/open.cjs');
         rp.on('pageerror', (e) => errs.push('desktop-ro: ' + e.message));
         let snapshotRequests = 0;
         const roGrants = [
-            { id: 'grant-ro-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: Date.now() - 3600000, role: 'view' },
+            { id: 'grant-ro-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: Date.now() - 3600000, role: 'view', perm: 'read' },
         ];
         const roGrantAuthChecks = [];
         await roCtx.route('**/trip/api/**', async (route) => {
@@ -411,6 +413,8 @@ const openTrip = require('./lib/open.cjs');
         const roGrantCardText = await rp.locator('[role="dialog"] .devsheet .grantcard').innerText();
         const roShowsCursorOnly =
             roGrantCardText.includes('Cursor') &&
+            !roGrantCardText.includes('可修改') &&
+            roGrantCardText.includes('只能讀取') &&
             !roGrantCardText.includes('可編輯連結') &&
             roGrantCardText.includes('唯讀連結');
         const roCursorRow = rp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Cursor' });

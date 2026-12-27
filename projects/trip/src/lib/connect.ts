@@ -3,6 +3,13 @@ export const MAX_CONSENT_TRIPS = 20;
 
 const ID_RE = /^[a-z0-9]{10,32}$/;
 
+export type ConsentTripPerm = "read" | "write";
+
+export interface ConsentDecisionTrip {
+    key: string;
+    perm: ConsentTripPerm;
+}
+
 export interface ConsentInfo {
     handle: string;
     client: { name: string; domain: string };
@@ -111,7 +118,7 @@ export async function fetchConsentInfo(search: string, fetchImpl: typeof fetch =
 
 /** 送出同意或拒絕決定；單一行程失敗（403 / 409 / 503）時若伺服器回傳新的 handle 則可供重試 */
 export async function submitConsentDecision(
-    body: { handle: string; approve: boolean; keys?: string[] },
+    body: { handle: string; approve: boolean; keys?: string[]; trips?: ConsentDecisionTrip[] },
     fetchImpl: typeof fetch = fetch,
 ): Promise<ConsentDecisionResult> {
     let response: Response;
@@ -215,6 +222,8 @@ export function consentErrorMessage(code: string): string {
             return "嘗試次數過多，請稍等一分鐘後再試。";
         case "invalid_trip":
             return "有選擇的行程連結無效或已失效，請取消勾選或改貼新的共用連結。";
+        case "write_requires_edit":
+            return "有選擇的行程只有唯讀連結，無法開放修改權限，請改為「只能讀取」或改貼可編輯連結。";
         case "too_many_grants":
             return "有選擇的行程 AI 授權已達上限 20 個，請先在「更多」的「開發者選項」撤銷舊的授權。";
         case "temporarily_unavailable":
@@ -232,6 +241,8 @@ export function tripGrantErrorMessage(code: string): string {
     switch (code) {
         case "invalid_trip":
             return "這份行程的共用連結無效或已失效，請取消勾選或改貼新的共用連結。";
+        case "write_requires_edit":
+            return "這份行程只有唯讀連結，無法開放修改權限。";
         case "too_many_grants":
             return "這份行程的 AI 授權已達上限 20 個，請先在「更多」的「開發者選項」撤銷舊的授權。";
         case "temporarily_unavailable":

@@ -1,15 +1,15 @@
-// MCP 的 OAuth 授權：讓 AI 應用程式不用拿到行程的 key，就可以讀取使用者選擇的行程。
+// MCP 的 OAuth 授權：讓 AI 應用程式不用拿到行程的 key，就可以依使用者設定的權限讀取或修改選擇的行程。
 //
 //   GET  /.well-known/oauth-protected-resource/trip/api/mcp   MCP 端點使用哪一個授權伺服器
 //   GET  /.well-known/oauth-authorization-server/trip         授權伺服器的網址和功能
 //   GET  /trip/api/oauth/authorize    瀏覽器：轉到授權頁 /trip/connect/。
 //                                     Accept 是 application/json 時：回傳授權頁要顯示的內容和一次性的 handle
-//   POST /trip/api/oauth/authorize    授權頁送出結果：{ handle, approve, keys }，回傳要前往的網址 { redirect }
+//   POST /trip/api/oauth/authorize    授權頁送出結果：{ handle, approve, trips }（也相容舊的 keys），回傳要前往的網址 { redirect }
 //   POST /trip/api/oauth/token        換取和更新 token，也用來撤銷 token（RFC 7009）
-//   POST /trip/api/mcp                用 token 讀取行程
+//   POST /trip/api/mcp                用 token 讀取或修改行程
 //
 // 協定的部分（PKCE、redirect URI、token 的輪替和加密）由 @cloudflare/workers-oauth-provider 處理，這裡負責行程的授權：
-// 使用者同意後，每個選擇的行程各建立一個讀取授權（見 grants.ts），它們的密鑰加密後和 token 存在一起，只有拿著 token 才能解開。
+// 使用者同意後，每個選擇的行程各建立一個授權（見 grants.ts），它們的密鑰加密後和 token 存在一起，只有拿著 token 才能解開。
 // 行程的 key 只在同意的那一次請求裡使用，不會存在 KV，也不會寫進 log。
 import {
     AuthorizationError,
@@ -22,7 +22,7 @@ import {
     type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 import { readJson, readText } from "./body";
-import { cleanName, IDLE_LIMIT, MAX_CLIENT } from "./grants";
+import { cleanName, IDLE_LIMIT, MAX_CLIENT, type GrantPerm } from "./grants";
 import { askRoom, splitKey } from "./key";
 import { describeError } from "./log";
 import { serveMcp } from "./mcp";
@@ -34,6 +34,7 @@ const TOKEN = "/trip/api/oauth/token";
 const CONSENT_PAGE = "/trip/connect/";
 
 const READ = "trip:read";
+const WRITE = "trip:write";
 const OFFLINE = "offline_access";
 
 const ACCESS_TTL = 60 * 60;
@@ -43,9 +44,9 @@ const IDLE_TTL = IDLE_LIMIT / 1000;
 const MAX_TRIPS = 20;
 const MAX_BODY = 16 * 1024;
 
-/** 跟著 token 加密保存的資料：可以讀取的行程，和每個行程的授權密鑰 */
+/** 跟著 token 加密保存的資料：可以存取的行程、授權密鑰與是否允許修改 */
 interface Props {
-    trips: { id: string; secret: string }[];
+    trips: { id: string; secret: string; write?: boolean }[];
 }
 
 const reply = (data: unknown, status = 200, headers?: HeadersInit) => {
@@ -95,7 +96,7 @@ function createServers(origin: string) {
         resources: [resource],
         authorizeEndpoint: origin + AUTHORIZE,
         tokenEndpoint: origin + TOKEN,
-        scopesSupported: [READ, OFFLINE],
+        scopesSupported: [READ, WRITE, OFFLINE],
         // 應用程式用自己網站上的說明文件（Client ID Metadata Document）證明身分，不開放自行註冊
         clientIdMetadataDocumentEnabled: true,
         accessTokenTTL: ACCESS_TTL,
@@ -106,12 +107,20 @@ function createServers(origin: string) {
     });
     const mcp = new OAuthResourceServer<Env, Props>({
         resourceMetadata: { resource, authorization_servers: [issuer], resource_name: "旅攜歸" },
-        requiredScopes: [READ],
+        requiredScopes: [READ, WRITE],
         validateToken: (env) => (target, token) => authorization.validateToken<Props>(target, token, env),
         handler: {
             async fetch(request, env, ctx) {
                 if (!ctx.auth.scope.includes(READ)) return insufficientScope(ctx.auth, [READ]);
-                return serveMcp(request, ctx.props.trips.map(({ id, secret }) => ({ id, read: (path) => readTrip(env, id, secret, path) })));
+                const tokenCanWrite = ctx.auth.scope.includes(WRITE);
+                return serveMcp(
+                    request,
+                    ctx.props.trips.map(({ id, secret, write }) => ({
+                        id,
+                        read: (path) => readTrip(env, id, secret, path),
+                        ...(write && tokenCanWrite ? { write: (body: unknown) => writeTrip(env, id, secret, body) } : {}),
+                    })),
+                );
             },
         },
     });
@@ -119,6 +128,14 @@ function createServers(origin: string) {
 }
 
 const readTrip = (env: Env, id: string, secret: string, path: "/info" | "/state") => askRoom(env, id, path, { "x-trip-grant": secret });
+const writeTrip = (env: Env, id: string, secret: string, body: unknown) =>
+    askRoom(
+        env,
+        id,
+        "/mutate",
+        { "x-trip-grant": secret, "content-type": "application/json" },
+        { method: "POST", body: JSON.stringify(body) },
+    );
 
 /**
  * 每次換取或更新 token 時，先確認行程的授權還在：
@@ -176,8 +193,13 @@ async function onAuthorize(request: Request, env: Env, server: OAuthAuthorizatio
     }
 }
 
-/** 不管應用程式要求什麼，都只能讀取行程 */
-const grantedScope = (requested: string[]) => [READ, ...(requested.includes(OFFLINE) ? [OFFLINE] : [])];
+const allowsWrite = (requested: string[]) => requested.length === 0 || requested.includes(WRITE);
+const consentScope = (requested: string[]) => [READ, ...(allowsWrite(requested) ? [WRITE] : []), ...(requested.includes(OFFLINE) ? [OFFLINE] : [])];
+const grantedScope = (requested: string[], hasWrite: boolean) => [
+    READ,
+    ...(hasWrite && allowsWrite(requested) ? [WRITE] : []),
+    ...(requested.includes(OFFLINE) ? [OFFLINE] : []),
+];
 
 /** 應用程式的名稱是它自己填的，網域才是確認過的身分 */
 async function describeClient(oauth: OAuthHelpers, auth: AuthRequest) {
@@ -192,22 +214,45 @@ async function describeClient(oauth: OAuthHelpers, auth: AuthRequest) {
 async function showConsent(oauth: OAuthHelpers, auth: AuthRequest, problem?: { error: string; trips: string[] }, status = 200) {
     const about = await describeClient(oauth, auth);
     const { handle, headers } = await oauth.beginConsent(auth);
-    return reply({ ...problem, handle, ...about, scope: grantedScope(auth.scope) }, status, headers);
+    return reply({ ...problem, handle, ...about, scope: consentScope(auth.scope) }, status, headers);
 }
 
 interface Decision {
     handle: string;
     approve: boolean;
-    trips: { id: string; key: string }[];
+    trips: { id: string; key: string; perm: GrantPerm }[];
 }
 
 async function readDecision(request: Request): Promise<Decision | undefined> {
     if (!request.headers.get("content-type")?.startsWith("application/json")) return undefined;
-    const { handle, approve, keys = [] } = ((await readJson(request, MAX_BODY)) ?? {}) as Record<string, unknown>;
-    if (typeof handle !== "string" || typeof approve !== "boolean" || !Array.isArray(keys)) return undefined;
-    const pairs = keys.map((k) => (typeof k === "string" ? splitKey(k) : undefined));
-    const trips = pairs.flatMap((p) => (p ? [{ id: p[0], key: p[1] }] : []));
-    if (trips.length !== keys.length || trips.length > MAX_TRIPS || new Set(trips.map((t) => t.id)).size !== trips.length) return undefined;
+    const raw = (await readJson(request, MAX_BODY)) as Record<string, unknown> | null | undefined;
+    if (!raw || typeof raw !== "object") return undefined;
+    const { handle, approve, keys, trips: rawTrips } = raw;
+    if (typeof handle !== "string" || typeof approve !== "boolean") return undefined;
+    if (keys !== undefined && rawTrips !== undefined) return undefined;
+
+    const trips: { id: string; key: string; perm: GrantPerm }[] = [];
+    if (rawTrips !== undefined) {
+        if (!Array.isArray(rawTrips)) return undefined;
+        for (const item of rawTrips) {
+            if (!item || typeof item !== "object" || Array.isArray(item)) return undefined;
+            const { key, perm } = item as Record<string, unknown>;
+            if (typeof key !== "string") return undefined;
+            if (perm !== undefined && perm !== "read" && perm !== "write") return undefined;
+            const pair = splitKey(key);
+            if (!pair) return undefined;
+            trips.push({ id: pair[0], key: pair[1], perm: perm ?? "read" });
+        }
+    } else if (keys !== undefined) {
+        if (!Array.isArray(keys)) return undefined;
+        for (const k of keys) {
+            const pair = typeof k === "string" ? splitKey(k) : undefined;
+            if (!pair) return undefined;
+            trips.push({ id: pair[0], key: pair[1], perm: "read" });
+        }
+    }
+
+    if (trips.length > MAX_TRIPS || new Set(trips.map((t) => t.id)).size !== trips.length) return undefined;
     if (approve !== trips.length > 0) return undefined;
     return { handle, approve, trips };
 }
@@ -224,6 +269,9 @@ async function onDecision(request: Request, env: Env, oauth: OAuthHelpers): Prom
 
     // handle 正確才會檢查行程的 key，所以不能用這個 API 大量猜測
     const { request: auth, headers } = await oauth.approveConsent(request, decision.handle);
+    if (!allowsWrite(auth.scope) && decision.trips.some((t) => t.perm === "write")) {
+        return reply({ error: "bad_request" }, 400);
+    }
     const { client } = await describeClient(oauth, auth);
     const results = await Promise.all(decision.trips.map((t) => createGrant(env, t, client)));
     const made = results.filter((r) => "secret" in r);
@@ -237,14 +285,17 @@ async function onDecision(request: Request, env: Env, oauth: OAuthHelpers): Prom
         return showConsent(oauth, auth, { error, trips: failed.filter((f) => f.error === error).map((f) => f.id) }, status);
     }
 
+    const hasWrite = made.some((g) => g.perm === "write");
     try {
         const { redirectTo } = await oauth.completeAuthorization({
             request: auth,
             // 沒有使用者帳號，所以每次授權用一個隨機的 id。metadata 在 KV 裡沒有加密，不放任何資料
             userId: crypto.randomUUID(),
             metadata: {},
-            scope: grantedScope(auth.scope),
-            props: { trips: made.map(({ id, secret }) => ({ id, secret })) } satisfies Props,
+            scope: grantedScope(auth.scope, hasWrite),
+            props: {
+                trips: made.map(({ id, secret, perm }) => ({ id, secret, ...(perm === "write" ? { write: true } : {}) })),
+            } satisfies Props,
         });
         return reply({ redirect: redirectTo }, 200, headers);
     } catch (e) {
@@ -258,19 +309,28 @@ interface Made {
     key: string;
     grant: string;
     secret: string;
+    perm: GrantPerm;
 }
 
-/** 在一個行程建立讀取授權。行程不存在和 key 錯誤的結果相同 */
-async function createGrant(env: Env, { id, key }: { id: string; key: string }, client: { name: string; domain: string }): Promise<Made | { id: string; error: string; status: number }> {
+/** 在一個行程建立授權。行程不存在和 key 錯誤的結果相同；用唯讀 key 要求寫入時回傳 write_requires_edit */
+async function createGrant(
+    env: Env,
+    { id, key, perm }: { id: string; key: string; perm: GrantPerm },
+    client: { name: string; domain: string },
+): Promise<Made | { id: string; error: string; status: number }> {
     try {
-        const body = JSON.stringify({ client: client.name, host: client.domain });
+        const body = JSON.stringify({ client: client.name, host: client.domain, perm });
         const r = await askRoom(env, id, "/grants", { "x-trip-key": key }, { method: "POST", body });
         if (r.status === 201) {
             const { id: grant, secret } = (await r.json()) as { id: string; secret: string };
-            return { id, key, grant, secret };
+            return { id, key, grant, secret, perm };
+        }
+        if (r.status === 403) {
+            const errData = (await r.json().catch(() => null)) as { error?: string } | null;
+            if (errData?.error === "need edit key") return { id, error: "write_requires_edit", status: 403 };
+            return { id, error: "invalid_trip", status: 403 };
         }
         await r.body?.cancel();
-        if (r.status === 403) return { id, error: "invalid_trip", status: 403 };
         if (r.status === 409) return { id, error: "too_many_grants", status: 409 };
     } catch (e) {
         console.error("oauth grant", describeError(e));

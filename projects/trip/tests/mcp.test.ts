@@ -4,7 +4,7 @@ import { parse } from "yaml";
 
 const ID = "abcdefghij12";
 const SECRET = "s".repeat(20);
-const room = vi.hoisted(() => ({ state: new Uint8Array(), info: {}, paths: [] as string[] }));
+const room = vi.hoisted(() => ({ state: new Uint8Array(), info: {}, role: "view" as "edit" | "view", paths: [] as string[], mutates: [] as unknown[] }));
 
 vi.mock("partyserver", () => ({
     getServerByName: async () => ({
@@ -13,11 +13,16 @@ vi.mock("partyserver", () => ({
             room.paths.push(url.pathname + url.search);
             if (r.headers.get("x-trip-key") !== "s".repeat(20)) return Response.json({ error: "invalid key" }, { status: 403 });
             if (url.pathname === "/info") return Response.json(room.info);
-            return url.pathname === "/state" ? new Response(room.state) : Response.json({ role: "view" });
+            if (url.pathname === "/mutate") {
+                const body = await r.json();
+                room.mutates.push(body);
+                return Response.json({ ok: true, rev: "newrev123456", snapshotId: 7, summary: "測試修改", created: { pool: ["pool_1"] }, warnings: [], days: [] });
+            }
+            return url.pathname === "/state" ? new Response(room.state) : Response.json({ role: room.role });
         },
     }),
 }));
-vi.mock("../worker/room", () => ({ TripRoom: class {}, sha256: async () => "hash" }));
+vi.mock("../worker/room", () => ({ TripRoom: class {}, MAX_MUTATE_BODY: 128 * 1024, sha256: async () => "hash" }));
 
 import { designSampleDoc } from "../src/design/docAdapter";
 import { parseYaml } from "../src/lib/yaml";
@@ -32,7 +37,9 @@ beforeEach(() => {
     importPlain(y, doc);
     room.state = Y.encodeStateAsUpdate(y);
     room.info = { title: doc.trip.title, start: doc.trip.start, end: doc.trip.end };
+    room.role = "view";
     room.paths = [];
+    room.mutates = [];
 });
 
 const post = (body: unknown, { key = `${ID}.${SECRET}`, host = "127.0.0.1:3999", query = "" } = {}) =>
@@ -157,10 +164,36 @@ describe("MCP 可以讀取的行程", () => {
 
     it("只有一個行程時不用填 trip，也可以填", async () => {
         expect(parse((await call("list_trips")).content[0].text)).toEqual({
-            trips: [{ id: ID, title: doc.trip.title, start: doc.trip.start, end: doc.trip.end }],
+            trips: [{ id: ID, title: doc.trip.title, start: doc.trip.start, end: doc.trip.end, access: "read" }],
         });
         const r = await callWith([osaka], "get_trip", { trip: osaka.id });
         expect(parse(r.text).trip.title).toBe("大阪");
+    });
+
+    it("本機可編輯 key 註冊全部 13 個工具；混合讀寫連線會擋下寫入唯讀行程", async () => {
+        room.role = "edit";
+        const { tools } = await rpc("tools/list");
+        expect(tools).toHaveLength(13);
+        const add = await call("add_to_pool", { entries: [{ name: "新咖啡店" }] });
+        expect(add.isError).toBeFalsy();
+        expect(parse(add.content[0].text)).toMatchObject({ rev: "newrev123456", snapshotId: 7 });
+        expect(room.mutates).toHaveLength(1);
+
+        const writable: TripAccess = {
+            ...access("write0000000", "可改"),
+            write: async () => Response.json({ ok: true, rev: "r2", snapshotId: 9, summary: "ok", created: {}, warnings: [], days: [] }),
+        };
+        const roTrip = access("readonly0000", "唯讀");
+        const list = parse((await callWith([writable, roTrip], "list_trips")).text);
+        expect(list.trips.map((t: { id: string; access: string }) => [t.id, t.access])).toEqual([
+            ["write0000000", "write"],
+            ["readonly0000", "read"],
+        ]);
+        const blocked = await callWith([writable, roTrip], "add_to_pool", { trip: "readonly0000", entries: [{ name: "X" }] });
+        expect(blocked.error).toBe(true);
+        expect(blocked.text).toContain("只開放讀取");
+        const allowed = await callWith([writable, roTrip], "add_to_pool", { trip: "write0000000", entries: [{ name: "X" }] });
+        expect(allowed.error).toBe(false);
     });
 
     it("有好幾個行程時要用 trip 指定，沒有填時列出可以選的行程", async () => {

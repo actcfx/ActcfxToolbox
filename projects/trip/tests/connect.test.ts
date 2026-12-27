@@ -120,6 +120,19 @@ describe("submitConsentDecision", () => {
 
         const deny = await submitConsentDecision({ handle: "handle-1", approve: false }, fetchMock);
         expect(deny).toEqual({ ok: true, redirect: "https://app.example.com/callback?code=abc" });
+
+        const withTrips = await submitConsentDecision(
+            { handle: "handle-1", approve: true, trips: [{ key: KEY, perm: "write" }] },
+            fetchMock,
+        );
+        expect(withTrips).toEqual({ ok: true, redirect: "https://app.example.com/callback?code=abc" });
+        expect(fetchMock).toHaveBeenLastCalledWith("/trip/api/oauth/authorize", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            credentials: "same-origin",
+            cache: "no-store",
+            body: JSON.stringify({ handle: "handle-1", approve: true, trips: [{ key: KEY, perm: "write" }] }),
+        });
     });
 
     it("403、409、503 帶完整授權資訊與問題行程清單時回傳 retry: true 與新 handle", async () => {
@@ -231,8 +244,10 @@ describe("錯誤訊息轉換", () => {
         expect(consentErrorMessage("unknown_code")).toContain("重新發起連接");
 
         expect(tripGrantErrorMessage("invalid_trip")).toContain("無效或已失效");
+        expect(tripGrantErrorMessage("write_requires_edit")).toContain("唯讀連結");
         expect(tripGrantErrorMessage("too_many_grants")).toContain("上限 20 個");
         expect(tripGrantErrorMessage("temporarily_unavailable")).toContain("暫時無法連線");
         expect(tripGrantErrorMessage("other")).toContain("無法建立授權");
+        expect(consentErrorMessage("write_requires_edit")).toContain("唯讀連結");
     });
 });

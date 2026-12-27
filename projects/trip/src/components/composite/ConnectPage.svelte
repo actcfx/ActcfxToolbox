@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { Button, ChoiceRow, Icon, Tag, TextField, TopBar } from "@toolbox/shared/ui";
+    import { Button, ChoiceRow, Icon, Segmented, Tag, TextField, TopBar } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { appVersion, channelBadge } from "@toolbox/shared/appVersion";
     import { loadEntries } from "../../lib/trips";
@@ -15,6 +15,7 @@
         submitConsentDecision,
         tripGrantErrorMessage,
         type ConsentInfo,
+        type ConsentTripPerm,
     } from "../../lib/connect";
 
     interface ConsentTripItem {
@@ -49,6 +50,7 @@
     let trips = $state<ConsentTripItem[]>([]);
     let localOnlyCount = $state(0);
     let selectedIds = $state<string[]>([]);
+    let tripPerms = $state<Record<string, ConsentTripPerm>>({});
 
     let manualInput = $state("");
     let manualErr = $state("");
@@ -58,6 +60,7 @@
 
     const submitting = $derived(actionKind === "approve");
     const busy = $derived(actionKind !== "" || redirecting);
+    const allowsWrite = $derived(info?.scope.includes("trip:write") ?? false);
     const selectedCount = $derived(selectedIds.length);
     const allowLabel = $derived(
         submitting
@@ -122,6 +125,11 @@
         }
     }
 
+    function setTripPerm(id: string, perm: ConsentTripPerm) {
+        if (busy) return;
+        tripPerms = { ...tripPerms, [id]: perm };
+    }
+
     async function addManual() {
         if (busy || addingManual) return;
         manualErr = "";
@@ -165,12 +173,17 @@
 
     async function approve() {
         if (!info || busy || selectedIds.length === 0) return;
-        const keys = trips.filter((t) => selectedIds.includes(t.id)).map((t) => t.key);
-        if (keys.length === 0) return;
+        const decisionTrips = trips
+            .filter((t) => selectedIds.includes(t.id))
+            .map((t) => ({
+                key: t.key,
+                perm: (allowsWrite && t.role === "edit" && tripPerms[t.id] === "write" ? "write" : "read") as ConsentTripPerm,
+            }));
+        if (decisionTrips.length === 0) return;
         formErr = "";
         tripErrors = {};
         actionKind = "approve";
-        const res = await submitConsentDecision({ handle: info.handle, approve: true, keys });
+        const res = await submitConsentDecision({ handle: info.handle, approve: true, trips: decisionTrips });
         if (res.ok) {
             finishRedirect(res.redirect);
             return;
@@ -245,7 +258,7 @@
             {/if}
 
             <section class="card">
-                <h2 class="page-h2">{info.client.name} 要求讀取行程</h2>
+                <h2 class="page-h2">{info.client.name} {allowsWrite ? "要求連接行程" : "要求讀取行程"}</h2>
                 <div class="client-meta">
                     <span class="domain-strong t">{info.client.domain}</span>
                     <span class="meta-xs t">驗證過的應用程式網域</span>
@@ -254,7 +267,13 @@
                     {/if}
                 </div>
                 <div class="info-bar">
-                    <span>只開放讀取目前的行程內容，不會提供變更紀錄、快照與已刪除的項目。授權後可隨時在「更多」的「開發者選項」撤銷。</span>
+                    <span>
+                        {#if allowsWrite}
+                            預設為只能讀取（不含變更紀錄、快照與已刪除的項目）。如需讓它修改，請在下方已勾選的可編輯行程切換為「可以修改」（每次修改前會自動建立快照）。授權後可隨時在「更多」的「開發者選項」撤銷。
+                        {:else}
+                            只開放讀取目前的行程內容，不會提供變更紀錄、快照與已刪除的項目。授權後可隨時在「更多」的「開發者選項」撤銷。
+                        {/if}
+                    </span>
                 </div>
                 <p class="meta-xs">
                     同意後將返回：<strong>{info.redirect.host}</strong>{info.redirect.local ? "（這台電腦上的程式）" : ""}
@@ -269,31 +288,49 @@
                 {#if trips.length > 0}
                     <div class="row-group" role="group" aria-label="選擇要開放的雲端行程">
                         {#each trips as t (t.id)}
-                            <ChoiceRow
-                                type="checkbox"
-                                name="consent-trips"
-                                checked={selectedIds.includes(t.id)}
-                                disabled={busy || (!selectedIds.includes(t.id) && selectedCount >= MAX_CONSENT_TRIPS)}
-                                onpick={() => toggleTrip(t.id)}
-                            >
-                                <span class="cr-body">
-                                    <span class="cr-head">
-                                        <span class="cr-name t">{t.title || "未命名旅程"}</span>
-                                        <Tag
-                                            label={t.role === "edit" ? "可編輯" : "唯讀"}
-                                            bg={t.role === "edit" ? "var(--tag-booked)" : "var(--tag-other)"}
-                                            size="sm"
-                                        />
-                                        {#if t.pasted}
-                                            <Tag label="本次貼上" bg="var(--tag-info)" size="sm" />
+                            {@const isSelected = selectedIds.includes(t.id)}
+                            {@const showPerm = allowsWrite && isSelected && t.role === "edit"}
+                            {@const perm = tripPerms[t.id] ?? "read"}
+                            <div class="trip-slot" class:has-perm={showPerm}>
+                                <ChoiceRow
+                                    type="checkbox"
+                                    name="consent-trips"
+                                    checked={isSelected}
+                                    disabled={busy || (!isSelected && selectedCount >= MAX_CONSENT_TRIPS)}
+                                    onpick={() => toggleTrip(t.id)}
+                                >
+                                    <span class="cr-body">
+                                        <span class="cr-head">
+                                            <span class="cr-name t">{t.title || "未命名旅程"}</span>
+                                            <Tag
+                                                label={t.role === "edit" ? "可編輯" : "唯讀"}
+                                                bg={t.role === "edit" ? "var(--tag-booked)" : "var(--tag-other)"}
+                                                size="sm"
+                                            />
+                                            {#if t.pasted}
+                                                <Tag label="本次貼上" bg="var(--tag-info)" size="sm" />
+                                            {/if}
+                                        </span>
+                                        <span class="meta-xs">{formatDateRange(t.start, t.end) || "未設定日期"}</span>
+                                        {#if tripErrors[t.id]}
+                                            <span class="cr-err">{tripErrors[t.id]}</span>
                                         {/if}
                                     </span>
-                                    <span class="meta-xs">{formatDateRange(t.start, t.end) || "未設定日期"}</span>
-                                    {#if tripErrors[t.id]}
-                                        <span class="cr-err">{tripErrors[t.id]}</span>
-                                    {/if}
-                                </span>
-                            </ChoiceRow>
+                                </ChoiceRow>
+                                {#if showPerm}
+                                    <div class="perm-bar" class:busy role="group" aria-label="{t.title || '未命名旅程'} 的權限">
+                                        <span class="perm-label t">權限</span>
+                                        <Segmented
+                                            size="sm"
+                                            width={phone ? "100%" : "188px"}
+                                            options={[
+                                                { label: "只能讀取", on: perm === "read", pick: () => setTripPerm(t.id, "read") },
+                                                { label: "可以修改", on: perm === "write", pick: () => setTripPerm(t.id, "write") },
+                                            ]}
+                                        />
+                                    </div>
+                                {/if}
+                            </div>
                         {/each}
                     </div>
                 {:else}
@@ -479,6 +516,56 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
+    }
+    .trip-slot {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+    }
+    .trip-slot > :global(.row) {
+        border-radius: var(--radius-xs);
+    }
+    .trip-slot:first-child > :global(.row) {
+        border-top-left-radius: var(--radius-m);
+        border-top-right-radius: var(--radius-m);
+    }
+    .trip-slot:last-child:not(.has-perm) > :global(.row) {
+        border-bottom-left-radius: var(--radius-m);
+        border-bottom-right-radius: var(--radius-m);
+    }
+    .trip-slot.has-perm > :global(.row) {
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    .perm-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-2) var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-5) + var(--space-3));
+        border-top: 1px solid var(--sep);
+        border-radius: 0 0 var(--radius-xs) var(--radius-xs);
+        background: var(--card);
+    }
+    .trip-slot:last-child > .perm-bar {
+        border-bottom-left-radius: var(--radius-m);
+        border-bottom-right-radius: var(--radius-m);
+    }
+    .phone .perm-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-4) var(--space-3);
+    }
+    .perm-bar.busy {
+        opacity: 0.6;
+        pointer-events: none;
+    }
+    .perm-label {
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
+        font-weight: var(--bold);
+        color: var(--ink2);
     }
     .cr-body {
         display: flex;
