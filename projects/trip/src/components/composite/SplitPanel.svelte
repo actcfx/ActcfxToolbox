@@ -4,6 +4,7 @@
     import { COMMON_CURRENCIES } from "../../lib/options";
     import type { Expense, Transfer, TripDoc } from "../../lib/schema";
     import { expenseTotal, formatMoney, memberName, settle, SPLIT_LABEL } from "../../lib/split";
+    import { formatTimestampDate, localDate } from "../../lib/time";
     import {
         draftToExpense,
         emptyExpenseDraft,
@@ -150,7 +151,8 @@
         try {
             const res = await onRefreshRates();
             if (res.ok) {
-                rateMsg = res.updated ? `已更新匯率（${res.updated.slice(0, 10)}）` : "已更新匯率";
+                const label = formatTimestampDate(res.updated);
+                rateMsg = label ? `已更新匯率（${label}）` : "已更新匯率";
             } else {
                 rateErr = res.error ?? "無法取得最新匯率";
             }
@@ -215,7 +217,7 @@
 
     function markPaid(from: string, to: string, amount: number, currency: string) {
         if (readonly) return;
-        const todayIso = new Date().toISOString().slice(0, 10);
+        const todayIso = localDate();
         onRecordTransfer({ from, to, amount, currency, date: todayIso });
     }
 
@@ -314,8 +316,9 @@
                         {/each}
                     </div>
                 {/if}
-                {#if doc.trip.ratesUpdated}
-                    <p class="hint">最後更新：{doc.trip.ratesUpdated.slice(0, 10)}</p>
+                {@const ratesDate = formatTimestampDate(doc.trip.ratesUpdated)}
+                {#if ratesDate}
+                    <p class="hint">最後更新：{ratesDate}</p>
                 {/if}
             </div>
         {/if}

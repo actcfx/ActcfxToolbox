@@ -112,6 +112,20 @@ export function formatDateRange(start: string | undefined, end: string | undefin
     return `${a} – ${a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b}`;
 }
 
+/** 把 ISO-8601、Unix 毫秒、舊資料 RFC 2822 或純日期字串轉成裝置時區的 YYYY/MM/DD */
+export function formatTimestampDate(raw: string | number | undefined): string {
+    if (raw === undefined || raw === "") return "";
+    if (typeof raw === "string") {
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed.replaceAll("-", "/");
+    }
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+}
+
 /** start 到 end 的每一天（含頭尾） */
 export function dateRange(start: string, end: string): string[] {
     const n = daysBetween(start, end);

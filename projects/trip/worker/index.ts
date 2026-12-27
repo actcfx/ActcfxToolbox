@@ -664,19 +664,36 @@ async function resolvePlace(request: Request, env: Env, ctx: ExecutionContext): 
 // ── 匯率 ──
 // open.er-api.com：免費、不需要 key、每天更新，支援新台幣（歐洲央行的匯率沒有新台幣）
 
+/** 把 ExchangeRate-API 的更新時間轉成標準 UTC ISO-8601 字串（避免直接存 RFC 2822 字串） */
+export function normalizeRateUpdated(data: { time_last_update_unix?: number; time_last_update_utc?: string }): string | undefined {
+    if (typeof data.time_last_update_unix === "number" && Number.isFinite(data.time_last_update_unix)) {
+        return new Date(data.time_last_update_unix * 1000).toISOString();
+    }
+    if (typeof data.time_last_update_utc === "string" && data.time_last_update_utc.trim()) {
+        const ms = Date.parse(data.time_last_update_utc);
+        if (Number.isFinite(ms)) return new Date(ms).toISOString();
+    }
+    return undefined;
+}
+
 async function rates(base: string, ctx: ExecutionContext): Promise<Response> {
     if (!/^[A-Z]{3}$/.test(base)) return json({ error: "bad base" }, 400);
     const cacheKey = new Request(`https://cache.trip/rates/${base}`);
     const hit = await caches.default.match(cacheKey);
     if (hit) return hit;
     const r = await fetch(`https://open.er-api.com/v6/latest/${base}`);
-    const data = (await r.json()) as { result: string; rates: Record<string, number>; time_last_update_utc: string };
+    const data = (await r.json()) as {
+        result: string;
+        rates: Record<string, number>;
+        time_last_update_unix?: number;
+        time_last_update_utc?: string;
+    };
     if (data.result !== "success") return json({ error: "rates unavailable" }, 502);
     // 換成「1 單位外幣 = 多少 base」
     const out: Record<string, number> = {};
     for (const [c, v] of Object.entries(data.rates)) if (v > 0 && c !== base) out[c] = 1 / v;
     const res = Response.json(
-        { base, rates: out, updated: data.time_last_update_utc, source: "https://www.exchangerate-api.com" },
+        { base, rates: out, updated: normalizeRateUpdated(data), source: "https://www.exchangerate-api.com" },
         { headers: { "cache-control": "max-age=43200" } },
     );
     ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
