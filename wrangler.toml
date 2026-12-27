@@ -31,7 +31,7 @@ class_name = "LinkStore"
 # 旅攜歸的 MCP 授權（projects/trip/worker/oauth.ts）。id 不能留空，否則部署時會自動建立新的 KV
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "<production-oauth-kv-id>"
+id = "ac9a80b6a65546609590fa38af04ba7e"
 
 # 授權頁的次數限制：每個 IP 每分鐘 10 次
 [[ratelimits]]
@@ -71,7 +71,7 @@ class_name = "LinkStore"
 
 [[env.alpha.kv_namespaces]]
 binding = "OAUTH_KV"
-id = "<alpha-oauth-kv-id>"
+id = "2e937255d37d4d9195ab080e155e359e"
 
 [[env.alpha.ratelimits]]
 name = "OAUTH_LIMIT"
