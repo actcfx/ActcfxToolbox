@@ -18,7 +18,7 @@ import {
     type TripInfo,
 } from "./schema";
 import { findIn, indexIn, list, logArray, mapFrom, mergeMap, nested, newId, patchYMap, rootMap, toPlain, type LogEntry } from "./ydoc";
-import { dateRange, parseTime } from "./time";
+import { dateRange, localDate, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
 
@@ -35,7 +35,7 @@ export function readDoc(doc: Y.Doc): TripDoc {
     const raw = toPlain(doc) as Record<string, unknown>;
     const r = TripDoc.safeParse(raw);
     if (r.success) return r.data;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const trip = { title: "未命名旅程", start: today, end: today, timezone: "Asia/Taipei", currency: "TWD", rates: {}, dayStart: "09:00", ...(raw.trip as object) } as TripInfo;
     const arr = <T>(k: string) => (Array.isArray(raw[k]) ? (raw[k] as T[]) : []);
     return {

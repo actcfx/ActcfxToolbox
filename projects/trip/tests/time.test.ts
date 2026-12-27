@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { convertWallTime, epochToZoned, formatDateRange, formatTime, localDate, parseOpenHours, parseTime, zonedToEpoch } from "../src/lib/time";
+import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { readDoc } from "../src/lib/ops";
+import { convertWallTime, epochToZoned, formatDateRange, formatTime, formatTimestampDate, localDate, parseOpenHours, parseTime, zonedToEpoch } from "../src/lib/time";
 
 describe("time", () => {
     it("parses and formats HH:MM", () => {
@@ -50,5 +52,41 @@ describe("time", () => {
         expect(formatDateRange("2027-03-01", "2027-03-01")).toBe("2027/03/01");
         expect(formatDateRange("2027-03-01", undefined)).toBe("2027/03/01");
         expect(formatDateRange(undefined, undefined)).toBe("");
+    });
+
+    it("formats ISO, RFC 2822, plain date, and epoch timestamps as YYYY/MM/DD in the device time zone", () => {
+        const tz = process.env.TZ;
+        process.env.TZ = "Asia/Taipei";
+        try {
+            expect(formatTimestampDate("2027-02-20T00:00:00Z")).toBe("2027/02/20");
+            // 台灣 3/1 07:30，UTC 還是 2/28
+            expect(formatTimestampDate("2027-02-28T23:30:00Z")).toBe("2027/03/01");
+            // 舊行程可能存到 ExchangeRate-API 的 RFC 2822 字串
+            expect(formatTimestampDate("Sun, 27 Dec 2026 00:00:01 +0000")).toBe("2026/12/27");
+            expect(formatTimestampDate("2027-03-01")).toBe("2027/03/01");
+            expect(formatTimestampDate(Date.UTC(2027, 1, 28, 23, 30))).toBe("2027/03/01");
+            expect(formatTimestampDate("not-a-date")).toBe("");
+            expect(formatTimestampDate("")).toBe("");
+            expect(formatTimestampDate(undefined)).toBe("");
+        } finally {
+            if (tz === undefined) delete process.env.TZ;
+            else process.env.TZ = tz;
+        }
+    });
+
+    it("uses the device local date for readDoc fallback start and end dates", () => {
+        const tz = process.env.TZ;
+        process.env.TZ = "Asia/Taipei";
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-02-28T23:30:00Z"));
+        try {
+            const doc = readDoc(new Y.Doc());
+            expect(doc.trip.start).toBe("2027-03-01");
+            expect(doc.trip.end).toBe("2027-03-01");
+        } finally {
+            vi.useRealTimers();
+            if (tz === undefined) delete process.env.TZ;
+            else process.env.TZ = tz;
+        }
     });
 });
