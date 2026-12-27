@@ -1,6 +1,6 @@
 // npm run dev —— 開入口網站、專案和後端 API，全部在同一個埠號（根目錄 package.json 的 devPort）
 // 這個程式依網址的第一段，把請求（包括 WebSocket）轉給負責的伺服器，和部署後的網址相同：
-// - /<slug>/api/* 和短網址 /s/<代碼>：wrangler dev（有 worker/index.js 時才開，埠號是 devApiPort）
+// - /<slug>/api/*、短網址 /s/<代碼> 和 /.well-known/*：wrangler dev（有 worker/index.js 時才開，埠號是 devApiPort）
 // - /<slug>/*：那個專案的開發伺服器
 // - 其他網址：入口網站的開發伺服器
 // 這些伺服器只在這台電腦內部使用，每次從 devApiPort 的下一個開始找空的埠號。
@@ -88,7 +88,7 @@ if (hasWorker) {
 
 const targetPort = (url) => {
     const [, first, second] = url.split(/[/?#]/);
-    if (hasWorker && (first === "s" || (second === "api" && all.some((p) => p.slug === first)))) return apiPort;
+    if (hasWorker && (first === "s" || first === ".well-known" || (second === "api" && all.some((p) => p.slug === first)))) return apiPort;
     return projectPorts[first] ?? hubPort;
 };
 const front = createHttpServer((req, res) => {

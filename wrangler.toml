@@ -4,17 +4,19 @@
 name = "actcfxtoolbox"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
+# MCP 授權時，Worker 會讀取 AI 應用程式網站上的說明文件；這個設定讓它只能連到公開的網址
+compatibility_flags = ["global_fetch_strictly_public"]
 
 # 本機單獨執行 npx wrangler dev 時的埠號（npm run dev 用 package.json 的 devApiPort）
 [dev]
 port = 3999
 
-# 靜態檔案；/<slug>/api/* 和短網址 /s/<代碼> 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
+# 靜態檔案；/<slug>/api/*、短網址 /s/<代碼> 和 /.well-known/* 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*", "/s/*"]
+run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]
 
 # 旅遊行程規劃（projects/trip/）：每份行程是一個 Durable Object，資料存在它自己的 SQLite
 [[durable_objects.bindings]]
@@ -25,6 +27,17 @@ class_name = "TripRoom"
 [[durable_objects.bindings]]
 name = "LinkStore"
 class_name = "LinkStore"
+
+# 旅攜歸的 MCP 授權（projects/trip/worker/oauth.ts）。id 不能留空，否則部署時會自動建立新的 KV
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "<production-oauth-kv-id>"
+
+# 授權頁的次數限制：每個 IP 每分鐘 10 次
+[[ratelimits]]
+name = "OAUTH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
 
 [[migrations]]
 tag = "v1"
@@ -38,7 +51,7 @@ new_sqlite_classes = ["LinkStore"]
 # Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 alpha，
 # Build command：npm run build；Deploy command：npx wrangler deploy --env alpha
 # 有 Durable Object 的 Worker 沒有 preview 網址，所以 alpha 用獨立的 Worker；
-# 環境裡的 Durable Object 和 migrations 不會繼承，要再寫一次（alpha 的行程資料和正式版分開）
+# 環境裡的 Durable Object、KV、次數限制和 migrations 不會繼承，要再寫一次（alpha 的行程資料和正式版分開）
 [env.alpha]
 name = "actcfxtoolbox-alpha"
 
@@ -46,7 +59,7 @@ name = "actcfxtoolbox-alpha"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*", "/s/*"]
+run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]
 
 [[env.alpha.durable_objects.bindings]]
 name = "TripRoom"
@@ -55,6 +68,15 @@ class_name = "TripRoom"
 [[env.alpha.durable_objects.bindings]]
 name = "LinkStore"
 class_name = "LinkStore"
+
+[[env.alpha.kv_namespaces]]
+binding = "OAUTH_KV"
+id = "<alpha-oauth-kv-id>"
+
+[[env.alpha.ratelimits]]
+name = "OAUTH_LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
 
 [[env.alpha.migrations]]
 tag = "v1"
