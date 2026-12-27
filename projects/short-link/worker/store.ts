@@ -33,6 +33,11 @@ export class LinkStore extends DurableObject<Env> {
         return this.#table.find("url", hash) ?? this.#table.add("url", url, hash, Date.now());
     }
 
+    /** 用自訂的代碼新增網址。代碼已經有其他內容時回傳 false */
+    addCustomUrl(code: string, url: string): boolean {
+        return this.#table.addCustom(code, url, Date.now());
+    }
+
     /** 新增一份題目，保留 1 年。相同的題目用原本的代碼，並重新計算 1 年。次數用完時回傳 null */
     async addQuiz(source: string, ip: string): Promise<string | null> {
         const hash = await sha256(source);

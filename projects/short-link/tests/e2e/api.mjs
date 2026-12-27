@@ -9,6 +9,7 @@ const run = Date.now().toString(36);
 const auth = (password) => ({ authorization: `Bearer ${encodeURIComponent(password)}` });
 const api = (path, { password, ...init } = {}) => fetch(`${base}/short-link/api/${path}`, { ...init, headers: { ...(password ? auth(password) : {}), ...init.headers } });
 const shorten = (url, password = PASSWORD) => api("links", { method: "POST", password, body: JSON.stringify({ url }) });
+const custom = (url, code) => api("links", { method: "POST", password: PASSWORD, body: JSON.stringify({ url, code }) });
 const share = (body) => api("quizzes", { method: "POST", body });
 const open = (code, init) => fetch(`${base}/s/${code}`, { redirect: "manual", ...init });
 
@@ -40,6 +41,31 @@ assert.equal((await api(`links/${link.code}`, { method: "DELETE", password: PASS
 assert.deepEqual([(await open(link.code)).status, (await api(`links/${link.code}`, { method: "DELETE", password: PASSWORD })).status], [404, 404]);
 console.log("PASS redirect, 404 page, delete");
 
+// 自訂代碼
+const page = `https://example.com/custom/${run}`;
+const named = await custom(page, " My-Link ");
+assert.deepEqual([named.status, await named.json()], [201, { code: "my-link", url: page }], "去掉空白，改成小寫");
+assert.deepEqual(await (await custom(page, "a")).json(), { code: "a", url: page }, "同一個網址可以有很多個代碼");
+assert.deepEqual([(await custom(page, "MY-LINK")).status, (await (await api("links", { password: PASSWORD })).json()).length], [201, 3], "相同的網址和代碼不會重複新增");
+const random = await (await custom(page, "")).json();
+assert.match(random.code, /^[a-hjkmnp-z2-9]{6}$/, "沒有代碼時用隨機的代碼");
+assert.deepEqual([(await (await shorten(page)).json()).code, (await (await custom(page, "  ")).json()).code], [random.code, random.code]);
+const taken = await custom(`${page}/other`, "my-link");
+assert.deepEqual([taken.status, await taken.json()], [409, { error: "code taken" }]);
+for (const bad of ["-a", "a-", "-", "a b", "a_b", "中文", "a/b", "a".repeat(33), 123, null, {}, false]) {
+    const r = await custom(page, bad);
+    assert.deepEqual([r.status, await r.json()], [400, { error: "bad code" }], String(bad));
+}
+assert.deepEqual(await (await custom(`${base}/s/my-link`, "loop")).json(), { error: "bad url" }, "不能指到短網址");
+for (const code of ["my-link", "My-Link", "a", random.code]) assert.equal((await open(code)).headers.get("location"), page, code);
+const long = "x".repeat(32);
+assert.deepEqual([(await custom(page, long)).status, (await open(long)).status], [201, 302]);
+const race = await Promise.all(Array.from({ length: 8 }, (_, i) => custom(`${page}/${i}`, "race").then((r) => r.status)));
+assert.deepEqual(race.sort(), [201, ...Array(7).fill(409)], "同時建立時只有一個成功");
+for (const code of ["my-link", "a", random.code, long, "race"]) assert.equal((await api(`links/${code}`, { method: "DELETE", password: PASSWORD })).status, 204, code);
+assert.deepEqual([(await open("my-link")).status, (await api("links/my-link", { method: "DELETE", password: PASSWORD })).status], [404, 404]);
+console.log("PASS custom codes");
+
 // 分享題目：不用密碼
 const quiz = `# 小考 ${run}\n\n## <script>alert(1)</script> 是第幾類？\n- (x) I\n- ( ) II\n`;
 const shared = await share(quiz);
@@ -52,6 +78,8 @@ assert.deepEqual([read.headers.get("content-type"), read.headers.get("x-content-
 assert.equal((await open(code)).headers.get("location"), `/quiz/#/s/${code}`);
 assert.equal((await api(`quizzes/${other.code}`)).status, 404, "不能從題目的網址讀取短網址");
 assert.equal((await api(`links/${code}`, { method: "DELETE", password: PASSWORD })).status, 404, "不能從短網址刪除題目");
+assert.equal((await custom(url, code)).status, 409, "自訂代碼不能取代題目");
+assert.equal(await (await api(`quizzes/${code}`)).text(), quiz);
 assert.equal((await (await api("links", { password: PASSWORD })).json()).length, 1, "清單不包含題目");
 assert.equal((await share("只有文字")).status, 400);
 assert.equal((await share(`## a\n${"字".repeat(33_400)}`)).status, 413);

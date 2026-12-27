@@ -2,15 +2,16 @@
 //
 //   GET    /s/<代碼>                       轉到原本的網址，或題目練習的分享畫面
 //   GET    /short-link/api/links           短網址清單（也用來確認密碼）
-//   POST   /short-link/api/links           建立短網址，內容是 { "url": "..." }
+//   POST   /short-link/api/links           建立短網址，內容是 { "url": "...", "code": "..." }。
+//                                          code 是自訂的代碼，可以不寫；已經有其他內容時回傳 409
 //   DELETE /short-link/api/links/<代碼>    刪除短網址
 //   POST   /short-link/api/quizzes         分享題目，內容是題目的 Markdown
 //   GET    /short-link/api/quizzes/<代碼>  讀取分享的題目
 //
 // links 需要密碼（Authorization: Bearer <密碼>，祕密值 SHORT_LINK_PASSWORD）：任何人都能建立轉址時，網域會被拿去隱藏詐騙網址。
 // quizzes 不用密碼，所以限制大小、次數和保留時間。
+import { cleanCode, codeError } from "../src/lib/code.ts";
 import { cleanUrl } from "../src/lib/url.ts";
-import { CODE_RE } from "./table.ts";
 
 export { LinkStore } from "./store.ts";
 
@@ -49,19 +50,24 @@ export async function handleShortLink(request: Request, env: Env): Promise<Respo
     const { pathname, host } = new URL(request.url);
     const [kind, code, ...rest] = pathname.split("/").slice(3);
     const { method } = request;
-    if (rest.length || (code !== undefined && !CODE_RE.test(code))) return json({ error: "not found" }, 404);
+    if (rest.length || (code !== undefined && codeError(code))) return json({ error: "not found" }, 404);
 
     if (kind === "links") {
         const refused = await refuse(request, env);
         if (refused) return refused;
         if (method === "GET" && !code) return json((await store(env).urls()).map((r) => ({ code: r.code, url: r.value })));
         if (method === "POST" && !code) {
-            const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
+            const body = (await request.json().catch(() => null)) as { url?: unknown; code?: unknown } | null;
             const url = typeof body?.url === "string" ? cleanUrl(body.url) : "";
             const target = url ? new URL(url) : null;
             // 短網址再縮短一次，可能會一直轉來轉去
             if (!target || url.length > MAX_URL_LENGTH || (target.host === host && target.pathname.startsWith("/s/"))) return json({ error: "bad url" }, 400);
-            return json({ code: await store(env).addUrl(url), url }, 201);
+            const { code: given = "" } = body ?? {};
+            if (typeof given !== "string") return json({ error: "bad code" }, 400);
+            const custom = cleanCode(given);
+            if (custom && codeError(custom)) return json({ error: "bad code" }, 400);
+            if (!custom) return json({ code: await store(env).addUrl(url), url }, 201);
+            return (await store(env).addCustomUrl(custom, url)) ? json({ code: custom, url }, 201) : json({ error: "code taken" }, 409);
         }
         if (method === "DELETE" && code) return (await store(env).removeUrl(code)) ? new Response(null, { status: 204 }) : json({ error: "not found" }, 404);
     }
@@ -90,7 +96,7 @@ export async function handleShortLink(request: Request, env: Env): Promise<Respo
 /** /s/<代碼>。找不到時回傳 undefined，由 worker/index.js 顯示 404 頁面 */
 export async function openShortLink(request: Request, env: Env): Promise<Response | undefined> {
     const code = new URL(request.url).pathname.match(/^\/s\/([^/]+)\/?$/)?.[1].toLowerCase();
-    if (!code || !CODE_RE.test(code) || !["GET", "HEAD"].includes(request.method)) return undefined;
+    if (!code || codeError(code) || !["GET", "HEAD"].includes(request.method)) return undefined;
     const found = await store(env).read(code);
     if (!found) return undefined;
     const location = found.kind === "quiz" ? `/quiz/#/s/${code}` : found.value;
