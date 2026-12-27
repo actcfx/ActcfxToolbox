@@ -220,6 +220,7 @@ const openTrip = require('./lib/open.cjs');
         const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
         const rp = await roCtx.newPage();
         rp.on('pageerror', (e) => errs.push('desktop-ro: ' + e.message));
+        let snapshotRequests = 0;
         await roCtx.route('**/trip/api/**', async (route) => {
             const url = new URL(route.request().url());
             if (url.pathname === '/trip/api/room/readonlytrip1') {
@@ -229,15 +230,9 @@ const openTrip = require('./lib/open.cjs');
                     body: JSON.stringify({ role: url.searchParams.get('k') === 'viewsecret1234567890' ? 'view' : 'denied' }),
                 });
             }
-            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify([{ id: 1, at: Date.now() - 600000, size: snapBin.byteLength, summary: '快照 1' }]),
-                });
-            }
-            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots/1') {
-                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
+            if (url.pathname.startsWith('/trip/api/room/readonlytrip1/snapshots')) {
+                snapshotRequests++;
+                return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'need edit key' }) });
             }
             return route.fulfill({ status: 404, body: 'not found' });
         });
@@ -291,16 +286,24 @@ const openTrip = require('./lib/open.cjs');
         await rp.waitForTimeout(250);
         const roNoEditUrl = (await rp.locator('[role="dialog"] input[aria-label="可編輯連結"]').count()) === 0;
         const roHasViewUrl = (await rp.locator('[role="dialog"] input[aria-label="唯讀連結"]').count()) === 1;
-        await rp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        // 快照只有可編輯的 key 可以讀取：共用面板沒有快照的按鈕，從「更多」打開時只有操作紀錄
+        const roNoSnapshotButton = (await rp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).count()) === 0;
+        await rp.locator('[role="dialog"] button[aria-label="關閉"]').click();
         await rp.waitForTimeout(300);
-        await rp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
-        await rp.waitForTimeout(250);
-        const roNoRestore = (await rp.locator('[role="dialog"] button', { hasText: '還原這個版本' }).count()) === 0;
+        await rp.locator('header.top button', { hasText: '更多' }).click();
+        await rp.waitForTimeout(300);
+        await rp.locator('.morecard', { hasText: '變更紀錄' }).click();
+        await rp.waitForTimeout(300);
+        const roLogOnly =
+            (await rp.locator('[role="dialog"] .history').count()) === 1 &&
+            (await rp.locator('[role="dialog"] button', { hasText: '雲端快照' }).count()) === 0 &&
+            (await rp.locator('[role="dialog"] .snapbtn').count()) === 0;
+        const roNoSnapshotRequest = snapshotRequests === 0;
 
         report(
             'desktop: read-only link hides all mutations across TopBar, Timeline, Details, ShareSheet & HistorySheet',
-            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoRestore,
-            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoRestore }),
+            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoSnapshotButton && roLogOnly && roNoSnapshotRequest,
+            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoSnapshotButton, roLogOnly, roNoSnapshotRequest }),
         );
         await roCtx.close();
 

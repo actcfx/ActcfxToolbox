@@ -20,6 +20,20 @@ beforeEach(() => {
     grants = new GrantTable(sql);
 });
 
+describe("應用程式的名稱", () => {
+    const nameOf = (client: string) => readClient({ client, host: "a.com" })?.client;
+
+    it("看起來是空白的名稱不接受", () => {
+        for (const blank of ["\u3164", "\u2800", "\u115f", "\u1160\uffa0", " \u2800\u200b\u3164 ", "\ufe0f", "\u{e0100}"]) expect([blank, nameOf(blank)]).toEqual([blank, undefined]);
+        expect(nameOf("\u3164Clau\u2800de\u115f")).toBe("Claude");
+    });
+
+    it("一般的 emoji 和中日韓文字可以使用", () => {
+        for (const name of ["旅行小幫手", "ぽけっと旅", "여행 도우미", "Trip 🧳", "日本 🇯🇵 👍🏽"]) expect(nameOf(name)).toBe(name);
+        expect(nameOf("飛行 ✈️ 家庭 👨‍👩‍👧")).toContain("✈");
+    });
+});
+
 describe("AI 的讀取授權", () => {
     it("可編輯的 key 看得到全部，唯讀的 key 只看得到自己這一種；清單沒有 hash", () => {
         const e = grants.add("edit", "hash-e", "Claude", "claude.ai", 1)!;

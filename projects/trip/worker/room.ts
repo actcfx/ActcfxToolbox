@@ -9,17 +9,23 @@ import type { Connection, ConnectionContext } from "partyserver";
 import * as Y from "yjs";
 import { readDoc } from "../src/lib/ops";
 import { toIcs } from "../src/lib/ics";
+import { readJson } from "./body";
+import { encodeCurrentTrip } from "./grant-state";
 import { GrantTable, newSecret, readClient } from "./grants";
 
 export type Role = "edit" | "view";
 
 const SNAPSHOT_EVERY = 10 * 60 * 1000;
 const MAX_SNAPSHOTS = 300;
+const MAX_GRANT_BODY = 4 * 1024;
 
 export async function sha256(s: string): Promise<string> {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** 不存在的行程、錯誤的 key 和失效的授權，回應都相同 */
+const denied = () => Response.json({ error: "invalid key" }, { status: 403, headers: { "cache-control": "no-store" } });
 
 interface ConnState {
     role: Role | "denied";
@@ -32,8 +38,17 @@ export class TripRoom extends YServer<Env> {
     #ready = false;
     #grants!: GrantTable;
 
+    /** 行程存在嗎。存在時補上缺少的資料表；不存在時不建立任何資料，所以亂猜的 id 不會留下東西 */
+    #open(): boolean {
+        if (this.#ready) return true;
+        const sql = this.ctx.storage.sql;
+        if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").toArray().length) return false;
+        if (!sql.exec("SELECT 1 FROM meta WHERE k = 'edit'").toArray().length) return false;
+        this.#migrate();
+        return true;
+    }
+
     #migrate() {
-        if (this.#ready) return;
         const sql = this.ctx.storage.sql;
         sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
         sql.exec("CREATE TABLE IF NOT EXISTS doc (id INTEGER PRIMARY KEY, data BLOB, updated INTEGER)");
@@ -43,7 +58,7 @@ export class TripRoom extends YServer<Env> {
     }
 
     #meta(k: string): string | undefined {
-        this.#migrate();
+        if (!this.#open()) return undefined;
         const row = this.ctx.storage.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = ?", k).toArray()[0];
         return row?.v;
     }
@@ -59,13 +74,13 @@ export class TripRoom extends YServer<Env> {
     // ── Yjs 持久化 ──
 
     async onLoad() {
-        this.#migrate();
+        if (!this.#open()) return;
         const row = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>("SELECT data FROM doc WHERE id = 1").toArray()[0];
         if (row?.data) Y.applyUpdate(this.document, new Uint8Array(row.data));
     }
 
     async onSave() {
-        this.#migrate();
+        if (!this.#open()) return;
         const sql = this.ctx.storage.sql;
         const state = Y.encodeStateAsUpdate(this.document);
         const now = Date.now();
@@ -106,45 +121,56 @@ export class TripRoom extends YServer<Env> {
 
     onCustomMessage(conn: Connection, message: string) {
         // 用戶端要求立刻存一次快照（例如還原前）
-        if (message === "snapshot" && !this.isReadOnly(conn)) {
-            this.#migrate();
+        if (message === "snapshot" && !this.isReadOnly(conn) && this.#open()) {
             this.#snapshot(Y.encodeStateAsUpdate(this.document), Date.now());
             this.sendCustomMessage(conn, "snapshot-saved");
         }
     }
 
+    /** partyserver 第一次處理請求時會寫入行程的名稱，所以不存在的行程在那之前就拒絕，不留下任何資料 */
+    async fetch(request: Request): Promise<Response> {
+        const creating = request.method === "POST" && new URL(request.url).pathname === "/init";
+        return creating || this.#open() ? super.fetch(request) : denied();
+    }
+
     // ── HTTP（由 worker/index.ts 轉過來，路徑已經去掉 /trip/api/room/<id>）──
 
     async onRequest(request: Request): Promise<Response> {
-        this.#migrate();
         const url = new URL(request.url);
         const path = url.pathname;
 
-        // 建立行程時設定 key 的 hash（只能設定一次）
+        // 建立行程時設定 key 的 hash（只能設定一次）。index.ts 不接受從網路上來的 /init
         if (path === "/init" && request.method === "POST") {
             if (this.#meta("edit")) return Response.json({ error: "already exists" }, { status: 409 });
             const { edit, view } = (await request.json()) as { edit: string; view: string };
+            this.#migrate();
             const sql = this.ctx.storage.sql;
             sql.exec("INSERT INTO meta (k, v) VALUES ('edit', ?), ('view', ?), ('created', ?)", edit, view, String(Date.now()));
             return Response.json({ ok: true });
         }
 
-        // AI 的授權只能讀取目前的狀態。放在另一個 header，所以其他的功能都不會接受它
+        // AI 的授權只能讀取目前的行程，不包括變更紀錄。放在另一個 header，所以其他的功能都不會接受它
         const grant = request.headers.get("x-trip-grant");
-        if (path === "/state" && grant) {
-            if (!this.#grants.use(await sha256(grant), Date.now())) return Response.json({ error: "invalid grant" }, { status: 403 });
-            return this.#state();
+        if ((path === "/state" || path === "/info") && grant) {
+            const hash = await sha256(grant);
+            if (!this.#open() || !this.#grants.use(hash, Date.now())) return denied();
+            return path === "/info" ? this.#info() : this.#state(encodeCurrentTrip(this.document));
         }
 
         if (path === "/grants" || path.startsWith("/grants/")) return this.#onGrants(request, path);
 
         const role = await this.role(url.searchParams.get("k") ?? request.headers.get("x-trip-key"));
-        if (!role) return Response.json({ error: "invalid key" }, { status: 403 });
+        if (!role) return denied();
 
         if (path === "/auth") return Response.json({ role });
 
         // 目前的 Yjs 狀態（二進位）：瀏覽器不能用 WebSocket 時的備用讀取方式（例如 AI 聊天服務內建的瀏覽器）
-        if (path === "/state") return this.#state();
+        if (path === "/state") return this.#state(Y.encodeStateAsUpdate(this.document));
+
+        if (path === "/info") return this.#info();
+
+        // 快照有以前刪除的內容，只有可編輯的 key 可以讀取
+        if ((path === "/snapshots" || path.startsWith("/snapshots/")) && role !== "edit") return Response.json({ error: "need edit key" }, { status: 403 });
 
         if (path === "/snapshots") {
             const rows = this.ctx.storage.sql
@@ -179,8 +205,14 @@ export class TripRoom extends YServer<Env> {
         return new Response("not found", { status: 404 });
     }
 
-    #state(): Response {
-        return new Response(Y.encodeStateAsUpdate(this.document), {
+    /** 行程的名稱和日期 */
+    #info(): Response {
+        const { title, start, end } = readDoc(this.document).trip;
+        return Response.json({ title, start, end }, { headers: { "cache-control": "no-store" } });
+    }
+
+    #state(state: Uint8Array): Response {
+        return new Response(state, {
             headers: { "content-type": "application/octet-stream", "cache-control": "no-store" },
         });
     }
@@ -189,12 +221,14 @@ export class TripRoom extends YServer<Env> {
     async #onGrants(request: Request, path: string): Promise<Response> {
         const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
         const role = await this.role(request.headers.get("x-trip-key"));
-        if (!role) return json({ error: "invalid key" }, 403);
+        if (!role) return denied();
 
         if (path === "/grants" && request.method === "GET") return json(this.#grants.list(role, Date.now()));
 
         if (path === "/grants" && request.method === "POST") {
-            const info = readClient(await request.json().catch(() => null));
+            const body = await readJson(request, MAX_GRANT_BODY);
+            if (body === undefined) return json({ error: "too large" }, 413);
+            const info = readClient(body);
             if (!info) return json({ error: "bad request" }, 400);
             // 密鑰只在這裡回傳一次，之後只留下 hash
             const secret = newSecret();

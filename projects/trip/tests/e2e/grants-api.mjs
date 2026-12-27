@@ -32,7 +32,13 @@ const upgrade = (query, ...headers) =>
 const doc = new Y.Doc();
 const provider = new YProvider(new URL(base).host, trip.id, doc, { prefix: `/trip/api/room/${trip.id}`, params: { k: trip.edit }, protocol: "ws", disableBc: true });
 await new Promise((r) => (provider.synced ? r() : provider.once("synced", r)));
-doc.getMap("trip").set("title", "授權測試");
+const items = new Y.Array();
+doc.getMap("trip").set("trip", new Y.Map(Object.entries({ title: "授權測試", start: "2027-03-01", end: "2027-03-01", timezone: "Asia/Tokyo", currency: "JPY" })));
+doc.getMap("trip").set("days", Y.Array.from([new Y.Map([["date", "2027-03-01"], ["items", items]])]));
+// 加入一個項目再刪除，並留下變更紀錄
+items.push([new Y.Map(Object.entries({ id: "i1", title: "刪除的秘密行程" })), new Y.Map(Object.entries({ id: "i2", title: "留下的行程" }))]);
+items.delete(0, 1);
+doc.getArray("log").push([{ at: "2027-03-01T00:00:00Z", who: "紀錄的成員", summary: "刪除「刪除的秘密行程」" }]);
 await new Promise((r) => setTimeout(r, 500));
 
 // 建立和讀取
@@ -42,10 +48,17 @@ check(e.status === 201 && v.status === 201 && e.secret !== v.secret, "可編輯�
 check(/^[0-9a-f]{64}$/.test(e.secret), "密鑰有 256 bits");
 for (const g of [e, v]) {
     const r = await read(g.secret);
+    const bytes = Buffer.from(await r.arrayBuffer());
     const copy = new Y.Doc();
-    if (r.ok) Y.applyUpdate(copy, new Uint8Array(await r.arrayBuffer()));
-    check(r.ok && copy.getMap("trip").get("title") === "授權測試", "授權可以讀取行程");
+    if (r.ok) Y.applyUpdate(copy, bytes);
+    const seen = copy.getMap("trip").toJSON();
+    check(r.ok && seen.trip?.title === "授權測試" && seen.days[0].items.map((i) => i.title).join() === "留下的行程", "授權可以讀取行程");
+    check(!["刪除的秘密行程", "紀錄的成員", "log"].some((t) => bytes.includes(t)), "授權拿到的內容沒有變更紀錄和已刪除的項目");
 }
+const full = Buffer.from(await (await as(trip.view, "/state")).arrayBuffer());
+check(full.includes("紀錄的成員") && full.includes("刪除的秘密行程"), "行程的 key 仍然可以讀取變更紀錄（對照）");
+
+check((await (await read(e.secret, "/info")).json()).title === "授權測試", "授權可以讀取名稱和日期");
 
 // 授權不能做其他事
 for (const path of ["/auth", "/snapshots", "/snapshots/1", "/ics", "/yaml", "/grants"]) {
@@ -74,6 +87,10 @@ check(all.every((g) => g.used >= g.created), "有記錄使用的時間");
 // key 和輸入的檢查
 check((await fetch(`${room}/grants?k=${trip.edit}`)).status === 403, "管理授權時不接受網址裡的 key");
 check((await as("wrongwrongwrongwrong")).status === 403 && (await create("wrongwrongwrongwrong")).status === 403, "錯誤的 key 不能管理授權");
+check((await as(trip.edit, "/grants", { method: "POST", body: "x".repeat(1_000_000) })).status === 413, "內容太大時回傳 413");
+check((await create(trip.edit, "\u3164")).status === 400, "看起來是空白的名稱不接受");
+const claim = await fetch(`${base}/trip/api/room/zzzzzzzzzzzz/init`, { method: "POST", body: JSON.stringify({ edit: "a", view: "b" }) });
+check(claim.status === 404, "不能從網路上占用行程的 id");
 check((await create(trip.edit, "x".repeat(101))).status === 400 && (await create(trip.edit, "x", "https://a.com/")).status === 400, "名稱太長或網域格式錯誤時回傳 400");
 
 // 撤銷

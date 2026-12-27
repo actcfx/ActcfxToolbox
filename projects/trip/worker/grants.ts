@@ -32,12 +32,16 @@ export function newSecret(): string {
     return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 去掉看不見的字元，避免名稱看起來是空白，或看起來和實際不同 */
+export function cleanName(text: string): string {
+    return text.replace(/[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, "").trim();
+}
+
 /** 檢查建立授權時送來的資料，不正確時回傳 undefined。host 可以有埠號（例如 localhost:8080） */
 export function readClient(body: unknown): { client: string; host: string } | undefined {
     const { client, host } = (body ?? {}) as Record<string, unknown>;
     if (typeof client !== "string" || typeof host !== "string") return undefined;
-    // 去掉看不見的字元，避免清單上的名稱看起來和實際不同
-    const name = client.replace(/\p{C}/gu, "").trim();
+    const name = cleanName(client);
     if (!name || name.length > MAX_CLIENT || host.length > MAX_HOST) return undefined;
     if (!/^([a-z0-9.-]+|\[[0-9a-f:]+\])(:\d{1,5})?$/i.test(host)) return undefined;
     return { client: name, host: host.toLowerCase() };

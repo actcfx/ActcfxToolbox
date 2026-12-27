@@ -4,7 +4,7 @@ import { parse } from "yaml";
 
 const ID = "abcdefghij12";
 const SECRET = "s".repeat(20);
-const room = vi.hoisted(() => ({ state: new Uint8Array(), paths: [] as string[] }));
+const room = vi.hoisted(() => ({ state: new Uint8Array(), info: {}, paths: [] as string[] }));
 
 vi.mock("partyserver", () => ({
     getServerByName: async () => ({
@@ -12,6 +12,7 @@ vi.mock("partyserver", () => ({
             const url = new URL(r.url);
             room.paths.push(url.pathname + url.search);
             if (r.headers.get("x-trip-key") !== "s".repeat(20)) return Response.json({ error: "invalid key" }, { status: 403 });
+            if (url.pathname === "/info") return Response.json(room.info);
             return url.pathname === "/state" ? new Response(room.state) : Response.json({ role: "view" });
         },
     }),
@@ -30,6 +31,7 @@ beforeEach(() => {
     const y = new Y.Doc();
     importPlain(y, doc);
     room.state = Y.encodeStateAsUpdate(y);
+    room.info = { title: doc.trip.title, start: doc.trip.start, end: doc.trip.end };
     room.paths = [];
 });
 
@@ -58,12 +60,18 @@ async function resultOf(r: Response) {
 const rpc = async (method: string, params: unknown = {}) => resultOf(await post({ jsonrpc: "2.0", id: 1, method, params }));
 const call = (name: string, args: unknown = {}) => rpc("tools/call", { name, arguments: args });
 
-/** 可以讀取的行程，state 是 HTTP 狀態碼時表示讀不到 */
+/** 每次讀取的行程和內容 */
+let reads: string[] = [];
+beforeEach(() => void (reads = []));
+
+/** 可以讀取的行程，title 是 HTTP 狀態碼時表示讀不到 */
 function access(id: string, title: string | number): TripAccess {
     return {
         id,
-        state: async () => {
+        read: async (path) => {
+            reads.push(`${id} ${path}`);
             if (typeof title === "number") return Response.json({ error: "x" }, { status: title });
+            if (path === "/info") return Response.json({ title, start: doc.trip.start, end: doc.trip.end });
             const y = new Y.Doc();
             importPlain(y, { ...doc, trip: { ...doc.trip, title } });
             return new Response(Y.encodeStateAsUpdate(y) as Uint8Array<ArrayBuffer>);
@@ -179,6 +187,24 @@ describe("MCP 可以讀取的行程", () => {
         expect((await callWith([revoked], "get_trip")).text).toContain("沒有可以讀取的行程");
     });
 
+    it("trip 是空白時和沒有填相同", async () => {
+        for (const trip of ["", "  "]) {
+            expect(await callWith([osaka], "get_trip", { trip })).toEqual(await callWith([osaka], "get_trip"));
+            expect(await callWith([osaka, seoul], "get_trip", { trip })).toEqual(await callWith([osaka, seoul], "get_trip"));
+        }
+        expect(parse((await callWith([osaka, seoul], "get_trip", { trip: ` ${seoul.id} ` })).text).trip.title).toBe("首爾");
+    });
+
+    it("列出行程和 id 錯誤時，只讀取名稱和日期，不讀取完整的行程", async () => {
+        await callWith([osaka, seoul], "list_trips");
+        const r = await callWith([osaka, seoul], "get_trip", { trip: "unknown00000" });
+        for (const word of [osaka.id, "大阪", seoul.id, "首爾"]) expect(r.text).toContain(word);
+        expect(reads.filter((x) => x.endsWith("/state"))).toEqual([]);
+        reads = [];
+        await callWith([osaka, seoul], "get_trip", { trip: seoul.id });
+        expect(reads).toEqual([`${seoul.id} /state`]);
+    });
+
     it("一個行程讀不到時，其他行程不受影響", async () => {
         for (const status of [403, 500]) {
             const broken = access("broken000000", status);
@@ -188,7 +214,7 @@ describe("MCP 可以讀取的行程", () => {
             expect(list.text).not.toContain(broken.id);
             expect((await callWith([broken, osaka], "get_pool", { trip: osaka.id })).error).toBe(false);
         }
-        const thrown: TripAccess = { id: "thrown000000", state: () => Promise.reject(new Error("斷線")) };
+        const thrown: TripAccess = { id: "thrown000000", read: () => Promise.reject(new Error("斷線")) };
         expect(parse((await callWith([thrown, osaka], "list_trips")).text).trips).toHaveLength(1);
         expect((await callWith([thrown, osaka], "get_trip", { trip: thrown.id })).text).toContain("稍後再試");
     });
