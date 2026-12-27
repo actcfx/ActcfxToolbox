@@ -48,6 +48,7 @@
     const report = $derived(settle(doc));
     const baseCurrency = $derived(doc.settlement.currency || "TWD");
     const byCurrency = $derived(doc.settlement.byCurrency);
+    const ratesDate = $derived(formatTimestampDate(doc.trip.ratesUpdated));
 
     const currencyOptions = $derived.by(() => {
         const set = new Set<string>([
@@ -316,7 +317,6 @@
                         {/each}
                     </div>
                 {/if}
-                {@const ratesDate = formatTimestampDate(doc.trip.ratesUpdated)}
                 {#if ratesDate}
                     <p class="hint">最後更新：{ratesDate}</p>
                 {/if}
