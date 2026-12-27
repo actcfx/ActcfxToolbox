@@ -1,4 +1,4 @@
-// 共用欄位（元件總覽 /components/shared/）：輸入錯誤、點欄位的空白和單位、可以點的範圍、有錯時不關閉的底部面板、檢視和編輯的切換
+// 共用欄位（元件總覽 /components/shared/）：輸入錯誤、點欄位的空白和單位、可以點的範圍、有錯時不關閉的底部面板、顯示密碼、檢視和編輯的切換
 const { chromium } = require('playwright');
 (async () => {
     const b = await chromium.launch();
@@ -66,6 +66,25 @@ const { chromium } = require('playwright');
     const heights = [];
     for (const label of ['預設輸入框示範', '保留數字示範', '保留原文示範', '標題大小示範', '手機輸入框示範', '手機保留數字示範']) heights.push((await field(label).boundingBox()).height);
     report('fields have one height (36 px, phone 44 px)', heights.join() === '36,36,36,36,44,44', heights);
+
+    // 密碼：預設隱藏，按眼睛按鈕切換；內容、焦點和游標的位置不變
+    const pw = () => input('密碼示範').evaluate((e) => [e.type, e.value, e === document.activeElement, e.selectionStart, e.selectionEnd].join());
+    const eye = (name) => field('密碼示範').locator(`button[aria-label="${name}"]`);
+    await input('密碼示範').click();
+    await input('密碼示範').evaluate((e) => e.setSelectionRange(3, 3));
+    const pwStates = [await pw()];
+    await eye('顯示密碼').click();
+    pwStates.push(await pw());
+    await eye('隱藏密碼').click();
+    pwStates.push(await pw());
+    const pwWant = ['password', 'text', 'password'].map((t) => `${t},password,true,3,3`);
+    report('password: the button shows and hides it, focus and caret stay', pwStates.join() === pwWant.join(), pwStates);
+    await leave();
+    await eye('顯示密碼').click();
+    report('password: the button does not focus the field', (await focused()) !== '密碼示範' && (await input('密碼示範').getAttribute('type')) === 'text', await focused());
+    await eye('隱藏密碼').click();
+    const pwBox = [await input('密碼示範').boundingBox(), await eye('顯示密碼').boundingBox(), await field('密碼示範').boundingBox()];
+    report('password: the text stops before the button, height 36 px', pwBox[0].x + pwBox[0].width <= pwBox[1].x && pwBox[2].height === 36, pwBox.map((r) => [r.x, r.width, r.height]));
 
     const chip = p.locator('.chip.touch').first();
     await chip.scrollIntoViewIfNeeded();
