@@ -7,11 +7,12 @@ export {
 } from "./state/view.svelte";
 export {
     activeEntry, canRedo, canUndo, changeLog, createLocalTrip, deleteLocalTrip, effectiveSessionState, getStore,
-    goHome, handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadSnapshots, meValue,
-    previewSnapshotDiff, redo, restoreSnapshot, saveSnapshotNow, sessionReady,
+    goHome, handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadGrants, loadSnapshots, meValue,
+    previewSnapshotDiff, redo, restoreSnapshot, revokeGrant, saveSnapshotNow, sessionReady,
     setActiveItemPresence, setMe, setNickname, shareLinks, startShare, switchTrip, syncPeers, syncStatus,
     tripEntries, undo, whoName,
 } from "./state/session";
+export type { GrantInfo } from "../lib/store.svelte";
 export {
     addTripMember, deleteExpense, deleteTransfer, recordTransfer, refreshExchangeRates, removeTripMember,
     saveExpense, setSettlementOptions, updateTripRate,

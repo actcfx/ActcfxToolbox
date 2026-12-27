@@ -10,8 +10,8 @@
 //                                             用授權讀取：GET /state 或 /info，header 是 x-trip-grant: <密鑰>，只有目前的行程
 //   GET  /trip/api/cal/<key>.ics              行事曆訂閱網址（唯讀 key 也可以）
 //   GET  /trip/api/yaml/<key>                 目前的行程 YAML
-//   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；目前只能在本機使用，見 mcp.ts
-//        /trip/api/oauth/*                    MCP 的 OAuth 授權；目前只能在本機使用，見 oauth.ts
+//   POST /trip/api/mcp                        MCP（讓 AI 讀取行程）；直接用行程 key 只能在本機使用，OAuth token 依 OAUTH_KV 開放，見 mcp.ts
+//        /trip/api/oauth/*                    MCP 的 OAuth 授權；有設定 OAUTH_KV 時開放，見 oauth.ts
 //   POST /trip/api/route                      代理 Google Routes API（日本大眾運輸可備援 NAVITIME RapidAPI）
 //   GET  /trip/api/rates?base=TWD             匯率（open.er-api.com，快取 12 小時）
 //   GET  /trip/api/config                     伺服器功能旗標（routes、places、jpTransit）
@@ -177,11 +177,12 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
 }
 
 /**
- * 授權頁完成前，OAuth 只能在本機使用。沒有開放時回傳 undefined，所有的 OAuth 網址都當作不存在。
+ * 有設定 OAUTH_KV 時開放 OAuth。沒有開放時回傳 undefined，所有的 OAuth 網址都當作不存在。
+ * 直接用行程 key 呼叫 /trip/api/mcp 的限制仍保留在上方 kind === "mcp"。
  * 套件只有 MCP 用到，需要時才載入。
  */
 async function oauth(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | undefined> {
-    if (!isLocalHost(new URL(request.url).hostname) || !env.OAUTH_KV) return undefined;
+    if (!env.OAUTH_KV) return undefined;
     return (await import("./oauth")).handleOAuth(request, env, ctx);
 }
 

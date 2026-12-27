@@ -206,9 +206,9 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 用同一個 Worker 處理 API，其他網址照常回傳靜態檔案。
 
-1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*"]` 讓 `/<slug>/api/*` 和短網址先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
+1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]` 讓 `/<slug>/api/*`、短網址與 `/.well-known/*`（例如旅攜歸 MCP OAuth 的說明文件）先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
 2. 慣例：每個專案的 API 放在 `/<slug>/api/*`，程式放在專案自己的資料夾（例如 `projects/trip/worker/`），`worker/index.js` 只負責分派。Durable Object 的 class 也要從 `worker/index.js` 匯出。
-3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。
+3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。目前旅攜歸的 MCP OAuth 另外使用 `OAUTH_KV`（KV namespace）與 `OAUTH_LIMIT`（rate limit，每個 IP 每分鐘 10 次）兩個綁定。
 4. 本機測試：`npm run dev` 會一起開 `wrangler dev`；要測試建置後的整個網站，用 `npm run build && npx wrangler dev`。
 
 文件：https://developers.cloudflare.com/workers/static-assets/、https://developers.cloudflare.com/durable-objects/

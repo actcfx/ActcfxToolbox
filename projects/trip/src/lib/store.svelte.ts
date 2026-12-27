@@ -25,6 +25,15 @@ export interface SnapshotMeta {
     summary: string;
 }
 
+export interface GrantInfo {
+    id: string;
+    client: string;
+    host: string;
+    created: number;
+    used: number | null;
+    role: "edit" | "view";
+}
+
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];
 
 // WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
@@ -327,7 +336,30 @@ export class TripStore {
             edit: e.role === "edit" && e.key ? `${base}#/k/${e.key}` : undefined,
             view: e.viewKey ? `${base}#/k/${e.viewKey}` : e.role === "view" && e.key ? `${base}#/k/${e.key}` : undefined,
             calendar: e.viewKey || e.key ? `${calOrigin}${API}/cal/${e.viewKey ?? e.key}.ics` : undefined,
+            mcp: e.key ? `${calOrigin}${API}/mcp` : undefined,
         };
+    }
+
+    async grants(): Promise<GrantInfo[]> {
+        if (!this.entry.key) return [];
+        const [id, secret] = this.entry.key.split(".");
+        const r = await fetch(`${API}/room/${id}/grants`, {
+            headers: { "x-trip-key": secret },
+            cache: "no-store",
+        });
+        if (!r.ok) throw new Error(`讀取失敗（${r.status}）`);
+        return (await r.json()) as GrantInfo[];
+    }
+
+    async revokeGrant(grantId: string): Promise<boolean> {
+        if (!this.entry.key) return false;
+        const [id, secret] = this.entry.key.split(".");
+        const r = await fetch(`${API}/room/${id}/grants/${encodeURIComponent(grantId)}`, {
+            method: "DELETE",
+            headers: { "x-trip-key": secret },
+            cache: "no-store",
+        });
+        return r.ok;
     }
 
     async snapshots(): Promise<SnapshotMeta[]> {

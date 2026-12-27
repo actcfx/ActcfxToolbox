@@ -200,25 +200,37 @@ describe("OAuth 的說明文件", () => {
     });
 });
 
-describe("OAuth 還沒有開放的地方", () => {
-    it("正式的網站全部回傳 404，行程的 key 也不能使用", async () => {
+describe("OAuth 的開放條件", () => {
+    it("正式網站有設定 KV 時開放 OAuth，但不能直接用行程的 key 呼叫 MCP", async () => {
         const site = "https://tool.actcfx.net";
-        for (const path of ["/trip/api/mcp", "/trip/api/oauth/authorize", "/trip/api/oauth/token"]) {
-            for (const method of ["GET", "POST"]) {
-                const r = await send(path, { method, headers: { authorization: `Bearer ${keyOf(OSAKA)}` } }, site);
-                expect([path, r.status]).toEqual([path, 404]);
-            }
-        }
-        expect(await wellKnown("/.well-known/oauth-authorization-server/trip", site)).toBeUndefined();
-        expect(await wellKnown("/.well-known/oauth-protected-resource/trip/api/mcp", site)).toBeUndefined();
+        const direct = await send(
+            "/trip/api/mcp",
+            { method: "POST", headers: { authorization: `Bearer ${keyOf(OSAKA)}` } },
+            site,
+        );
+        expect(direct.status).toBe(401);
         expect(requests).toEqual([]);
-        expect(kv.size).toBe(0);
+
+        const resource = await wellKnown("/.well-known/oauth-protected-resource/trip/api/mcp", site);
+        expect(resource?.status).toBe(200);
+        const server = await wellKnown("/.well-known/oauth-authorization-server/trip", site);
+        expect(server?.status).toBe(200);
+
+        const query = await authorizeQuery({ resource: `${site}/trip/api/mcp` });
+        const page = await send(`/trip/api/oauth/authorize${query}`, { headers: { accept: "text/html" } }, site);
+        expect([page.status, page.headers.get("location")]).toEqual([302, `/trip/connect/${query}`]);
+        const info = await send(`/trip/api/oauth/authorize${query}`, { headers: { accept: "application/json" } }, site);
+        expect(info.status).toBe(200);
     });
 
-    it("沒有設定 KV 時不開放", async () => {
+    it("沒有設定 KV 時不開放 OAuth，正式網站的 MCP 也回傳 404", async () => {
         delete env.OAUTH_KV;
+        const site = "https://tool.actcfx.net";
         expect((await send("/trip/api/oauth/authorize")).status).toBe(404);
+        expect((await send("/trip/api/oauth/token", { method: "POST" })).status).toBe(404);
         expect(await wellKnown("/.well-known/oauth-authorization-server/trip")).toBeUndefined();
+        expect(await wellKnown("/.well-known/oauth-protected-resource/trip/api/mcp")).toBeUndefined();
+        expect((await send("/trip/api/mcp", { method: "POST", headers: { authorization: `Bearer ${keyOf(OSAKA)}` } }, site)).status).toBe(404);
         expect((await mcp()).status).toBe(401);
     });
 });
