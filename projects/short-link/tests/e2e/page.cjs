@@ -114,7 +114,9 @@ const PHONE = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, isM
             await page.keyboard.press("Enter");
             await page.getByText("請輸入 http 或 https 開頭的網址").waitFor();
         }
-        for (const [bad, message] of [[`${base}/s/abcdef`, "已是短網址"], [`https://a.com/${"x".repeat(8000)}`, "網址過長"]]) {
+        // 本站的短網址：開頭寫 http 或 https 都一樣
+        const own = new URL(base).host;
+        for (const [bad, message] of [[`http://${own}/s/abcdef`, "已是短網址"], [`https://${own}/s/abcdef`, "已是短網址"], [`https://a.com/${"x".repeat(8000)}`, "網址過長"]]) {
             await page.getByLabel("網址", { exact: true }).fill(bad);
             await page.keyboard.press("Enter");
             await page.getByText(message).waitFor();

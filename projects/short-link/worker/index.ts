@@ -11,7 +11,7 @@
 // links 需要密碼（Authorization: Bearer <密碼>，祕密值 SHORT_LINK_PASSWORD）：任何人都能建立轉址時，網域會被拿去隱藏詐騙網址。
 // quizzes 不用密碼，所以限制大小、次數和保留時間。
 import { cleanCode, codeError } from "../src/lib/code.ts";
-import { cleanUrl } from "../src/lib/url.ts";
+import { cleanUrl, isShortUrl } from "../src/lib/url.ts";
 
 export { LinkStore } from "./store.ts";
 
@@ -59,9 +59,8 @@ export async function handleShortLink(request: Request, env: Env): Promise<Respo
         if (method === "POST" && !code) {
             const body = (await request.json().catch(() => null)) as { url?: unknown; code?: unknown } | null;
             const url = typeof body?.url === "string" ? cleanUrl(body.url) : "";
-            const target = url ? new URL(url) : null;
             // 短網址再縮短一次，可能會一直轉來轉去
-            if (!target || url.length > MAX_URL_LENGTH || (target.host === host && target.pathname.startsWith("/s/"))) return json({ error: "bad url" }, 400);
+            if (!url || url.length > MAX_URL_LENGTH || isShortUrl(url, host)) return json({ error: "bad url" }, 400);
             const { code: given = "" } = body ?? {};
             if (typeof given !== "string") return json({ error: "bad code" }, 400);
             const custom = cleanCode(given);
