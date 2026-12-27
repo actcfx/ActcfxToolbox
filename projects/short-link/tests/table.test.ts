@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { cleanCode, codeError } from "../src/lib/code";
-import { cleanUrl } from "../src/lib/url";
+import { cleanUrl, isShortUrl } from "../src/lib/url";
 import { Limiter, LinkTable, type Sql } from "../worker/table";
 
 function table() {
@@ -96,4 +96,10 @@ it("codeError accepts letters, digits and inner hyphens", () => {
     expect(["-a", "a-", "-"].map(codeError)).toEqual(Array(3).fill("開頭和結尾不能是 -"));
     expect(codeError("a".repeat(33))).toBe("最多 32 個字元");
     expect(codeError("")).not.toBe("");
+});
+
+it("isShortUrl finds the short links of this site with http and https", () => {
+    const own = (url: string) => isShortUrl(cleanUrl(url), "tool.example.net");
+    expect(["https://tool.example.net/s/test", "http://tool.example.net/s/test", "tool.example.net/s/test?a=1"].map(own)).toEqual(Array(3).fill(true));
+    expect(["https://tool.example.net/trip/", "https://tool.example.net/", "https://example.com/s/test", "https://tool.example.net:8080/s/test"].map(own)).toEqual(Array(4).fill(false));
 });

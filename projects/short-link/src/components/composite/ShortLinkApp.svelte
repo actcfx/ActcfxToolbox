@@ -5,7 +5,7 @@
     import { copyLater, copyText } from "@toolbox/shared/ui/copy";
     import { ApiError, createLink, listLinks, messageOf, removeLink, savedPassword, savePassword, shortUrl, type Link } from "../../lib/links";
     import { cleanCode, codeError } from "../../lib/code";
-    import { cleanUrl } from "../../lib/url";
+    import { cleanUrl, isShortUrl } from "../../lib/url";
 
     // 短網址：輸入密碼後，貼上網址就建立短網址並複製，也可以自訂代碼。下面是建立過的短網址，新的在前。
     //   screen：checking 是用記住的密碼登入中，這時不顯示表單，畫面才不會閃一下。
@@ -84,7 +84,7 @@
         if (busy || !url.trim()) return;
         const href = cleanUrl(url);
         const custom = cleanCode(code);
-        error = !href ? "請輸入 http 或 https 開頭的網址" : href.startsWith(shortUrl("")) ? "已是短網址" : "";
+        error = !href ? "請輸入 http 或 https 開頭的網址" : isShortUrl(href, location.host) ? "已是短網址" : "";
         codeHint = custom && codeError(custom);
         if (error || codeHint) return;
         busy = true;
