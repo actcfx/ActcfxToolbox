@@ -8,6 +8,10 @@ declare global {
         ASSETS: Fetcher;
         GOOGLE_MAPS_SERVER_KEY?: string;
         NAVITIME_RAPIDAPI_KEY?: string;
+        /** MCP 的 OAuth 授權和 token；沒有設定時不開放 OAuth */
+        OAUTH_KV?: KVNamespace;
+        /** 授權頁的次數限制（每個 IP） */
+        OAUTH_LIMIT?: RateLimit;
     }
     namespace Cloudflare {
         interface Env {
@@ -15,6 +19,10 @@ declare global {
             ASSETS: Fetcher;
             GOOGLE_MAPS_SERVER_KEY?: string;
             NAVITIME_RAPIDAPI_KEY?: string;
+            /** MCP 的 OAuth 授權和 token；沒有設定時不開放 OAuth */
+            OAUTH_KV?: KVNamespace;
+            /** 授權頁的次數限制（每個 IP） */
+            OAUTH_LIMIT?: RateLimit;
         }
     }
 }

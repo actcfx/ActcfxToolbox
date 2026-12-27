@@ -5,7 +5,7 @@
     import type { DiffLine } from "../../lib/yaml";
     import type { LogEntry } from "../../lib/ydoc";
 
-    // 快照歷史與操作紀錄面板：可切換查看雲端快照清單（點選後預覽差異並還原）與本機操作紀錄。
+    // 快照歷史與操作紀錄面板：可切換查看雲端快照清單（點選後預覽差異並還原）與本機操作紀錄。唯讀時只有操作紀錄。
     let {
         phone = false,
         shared,
@@ -32,6 +32,7 @@
 
     // 打開時的預設分頁：有共用就先看雲端快照。之後由使用者切換，shared 改變時不跟著換（所以用 untrack 只讀一次）
     let mode = $state<"snapshots" | "log">(untrack(() => shared) ? "snapshots" : "log");
+    const view = $derived(readonly ? "log" : mode);
     let snapshots = $state<SnapshotMeta[]>([]);
     let loadingList = $state(false);
     let saving = $state(false);
@@ -58,7 +59,7 @@
     }
 
     $effect(() => {
-        if (shared && mode === "snapshots" && !loadedOnce) {
+        if (shared && view === "snapshots" && !loadedOnce) {
             loadedOnce = true;
             void refreshSnapshots();
         }
@@ -136,15 +137,17 @@
 </script>
 
 <div class="history" class:phone>
-    <Segmented
-        size={phone ? "md" : "sm"}
-        options={[
-            { label: "雲端快照", on: mode === "snapshots", pick: () => (mode = "snapshots") },
-            { label: `操作紀錄（${log.length}）`, on: mode === "log", pick: () => (mode = "log") },
-        ]}
-    />
+    {#if !readonly}
+        <Segmented
+            size={phone ? "md" : "sm"}
+            options={[
+                { label: "雲端快照", on: mode === "snapshots", pick: () => (mode = "snapshots") },
+                { label: `操作紀錄（${log.length}）`, on: mode === "log", pick: () => (mode = "log") },
+            ]}
+        />
+    {/if}
 
-    {#if mode === "snapshots"}
+    {#if view === "snapshots"}
         {#if !shared}
             <div class="emptycard">
                 <p>雲端快照會在開啟共用與同步後自動建立（每 10 分鐘保留一份，還原前也會自動備份）。</p>
@@ -155,7 +158,7 @@
         {:else}
             <div class="toolbar">
                 <Button size="sm" variant="soft" label={loadingList ? "載入中…" : "重新整理"} disabled={loadingList} onclick={refreshSnapshots} />
-                {#if !readonly && status === "connected"}
+                {#if status === "connected"}
                     <Button size="sm" variant="soft" label={saving ? "建立中…" : "立即建立快照"} disabled={saving} onclick={handleSaveNow} />
                 {/if}
             </div>

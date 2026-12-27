@@ -263,7 +263,7 @@
         </div>
     </section>
 
-    {#if shared && onOpenHistory}
+    {#if shared && !readonly && onOpenHistory}
         <div class="footer">
             <Button variant="soft" size={phone ? "lg" : "md"} label="查看快照歷史與還原" onclick={onOpenHistory} />
         </div>

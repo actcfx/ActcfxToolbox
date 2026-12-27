@@ -63,10 +63,12 @@ await sleep(3500);
 const snaps = await (await fetch(`${base}/trip/api/room/${id}/snapshots?k=${editSecret}`)).json();
 check(Array.isArray(snaps) && snaps.length >= 1, `有快照（${snaps.length} 個）`);
 if (snaps.length) {
-    const bin = new Uint8Array(await (await fetch(`${base}/trip/api/room/${id}/snapshots/${snaps[0].id}?k=${viewSecret}`)).arrayBuffer());
+    const bin = new Uint8Array(await (await fetch(`${base}/trip/api/room/${id}/snapshots/${snaps[0].id}?k=${editSecret}`)).arrayBuffer());
     const d = new Y.Doc();
     Y.applyUpdate(d, bin);
     check(d.getMap("trip").get("title") === "A 寫的", "快照內容正確");
+    const view = await Promise.all(["", `/${snaps[0].id}`].map(async (p) => (await fetch(`${base}/trip/api/room/${id}/snapshots${p}?k=${viewSecret}`)).status));
+    check(view.every((s) => s === 403), `唯讀的 key 不能讀快照的清單和內容（${view}）`);
 }
 // 不能用 WebSocket 時的備用讀取：HTTP 拿到的狀態和連線中的文件一樣
 {

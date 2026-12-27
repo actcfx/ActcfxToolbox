@@ -98,7 +98,12 @@ const openTrip = require('./lib/open.cjs');
         await dp.locator('.home .lr .hit').click();
         await dp.waitForTimeout(600);
 
-        // 2. 共用與同步面板（mock API）+ 身分切換 + 複製連結回饋
+        // 2. 共用與同步面板（mock API）+ 身分切換 + 複製連結回饋 + AI 授權管理
+        const editGrants = [
+            { id: 'grant-claude', client: 'Claude', host: 'claude.ai', created: Date.now() - 86400000 * 5, used: Date.now() - 3600000, role: 'edit', perm: 'write' },
+            { id: 'grant-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: null, role: 'view', perm: 'read' },
+        ];
+        const editGrantAuthChecks = [];
         await dCtx.route('**/trip/api/**', async (route) => {
             const req = route.request();
             const url = new URL(req.url());
@@ -118,6 +123,24 @@ const openTrip = require('./lib/open.cjs');
                 if (k === 'editsecret1234567890') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'edit' }) });
                 if (k === 'viewsecret1234567890') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
                 return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234/grants' && req.method() === 'GET') {
+                const okHeader = req.headers()['x-trip-key'] === 'editsecret1234567890';
+                const noQueryKey = !url.searchParams.has('k');
+                editGrantAuthChecks.push({ method: 'GET', okHeader, noQueryKey });
+                if (!okHeader || !noQueryKey) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(editGrants) });
+            }
+            if (url.pathname.startsWith('/trip/api/room/tripdemo1234/grants/') && req.method() === 'DELETE') {
+                const okHeader = req.headers()['x-trip-key'] === 'editsecret1234567890';
+                const noQueryKey = !url.searchParams.has('k');
+                const targetId = decodeURIComponent(url.pathname.slice('/trip/api/room/tripdemo1234/grants/'.length));
+                editGrantAuthChecks.push({ method: 'DELETE', targetId, okHeader, noQueryKey });
+                if (!okHeader || !noQueryKey) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+                const idx = editGrants.findIndex((g) => g.id === targetId);
+                if (idx < 0) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'not found' }) });
+                editGrants.splice(idx, 1);
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
             }
             if (url.pathname === '/trip/api/room/tripdemo1234/snapshots') {
                 return route.fulfill({
@@ -176,8 +199,69 @@ const openTrip = require('./lib/open.cjs');
         await dp.locator('[role="dialog"] .idcard button', { hasText: '華' }).click();
         report('desktop: copy button and identity selection/nickname work', copiedShown && whoMember && whoNick, JSON.stringify({ copiedShown, whoMember, whoNick }));
 
+        const shareText = await dp.locator('[role="dialog"]').innerText();
+        const shareClean =
+            !shareText.includes('已連接的 AI 應用程式') &&
+            !shareText.includes('MCP 端點') &&
+            !shareText.includes('開發者選項');
         await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
         await dp.waitForTimeout(200);
+
+        await dp.locator('header.top button', { hasText: '更多' }).click();
+        await dp.waitForTimeout(300);
+        const devHiddenInitially = (await dp.locator('.morecard', { hasText: '開發者選項' }).count()) === 0;
+        const verBtn = dp.locator('.morebox .appver');
+        for (let i = 0; i < 4; i++) await verBtn.click();
+        await dp.waitForTimeout(100);
+        const devHiddenAfter4 = (await dp.locator('.morecard', { hasText: '開發者選項' }).count()) === 0;
+        await verBtn.click();
+        await dp.waitForTimeout(150);
+        const devUnlocked = (await dp.locator('.morecard', { hasText: '開發者選項' }).count()) === 1;
+        const devPersisted = await dp.evaluate(() => localStorage.getItem('trip-dev-mode') === '1');
+        await dp.locator('.morecard', { hasText: '開發者選項' }).click();
+        await dp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Claude' }).waitFor({ timeout: 3000 }).catch(() => {});
+        const devWarnText = await dp.locator('[role="dialog"] .devsheet .warnbar').innerText();
+        const devWarnOk = devWarnText.includes('僅供開發者') && !devWarnText.includes('實驗中');
+        const grantsSecText = await dp.locator('[role="dialog"] .devsheet .grantcard').innerText();
+        const mcpUrl = await dp.locator('[role="dialog"] input[aria-label="MCP 端點"]').inputValue();
+        const showsBothGrants =
+            grantsSecText.includes('Claude') &&
+            grantsSecText.includes('Cursor') &&
+            grantsSecText.includes('可修改') &&
+            grantsSecText.includes('只能讀取') &&
+            grantsSecText.includes('可編輯連結') &&
+            grantsSecText.includes('唯讀連結');
+        const claudeRow = dp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Claude' });
+        await claudeRow.locator('button', { hasText: '撤銷' }).click();
+        await dp.waitForTimeout(150);
+        const singleCancel = (await claudeRow.locator('button', { hasText: '取消' }).count()) === 1;
+        await claudeRow.locator('button', { hasText: '撤銷授權' }).click();
+        await dp.waitForTimeout(300);
+        const grantsAfterRevoke = await dp.locator('[role="dialog"] .devsheet .grantcard').innerText();
+        const getAuthOk = editGrantAuthChecks.some((c) => c.method === 'GET' && c.okHeader && c.noQueryKey);
+        const delAuthOk = editGrantAuthChecks.some((c) => c.method === 'DELETE' && c.targetId === 'grant-claude' && c.okHeader && c.noQueryKey);
+        report(
+            'desktop: ShareSheet omits MCP controls; 5 taps on version unlock DeveloperSheet (saved in localStorage) with warning, grants, MCP endpoint, and revoke via x-trip-key header',
+            shareClean &&
+                devHiddenInitially &&
+                devHiddenAfter4 &&
+                devUnlocked &&
+                devPersisted &&
+                devWarnOk &&
+                mcpUrl.includes('/trip/api/mcp') &&
+                showsBothGrants &&
+                singleCancel &&
+                !grantsAfterRevoke.includes('Claude') &&
+                grantsAfterRevoke.includes('Cursor') &&
+                getAuthOk &&
+                delAuthOk,
+            JSON.stringify({ shareClean, devHiddenInitially, devHiddenAfter4, devUnlocked, devPersisted, devWarnOk, mcpUrl, showsBothGrants, singleCancel, claudeRemoved: !grantsAfterRevoke.includes('Claude'), cursorKept: grantsAfterRevoke.includes('Cursor'), getAuthOk, delAuthOk, editGrantAuthChecks }),
+        );
+
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.waitForTimeout(200);
+        await dp.locator('header.top button', { hasText: '行程' }).click();
+        await dp.waitForTimeout(300);
 
         // 3. 快照歷史、差異預覽、還原與單步復原
         await dp.locator('.col [data-drag-id="sensoji"] [aria-label="編輯行程"]').click({ force: true });
@@ -220,8 +304,14 @@ const openTrip = require('./lib/open.cjs');
         const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
         const rp = await roCtx.newPage();
         rp.on('pageerror', (e) => errs.push('desktop-ro: ' + e.message));
+        let snapshotRequests = 0;
+        const roGrants = [
+            { id: 'grant-ro-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: Date.now() - 3600000, role: 'view', perm: 'read' },
+        ];
+        const roGrantAuthChecks = [];
         await roCtx.route('**/trip/api/**', async (route) => {
-            const url = new URL(route.request().url());
+            const req = route.request();
+            const url = new URL(req.url());
             if (url.pathname === '/trip/api/room/readonlytrip1') {
                 return route.fulfill({
                     status: 200,
@@ -229,15 +319,27 @@ const openTrip = require('./lib/open.cjs');
                     body: JSON.stringify({ role: url.searchParams.get('k') === 'viewsecret1234567890' ? 'view' : 'denied' }),
                 });
             }
-            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify([{ id: 1, at: Date.now() - 600000, size: snapBin.byteLength, summary: '快照 1' }]),
-                });
+            if (url.pathname === '/trip/api/room/readonlytrip1/grants' && req.method() === 'GET') {
+                const okHeader = req.headers()['x-trip-key'] === 'viewsecret1234567890';
+                const noQueryKey = !url.searchParams.has('k');
+                roGrantAuthChecks.push({ method: 'GET', okHeader, noQueryKey });
+                if (!okHeader || !noQueryKey) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(roGrants) });
             }
-            if (url.pathname === '/trip/api/room/readonlytrip1/snapshots/1') {
-                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
+            if (url.pathname.startsWith('/trip/api/room/readonlytrip1/grants/') && req.method() === 'DELETE') {
+                const okHeader = req.headers()['x-trip-key'] === 'viewsecret1234567890';
+                const noQueryKey = !url.searchParams.has('k');
+                const targetId = decodeURIComponent(url.pathname.slice('/trip/api/room/readonlytrip1/grants/'.length));
+                roGrantAuthChecks.push({ method: 'DELETE', targetId, okHeader, noQueryKey });
+                if (!okHeader || !noQueryKey) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+                const idx = roGrants.findIndex((g) => g.id === targetId);
+                if (idx < 0) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'not found' }) });
+                roGrants.splice(idx, 1);
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+            }
+            if (url.pathname.startsWith('/trip/api/room/readonlytrip1/snapshots')) {
+                snapshotRequests++;
+                return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'need edit key' }) });
             }
             return route.fulfill({ status: 404, body: 'not found' });
         });
@@ -291,16 +393,57 @@ const openTrip = require('./lib/open.cjs');
         await rp.waitForTimeout(250);
         const roNoEditUrl = (await rp.locator('[role="dialog"] input[aria-label="可編輯連結"]').count()) === 0;
         const roHasViewUrl = (await rp.locator('[role="dialog"] input[aria-label="唯讀連結"]').count()) === 1;
-        await rp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        // 快照只有可編輯的 key 可以讀取：共用面板沒有快照的按鈕，從「更多」打開時只有操作紀錄
+        const roNoSnapshotButton = (await rp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).count()) === 0;
+        const roShareText = await rp.locator('[role="dialog"]').innerText();
+        const roShareClean =
+            !roShareText.includes('已連接的 AI 應用程式') &&
+            !roShareText.includes('MCP 端點') &&
+            !roShareText.includes('開發者選項');
+        await rp.locator('[role="dialog"] button[aria-label="關閉"]').click();
         await rp.waitForTimeout(300);
-        await rp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
-        await rp.waitForTimeout(250);
-        const roNoRestore = (await rp.locator('[role="dialog"] button', { hasText: '還原這個版本' }).count()) === 0;
+        await rp.locator('header.top button', { hasText: '更多' }).click();
+        await rp.waitForTimeout(300);
+        const roDevHiddenInitially = (await rp.locator('.morecard', { hasText: '開發者選項' }).count()) === 0;
+        const roVerBtn = rp.locator('.morebox .appver');
+        for (let i = 0; i < 5; i++) await roVerBtn.click();
+        await rp.waitForTimeout(150);
+        await rp.locator('.morecard', { hasText: '開發者選項' }).click();
+        await rp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Cursor' }).waitFor({ timeout: 3000 }).catch(() => {});
+        const roGrantCardText = await rp.locator('[role="dialog"] .devsheet .grantcard').innerText();
+        const roShowsCursorOnly =
+            roGrantCardText.includes('Cursor') &&
+            !roGrantCardText.includes('可修改') &&
+            roGrantCardText.includes('只能讀取') &&
+            !roGrantCardText.includes('可編輯連結') &&
+            roGrantCardText.includes('唯讀連結');
+        const roCursorRow = rp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Cursor' });
+        await roCursorRow.locator('button', { hasText: '撤銷' }).click();
+        await rp.waitForTimeout(150);
+        await roCursorRow.locator('button', { hasText: '撤銷授權' }).click();
+        await rp.waitForTimeout(300);
+        const roAfterRevoke = await rp.locator('[role="dialog"] .devsheet .grantcard').innerText();
+        const roGetOk = roGrantAuthChecks.some((c) => c.method === 'GET' && c.okHeader && c.noQueryKey);
+        const roDelOk = roGrantAuthChecks.some((c) => c.method === 'DELETE' && c.targetId === 'grant-ro-cursor' && c.okHeader && c.noQueryKey);
+        report(
+            'desktop: read-only ShareSheet omits MCP controls; 5 taps on version unlock DeveloperSheet showing only view grant and revoking via view x-trip-key header',
+            roShareClean && roDevHiddenInitially && roShowsCursorOnly && !roAfterRevoke.includes('Cursor') && roAfterRevoke.includes('目前沒有已連接的 AI 應用程式') && roGetOk && roDelOk,
+            JSON.stringify({ roShareClean, roDevHiddenInitially, roShowsCursorOnly, cursorRemoved: !roAfterRevoke.includes('Cursor'), roGetOk, roDelOk, roGrantAuthChecks }),
+        );
+        await rp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await rp.waitForTimeout(300);
+        await rp.locator('.morecard', { hasText: '變更紀錄' }).click();
+        await rp.waitForTimeout(300);
+        const roLogOnly =
+            (await rp.locator('[role="dialog"] .history').count()) === 1 &&
+            (await rp.locator('[role="dialog"] button', { hasText: '雲端快照' }).count()) === 0 &&
+            (await rp.locator('[role="dialog"] .snapbtn').count()) === 0;
+        const roNoSnapshotRequest = snapshotRequests === 0;
 
         report(
             'desktop: read-only link hides all mutations across TopBar, Timeline, Details, ShareSheet & HistorySheet',
-            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoRestore,
-            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoRestore }),
+            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoSnapshotButton && roLogOnly && roNoSnapshotRequest,
+            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoSnapshotButton, roLogOnly, roNoSnapshotRequest }),
         );
         await roCtx.close();
 

@@ -5,6 +5,7 @@
         DataSheet,
         DateStrip,
         DelayDialog,
+        DeveloperSheet,
         FilterGroup,
         HistorySheet,
         IconButton,
@@ -51,6 +52,7 @@
         importTripYaml,
         isReadOnly,
         isShared,
+        loadGrants,
         loadSnapshots,
         meValue,
         movePlace,
@@ -75,6 +77,7 @@
         previewPart,
         resolvePlace,
         restoreSnapshot,
+        revokeGrant,
         saveExpense,
         saveSnapshotNow,
         searchPlaces,
@@ -194,7 +197,35 @@
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
     const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
-    let activeModal = $state<"stays" | "share" | "history" | "data" | null>(null);
+    let activeModal = $state<"stays" | "share" | "history" | "data" | "dev" | null>(null);
+    const DEV_MODE_KEY = "trip-dev-mode";
+    function readDevMode(): boolean {
+        try {
+            return localStorage.getItem(DEV_MODE_KEY) === "1";
+        } catch {
+            return false;
+        }
+    }
+    let devUnlocked = $state(readDevMode());
+    let verTaps = 0;
+    let verTimer: ReturnType<typeof setTimeout> | undefined;
+    $effect(() => () => clearTimeout(verTimer));
+    function tapVersion() {
+        if (devUnlocked) return;
+        clearTimeout(verTimer);
+        verTaps += 1;
+        if (verTaps >= 5) {
+            verTaps = 0;
+            devUnlocked = true;
+            try {
+                localStorage.setItem(DEV_MODE_KEY, "1");
+            } catch {
+                // 無法寫入 localStorage 時，仍保留這次畫面的解鎖狀態
+            }
+            return;
+        }
+        verTimer = setTimeout(() => (verTaps = 0), 2000);
+    }
 
     $effect(() => {
         if (days.length > 0 && day >= days.length) day = 0;
@@ -817,8 +848,17 @@
                         </span>
                         <span class="mchint">外觀</span>
                     </button>
+                    {#if devUnlocked}
+                        <button type="button" class="morecard" onclick={() => (activeModal = "dev")}>
+                            <span class="mcmain">
+                                <strong>開發者選項</strong>
+                                <span>MCP 端點與已連接的 AI 應用程式</span>
+                            </span>
+                            <span class="mchint">MCP</span>
+                        </button>
+                    {/if}
                 </div>
-                <span class="appver">{appVersion.tag}</span>
+                <button type="button" class="appver" onclick={tapVersion}>{appVersion.tag}</button>
             </div>
         </div>
     {:else if tab === "money" && rawDoc}
@@ -851,7 +891,7 @@
 
 {#if activeModal}
     <ModalDialog
-        title={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+        title={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : activeModal === "dev" ? "開發者選項" : "共用與同步"}
         width={activeModal === "history" ? "540px" : activeModal === "data" ? "560px" : activeModal === "stays" ? "520px" : "480px"}
         onclose={() => (activeModal = null)}
     >
@@ -880,6 +920,15 @@
                 onSelectMember={setMe}
                 onSetNickname={setNickname}
                 onOpenHistory={() => (activeModal = "history")}
+            />
+        {:else if activeModal === "dev"}
+            <DeveloperSheet
+                shared={curShared}
+                readonly={ro}
+                mcpUrl={shareLinks().mcp}
+                onLoadGrants={loadGrants}
+                onRevokeGrant={revokeGrant}
+                onOpenShare={() => (activeModal = "share")}
             />
         {:else if activeModal === "data" && rawDoc}
             <DataSheet
@@ -1365,10 +1414,17 @@
         color: var(--accent-text);
     }
     .appver {
+        align-self: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
         text-align: center;
+        font-family: inherit;
         font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
+        cursor: default;
+        user-select: none;
     }
     .ovtools {
         display: flex;

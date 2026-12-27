@@ -52,14 +52,31 @@ export function readDoc(doc: Y.Doc): TripDoc {
     };
 }
 
+let batchDepth = 0;
+
+function pushLog(doc: Y.Doc, who: string, summary: string) {
+    const log = logArray(doc);
+    log.push([{ at: new Date().toISOString(), who, summary } satisfies LogEntry]);
+    if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG);
+}
+
 export function commit(doc: Y.Doc, who: string, summary: string, fn: () => void, origin: object = LOCAL_ORIGIN) {
     doc.transact(() => {
         fn();
-        if (summary) {
-            const log = logArray(doc);
-            log.push([{ at: new Date().toISOString(), who, summary } satisfies LogEntry]);
-            if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG);
+        if (summary && batchDepth === 0) pushLog(doc, who, summary);
+    }, origin);
+}
+
+/** 把多個操作放進同一個 Yjs transaction，只寫一筆合併後的變更紀錄 */
+export function batchCommit(doc: Y.Doc, who: string, summary: string, fn: () => void, origin: object = LOCAL_ORIGIN) {
+    doc.transact(() => {
+        batchDepth++;
+        try {
+            fn();
+        } finally {
+            batchDepth--;
         }
+        if (summary && batchDepth === 0) pushLog(doc, who, summary);
     }, origin);
 }
 

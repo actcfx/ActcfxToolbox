@@ -28,3 +28,4 @@ export { default as TripHome } from "../../components/composite/TripHome.svelte"
 export { default as HistorySheet } from "../../components/composite/HistorySheet.svelte";
 export { default as SplitPanel } from "../../components/composite/SplitPanel.svelte";
 export { default as DataSheet } from "../../components/composite/DataSheet.svelte";
+export { default as DeveloperSheet } from "../../components/composite/DeveloperSheet.svelte";

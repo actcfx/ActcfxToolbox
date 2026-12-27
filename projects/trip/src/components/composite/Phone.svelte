@@ -5,6 +5,7 @@
         DataSheet,
         DateStrip,
         DelayDialog,
+        DeveloperSheet,
         FilterGroup,
         HistorySheet,
         IconButton,
@@ -58,6 +59,7 @@
         isReadOnly,
         isShared,
         keepItem,
+        loadGrants,
         loadSnapshots,
         meValue,
         movePlace,
@@ -77,6 +79,7 @@
         removeTripMember,
         resolvePlace,
         restoreSnapshot,
+        revokeGrant,
         saveExpense,
         saveSnapshotNow,
         searchPlaces,
@@ -177,7 +180,35 @@
     const curEntry = $derived(activeEntry());
     const rawDoc = $derived(rawTripDoc());
     const stayDays = $derived(days.map((d, i) => ({ n: d.n, label: d.label, date: rawDoc?.days[i]?.date ?? "" })));
-    let activeModal = $state<"stays" | "share" | "history" | "data" | null>(null);
+    let activeModal = $state<"stays" | "share" | "history" | "data" | "dev" | null>(null);
+    const DEV_MODE_KEY = "trip-dev-mode";
+    function readDevMode(): boolean {
+        try {
+            return localStorage.getItem(DEV_MODE_KEY) === "1";
+        } catch {
+            return false;
+        }
+    }
+    let devUnlocked = $state(readDevMode());
+    let verTaps = 0;
+    let verTimer: ReturnType<typeof setTimeout> | undefined;
+    $effect(() => () => clearTimeout(verTimer));
+    function tapVersion() {
+        if (devUnlocked) return;
+        clearTimeout(verTimer);
+        verTaps += 1;
+        if (verTaps >= 5) {
+            verTaps = 0;
+            devUnlocked = true;
+            try {
+                localStorage.setItem(DEV_MODE_KEY, "1");
+            } catch {
+                // 無法寫入 localStorage 時，仍保留這次畫面的解鎖狀態
+            }
+            return;
+        }
+        verTimer = setTimeout(() => (verTaps = 0), 2000);
+    }
     let mapDay = $state(-1);
     let mapFocus = $state<{ di: number; id: string } | null>(null);
 
@@ -959,8 +990,17 @@
                                 <span class="mchint">外觀</span>
                             </button>
                         {/if}
+                        {#if devUnlocked}
+                            <button type="button" class="morecard" onclick={() => openModal("dev")}>
+                                <span class="mcmain">
+                                    <strong>開發者選項</strong>
+                                    <span>MCP 端點與已連接的 AI 應用程式</span>
+                                </span>
+                                <span class="mchint">MCP</span>
+                            </button>
+                        {/if}
                     </div>
-                    <p class="appver">{appVersion.tag}</p>
+                    <button type="button" class="appver" onclick={tapVersion}>{appVersion.tag}</button>
                 </div>
             </div>
         {/if}
@@ -1063,12 +1103,12 @@
         </BottomSheet>
     {:else if activeModal}
         <BottomSheet
-            label={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+            label={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : activeModal === "dev" ? "開發者選項" : "共用與同步"}
             onclose={() => (activeModal = null)}
         >
             <div class="sheetwrap" data-modal="true">
                 <h2 class="sheettitle">
-                    {activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : "共用與同步"}
+                    {activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : activeModal === "dev" ? "開發者選項" : "共用與同步"}
                 </h2>
                 {#if activeModal === "stays" && rawDoc}
                     <StaySheet
@@ -1097,6 +1137,16 @@
                         onSelectMember={setMe}
                         onSetNickname={setNickname}
                         onOpenHistory={() => (activeModal = "history")}
+                    />
+                {:else if activeModal === "dev"}
+                    <DeveloperSheet
+                        phone
+                        shared={curShared}
+                        readonly={ro}
+                        mcpUrl={shareLinks().mcp}
+                        onLoadGrants={loadGrants}
+                        onRevokeGrant={revokeGrant}
+                        onOpenShare={() => (activeModal = "share")}
                     />
                 {:else if activeModal === "data" && rawDoc}
                     <DataSheet
@@ -1317,11 +1367,18 @@
         text-align: center;
     }
     .appver {
-        margin: var(--space-4) 0 0;
+        display: block;
+        margin: var(--space-4) auto 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
         text-align: center;
+        font-family: inherit;
         font-size: var(--text-xs);
         color: var(--ink2);
         font-variant-numeric: tabular-nums;
+        cursor: default;
+        user-select: none;
     }
     /* 地圖頁：頂欄下面整塊都是地圖 */
     .page.map {

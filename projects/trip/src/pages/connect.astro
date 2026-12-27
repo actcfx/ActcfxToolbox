@@ -1,0 +1,31 @@
+---
+// 旅攜歸的 MCP OAuth 授權頁：/trip/connect/
+import PageMeta from "@toolbox/shared/PageMeta.astro";
+import "@fontsource-variable/m-plus-2";
+import "@toolbox/shared/tokens.css";
+import ConnectPage from "../components/composite/ConnectPage.svelte";
+
+const title = "連接 AI 應用程式｜旅攜歸";
+const description = "選擇要開放給 AI 應用程式讀取的旅攜歸雲端行程。";
+---
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#e5e5ea" media="(prefers-color-scheme: light)" />
+        <!-- 手機版深色的底色是 #111113（不是純黑，陰影才看得到）；瀏覽器頂端的顏色要一樣 -->
+        <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark) and (max-width: 760px)" />
+        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        <meta name="robots" content="noindex" />
+        <meta name="referrer" content="no-referrer" />
+        <title>{title}</title>
+        <PageMeta {title} {description} image="/og/trip.png" />
+        <!-- 第一次繪製前套用主題，避免畫面閃一下淺色 -->
+        <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+    </head>
+    <body>
+        <ConnectPage client:only="svelte" />
+        <noscript><p style="padding: var(--space-4)">這個頁面需要 JavaScript。</p></noscript>
+    </body>
+</html>

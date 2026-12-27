@@ -1,7 +1,7 @@
 // 開啟、切換、建立和刪除行程，以及共用、快照、復原和 YAML 匯入。
 import { getMapsConfig } from "../../lib/mapsApi";
 import { createTrip, importDocYaml } from "../../lib/ops";
-import { type Peer, type SnapshotMeta, type SyncStatus, TripStore } from "../../lib/store.svelte";
+import { type GrantInfo, type Peer, type SnapshotMeta, type SyncStatus, TripStore } from "../../lib/store.svelte";
 import {
     entryFromKey,
     findEntry,
@@ -265,6 +265,14 @@ export async function deleteLocalTrip(localId: string): Promise<void> {
     } catch {
         // 忽略清除本機資料庫錯誤
     }
+}
+
+export async function loadGrants(): Promise<GrantInfo[]> {
+    return session.store?.grants() ?? [];
+}
+
+export async function revokeGrant(grantId: string): Promise<boolean> {
+    return (await session.store?.revokeGrant(grantId)) ?? false;
 }
 
 export async function loadSnapshots(): Promise<SnapshotMeta[]> {
