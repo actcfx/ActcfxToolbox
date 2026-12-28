@@ -128,7 +128,7 @@ export function shownMinutes(d: Pick<ItemEditorDraft, "mode" | "flight" | "start
             return [d.duration, d.queue, d.lead];
         default:
             // 沒有預約時，保留時間的欄位不在畫面上
-            return [d.duration, d.queue, d.lead, d.clearMin, ...(d.start && d.booked ? [d.hold] : [])];
+            return [d.duration, d.queue, d.lead, ...(d.start && d.booked ? [d.hold] : [])];
     }
 }
 
@@ -298,7 +298,6 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
         queueMin: minutesOf(res.queue),
         stayMin: dur,
         leadMin: minutesOf(res.lead),
-        clear: clearOf(res.clearName, res.clearMin),
         cat,
         detail: draftPartsToDetail(cat, res),
     };
@@ -328,8 +327,8 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
         duration: useEnd ? "" : stayMin ? String(stayMin) : "",
         queue: it.queueMin ? String(it.queueMin) : "",
         lead: it.leadMin ? String(it.leadMin) : "",
-        clearName: it.clear?.name ?? (isFlight ? "入關" : ""),
-        clearMin: it.clear ? String(it.clear.minutes) : "",
+        clearName: isFlight ? (it.clear?.name ?? "入關") : "",
+        clearMin: isFlight && it.clear ? String(it.clear.minutes) : "",
         category: cat.category,
         priority: cat.priority,
         subs: isFlight ? [] : parts.subs,

@@ -1,6 +1,7 @@
 // YAML 匯入匯出。匯出時欄位順序固定、省略空值，方便人和 AI 閱讀與修改。
 import { Document, parseDocument, visit } from "yaml";
 import { SCHEMA_VERSION, validate, type TripDoc } from "./schema";
+import { foldClear } from "./clear";
 
 const HEADER = `# 旅攜歸 行程檔（schemaVersion ${SCHEMA_VERSION}）
 # 格式說明：https://tool.actcfx.net/trip/trip.schema.json
@@ -67,7 +68,7 @@ export function parseYaml(text: string): { ok: true; doc: TripDoc } | { ok: fals
     // YAML 1.2 會把 09:30 當字串，但把日期留成字串；這裡用 JSON 形式再驗證
     const data = ydoc.toJS({ maxAliasCount: 100 });
     const r = validate(normalize(data));
-    if (r.ok) return r;
+    if (r.ok) return { ok: true, doc: foldClear(r.doc) };
     return {
         ok: false,
         errors: r.errors.map((e) => ({ path: e.path, line: lineOf(ydoc, e.path), message: e.message })),

@@ -54,8 +54,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"12 分","legs":["步行 12 分"]}",
-        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"actions":true,"delayable":true,"delayed":true,"newTime":"11:02","newEnd":"12:02","lateKey":"D2:ueno","canDelay":true}",
-        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","delayed":true,"newTime":"12:07","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:37","name":"阿美橫町","lead":0,"meta":["停留 1 小時 5 分"],"actions":true,"delayable":true,"delayed":true,"newTime":"11:02","newEnd":"12:07","lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
       [
@@ -150,8 +149,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
-        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:10","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
-        "{"id":"yokohama","kind":"wait","place":"橫濱紅磚倉庫","time":"15:20","name":"買伴手禮 10 分"}",
+        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:20","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 23 分"],"actions":true,"tags":["購物","想去"]}",
       ],
       [
         "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
@@ -245,13 +243,13 @@ exports[`範例行程的畫面內容 > 景點池，以及行程拖到景點池�
   "{"id":"淺草寺","kind":"plain","place":"淺草寺","name":"淺草寺","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
   "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","排隊 30 分"],"actions":true,"tags":["景點","想去"]}",
   "{"id":"上野公園","kind":"plain","place":"上野公園","name":"上野公園","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
-  "{"id":"阿美橫町","kind":"plain","place":"阿美橫町","name":"阿美橫町","meta":["停留 1 小時"],"actions":true}",
+  "{"id":"阿美橫町","kind":"plain","place":"阿美橫町","name":"阿美橫町","meta":["停留 1 小時 5 分"],"actions":true}",
   "{"id":"午餐訂位","kind":"plain","place":"午餐訂位","name":"午餐訂位","meta":["停留 1 小時"],"actions":true,"tags":["美食"]}",
   "{"id":"入住 新宿東口飯店","kind":"plain","place":"入住 新宿東口飯店","name":"入住 新宿東口飯店","actions":true}",
   "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","排隊 30 分"],"actions":true,"tags":["美食"]}",
   "{"id":"鎌倉大佛・長谷","kind":"plain","place":"鎌倉大佛・長谷","name":"鎌倉大佛・長谷","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
   "{"id":"江之島展望燈塔","kind":"plain","place":"江之島展望燈塔","name":"江之島展望燈塔","meta":["停留 1 小時 30 分","排隊 15 分"],"actions":true,"tags":["景點","想去"]}",
-  "{"id":"橫濱紅磚倉庫","kind":"plain","place":"橫濱紅磚倉庫","name":"橫濱紅磚倉庫","meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
+  "{"id":"橫濱紅磚倉庫","kind":"plain","place":"橫濱紅磚倉庫","name":"橫濱紅磚倉庫","meta":["停留 1 小時 23 分"],"actions":true,"tags":["購物","想去"]}",
   "{"id":"原宿快閃市集（待確認位置）","kind":"plain","place":"原宿快閃市集（待確認位置）","name":"原宿快閃市集（待確認位置）","meta":["停留 27 分"],"actions":true,"tags":["購物"]}",
   "{"id":"SHIBUYA SKY 展望台","kind":"plain","place":"SHIBUYA SKY 展望台","name":"SHIBUYA SKY 展望台","meta":["停留 1 小時"],"actions":true,"tags":["景點","必去"]}",
   "{"id":"新宿藥妝補貨與整理行李","kind":"plain","place":"新宿藥妝補貨與整理行李","name":"新宿藥妝補貨與整理行李","meta":["停留 45 分"],"actions":true,"tags":["其他"]}",
@@ -313,8 +311,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"12 分","legs":["步行 12 分"]}",
-        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:32","name":"阿美橫町","lead":0,"meta":["停留 1 小時"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","canDelay":true}",
-        "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:37","name":"逛藥妝 5 分","warn":"+30","lateKey":"D2:ueno","canDelay":true}",
+        "{"id":"ameyoko","kind":"plain","place":"阿美橫町","time":"10:32","end":"11:37","name":"阿美橫町","lead":0,"meta":["停留 1 小時 5 分"],"warn":"+30","actions":true,"delayable":true,"lateKey":"D2:ueno","canDelay":true}",
         "{"id":"ameyoko","kind":"wait","place":"阿美橫町","time":"11:42","name":"彈性時間 5 分","gap":5,"strike":true,"nameAfter":"沒有了"}",
       ],
       [
@@ -409,8 +406,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"35 分","legs":["開車 35 分"],"pinned":true}",
-        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:10","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 13 分"],"actions":true,"tags":["購物","想去"]}",
-        "{"id":"yokohama","kind":"wait","place":"橫濱紅磚倉庫","time":"15:20","name":"買伴手禮 10 分"}",
+        "{"id":"yokohama","kind":"plain","place":"橫濱紅磚倉庫","travelPinned":true,"time":"13:57","end":"15:20","name":"橫濱紅磚倉庫","lead":0,"meta":["停留 1 小時 23 分"],"actions":true,"tags":["購物","想去"]}",
       ],
       [
         "{"text":"43 分","legs":["計程車・橫濱紅磚倉庫 → 元町・中華街・8 分・車站前招呼站","元町・中華街轉乘 4 分 → 東急東橫線 F Liner 特急・元町・中華街 → 澀谷・28 分","直通運轉（澀谷） → 地鐵 東京 Metro 副都心線・澀谷 → 明治神宮前・3 分"]}",
@@ -528,7 +524,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{"from":"淺草站前飯店","to":"上野公園","mode":"步行","duration":"20 分","autoText":"步行 20 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7113%2C139.7963&destination=35.7156%2C139.7745&travelmode=walking"}",
     },
     {
-      "item": "{"mode":"edit","dayIndex":1,"name":"阿美橫町","autoStart":"10:32","hold":"10","duration":"60","clearName":"逛藥妝","clearMin":"5"}",
+      "item": "{"mode":"edit","dayIndex":1,"name":"阿美橫町","autoStart":"10:32","hold":"10","duration":"65","subs":[[null,"逛藥妝","5",null,null,null,null]]}",
       "travel": "{"from":"上野公園","to":"阿美橫町","mode":"步行","minutes":"12","autoText":"步行 12 分","originPoint":{"name":"上野公園","lat":35.7156,"lng":139.7745},"destPoint":{"name":"阿美橫町","lat":35.7107,"lng":139.7746}}",
       "travelDetail": "{"from":"上野公園","to":"阿美橫町","mode":"步行","duration":"12 分","autoText":"步行 12 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7156%2C139.7745&destination=35.7107%2C139.7746&travelmode=walking"}",
     },
@@ -582,7 +578,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{"from":"鎌倉大佛・長谷","to":"江之島展望燈塔","mode":"大眾運輸","duration":"25 分","autoText":"大眾運輸 25 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.3167%2C139.5357&destination=35.2998%2C139.4801&travelmode=transit","steps":[{"mode":"公車","iconName":"tram","title":"公車 京急巴士","route":"長谷觀音 → 江之島入口","duration":"15 分"},{"mode":"步行","iconName":"walk","title":"步行","duration":"10 分"}],"legs":[["tram","公車 京急巴士・長谷觀音 → 江之島入口・15 分"],["walk","步行・10 分"]]}",
     },
     {
-      "item": "{"mode":"edit","dayIndex":3,"name":"橫濱紅磚倉庫","autoStart":"13:57","hold":"10","end":"15:10","clearName":"買伴手禮","clearMin":"10","category":"購物","priority":"想去","notes":[{"kind":"food","text":"2 號館海景早午餐與起司塔"}]}",
+      "item": "{"mode":"edit","dayIndex":3,"name":"橫濱紅磚倉庫","autoStart":"13:57","hold":"10","end":"15:20","category":"購物","priority":"想去","subs":[[null,"買伴手禮","10",null,null,null,null]],"notes":[{"kind":"food","text":"2 號館海景早午餐與起司塔"}]}",
       "travel": "{"from":"江之島展望燈塔","to":"橫濱紅磚倉庫","mode":"開車","minutes":"35","pinned":true,"originPoint":{"name":"江之島展望燈塔","address":"神奈川縣藤澤市江之島 2-3-28","lat":35.2998,"lng":139.4801},"destPoint":{"name":"橫濱紅磚倉庫","address":"神奈川縣橫濱市中區新港 1-1","lat":35.4526,"lng":139.6428}}",
       "travelDetail": "{"from":"江之島展望燈塔","to":"橫濱紅磚倉庫","mode":"開車","duration":"35 分","pinned":true,"mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.2998%2C139.4801&destination=35.4526%2C139.6428&travelmode=driving"}",
     },
@@ -667,7 +663,8 @@ exports[`範例行程的畫面內容 > 行程資訊 1`] = `
       "{"name":"上野公園","start":"09:20","end":"10:20","tags":["景點"],"places":true}",
     ],
     [
-      "{"name":"阿美橫町","start":"10:32","end":"11:32","places":true}",
+      "{"name":"阿美橫町","start":"10:32","end":"11:37","places":true}",
+      "{"id":"sub0","kind":"plain","place":"逛藥妝","name":"逛藥妝","meta":["停留 5 分"],"actions":true}",
     ],
     [
       "{"name":"午餐訂位","start":"12:00","end":"13:00","fixed":true,"tags":["美食","預約"],"places":true,"info":[["集合地點","店門口"],["預約方式","TableCheck"]]}",
@@ -704,7 +701,8 @@ exports[`範例行程的畫面內容 > 行程資訊 1`] = `
       "{"name":"江之島展望燈塔","start":"11:52","end":"13:22","tags":["景點","想去"],"places":true,"info":[["門票","海蠟燭套票 1,100 日圓"]]}",
     ],
     [
-      "{"name":"橫濱紅磚倉庫","start":"13:57","end":"15:10","tags":["購物","想去"],"places":true,"notes":[["美食","2 號館海景早午餐與起司塔"]]}",
+      "{"name":"橫濱紅磚倉庫","start":"13:57","end":"15:20","tags":["購物","想去"],"places":true,"notes":[["美食","2 號館海景早午餐與起司塔"]]}",
+      "{"id":"sub0","kind":"plain","place":"買伴手禮","name":"買伴手禮","meta":["停留 10 分"],"actions":true}",
     ],
     [
       "{"name":"原宿快閃市集（待確認位置）","start":"16:03","end":"16:30","tags":["購物"],"places":true}",

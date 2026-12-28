@@ -1,6 +1,7 @@
 // 每天的行程和早晚的飯店：移動、複製、刪除、新增和修改。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
 import { parseTimeMin } from "@toolbox/shared/ui/timeInput";
 import { readDoc } from "../../lib/ops";
+import { writeFold } from "../../lib/clear";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import { addMin } from "../timeline";
@@ -90,7 +91,7 @@ export function duplicateItem(di: number, id: string): string | undefined {
     if (src.duration !== undefined) copyData.duration = src.duration;
     if (src.queue !== undefined) copyData.queue = src.queue;
     if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
-    if (src.clear) copyData.clear = src.clear;
+    if (src.flight && src.clear) copyData.clear = src.clear;
     if (src.hold !== undefined) copyData.hold = src.hold;
     // 班機的時間是固定的，要一起複製；一般行程的複製依前一項推算時間
     if (src.flight) {
@@ -243,6 +244,7 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
         const idx = indexIn(srcArr, id);
         if (idx < 0) return;
         const m = srcArr.get(idx);
+        writeFold(store.doc, m);
         patchYMap(m, patch);
 
         if (res.dayIndex !== di) {
@@ -338,7 +340,10 @@ export function updatePart(di: number, id: string, kind: PartKind, index: number
     store.transact(`${!res ? "刪除" : index === null ? "新增" : "修改"}${PART_NAME[kind]}「${name}」`, () => {
         const arr = dayItemsArr(store, di);
         const idx = arr ? indexIn(arr, id) : -1;
-        if (arr && idx >= 0) patchYMap(arr.get(idx), patch);
+        if (arr && idx >= 0) {
+            writeFold(store.doc, arr.get(idx));
+            patchYMap(arr.get(idx), patch);
+        }
     });
 }
 

@@ -483,7 +483,8 @@ export function designSampleDoc(): TripDoc {
                     {
                         id: "ameyoko",
                         place: "p_ameyoko",
-                        clear: { name: "逛藥妝", minutes: 5 },
+                        duration: 65,
+                        subs: [{ id: "sub_ameyoko_1", name: "逛藥妝", duration: 5 }],
                         travel: { mode: "walk", minutes: 12, key: travelKey("上野公園", "阿美橫町") },
                     },
                     {
@@ -606,8 +607,8 @@ export function designSampleDoc(): TripDoc {
                         id: "yokohama",
                         place: "p_yokohama",
                         endPinned: true,
-                        end: "15:10",
-                        clear: { name: "買伴手禮", minutes: 10 },
+                        end: "15:20",
+                        subs: [{ id: "sub_yokohama_1", name: "買伴手禮", duration: 10 }],
                         travel: {
                             mode: "drive",
                             minutes: 35,
@@ -1565,10 +1566,6 @@ export function itemResultToDocPatch(
     const blank = existing ? 0 : null;
     const leadTime = res.lead && res.lead > 0 ? Math.round(res.lead) : blank;
     const queue = res.queue && res.queue > 0 ? Math.round(res.queue) : blank;
-    const clear =
-        res.clearMin && res.clearMin > 0
-            ? { name: (res.clearName || "").trim() || "附屬", minutes: Math.round(res.clearMin) }
-            : null;
 
     const patch: Record<string, unknown> = {
         start: hasStart ? res.start : null,
@@ -1581,7 +1578,6 @@ export function itemResultToDocPatch(
         duration,
         queue,
         leadTime,
-        clear,
         category,
         priority,
         subs: parts.subs ?? [],

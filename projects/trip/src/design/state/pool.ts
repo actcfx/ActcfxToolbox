@@ -1,5 +1,6 @@
 // 景點池：排入行程、放回景點池、新增和修改景點。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
 import { readDoc } from "../../lib/ops";
+import { writeFold } from "../../lib/clear";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
 import { poolRows, type Row } from "../timeline";
@@ -101,6 +102,7 @@ export function movePoolToPart(di: number, itemId: string, kind: PartKind, poolI
         const poolArr = list(rootMap(store.doc), "pool");
         const from = indexIn(poolArr, poolId);
         if (from >= 0) poolArr.delete(from, 1);
+        writeFold(store.doc, itemsArr.get(at));
         patchYMap(itemsArr.get(at), { [key]: [...rows, row] });
     });
     return rows.length;

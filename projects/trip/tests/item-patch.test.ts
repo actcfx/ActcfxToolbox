@@ -110,7 +110,7 @@ describe("itemPatch", () => {
         expect(pFixed.queueMin).toBe(20);
         expect(pFixed.stayMin).toBe(45);
         expect(pFixed.leadMin).toBe(10);
-        expect(pFixed.clear).toEqual({ name: "買御守", minutes: 10 });
+        expect(pFixed.clear).toBeUndefined();
         expect(pFixed.detail).toEqual({
             cat: "景點・必去",
             subs: [["08:30", "本堂", 0, "參觀", { meet: "正門", via: "現場" }, "景點"]],

@@ -195,7 +195,7 @@ export const Item = z.object({
     duration: minutes.optional(),
     leadTime: minutes.optional(),
     queue: minutes.optional(),
-    clear: ClearActivity.optional().describe("結束後的附屬行程，例如入關 60 分"),
+    clear: ClearActivity.optional().describe("班機結束後的附屬行程，例如入關 60 分"),
     endTimezone: timezone.optional(),
     travel: Travel.optional().describe("從上一個地點到這裡的交通"),
     subs: z.array(SubItem).optional().describe("子行程（例如主景點內的小點或餐廳）"),

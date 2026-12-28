@@ -21,6 +21,7 @@ import { findIn, indexIn, list, logArray, mapFrom, mergeMap, nested, newId, patc
 import { dateRange, localDate, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
+import { foldClear, writeFold } from "./clear";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
 export const LOCAL_ORIGIN = { local: true };
@@ -34,11 +35,11 @@ type Patch<T> = { [K in keyof T]?: T[K] | null };
 export function readDoc(doc: Y.Doc): TripDoc {
     const raw = toPlain(doc) as Record<string, unknown>;
     const r = TripDoc.safeParse(raw);
-    if (r.success) return r.data;
+    if (r.success) return foldClear(r.data);
     const today = localDate();
     const trip = { title: "未命名旅程", start: today, end: today, timezone: "Asia/Taipei", currency: "TWD", rates: {}, dayStart: "09:00", ...(raw.trip as object) } as TripInfo;
     const arr = <T>(k: string) => (Array.isArray(raw[k]) ? (raw[k] as T[]) : []);
-    return {
+    return foldClear({
         schemaVersion: SCHEMA_VERSION,
         trip,
         members: arr<Member>("members"),
@@ -49,7 +50,7 @@ export function readDoc(doc: Y.Doc): TripDoc {
         days: arr<Day>("days").map((d) => ({ ...d, items: Array.isArray(d.items) ? d.items : [] })),
         expenses: arr<Expense>("expenses"),
         settlement: { currency: trip.currency, byCurrency: false, paid: [], ...(raw.settlement as object) },
-    };
+    });
 }
 
 let batchDepth = 0;
@@ -355,7 +356,10 @@ export function updateItem(doc: Y.Doc, who: string, date: string, id: string, pa
     commit(doc, who, summary ?? `修改 ${date} 的「${itemName(doc, date, id)}」`, () => {
         const d = dayMap(doc, date);
         const m = d && findIn(itemsOf(d), id);
-        if (m) patchMap(m, patch);
+        if (m) {
+            writeFold(doc, m);
+            patchMap(m, patch);
+        }
     });
 }
 
@@ -425,10 +429,11 @@ export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, ba
     const curPlace = m.get("place") as string | undefined;
     const curTitle = m.get("title") as string | undefined;
     const curCat = m.get("category") as string | undefined;
-    const curDur = m.get("duration") as number | undefined;
     const curLabel = itemName(doc, date, id);
 
     commit(doc, who, `${date}：把「${curLabel}」換成備案「${nextName}」`, () => {
+        writeFold(doc, m);
+        const curDur = m.get("duration") as number | undefined;
         const placeRec = curPlace ? findIn(list(root(doc), "places"), curPlace) : undefined;
         const prevCat = curCat ?? (placeRec?.get("category") as string | undefined);
         const prevDur = curDur ?? (placeRec?.get("duration") as number | undefined);

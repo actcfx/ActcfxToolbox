@@ -8,7 +8,7 @@ export const AI_GUIDE = `以下是一份旅行行程（YAML）。請依照我的
 - places 是整份行程共用的地點主檔；pool 是尚未排進日程的景點池卡片清單（排入某日後請從 pool 移除）。
 - days[].items 是每天的行程，place 欄位填 places 的 id；morning 出發地點可用 startPlace 覆寫，晚上回飯店設定放在 back（{ stay, place, travel }）。
 - 有 start 的項目是固定或手動時間（搭配 booked: true 表示已預約與 hold 保留分鐘數）；沒有 start 的項目會依前一項結束時間加上 travel 交通時間自動推算，不要隨便加 start。
-- duration、leadTime（提前抵達）、queue（排隊）、clear.minutes（結束後行程）、travel.minutes 的單位都是分鐘。
+- duration、leadTime（提前抵達）、queue（排隊）、clear.minutes（班機結束後的附屬行程，例如入關）、travel.minutes 的單位都是分鐘。
 - 交通（travel）放在「目的地」那個項目上；手動設定的交通請加 pinned: true，多段大眾運輸明細放在 travel.steps[]（segment 間可用 link 設定 transfer 轉乘或 direct 直通運轉）。
 - 子行程放在 subs[]、備案或提早結束可去地點放在 backups[]（兩者都要填 name，有對應的地點時 place 填 places 的 id）、補充鍵值資訊放在 info[]、提醒／踩雷放在 tips[]。
 - stays 是住宿；入住、退房項目（kind: checkin / checkout）由程式自動產生，不要手動新增或刪除，改 stays 就好。
