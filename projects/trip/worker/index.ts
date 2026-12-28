@@ -1,9 +1,10 @@
 // /trip/api/* 的處理（由根目錄 worker/index.js 呼叫）。
 //
 //   POST /trip/api/trips                      建立行程，回傳可編輯和唯讀的 key（格式 <tripId>.<secret>）
-//   GET  /trip/api/room/<id>?k=<secret>       WebSocket：Yjs 同步（轉給 TripRoom）
+//   GET  /trip/api/room/<id>?k=<secret>       WebSocket：Yjs 同步（僅限可編輯 key，轉給 TripRoom）
+//   GET  /trip/api/room/<id>/watch?k=<secret> WebSocket：唯讀通知頻道（只送出 "changed"，不含資料與變更紀錄）
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容（需要可編輯 key）
-//   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（不能用 WebSocket 時的備用讀取）
+//   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（可編輯 key 為完整文件；唯讀 key 只含目前行程）
 //   GET  /trip/api/room/<id>/info?k=          行程的名稱和日期
 //        /trip/api/room/<id>/grants           AI 的讀取授權，header 是 x-trip-key: <secret>（不接受網址裡的 key）：
 //                                             GET 列出、POST { client, host } 建立並回傳一次密鑰、DELETE /grants/<grantId> 撤銷
@@ -105,11 +106,12 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             const rest = "/" + parts.slice(2).join("/");
             // 只有上面建立行程時可以設定 key，不能從網路上占用 id
             if (rest === "/init") return json({ error: "not found" }, 404);
-            // WebSocket 升級轉給 DO（partyserver 處理）；先檢查 key，錯誤就在升級前拒絕
+            // WebSocket 升級轉給 DO（/watch 為唯讀通知頻道，其餘由 partyserver 處理可編輯同步）；先檢查 key，錯誤就在升級前拒絕
             if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
                 const auth = await forward(env, id, new Request(request.url), "/auth");
                 if (!auth.ok) return json({ error: "invalid key" }, 403);
-                return await forward(env, id, request, `/room/${id}`);
+                const path = rest === "/watch" ? "/watch" : `/room/${id}`;
+                return await forward(env, id, request, path);
             }
             return await forward(env, id, request, rest === "/" ? "/auth" : rest, undefined, rest === "/mutate" ? MAX_MUTATE_BODY : MAX_BODY);
         }

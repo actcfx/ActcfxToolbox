@@ -820,13 +820,15 @@
                         </span>
                         <span class="mchint">{curShared ? (curSync === "connected" ? "已同步" : curSync === "offline" ? "離線" : "同步中") : "本機"}</span>
                     </button>
-                    <button type="button" class="morecard" onclick={() => (activeModal = "history")}>
-                        <span class="mcmain">
-                            <strong>變更紀錄與快照還原</strong>
-                            <span>查看操作紀錄，或在已共用行程預覽差異與還原快照</span>
-                        </span>
-                        <span class="mchint">{changeLog().length} 筆</span>
-                    </button>
+                    {#if !ro}
+                        <button type="button" class="morecard" onclick={() => (activeModal = "history")}>
+                            <span class="mcmain">
+                                <strong>變更紀錄與快照還原</strong>
+                                <span>查看操作紀錄，或在已共用行程預覽差異與還原快照</span>
+                            </span>
+                            <span class="mchint">{changeLog().length} 筆</span>
+                        </button>
+                    {/if}
                     <button type="button" class="morecard" onclick={() => (activeModal = "data")}>
                         <span class="mcmain">
                             <strong>匯入與匯出</strong>
@@ -889,7 +891,7 @@
     {/key}
 {/if}
 
-{#if activeModal}
+{#if activeModal && !(activeModal === "history" && ro)}
     <ModalDialog
         title={activeModal === "stays" ? "住宿管理" : activeModal === "history" ? "變更歷史與快照" : activeModal === "data" ? "匯入與匯出" : activeModal === "dev" ? "開發者選項" : "共用與同步"}
         width={activeModal === "history" ? "540px" : activeModal === "data" ? "560px" : activeModal === "stays" ? "520px" : "480px"}
@@ -945,7 +947,7 @@
                     return ok;
                 }}
             />
-        {:else}
+        {:else if activeModal === "history" && !ro}
             <HistorySheet
                 shared={curShared}
                 readonly={ro}

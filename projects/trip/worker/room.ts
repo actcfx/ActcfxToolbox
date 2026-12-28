@@ -3,7 +3,7 @@
 // - snapshots：定時快照與 AI 修改前備份（變更歷史，可以預覽和還原）
 // - meta：可編輯 key 和唯讀 key 的 SHA-256
 // - grants：給 AI 應用程式的授權，只存密鑰的 SHA-256（見 grants.ts）
-// WebSocket 同步用 y-partyserver；用唯讀 key 連進來的連線，送來的修改會被丟掉（isReadOnly）。
+// WebSocket 同步用 y-partyserver（僅限可編輯 key）；唯讀通知用獨立的 /watch WebSocket（只送出 "changed"，不接觸完整 Y.Doc）。
 import { YServer } from "y-partyserver";
 import type { Connection, ConnectionContext } from "partyserver";
 import * as Y from "yjs";
@@ -29,6 +29,9 @@ export async function sha256(s: string): Promise<string> {
 
 /** 不存在的行程、錯誤的 key 和失效的授權，回應都相同 */
 const denied = () => Response.json({ error: "invalid key" }, { status: 403, headers: { "cache-control": "no-store" } });
+const needEditKey = () => Response.json({ error: "need edit key" }, { status: 403, headers: { "cache-control": "no-store" } });
+const VIEW_SOCKET_TAG = "view";
+const WS_OPEN = 1;
 
 interface ConnState {
     role: Role | "denied";
@@ -90,6 +93,7 @@ export class TripRoom extends YServer<Env> {
         sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", state, now);
         const last = sql.exec<{ at: number }>("SELECT at FROM snapshots ORDER BY id DESC LIMIT 1").toArray()[0];
         if (!last || now - last.at >= SNAPSHOT_EVERY) this.#snapshot(state, now);
+        this.#notifyViewers();
     }
 
     #snapshot(state: Uint8Array, at: number, summaryOverride?: string): number {
@@ -107,10 +111,10 @@ export class TripRoom extends YServer<Env> {
 
     async onConnect(conn: Connection<ConnState>, ctx: ConnectionContext) {
         const url = new URL(ctx.request.url);
-        const role = await this.role(url.searchParams.get("k"));
-        conn.setState({ role: role ?? "denied" });
-        if (!role) {
-            conn.close(4401, "invalid key");
+        const role = await this.role(url.searchParams.get("k") ?? ctx.request.headers.get("x-trip-key"));
+        conn.setState({ role: role === "edit" ? "edit" : "denied" });
+        if (role !== "edit") {
+            conn.close(role === "view" ? 4403 : 4401, role === "view" ? "need edit key" : "invalid key");
             return;
         }
         return super.onConnect(conn, ctx);
@@ -121,8 +125,57 @@ export class TripRoom extends YServer<Env> {
     }
 
     onMessage(conn: Connection, message: string | ArrayBuffer | ArrayBufferView) {
-        if ((conn.state as ConnState | null)?.role === "denied") return;
+        if ((conn.state as ConnState | null)?.role !== "edit") return;
         return super.onMessage(conn, message as never);
+    }
+
+    #isViewSocket(ws: WebSocket): boolean {
+        if (typeof this.ctx.getTags === "function") return this.ctx.getTags(ws).includes(VIEW_SOCKET_TAG);
+        return typeof this.ctx.getWebSockets === "function" && this.ctx.getWebSockets(VIEW_SOCKET_TAG).includes(ws);
+    }
+
+    #acceptWatchSocket(): Response {
+        const pair = new WebSocketPair();
+        const client = pair[0];
+        const server = pair[1];
+        this.ctx.acceptWebSocket(server, [VIEW_SOCKET_TAG]);
+        return new Response(null, { status: 101, webSocket: client });
+    }
+
+    #notifyViewers() {
+        if (typeof this.ctx.getWebSockets !== "function") return;
+        for (const ws of this.ctx.getWebSockets(VIEW_SOCKET_TAG)) {
+            if (ws.readyState !== undefined && ws.readyState !== WS_OPEN) continue;
+            try {
+                ws.send("changed");
+            } catch {
+                try {
+                    ws.close(1011, "send failed");
+                } catch {}
+            }
+        }
+    }
+
+    async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer | ArrayBufferView) {
+        if (this.#isViewSocket(ws)) return;
+        return super.webSocketMessage(ws, message);
+    }
+
+    async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
+        if (this.#isViewSocket(ws)) {
+            if (code !== 1005 && code !== 1006 && code !== 1015) {
+                try {
+                    ws.close(code, reason);
+                } catch {}
+            }
+            return;
+        }
+        return super.webSocketClose(ws, code, reason, wasClean);
+    }
+
+    async webSocketError(ws: WebSocket, error: unknown) {
+        if (this.#isViewSocket(ws)) return;
+        return super.webSocketError(ws, error);
     }
 
     onCustomMessage(conn: Connection, message: string) {
@@ -135,8 +188,16 @@ export class TripRoom extends YServer<Env> {
 
     /** partyserver 第一次處理請求時會寫入行程的名稱，所以不存在的行程在那之前就拒絕，不留下任何資料 */
     async fetch(request: Request): Promise<Response> {
-        const creating = request.method === "POST" && new URL(request.url).pathname === "/init";
-        return creating || this.#open() ? super.fetch(request) : denied();
+        const url = new URL(request.url);
+        const creating = request.method === "POST" && url.pathname === "/init";
+        if (!creating && !this.#open()) return denied();
+        if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+            const role = await this.role(url.searchParams.get("k") ?? request.headers.get("x-trip-key"));
+            if (!role) return denied();
+            if (url.pathname === "/watch") return this.#acceptWatchSocket();
+            if (role !== "edit") return needEditKey();
+        }
+        return super.fetch(request);
     }
 
     // ── HTTP（由 worker/index.ts 轉過來，路徑已經去掉 /trip/api/room/<id>）──
@@ -172,8 +233,8 @@ export class TripRoom extends YServer<Env> {
 
         if (path === "/auth") return Response.json({ role });
 
-        // 目前的 Yjs 狀態（二進位）：瀏覽器不能用 WebSocket 時的備用讀取方式（例如 AI 聊天服務內建的瀏覽器）
-        if (path === "/state") return this.#state(Y.encodeStateAsUpdate(this.document));
+        // 目前的 Yjs 狀態（二進位）：可編輯 key 拿到完整文件；唯讀 key 只拿到目前行程（不含變更紀錄與刪除歷史）
+        if (path === "/state") return this.#state(role === "edit" ? Y.encodeStateAsUpdate(this.document) : encodeCurrentTrip(this.document));
 
         if (path === "/info") return this.#info();
 
@@ -281,6 +342,7 @@ export class TripRoom extends YServer<Env> {
         const applied = applyTripMutation(this.document, who, parsed.data);
         const afterState = Y.encodeStateAsUpdate(this.document);
         this.ctx.storage.sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", afterState, now);
+        this.#notifyViewers();
 
         const nextDoc = readDoc(this.document);
         const nextRev = await docRev(nextDoc);

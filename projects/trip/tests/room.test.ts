@@ -4,6 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 
 const rooms = vi.hoisted(() => ({ get: (_id: string): { fetch: (r: Request) => Promise<Response> } => ({ fetch: async () => new Response() }) }));
+const yServerCalls = vi.hoisted(() => ({
+    fetch: [] as string[],
+    onConnect: [] as string[],
+    webSocketMessage: [] as unknown[],
+    webSocketClose: [] as unknown[],
+    webSocketError: [] as unknown[],
+}));
 vi.mock("partyserver", () => ({ getServerByName: async (_ns: unknown, id: string) => rooms.get(id) }));
 vi.mock("y-partyserver", () => ({
     YServer: class {
@@ -13,25 +20,63 @@ vi.mock("y-partyserver", () => ({
         // 和 partyserver 一樣，第一次處理請求時會先寫入資料
         async fetch(r: Request) {
             this.ctx.started = true;
+            yServerCalls.fetch.push(r.url);
+            if (r.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+                return new Response(null, { status: 101 });
+            }
             const room = this as unknown as TripRoom;
             await room.onLoad();
             return room.onRequest(r);
         }
-        onConnect() {}
+        onConnect(_conn: unknown, ctx?: { request?: Request }) {
+            yServerCalls.onConnect.push(ctx?.request?.url ?? "");
+        }
         onMessage() {}
+        async webSocketMessage(ws: WebSocket, message: unknown) {
+            yServerCalls.webSocketMessage.push({ ws, message });
+        }
+        async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
+            yServerCalls.webSocketClose.push({ ws, code, reason, wasClean });
+        }
+        async webSocketError(ws: WebSocket, error: unknown) {
+            yServerCalls.webSocketError.push({ ws, error });
+        }
         sendCustomMessage() {}
     },
 }));
 
-import { readDoc } from "../src/lib/ops";
+import { addItem, readDoc, removeItem } from "../src/lib/ops";
 import { importPlain, toPlain } from "../src/lib/ydoc";
 import { sampleTrip } from "../src/lib/sample";
 import { handleTrip } from "../worker/index";
 import { docRev } from "../worker/mutate";
 import { TripRoom } from "../worker/room";
 
+interface FakeSocket {
+    readyState: number;
+    sent: unknown[];
+    closed: { code?: number; reason?: string }[];
+    send: (msg: unknown) => void;
+    close: (code?: number, reason?: string) => void;
+}
+
+function makeFakeSocket(readyState = 1): FakeSocket {
+    const s: FakeSocket = {
+        readyState,
+        sent: [],
+        closed: [],
+        send: (msg) => void s.sent.push(msg),
+        close: (code, reason) => {
+            s.closed.push({ code, reason });
+            s.readyState = 3;
+        },
+    };
+    return s;
+}
+
 let stores: Map<string, DatabaseSync>;
 let live: Map<string, TripRoom>;
+let socketRegistry: Map<string, { ws: FakeSocket; tags: string[] }[]>;
 let logs: string[];
 
 const tables = (db: DatabaseSync) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
@@ -40,11 +85,23 @@ function open(id: string): TripRoom {
     if (!room) {
         const db = stores.get(id) ?? new DatabaseSync(":memory:");
         stores.set(id, db);
+        const sockets = socketRegistry.get(id) ?? [];
+        socketRegistry.set(id, sockets);
         const exec = (query: string, ...values: (string | number | null)[]) => {
             const rows = db.prepare(query).all(...values);
             return { toArray: () => rows };
         };
-        room = new TripRoom({ storage: { sql: { exec } } } as unknown as DurableObjectState, {} as Env);
+        const ctx = {
+            storage: { sql: { exec } },
+            acceptWebSocket: (ws: FakeSocket, tags: string[] = []) => {
+                sockets.push({ ws, tags });
+            },
+            getWebSockets: (tag?: string) =>
+                sockets.filter((entry) => !tag || entry.tags.includes(tag)).map((entry) => entry.ws),
+            getTags: (ws: FakeSocket) =>
+                sockets.find((entry) => entry.ws === ws)?.tags ?? [],
+        };
+        room = new TripRoom(ctx as unknown as DurableObjectState, {} as Env);
         live.set(id, room);
     }
     return room;
@@ -53,11 +110,41 @@ function open(id: string): TripRoom {
 beforeEach(() => {
     stores = new Map();
     live = new Map();
+    socketRegistry = new Map();
     logs = [];
+    yServerCalls.fetch = [];
+    yServerCalls.onConnect = [];
+    yServerCalls.webSocketMessage = [];
+    yServerCalls.webSocketClose = [];
+    yServerCalls.webSocketError = [];
+    const origResponse = globalThis.Response;
+    vi.stubGlobal("WebSocketPair", function FakeWebSocketPair() {
+        return { 0: makeFakeSocket(), 1: makeFakeSocket() };
+    });
+    vi.stubGlobal(
+        "Response",
+        class FakeResponse extends origResponse {
+            webSocket?: unknown;
+            constructor(body?: BodyInit | null, init?: ResponseInit & { webSocket?: unknown }) {
+                if (init?.status === 101) {
+                    // Node's undici Response rejects status 101; return a minimal response-like object in tests
+                    super(null, { status: 200, headers: init.headers });
+                    Object.defineProperty(this, "status", { value: 101 });
+                    this.webSocket = init.webSocket;
+                    return;
+                }
+                super(body, init);
+                this.webSocket = init?.webSocket;
+            }
+        },
+    );
     rooms.get = (id) => ({ fetch: (r) => open(id).fetch(r) });
     vi.spyOn(console, "error").mockImplementation((...args) => void logs.push(args.map((a) => (a instanceof Error ? a.stack : String(a))).join(" ")));
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 const send = (path: string, init: RequestInit = {}) => handleTrip(new Request(`https://tool.example.com/trip/api${path}`, init), { GOOGLE_MAPS_SERVER_KEY: "test" } as Env, {} as ExecutionContext);
 async function newTrip() {
@@ -93,23 +180,133 @@ describe("行程的 key", () => {
     });
 });
 
-describe("AI 的讀取授權", () => {
-    it("/state 只有目前的行程；行程的 key 仍然拿到完整的文件", async () => {
+describe("AI 的讀取授權與唯讀隔離", () => {
+    it("/state 只有可編輯 key 拿到完整文件；唯讀 key 與授權都拿不到變更紀錄或已刪除項目", async () => {
         const t = await newTrip();
         const { document } = open(t.id);
         importPlain(document, sampleTrip());
-        document.getArray("log").push([{ who: "小明", summary: "刪除已取消的餐廳" }]);
+        const date = readDoc(document).days[0].date;
+        const deletedId = addItem(document, "紀錄的成員", date, { title: "刪除的秘密行程" });
+        removeItem(document, "紀錄的成員", date, deletedId);
         const { secret } = (await (await as(t.id, t.edit, "/grants", { method: "POST", body: JSON.stringify({ client: "AI", host: "a.com" }) })).json()) as { secret: string };
         const read = async (headers: Record<string, string>) => {
+            const bytes = Buffer.from(await (await send(`/room/${t.id}/state`, { headers })).arrayBuffer());
             const doc = new Y.Doc();
-            Y.applyUpdate(doc, new Uint8Array(await (await send(`/room/${t.id}/state`, { headers })).arrayBuffer()));
-            return { title: (toPlain(doc) as { trip: { title: string } }).trip.title, log: doc.getArray("log").length };
+            Y.applyUpdate(doc, bytes);
+            return { title: (toPlain(doc) as { trip: { title: string } }).trip.title, log: doc.getArray("log").length, bytes };
         };
         const { title } = sampleTrip().trip;
         const { length } = document.getArray("log");
         expect(length).toBeGreaterThan(0);
-        expect(await read({ "x-trip-grant": secret })).toEqual({ title, log: 0 });
-        expect(await read({ "x-trip-key": t.view })).toEqual({ title, log: length });
+
+        const grantRes = await read({ "x-trip-grant": secret });
+        expect({ title: grantRes.title, log: grantRes.log }).toEqual({ title, log: 0 });
+        expect(grantRes.bytes.includes("刪除的秘密行程")).toBe(false);
+        expect(grantRes.bytes.includes("紀錄的成員")).toBe(false);
+
+        const viewRes = await read({ "x-trip-key": t.view });
+        expect({ title: viewRes.title, log: viewRes.log }).toEqual({ title, log: 0 });
+        expect(viewRes.bytes.includes("刪除的秘密行程")).toBe(false);
+        expect(viewRes.bytes.includes("紀錄的成員")).toBe(false);
+        expect(viewRes.bytes.includes("log")).toBe(false);
+
+        const editRes = await read({ "x-trip-key": t.edit });
+        expect({ title: editRes.title, log: editRes.log }).toEqual({ title, log: length });
+        expect(editRes.bytes.includes("刪除的秘密行程")).toBe(true);
+        expect(editRes.bytes.includes("紀錄的成員")).toBe(true);
+    });
+
+    it("唯讀 WebSocket 不能進入 YServer 同步，/watch 只接受通知並阻擋寫入訊息", async () => {
+        const t = await newTrip();
+        const room = open(t.id);
+        importPlain(room.document, sampleTrip());
+        yServerCalls.fetch = [];
+
+        // 1. 唯讀 key 嘗試升級 Yjs 同步 WebSocket 會回傳 403，且完全不呼叫 YServer.fetch
+        const viewSyncRes = await send(`/room/${t.id}?k=${t.view}`, { headers: { Upgrade: "websocket" } });
+        expect(viewSyncRes.status).toBe(403);
+        expect(yServerCalls.fetch.filter((u) => new URL(u).pathname !== "/auth")).toHaveLength(0);
+
+        // 直接對 TripRoom.fetch 呼叫也一樣會被拒絕
+        const directViewSyncRes = await room.fetch(
+            new Request(`https://room/room/${t.id}?k=${t.view}`, { headers: { Upgrade: "websocket" } }),
+        );
+        expect(directViewSyncRes.status).toBe(403);
+        expect(yServerCalls.fetch.filter((u) => new URL(u).pathname !== "/auth")).toHaveLength(0);
+
+        // 直接呼叫 onConnect 也會被阻擋並關閉（defense-in-depth）
+        let closedCode: number | undefined;
+        let connState: unknown;
+        await room.onConnect(
+            {
+                setState: (s: unknown) => (connState = s),
+                close: (code: number) => (closedCode = code),
+            } as unknown as Parameters<TripRoom["onConnect"]>[0],
+            { request: new Request(`https://room/room/${t.id}?k=${t.view}`) },
+        );
+        expect(connState).toEqual({ role: "denied" });
+        expect(closedCode).toBe(4403);
+        expect(yServerCalls.onConnect).toHaveLength(0);
+
+        // 2. 錯誤 key 或不存在行程升級 /watch 回傳 403 且不建立資料表
+        expect((await send(`/room/${t.id}/watch?k=wrongwrongwrongwrong`, { headers: { Upgrade: "websocket" } })).status).toBe(403);
+        expect((await send(`/room/unknownid123/watch?k=wrongwrongwrongwrong`, { headers: { Upgrade: "websocket" } })).status).toBe(403);
+        expect(tables(stores.get("unknownid123")!)).toEqual([]);
+
+        // 3. 可編輯 key 仍然可以進入 YServer WebSocket 同步
+        const editWsRes = await send(`/room/${t.id}?k=${t.edit}`, { headers: { Upgrade: "websocket" } });
+        expect(editWsRes.status).toBe(101);
+        expect(yServerCalls.fetch.some((u) => u.includes(`/room/${t.id}`))).toBe(true);
+
+        // 4. 唯讀 key 升級 /watch 會以 tag "view" 接受連線，不進入 YServer
+        const fetchBefore = yServerCalls.fetch.length;
+        const watchRes = await send(`/room/${t.id}/watch?k=${t.view}`, { headers: { Upgrade: "websocket" } });
+        expect(watchRes.status).toBe(101);
+        expect(yServerCalls.fetch.filter((u) => new URL(u).pathname === "/watch")).toHaveLength(0);
+        expect(yServerCalls.fetch.length).toBe(fetchBefore + 1); // 只有 index.ts 的 /auth
+        const viewSockets = socketRegistry.get(t.id) ?? [];
+        expect(viewSockets).toHaveLength(1);
+        expect(viewSockets[0].tags).toEqual(["view"]);
+        const viewerWs = viewSockets[0].ws;
+
+        // 加入一個已關閉的 view socket 確認廣播時會略過
+        const closedViewer = makeFakeSocket(3);
+        viewSockets.push({ ws: closedViewer, tags: ["view"] });
+
+        // 5. onSave 會廣播 "changed" 給開啟中的 view socket
+        await room.onSave();
+        expect(viewerWs.sent).toEqual(["changed"]);
+        expect(closedViewer.sent).toEqual([]);
+
+        // 6. POST /mutate 成功寫入後會廣播 "changed"
+        const mutRes = await as(t.id, t.edit, "/mutate", {
+            method: "POST",
+            body: JSON.stringify({
+                summary: "新增通知測試景點",
+                command: { kind: "add_to_pool", entries: [{ name: "通知景點" }] },
+            }),
+        });
+        expect(mutRes.status).toBe(200);
+        expect(viewerWs.sent).toEqual(["changed", "changed"]);
+
+        // 7. view socket 傳入的訊息、關閉與錯誤不會進入 YServer；非 view socket 正常轉交
+        await room.webSocketMessage(viewerWs as unknown as WebSocket, new Uint8Array([0, 1, 2]));
+        await room.webSocketError(viewerWs as unknown as WebSocket, new Error("boom"));
+        await room.webSocketClose(viewerWs as unknown as WebSocket, 1006, "", false);
+        expect(viewerWs.closed).toEqual([]);
+        await room.webSocketClose(viewerWs as unknown as WebSocket, 1000, "bye", true);
+        expect(viewerWs.closed).toEqual([{ code: 1000, reason: "bye" }]);
+        expect(yServerCalls.webSocketMessage).toHaveLength(0);
+        expect(yServerCalls.webSocketError).toHaveLength(0);
+        expect(yServerCalls.webSocketClose).toHaveLength(0);
+
+        const editorWs = makeFakeSocket(1) as unknown as WebSocket;
+        await room.webSocketMessage(editorWs, "hello");
+        await room.webSocketError(editorWs, new Error("ed"));
+        await room.webSocketClose(editorWs, 1000, "done", true);
+        expect(yServerCalls.webSocketMessage).toHaveLength(1);
+        expect(yServerCalls.webSocketError).toHaveLength(1);
+        expect(yServerCalls.webSocketClose).toHaveLength(1);
     });
 
     it("唯讀 key 不能建立 write 授權；POST /mutate 會驗證權限、rev、先存快照並立刻寫入 doc", async () => {

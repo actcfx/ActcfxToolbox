@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "../src/lib/ops";
+import { addItem, LOCAL_ORIGIN, readDoc, removeItem, restoreDocSnapshot } from "../src/lib/ops";
 import { diffDocs } from "../src/lib/yaml";
-import { importPlain, list, rootMap } from "../src/lib/ydoc";
+import { importPlain, list, logArray, rootMap } from "../src/lib/ydoc";
+import { applyCurrentTrip, TripStore } from "../src/lib/store.svelte";
+import { encodeCurrentTrip } from "../worker/grant-state";
 import {
     entryFromKey,
     findEntryByTripId,
@@ -152,5 +154,184 @@ describe("trips & hash routing", () => {
 
         undo.destroy();
         doc.destroy();
+    });
+});
+
+class FakeWebSocket {
+    static instances: FakeWebSocket[] = [];
+    readyState = 0;
+    closed = false;
+    listeners = new Map<string, ((ev: unknown) => void)[]>();
+
+    constructor(public url: string) {
+        FakeWebSocket.instances.push(this);
+    }
+
+    addEventListener(type: string, fn: (ev: unknown) => void) {
+        const arr = this.listeners.get(type) ?? [];
+        arr.push(fn);
+        this.listeners.set(type, arr);
+    }
+
+    emit(type: string, ev: unknown = {}) {
+        for (const fn of [...(this.listeners.get(type) ?? [])]) fn(ev);
+    }
+
+    open() {
+        this.readyState = 1;
+        this.emit("open");
+    }
+
+    message(data: unknown) {
+        this.emit("message", { data });
+    }
+
+    close(code = 1000, reason = "") {
+        if (this.closed) return;
+        this.closed = true;
+        this.readyState = 3;
+        this.emit("close", { code, reason });
+    }
+}
+
+describe("read-only sync isolation", () => {
+    beforeEach(() => {
+        installMemoryStorage();
+        FakeWebSocket.instances = [];
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it("applyCurrentTrip cleanly replaces root map, clears deleted items, avoids duplicates, and empties log", () => {
+        const serverDoc = new Y.Doc();
+        importPlain(serverDoc, designSampleDoc());
+        const date = readDoc(serverDoc).days[0].date;
+        const secretId = addItem(serverDoc, "紀錄的成員", date, { title: "暫時行程" });
+
+        // 先載入包含暫時行程與舊 log 的狀態（模擬舊版快取或前一次讀取）
+        const localDoc = new Y.Doc();
+        importPlain(localDoc, readDoc(serverDoc));
+        logArray(localDoc).push([{ at: "2027-03-01T00:00:00Z", who: "紀錄的成員", summary: "舊紀錄" }]);
+        expect(readDoc(localDoc).days[0].items.some((i) => i.id === secretId)).toBe(true);
+        expect(logArray(localDoc).length).toBe(1);
+
+        // 伺服器刪除暫時行程後，透過 encodeCurrentTrip 重送（每次都是新 clientID）
+        removeItem(serverDoc, "紀錄的成員", date, secretId);
+        const firstPayload = encodeCurrentTrip(serverDoc);
+        applyCurrentTrip(localDoc, firstPayload);
+
+        const afterFirst = readDoc(localDoc);
+        expect(afterFirst.days[0].items.some((i) => i.id === secretId)).toBe(false);
+        expect(logArray(localDoc).length).toBe(0);
+
+        // 再連續更新一次，確認沒有重複項目且刪除項目不會復活
+        const secondId = addItem(serverDoc, "華", date, { title: "新增景點" });
+        applyCurrentTrip(localDoc, encodeCurrentTrip(serverDoc));
+        const afterSecond = readDoc(localDoc);
+        expect(afterSecond.days[0].items.filter((i) => i.id === secondId)).toHaveLength(1);
+        expect(afterSecond.days[0].items.some((i) => i.id === secretId)).toBe(false);
+        expect(logArray(localDoc).length).toBe(0);
+
+        serverDoc.destroy();
+        localDoc.destroy();
+    });
+
+    it("TripStore readonly fetches /state, refreshes on /watch notifications, handles reconnect and 403", async () => {
+        const docListeners = new Map<string, (() => void)[]>();
+        const winListeners = new Map<string, (() => void)[]>();
+        let visState = "visible";
+        vi.stubGlobal("location", { host: "example.com", protocol: "https:", origin: "https://example.com", pathname: "/trip/" });
+        vi.stubGlobal("navigator", { onLine: true });
+        vi.stubGlobal("document", {
+            get visibilityState() {
+                return visState;
+            },
+            addEventListener: (t: string, fn: () => void) => docListeners.set(t, [...(docListeners.get(t) ?? []), fn]),
+            removeEventListener: (t: string, fn: () => void) => docListeners.set(t, (docListeners.get(t) ?? []).filter((f) => f !== fn)),
+        });
+        vi.stubGlobal("window", {
+            addEventListener: (t: string, fn: () => void) => winListeners.set(t, [...(winListeners.get(t) ?? []), fn]),
+            removeEventListener: (t: string, fn: () => void) => winListeners.set(t, (winListeners.get(t) ?? []).filter((f) => f !== fn)),
+        });
+        vi.stubGlobal("WebSocket", FakeWebSocket);
+
+        const serverDoc = new Y.Doc();
+        importPlain(serverDoc, designSampleDoc());
+        const date = readDoc(serverDoc).days[0].date;
+        const tempId = addItem(serverDoc, "華", date, { title: "即將刪除的景點" });
+        const fetchCalls: string[] = [];
+        let stateStatus = 200;
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) => {
+                fetchCalls.push(url);
+                if (url.includes("/state")) {
+                    if (stateStatus === 403) return new Response("forbidden", { status: 403 });
+                    return new Response(encodeCurrentTrip(serverDoc), { status: 200 });
+                }
+                return new Response(JSON.stringify({ role: "view" }), { status: 200 });
+            }),
+        );
+
+        const store = new TripStore({
+            localId: "ro_test",
+            title: "",
+            key: "roomro123456.viewsecret1234567890",
+            role: "view",
+            updated: 0,
+        });
+        // 模擬本機快取曾殘留 log 與舊項目
+        importPlain(store.doc, readDoc(serverDoc));
+        logArray(store.doc).push([{ at: "2027-03-01T00:00:00Z", who: "華", summary: "舊紀錄" }]);
+        store.refresh();
+        expect(store.log).toEqual([]);
+
+        store.connect();
+        expect(FakeWebSocket.instances).toHaveLength(1);
+        expect(FakeWebSocket.instances[0].url).toBe("wss://example.com/api/room/roomro123456/watch?k=viewsecret1234567890");
+        expect(store.status).toBe("connecting");
+
+        await vi.waitFor(() => expect(store.synced).toBe(true));
+        expect(store.data?.days[0].items.some((i) => i.id === tempId)).toBe(true);
+        expect(store.log).toEqual([]);
+
+        // WebSocket 連線後狀態變為 connected，且初次 open 不會重複拉取 /state
+        const initialStateCalls = fetchCalls.filter((u) => u.includes("/state")).length;
+        FakeWebSocket.instances[0].open();
+        expect(store.status).toBe("connected");
+        expect(fetchCalls.filter((u) => u.includes("/state")).length).toBe(initialStateCalls);
+
+        // 伺服器刪除項目後連續送出兩次 "changed"，debounce 後只拉取一次並清掉已刪除項目
+        removeItem(serverDoc, "華", date, tempId);
+        FakeWebSocket.instances[0].message("changed");
+        FakeWebSocket.instances[0].message("changed");
+        await vi.advanceTimersByTimeAsync(200);
+        expect(fetchCalls.filter((u) => u.includes("/state")).length).toBe(initialStateCalls + 1);
+        expect(store.data?.days[0].items.some((i) => i.id === tempId)).toBe(false);
+        expect(store.log).toEqual([]);
+
+        // 離線與斷線後回到前景會重連 /watch 並立刻刷新
+        for (const fn of winListeners.get("offline") ?? []) fn();
+        expect(store.status).toBe("offline");
+        FakeWebSocket.instances[0].close(1006);
+        visState = "visible";
+        const callsBeforeWake = fetchCalls.filter((u) => u.includes("/state")).length;
+        for (const fn of docListeners.get("visibilitychange") ?? []) fn();
+        expect(FakeWebSocket.instances).toHaveLength(2);
+        await vi.waitFor(() => expect(fetchCalls.filter((u) => u.includes("/state")).length).toBe(callsBeforeWake + 1));
+
+        // 收到 403 時進入 denied 並關閉通知 WebSocket
+        stateStatus = 403;
+        FakeWebSocket.instances[1].open();
+        await vi.waitFor(() => expect(store.status).toBe("denied"));
+        expect(FakeWebSocket.instances[1].closed).toBe(true);
+
+        store.destroy();
+        serverDoc.destroy();
     });
 });

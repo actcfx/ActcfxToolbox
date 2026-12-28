@@ -55,8 +55,10 @@ for (const g of [e, v]) {
     check(r.ok && seen.trip?.title === "授權測試" && seen.days[0].items.map((i) => i.title).join() === "留下的行程", "授權可以讀取行程");
     check(!["刪除的秘密行程", "紀錄的成員", "log"].some((t) => bytes.includes(t)), "授權拿到的內容沒有變更紀錄和已刪除的項目");
 }
-const full = Buffer.from(await (await as(trip.view, "/state")).arrayBuffer());
-check(full.includes("紀錄的成員") && full.includes("刪除的秘密行程"), "行程的 key 仍然可以讀取變更紀錄（對照）");
+const viewState = Buffer.from(await (await as(trip.view, "/state")).arrayBuffer());
+check(!["刪除的秘密行程", "紀錄的成員", "log"].some((t) => viewState.includes(t)), "唯讀 key 拿到的內容沒有變更紀錄和已刪除的項目");
+const full = Buffer.from(await (await as(trip.edit, "/state")).arrayBuffer());
+check(full.includes("紀錄的成員") && full.includes("刪除的秘密行程"), "可編輯的 key 仍然可以讀取變更紀錄（對照）");
 
 check((await (await read(e.secret, "/info")).json()).title === "授權測試", "授權可以讀取名稱和日期");
 

@@ -337,6 +337,13 @@ const openTrip = require('./lib/open.cjs');
                 roGrants.splice(idx, 1);
                 return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
             }
+            if (url.pathname === '/trip/api/room/readonlytrip1/state') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/octet-stream',
+                    body: snapBin,
+                });
+            }
             if (url.pathname.startsWith('/trip/api/room/readonlytrip1/snapshots')) {
                 snapshotRequests++;
                 return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'need edit key' }) });
@@ -432,18 +439,13 @@ const openTrip = require('./lib/open.cjs');
         );
         await rp.locator('[role="dialog"] button[aria-label="關閉"]').click();
         await rp.waitForTimeout(300);
-        await rp.locator('.morecard', { hasText: '變更紀錄' }).click();
-        await rp.waitForTimeout(300);
-        const roLogOnly =
-            (await rp.locator('[role="dialog"] .history').count()) === 1 &&
-            (await rp.locator('[role="dialog"] button', { hasText: '雲端快照' }).count()) === 0 &&
-            (await rp.locator('[role="dialog"] .snapbtn').count()) === 0;
+        const roHistoryCardGone = (await rp.locator('.morecard', { hasText: '變更紀錄' }).count()) === 0;
         const roNoSnapshotRequest = snapshotRequests === 0;
 
         report(
-            'desktop: read-only link hides all mutations across TopBar, Timeline, Details, ShareSheet & HistorySheet',
-            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoSnapshotButton && roLogOnly && roNoSnapshotRequest,
-            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoSnapshotButton, roLogOnly, roNoSnapshotRequest }),
+            'desktop: read-only link hides all mutations and change history across TopBar, Timeline, Details, More & ShareSheet',
+            roTagVisible && roUndoGone && roAddBtnsGone && roNoDragIds && roNoCardActions && roDetailOpen && roDetailNoEdit && roTravelDetailNoEdit && roNoEditUrl && roHasViewUrl && roNoSnapshotButton && roHistoryCardGone && roNoSnapshotRequest,
+            JSON.stringify({ roTagVisible, roUndoGone, roAddBtnsGone, roNoDragIds, roNoCardActions, roDetailOpen, roDetailNoEdit, roTravelDetailNoEdit, roNoEditUrl, roHasViewUrl, roNoSnapshotButton, roHistoryCardGone, roNoSnapshotRequest }),
         );
         await roCtx.close();
 
@@ -455,6 +457,9 @@ const openTrip = require('./lib/open.cjs');
             const url = new URL(route.request().url());
             if (url.pathname === '/trip/api/room/readonlytrip1') {
                 return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
+            }
+            if (url.pathname === '/trip/api/room/readonlytrip1/state') {
+                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
             }
             if (url.pathname === '/trip/api/room/invalidtrip123') {
                 return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
