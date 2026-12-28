@@ -2,6 +2,7 @@
     import { editingBlocked, flushEditingOnUnload, isEditingInPlace } from "../../design/leaveEdit";
     import Desktop from "./Desktop.svelte";
     import Phone from "./Phone.svelte";
+    import StateCard from "./StateCard.svelte";
     import TripForm from "./TripForm.svelte";
     import TripHome from "./TripHome.svelte";
     import { Button } from "@toolbox/shared/ui";
@@ -154,30 +155,23 @@
         {/key}
     {:else if stateKind === "invalid-link" || stateKind === "denied"}
         <div class="statepage" class:phone>
-            <div class="statecard">
-                <h1>無法開啟這份旅程連結</h1>
-                <p>連結可能缺少金鑰、已被更改，或伺服器上沒有這份共用旅程。</p>
-                <div class="stateactions">
+            <StateCard title="無法開啟這份旅程連結" text="連結可能缺少金鑰、已被更改，或伺服器上沒有這份共用旅程。">
+                {#snippet actions()}
                     <Button variant="primary" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
-                </div>
-            </div>
+                {/snippet}
+            </StateCard>
         </div>
     {:else if stateKind === "waiting-sync"}
         {@const emptySynced = isStoreSynced()}
         <div class="statepage" class:phone>
-            <div class="statecard">
-                <h1>{emptySynced ? "這份共用旅程目前沒有內容" : "正在同步雲端旅程…"}</h1>
-                <p>
-                    {emptySynced
-                        ? "已連線到雲端房間，但建立者尚未上傳旅程資料。"
-                        : "正在從雲端房間載入最新旅程資料，請稍候。"}
-                </p>
-                {#if emptySynced || waitTimedOut}
-                    <div class="stateactions">
-                        <Button variant="soft" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
-                    </div>
-                {/if}
-            </div>
+            {#snippet back()}
+                <Button variant="soft" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
+            {/snippet}
+            <StateCard
+                title={emptySynced ? "這份共用旅程目前沒有內容" : "正在同步雲端旅程…"}
+                text={emptySynced ? "已連線到雲端房間，但建立者尚未上傳旅程資料。" : "正在從雲端房間載入最新旅程資料，請稍候。"}
+                actions={emptySynced || waitTimedOut ? back : undefined}
+            />
         </div>
     {/if}
 {/if}
@@ -207,31 +201,5 @@
         box-sizing: border-box;
         background: var(--bg);
         color: var(--ink);
-    }
-    .statecard {
-        width: 100%;
-        max-width: 420px;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: var(--space-6);
-        border-radius: var(--radius-l);
-        background: var(--panel);
-        box-shadow: var(--card-shadow);
-    }
-    .statecard h1 {
-        margin: 0;
-        font-size: var(--text-l);
-        font-weight: var(--bold);
-    }
-    .statecard p {
-        margin: 0;
-        font-size: var(--text-s);
-        line-height: var(--line-s);
-        color: var(--ink2);
-    }
-    .stateactions {
-        display: flex;
-        margin-top: var(--space-1);
     }
 </style>

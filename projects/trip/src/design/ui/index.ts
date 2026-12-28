@@ -12,6 +12,7 @@ export { reorder } from "./reorder";
 // 行程領域含 phone 變體（電腦／手機各自原生排版或互動，結構同源）
 export { default as TopBar } from "../../components/composite/TopBar.svelte";
 export { default as DateStrip } from "../../components/composite/DateStrip.svelte";
+export { default as DayHeading } from "../../components/composite/DayHeading.svelte";
 export { default as TimelineBlock } from "../../components/composite/TimelineBlock.svelte";
 export { default as ItemDetail } from "../../components/composite/ItemDetail.svelte";
 export { default as DelayDialog } from "../../components/composite/DelayDialog.svelte";
@@ -25,6 +26,7 @@ export { ModalDialog } from "@toolbox/shared/ui/desktop";
 export { default as ShareSheet } from "../../components/composite/ShareSheet.svelte";
 export { default as TripForm } from "../../components/composite/TripForm.svelte";
 export { default as TripHome } from "../../components/composite/TripHome.svelte";
+export { default as StateCard } from "../../components/composite/StateCard.svelte";
 export { default as HistorySheet } from "../../components/composite/HistorySheet.svelte";
 export { default as SplitPanel } from "../../components/composite/SplitPanel.svelte";
 export { default as DataSheet } from "../../components/composite/DataSheet.svelte";

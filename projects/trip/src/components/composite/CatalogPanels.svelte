@@ -4,12 +4,14 @@
     // 會打開別的面板的參數傳空函式，會連伺服器的參數回傳假資料。
     import * as Y from "yjs";
     import Spec from "@toolbox/shared/Spec.svelte";
+    import { Button } from "@toolbox/shared/ui";
     import TripForm from "./TripForm.svelte";
     import TripHome from "./TripHome.svelte";
     import ShareSheet from "./ShareSheet.svelte";
     import HistorySheet from "./HistorySheet.svelte";
     import DataSheet from "./DataSheet.svelte";
     import SplitPanel from "./SplitPanel.svelte";
+    import StateCard from "./StateCard.svelte";
     import StayEditor from "./StayEditor.svelte";
     import StaySheet from "./StaySheet.svelte";
     import { sampleTrip } from "../../lib/sample";
@@ -202,6 +204,25 @@
 
     {@render both("TripHome", "旅攜歸的首頁", "這台裝置上的旅程，最近打開的在最前面。全部移除後顯示建立旅程的按鈕。")}
     {@render both("TripForm", "建立旅程", "從首頁的「新旅程」打開。建立後會加到上面的首頁（只改這個頁面的清單）。")}
+
+    <section class="card wide" data-comp="StateCard">
+        <h3 class="catalog-h3">狀態卡 StateCard</h3>
+        <p class="catalog-file"><code>projects/trip/src/components/composite/StateCard.svelte</code></p>
+        <p class="catalog-p">共用連結的旅程還不能顯示時，放在頁面中間。電腦和手機一樣，這裡的按鈕不會跳轉。</p>
+        <div class="grid two">
+            <Spec name="StateCard" wide>
+                <div class="framebg statebox"><StateCard title="正在同步雲端旅程…" text="正在從雲端房間載入最新旅程資料，請稍候。" /></div>
+            </Spec>
+            <Spec name="StateCard" variant="actions" wide>
+                <div class="framebg statebox">
+                    <StateCard title="無法開啟這份旅程連結" text="連結可能缺少金鑰、已被更改，或伺服器上沒有這份共用旅程。">
+                        {#snippet actions()}<Button variant="primary" label="回到旅程清單" onclick={noop} />{/snippet}
+                    </StateCard>
+                </div>
+            </Spec>
+        </div>
+    </section>
+
     {@render both("StaySheet", "住宿管理", "列出全部的住宿，並提醒沒有住宿的夜晚和重疊的日期。可以新增、編輯和刪除（只改這個頁面的範例行程）。")}
     {@render both("StayEditor", "飯店編輯表單", "新增和編輯飯店共用：名稱（可以搜尋地點）、入住和退房、寄放行李、資訊與備註。這裡的按鈕不會儲存。")}
     {@render both("ShareSheet", "共用與同步", "區分編輯、唯讀與行事曆連結。按「開始共用」只會切換成已共用的樣子，不建立雲端房間。")}
@@ -227,6 +248,11 @@
         border-radius: var(--radius-l);
         background: var(--panel);
         box-shadow: var(--card-shadow);
+    }
+    /* 和 App 一樣用 flex 置中，卡片才會跟著縮小 */
+    .statebox {
+        display: flex;
+        justify-content: center;
     }
     .panelphone {
         overflow-y: auto;

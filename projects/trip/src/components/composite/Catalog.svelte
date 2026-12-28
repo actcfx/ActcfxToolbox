@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import {
-        AddMenuButton, Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
+        AddMenuButton, Button, ChoiceChip, DateStrip, DayHeading, DelayDialog, ItemDetail, ItemEditor, MapView, Segmented, TimelineBlock,
         TimelineRow, TopBar, TravelDetail, TravelEditor, TripCard,
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
@@ -13,7 +13,7 @@
     import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
     import type { Day } from "../../design/types";
     import { toggleTheme } from "@toolbox/shared/theme";
-    import { buildDay, detailOf, detailRows, pinsOf, poolRow, poolRows, type Row } from "../../design/timeline";
+    import { buildDay, detailOf, detailRows, pinsOf, poolRow, poolRows, statsOf, type Row } from "../../design/timeline";
     import { popSlide, reflow, slideIn, slideOut } from "../../design/ui/motion";
     import { deleteWithMerge } from "../../design/ui/motion";
     import { reorder, type Slot } from "../../design/ui/reorder";
@@ -22,6 +22,7 @@
     let nav = $state("trip");
     let dayOn = $state(0);
     let overviewOn = $state(false);
+    let headMode = $state<"list" | "map">("list");
     let demoDir = $state(1);
     let slideFrom = $state(0);
     let late = $state<Record<string, boolean>>({});
@@ -314,6 +315,38 @@
                                 </div>
                             {/key}
                         </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card" data-comp="DayHeading">
+            <h3 class="catalog-h3">日期標題 DayHeading</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DayHeading.svelte</code></p>
+            <p class="catalog-p">左邊是標題和摘要（<code class="catalog-code">MetaLine</code>），右邊放這一頁的操作。總覽不傳 <code class="catalog-code">n</code></p>
+            <div class="grid two">
+                <Spec name="DayHeading" wide>
+                    <h4 class="catalog-h4">電腦版：單日</h4>
+                    <div class="panel">
+                        <DayHeading n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
+                            <AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} />
+                        </DayHeading>
+                    </div>
+                </Spec>
+                <Spec name="DayHeading" note="沒有 n" wide>
+                    <h4 class="catalog-h4">電腦版：總覽</h4>
+                    <div class="panel">
+                        <DayHeading label="總覽" items={[{ icon: ic.cal, text: trip.range, label: "日期" }, { icon: ic.list, text: String(days.reduce((sum, d) => sum + d.items.length, 0)), label: "行程數" }]}>
+                            <Segmented width="160px" options={[{ label: "行程", on: headMode === "list", pick: () => (headMode = "list") }, { label: "地圖", on: headMode === "map", pick: () => (headMode = "map") }]} />
+                        </DayHeading>
+                    </div>
+                </Spec>
+                <Spec name="DayHeading" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
+                    <div class="phone frame short headphone">
+                        <DayHeading phone n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
+                            <AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} />
+                        </DayHeading>
                     </div>
                 </Spec>
             </div>
@@ -813,6 +846,11 @@
     }
     .detail {
         max-width: 480px;
+    }
+    /* 手機頁面左右的留白 */
+    .headphone {
+        box-sizing: border-box;
+        padding-inline: var(--space-4);
     }
     /* 日期列水平換頁預覽區 */
     .pop-stage {
