@@ -172,14 +172,14 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(rawItem(0, "in1")).not.toHaveProperty("queue");
     });
 
-    it("編輯時換成另一個地點：沒有填的排隊和提前到用新地點的預設值，清空的才是 0", () => {
+    it("編輯時換成另一個地點：沒有填的等候時間用新地點的預設值，清空的才是 0", () => {
         const spot = (name: string, more = {}) => ({ name, place: { googlePlaceId: `g-${name}`, name }, ...more });
-        order.createPoolPlace(result(spot("人氣餐廳", { queue: 30, lead: 20 })));
-        order.createPoolPlace(result(spot("人氣咖啡", { queue: 15, lead: 5 })));
+        order.createPoolPlace(result(spot("人氣餐廳", { queue: 30 })));
+        order.createPoolPlace(result(spot("人氣咖啡", { queue: 15 })));
         const shown = (id: string) => [order.draftForItem(0, id)!.queue, order.draftForItem(0, id)!.lead];
         const id = order.createItem(result({ name: "手動輸入" }));
         order.updateItem(0, id, result(spot("人氣餐廳")));
-        expect(shown(id)).toEqual(["30", "20"]);
+        expect(shown(id)).toEqual(["30", ""]);
         // 原本有數字，換地點後清空
         order.updateItem(0, id, result(spot("人氣咖啡")));
         expect(shown(id)).toEqual(["", ""]);
@@ -203,15 +203,16 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(rawItem(0, id)).not.toHaveProperty("title");
     });
 
-    it("清空排隊和提前到之後是 0，不會變回地點的預設值", () => {
-        const pool = order.createPoolPlace(result({ name: "人氣餐廳", place: { googlePlaceId: "g-food", name: "人氣餐廳" }, queue: 30, lead: 20 }));
+    it("清空等候時間之後是 0，不會變回地點的預設值", () => {
+        const pool = order.createPoolPlace(result({ name: "人氣餐廳", place: { googlePlaceId: "g-food", name: "人氣餐廳" }, queue: 30 }));
         const id = order.addPlace(0, pool, 0)!;
-        expect(order.draftForItem(0, id)).toMatchObject({ queue: "30", lead: "20" });
+        expect(order.draftForItem(0, id)).toMatchObject({ queue: "30", lead: "" });
         order.updateItem(0, id, result({ name: "人氣餐廳" }));
         expect(order.draftForItem(0, id)).toMatchObject({ queue: "", lead: "" });
         expect(rawItem(0, id)).toMatchObject({ queue: 0, leadTime: 0 });
         order.updatePoolPlace(pool, result({ name: "人氣餐廳" }));
         expect(order.draftForPoolEdit(pool)).toMatchObject({ queue: "", lead: "" });
+        expect(poolEntry(pool)).toMatchObject({ queue: 0, leadTime: 0 });
     });
 
     it("複製班機時保留起飛和降落的時間，延誤不複製", () => {
@@ -350,9 +351,9 @@ describe("行程狀態：景點池", () => {
         expect(poolIds()[0]).toBe("淺草寺");
     });
 
-    it("放回景點池再排入行程，資訊、注意事項和提前到的時間都還在", () => {
+    it("放回景點池再排入行程，資訊、注意事項和等候時間都還在", () => {
         const parts = {
-            lead: 25,
+            queue: 25,
             info: [{ k: "門票", v: "500 円" }],
             notes: [{ kind: "food" as const, text: "先吃早餐" }, { kind: "remind" as const, text: "帶零錢" }],
         };
@@ -362,9 +363,9 @@ describe("行程狀態：景點池", () => {
         const typed = order.createItem(result({ name: "手動輸入的地點", ...parts }));
         for (const id of [placed, typed]) {
             const before = plain();
-            const kept = { leadTime: 25, info: rawItem(0, id)!.info, tips: rawItem(0, id)!.tips };
+            const kept = { queue: 25, leadTime: 0, info: rawItem(0, id)!.info, tips: rawItem(0, id)!.tips };
             const pool = order.toPool(0, id, 0)!;
-            expect(order.draftForPoolEdit(pool)).toMatchObject({ lead: "25", info: parts.info, notes: parts.notes });
+            expect(order.draftForPoolEdit(pool)).toMatchObject({ queue: "25", lead: "", info: parts.info, notes: parts.notes });
             const back = order.movePoolToDay(0, pool, 0)!;
             expect(rawItem(0, back)).toMatchObject(kept);
             order.undo();

@@ -1,8 +1,9 @@
-// 一天的時間推算：固定時間、彈性項目、交通、提前抵達、排隊、營業時間、提早結束的加碼選項。
+// 一天的時間推算：固定時間、彈性項目、交通、等候、提前到機場、營業時間、提早結束的加碼選項。
 // 所有時間都是「這天的當地時間，從 00:00 起算的分鐘數」，可以超過 1440（過午夜）。
 import type { Day, Item, Place, TravelMode, TripDoc } from "./schema";
 import { DAY_MIN, convertWallTime, parseOpenHours, parseTime } from "./time";
 import { morningStay } from "./stays";
+import { beforeMinutes } from "./wait";
 
 export type ConflictKind = "late" | "window" | "closed" | "order";
 export interface Conflict {
@@ -26,7 +27,7 @@ export interface Slot {
     depart: number;
     /** 抵達時間 */
     arrive: number;
-    /** 活動開始（排隊之後；固定項目就是 start），包括延誤 */
+    /** 活動開始（等候之後；固定項目就是 start），包括延誤 */
     begin: number;
     end: number;
     /** 固定項目前的空檔（上一項結束到該出發之間），負數表示來不及 */
@@ -66,17 +67,20 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
     const dayStart = parseTime(day.startTime) ?? parseTime(doc.trip.dayStart) ?? 9 * 60;
     const stay = morningStay(doc, day.date);
     const startPlace = (day.startPlace ? places.get(day.startPlace) : undefined) ?? (stay ? places.get(stay.place) : undefined);
+    const itemsById = new Map(doc.days.flatMap((d) => d.items).map((it) => [it.id, it]));
     let cursor = dayStart;
     let prevPlace = startPlace;
     const slots: Slot[] = [];
 
     day.items.forEach((item, index) => {
         const place = item.place ? places.get(item.place) : undefined;
+        const origin = item.origin ? itemsById.get(item.origin) : undefined;
         const label = itemLabel(item, place);
         const fromId = item.travel?.from;
         const from = fromId ? places.get(fromId) : prevPlace;
-        const leadTime = item.leadTime ?? place?.leadTime ?? 0;
-        const queue = item.queue ?? place?.queue ?? 0;
+        const wait = beforeMinutes(item, origin, place);
+        const leadTime = item.flight === "depart" ? wait : 0;
+        const queue = item.flight || item.kind ? 0 : wait;
         const duration = item.duration ?? place?.duration ?? (item.kind ? STAY_ITEM_DURATION : DEFAULT_DURATION);
         const travel = item.travel?.minutes ?? 0;
         const conflicts: Conflict[] = [];
@@ -97,7 +101,7 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
         let depart: number, arrive: number, begin: number, gap = 0;
         if (fixed) {
             // 這天第一個項目就是固定時間時，出門時間配合它，不算空檔
-            const target = start - leadTime;
+            const target = start - wait;
             depart = target - travel;
             if (slots.every((s) => s.skipped)) cursor = depart;
             gap = depart - cursor;
@@ -115,7 +119,7 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
                 const next = hours.find(([, b]) => ready < b);
                 if (next) ready = Math.max(ready, next[0]);
             }
-            begin = ready + queue + delay;
+            begin = ready + wait + delay;
         }
 
         let end = begin + duration;

@@ -143,7 +143,7 @@
             ["只有開始時間", { ...sensoji, end: "", meta: [], tags: [], name: "離開 晴空塔", time: "19:30" }],
             ["有結束時間", find((r) => r.id === "in1")],
             ["預約", { ...find((r) => r.id === "lunch" && r.kind === "plain")!, missed: false, tight: false, missBy: undefined, warn: undefined, onWarn: undefined }],
-            ["附屬行程（前）", find((r) => r.name === "排隊等候")],
+            ["附屬行程（前）", find((r) => r.name.startsWith("等候 "))],
             ["附屬行程（後）", find((r) => r.name.startsWith("入關"))],
             ["彈性時間", find((r) => !!r.gap)],
             ["飯店", find((r) => r.id === "hotel-pm")],

@@ -487,8 +487,8 @@
             hold: start && booked && isRegular ? (posInt(hold) ?? 10) : undefined,
             end: isPool ? "" : effEnd,
             duration: !isPool && end ? undefined : posInt(duration),
-            queue: posInt(queue),
-            lead: posInt(lead),
+            queue: isFlight ? undefined : posInt(queue),
+            lead: isFlight ? posInt(lead) : undefined,
             clearName: isFlight ? clearName.trim() : undefined,
             clearMin: isFlight ? posInt(clearMin) : undefined,
             category,
@@ -667,15 +667,9 @@
         </section>
 
         <section>
-            <div class="row2">
-                <div class="col">
-                    <span class="lbl">排隊時間</span>
-                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="排隊時間" />
-                </div>
-                <div class="col">
-                    <span class="lbl">提前抵達</span>
-                    <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
-                </div>
+            <div class="col">
+                <span class="lbl">等候時間</span>
+                <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="等候時間" />
             </div>
         </section>
 
@@ -741,18 +735,14 @@
         </section>
     {:else if isPool}
         <section>
-            <div class="row3">
+            <div class="row2">
                 <div class="col">
                     <span class="lbl">停留時間</span>
                     <TextField {phone} bind:value={duration} type="number" min={0} unit="分" align="right" placeholder="0" label="停留時間" />
                 </div>
                 <div class="col">
-                    <span class="lbl">排隊時間</span>
-                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="排隊時間" />
-                </div>
-                <div class="col">
-                    <span class="lbl">提前抵達</span>
-                    <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
+                    <span class="lbl">等候時間</span>
+                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="等候時間" />
                 </div>
             </div>
             <div class="row2">

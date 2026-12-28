@@ -49,7 +49,8 @@ describe("docAdapter", () => {
         expect(d2.items.map((x) => x.id)).toEqual(["ueno", "ameyoko", "lunch"]);
         expect(d2.items[0].warn).toBe("+30");
         expect(d2.items[2].fixed).toBe(true);
-        expect(d2.items[2].leadMin).toBe(10);
+        expect(d2.items[2].queueMin).toBe(10);
+        expect(d2.items[2].leadMin).toBeUndefined();
 
         expect([d3.count, d3.depart, d3.backTime]).toEqual([1, "11:15", "16:35"]);
         expect(d3.items[0].pinned).toBe(true);
@@ -270,7 +271,7 @@ describe("docAdapter", () => {
             priority: "must",
             duration: 90,
             queue: 15,
-            leadTime: 10,
+            leadTime: 0,
             info: [{ k: "地址", v: "東京都新宿區內藤町 11" }],
             tips: [{ kind: "reminder", text: "早上去" }],
         });

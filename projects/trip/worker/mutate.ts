@@ -763,6 +763,13 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                         else warnings.push(forceWarning(cur, loc.date, loc.item, "修改時間或狀態："));
                     }
                     const isFlight = Boolean(loc.item.flight || patch.flight);
+                    if (!isFlight && !isStayAutoItem(loc.item)) {
+                        if (typeof patch.queue === "number" && patch.leadTime === undefined) {
+                            patch.leadTime = 0;
+                        } else if (patch.queue === null && patch.leadTime === undefined && loc.item.leadTime !== undefined) {
+                            patch.leadTime = null;
+                        }
+                    }
                     if (!isFlight && !isStayAutoItem(loc.item) && (patch.category !== undefined || patch.priority !== undefined)) {
                         const targetPlaceId =
                             patch.place === null ? undefined : typeof patch.place === "string" ? patch.place : loc.item.place;
@@ -801,6 +808,11 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     const patch: Record<string, unknown> = { ...(entry.patch as Record<string, unknown>) };
                     if (typeof patch.place === "string" && !cur.places.some((p) => p.id === patch.place)) {
                         throw new MutateError(400, "not_found", `找不到地點：${patch.place}`);
+                    }
+                    if (typeof patch.queue === "number" && patch.leadTime === undefined) {
+                        patch.leadTime = 0;
+                    } else if (patch.queue === null && patch.leadTime === undefined && poolEntry.leadTime !== undefined) {
+                        patch.leadTime = null;
                     }
                     if (patch.category !== undefined || patch.priority !== undefined) {
                         const targetPlaceId =
@@ -912,8 +924,8 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                                     ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
                                     ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
                                     ...(it.duration !== undefined ? { duration: it.duration } : {}),
-                                    ...(it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
-                                    ...(it.queue !== undefined ? { queue: it.queue } : {}),
+                                    ...(!it.flight && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
+                                    ...(!it.flight && it.queue !== undefined ? { queue: it.queue } : {}),
                                     ...(it.info ? { info: it.info } : {}),
                                     ...(it.tips ? { tips: it.tips } : {}),
                                     ...(it.notes ? { notes: it.notes } : {}),
