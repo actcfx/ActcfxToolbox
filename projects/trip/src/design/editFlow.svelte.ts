@@ -2,7 +2,7 @@
 import { untrack } from "svelte";
 import { tripIdOf } from "../lib/trips";
 import { ZH_TO_TRAVEL_MODE } from "./docAdapter";
-import { editsInPlace, ItemForm } from "./itemForm.svelte";
+import { editsInPlace, isFormResultApplied, ItemForm, mergeFormResult } from "./itemForm.svelte";
 import type { ItemEditorResult } from "./itemPatch";
 import { registerEditing } from "./leaveEdit";
 import {
@@ -38,17 +38,21 @@ import type { StayEditorResult } from "./stayPatch";
 import type { TravelEditorResult, TravelMode } from "./travelPatch";
 
 export type EditTarget =
-    | { kind: "create"; di: number }
+    | { kind: "create"; di: number; form: ItemForm }
     | { kind: "flight-create"; di: number }
     | { kind: "stay-create"; di: number }
-    // form：一般行程在詳細頁原地編輯，正在編輯的內容放在這裡；飯店、班機、入住和退房用自己的表單，沒有 form
+    // form：一般行程、新增行程與景點池使用 ItemForm + ItemDetail；飯店、班機、入住和退房用自己的表單，沒有 form
     | { kind: "item"; di: number; id: string; returnDetail: boolean; form: ItemForm | null }
     // 從資訊直接編輯一個子行程或備案；index 是 null 時是新增
     | { kind: "part"; di: number; id: string; part: PartKind; index: number | null }
     | { kind: "travel"; di: number; id: string; returnDetail: boolean }
-    | { kind: "pool-create" }
-    | { kind: "pool-edit"; id: string }
+    | { kind: "pool-create"; form: ItemForm }
+    | { kind: "pool-edit"; id: string; form: ItemForm }
     | null;
+
+type FormEditTarget = Extract<EditTarget, { kind: "item" | "create" | "pool-create" | "pool-edit" }>;
+const isFormTarget = (t: EditTarget): t is FormEditTarget =>
+    t?.kind === "item" || t?.kind === "create" || t?.kind === "pool-create" || t?.kind === "pool-edit";
 
 /** 元件自己的面板狀態：用 getter 和 setter 連到元件的 $state */
 export interface EditPanel {
@@ -72,6 +76,7 @@ const PENDING_EDIT_PREFIX = "trip:pending-edit:";
 
 interface PendingEditStash {
     tripKey: string;
+    kind?: "item" | "pool-edit";
     id: string;
     before: ItemEditorResult;
     res: ItemEditorResult;
@@ -139,35 +144,64 @@ export function createEditFlow(panel: EditPanel) {
         }
     });
 
-    const formOf = () => (target?.kind === "item" ? target.form : null);
+    const formOf = () => (isFormTarget(target) ? target.form : null);
 
-    /** 把原地編輯的內容寫進資料：只寫入改過的欄位，是一個復原步驟。回傳行程現在是哪一天 */
+    /** 把原地編輯的內容寫進資料：既有項目只寫入改過的欄位，是一個復原步驟。回傳行程現在是哪一天 */
     function persist(): number {
+        const cur = target;
         const form = formOf();
-        if (target?.kind !== "item" || !form) return -1;
-        const { id } = target;
-        // 其他裝置可能已經把它移到別天，或刪除了
-        const di = shownDays().findIndex((d) => d.items.some((x) => x.id === id));
-        const now = di < 0 ? null : draftForItem(di, id);
-        if (!now || !form.dirty) return di;
-        const base = new ItemForm(now).result();
-        const res = form.changes(base);
-        updateItem(di, id, res, base);
-        return res.dayIndex;
+        if (!cur || !form) return -1;
+        if (cur.kind === "item") {
+            const { id } = cur;
+            // 其他裝置可能已經把它移到別天，或刪除了
+            const di = shownDays().findIndex((d) => d.items.some((x) => x.id === id));
+            const now = di < 0 ? null : draftForItem(di, id);
+            if (!now || !form.dirty) return di;
+            const base = new ItemForm(now).result();
+            const res = form.changes(base);
+            updateItem(di, id, res, base);
+            return res.dayIndex;
+        }
+        if (cur.kind === "create") {
+            if (!form.dirty || !form.valid) return -1;
+            const res = form.result();
+            createItem(res);
+            return res.dayIndex;
+        }
+        if (cur.kind === "pool-create") {
+            if (!form.dirty || !form.valid) return -1;
+            createPoolPlace(form.result());
+            return -1;
+        }
+        if (cur.kind === "pool-edit") {
+            const now = draftForPoolEdit(cur.id);
+            if (!now || !form.dirty || !form.valid) return -1;
+            const base = new ItemForm(now).result();
+            const res = form.changes(base);
+            updatePoolPlace(cur.id, res);
+            return -1;
+        }
+        return -1;
     }
 
-    /** 分頁進入背景時暫存合法草稿，避免系統回收分頁遺失尚未儲存的內容（不先寫入 Yjs） */
+    /** 分頁進入背景時暫存合法草稿，避免系統回收分頁遺失尚未儲存的內容（不先寫入 Yjs）；不暫存新增表單避免重開重複建立 */
     function stashDraft(): void {
+        const cur = target;
         const form = formOf();
         const key = pendingEditKey();
-        if (target?.kind !== "item" || !form || !key) return;
+        if (!cur || !form || !key) return;
+        if (cur.kind !== "item" && cur.kind !== "pool-edit") {
+            clearStash(key);
+            return;
+        }
         if (!form.dirty || !form.valid) {
             clearStash(key);
             return;
         }
         const payload: PendingEditStash = {
             tripKey: key.slice(PENDING_EDIT_PREFIX.length),
-            id: target.id,
+            kind: cur.kind,
+            id: cur.id,
             before: form.beforeSnapshot(),
             res: form.result(),
         };
@@ -178,7 +212,7 @@ export function createEditFlow(panel: EditPanel) {
         }
     }
 
-    /** 重新開啟畫面時，若有前次背景暫存且行程仍存在且可編輯，套用並清除暫存 */
+    /** 重新開啟畫面時，若有前次背景暫存且項目仍存在且可編輯，套用並清除暫存 */
     function restoreStash(): void {
         const key = pendingEditKey();
         if (!key || isReadOnly()) return;
@@ -198,9 +232,31 @@ export function createEditFlow(panel: EditPanel) {
         }
         if (!parsed?.id || !parsed.before || !parsed.res) return;
         if (parsed.tripKey && parsed.tripKey !== key.slice(PENDING_EDIT_PREFIX.length)) return;
+        if (parsed.kind === "pool-edit") {
+            const curDraft = draftForPoolEdit(parsed.id);
+            if (!curDraft) return;
+            const curRes = new ItemForm(curDraft).result();
+            if (isFormResultApplied(parsed.before, parsed.res, curRes)) return;
+            updatePoolPlace(parsed.id, mergeFormResult(parsed.before, parsed.res, curRes));
+            return;
+        }
         const di = shownDays().findIndex((d) => d.items.some((x) => x.id === parsed!.id));
         if (di < 0) return;
+        const curDraft = draftForItem(di, parsed.id);
+        if (!curDraft) return;
+        const curRes = new ItemForm(curDraft).result();
+        if (isFormResultApplied(parsed.before, parsed.res, curRes)) return;
         updateItem(di, parsed.id, parsed.res, parsed.before);
+    }
+
+    /** 重新整理或關閉分頁前：先寫入 localStorage 暫存，再寫入 Yjs（不清暫存，若 IndexedDB 寫入遭中斷可由 restoreStash 冪等復原） */
+    function flushOnUnload(): void {
+        const cur = target;
+        const form = formOf();
+        if (!cur || !form || !form.dirty || !form.valid) return;
+        stashDraft();
+        persist();
+        target = null;
     }
 
     function finishLeave(cur: EditTarget, form: ItemForm | null): boolean {
@@ -209,26 +265,38 @@ export function createEditFlow(panel: EditPanel) {
             form.attention++;
             return false;
         }
+        if (!form?.dirty) {
+            clearStash();
+            target = null;
+            return true;
+        }
         persist();
         clearStash();
         target = null;
         return true;
     }
 
-    function finishSaveForm(cur: Extract<EditTarget, { kind: "item" }>, form: ItemForm): void {
+    function finishSaveForm(cur: FormEditTarget, form: ItemForm): void {
         if (target !== cur || formOf() !== form) return;
         if (!form.valid) return void form.attention++;
         if (!form.dirty) {
             clearStash();
             target = null;
-            if (!cur.returnDetail) panel.item = "";
+            if (cur.kind === "item" && !cur.returnDetail) panel.item = "";
             return;
         }
         const di = persist();
         clearStash();
         target = null;
-        if (di >= 0) panel.day = di;
-        panel.item = cur.returnDetail && di >= 0 ? cur.id : "";
+        if (cur.kind === "create") {
+            if (di >= 0) panel.day = di;
+            panel.item = "";
+            return;
+        }
+        if (cur.kind === "item") {
+            if (di >= 0) panel.day = di;
+            panel.item = cur.returnDetail && di >= 0 ? cur.id : "";
+        }
     }
 
     /** 離開編輯：有修改就先儲存；內容有錯時留在編輯並標出欄位，回傳 false */
@@ -244,13 +312,12 @@ export function createEditFlow(panel: EditPanel) {
         return form.waitPendingLookup().then(() => finishLeave(cur, form));
     }
 
-    /** 檢查正在原地編輯的行程是否被其他裝置刪除或權限改為唯讀（由元件 $effect 呼叫） */
+    /** 檢查正在編輯的項目是否被其他裝置刪除或權限改為唯讀（由元件 $effect 呼叫） */
     function checkActive(): void {
         const cur = target;
-        const form = cur?.kind === "item" ? cur.form : null;
-        if (!cur || cur.kind !== "item" || !form) return;
+        const form = formOf();
+        if (!isFormTarget(cur) || !form) return;
         const ro = isReadOnly();
-        const exists = shownDays().some((d) => d.items.some((x) => x.id === cur.id));
         if (ro) {
             untrack(() => {
                 clearStash();
@@ -259,21 +326,34 @@ export function createEditFlow(panel: EditPanel) {
             });
             return;
         }
-        if (!exists) {
-            untrack(() => {
-                const name = form.name.trim() || "行程";
-                clearStash();
-                target = null;
-                if (panel.item === cur.id) panel.item = "";
-                panel.onNotice?.(`「${name}」已被其他裝置刪除`);
-            });
+        if (cur.kind === "item") {
+            const exists = shownDays().some((d) => d.items.some((x) => x.id === cur.id));
+            if (!exists) {
+                untrack(() => {
+                    const name = form.name.trim() || "行程";
+                    clearStash();
+                    target = null;
+                    if (panel.item === cur.id) panel.item = "";
+                    panel.onNotice?.(`「${name}」已被其他裝置刪除`);
+                });
+            }
+        } else if (cur.kind === "pool-edit") {
+            const exists = shownPlaces().some((p) => p.id === cur.id);
+            if (!exists) {
+                untrack(() => {
+                    const name = form.name.trim() || "地點";
+                    clearStash();
+                    target = null;
+                    panel.onNotice?.(`「${name}」已被其他裝置刪除`);
+                });
+            }
         }
     }
 
     /** 畫面打開時登記，收起時（例如換成另一種版面）先儲存 */
     function connect(): () => void {
         restoreStash();
-        const off = registerEditing({ leave, blocked: () => !!formOf()?.dirty && !formOf()?.valid, active: () => !!formOf() });
+        const off = registerEditing({ leave, blocked: () => !!formOf()?.dirty && !formOf()?.valid, active: () => !!formOf(), flushOnUnload });
         const onVis = () => {
             if (document.visibilityState === "hidden") stashDraft();
         };
@@ -292,21 +372,13 @@ export function createEditFlow(panel: EditPanel) {
         };
     }
 
-    function openNew(kind: "create" | "flight-create" | "stay-create", di: number): void {
+    function openNew(kind: "flight-create" | "stay-create", di: number): void {
         if (isReadOnly() || !leave()) return;
         panel.beforeOpen();
         panel.day = di;
         panel.item = "";
         panel.travel = null;
         target = { kind, di };
-    }
-
-    function openPool(next: EditTarget): void {
-        if (isReadOnly() || !leave()) return;
-        panel.beforeOpen();
-        panel.item = "";
-        panel.travel = null;
-        target = next;
     }
 
     /** 執行交通的修改並關閉表單；從資訊打開的，就回到資訊 */
@@ -334,13 +406,14 @@ export function createEditFlow(panel: EditPanel) {
         get key() {
             return key;
         },
-        /** 正在詳細頁原地編輯的內容 */
+        /** 正在詳細頁或獨立表單編輯的內容 */
         get form() {
-            return target?.kind === "item" ? target.form : null;
+            return formOf();
         },
 
         leave,
         leaveAsync,
+        flushOnUnload,
         connect,
         checkActive,
         /** 直接關閉，不儲存：行程被匯入或還原的內容取代時使用 */
@@ -355,8 +428,22 @@ export function createEditFlow(panel: EditPanel) {
                 target = null;
             }
         },
+        /** 景點池項目被本機刪除時，關閉正在編輯它的表單，避免誤觸其他裝置刪除通知 */
+        closePoolFor(id: string): void {
+            if (target?.kind === "pool-edit" && target.id === id) {
+                clearStash();
+                target = null;
+            }
+        },
 
-        openCreate: (di: number) => openNew("create", di),
+        openCreate(di: number): void {
+            if (isReadOnly() || !leave()) return;
+            panel.beforeOpen();
+            panel.day = di;
+            panel.item = "";
+            panel.travel = null;
+            target = { kind: "create", di, form: new ItemForm(draftForCreate(di)) };
+        },
         openFlightCreate: (di: number) => openNew("flight-create", di),
         openStayCreate: (di: number) => openNew("stay-create", di),
         openEdit(di: number, id: string, returnDetail: boolean): void {
@@ -386,8 +473,22 @@ export function createEditFlow(panel: EditPanel) {
             panel.travel = { di, id };
             target = { kind: "travel", di, id, returnDetail };
         },
-        openPoolCreate: () => openPool({ kind: "pool-create" }),
-        openPoolEdit: (id: string) => openPool({ kind: "pool-edit", id }),
+        openPoolCreate(): void {
+            if (isReadOnly() || !leave()) return;
+            panel.beforeOpen();
+            panel.item = "";
+            panel.travel = null;
+            target = { kind: "pool-create", form: new ItemForm(draftForPoolCreate()) };
+        },
+        openPoolEdit(id: string): void {
+            if (isReadOnly() || !leave()) return;
+            const d = draftForPoolEdit(id);
+            if (!d) return;
+            panel.beforeOpen();
+            panel.item = "";
+            panel.travel = null;
+            target = { kind: "pool-edit", id, form: new ItemForm(d) };
+        },
 
         saveEdit(res: ItemEditorResult): void {
             if (!target || target.kind === "travel" || target.kind === "stay-create") return;
@@ -422,11 +523,11 @@ export function createEditFlow(panel: EditPanel) {
             }
             panel.item = returnDetail ? id : "";
         },
-        /** 儲存原地編輯的內容：全部的修改是一個復原步驟；沒有修改時不儲存 */
+        /** 儲存表單編輯的內容：全部的修改是一個復原步驟；沒有修改時不儲存 */
         saveForm(): void | Promise<void> {
             const cur = target;
             const form = formOf();
-            if (cur?.kind !== "item" || !form) return;
+            if (!isFormTarget(cur) || !form) return;
             if (!form.hasPendingLookup()) {
                 finishSaveForm(cur, form);
                 return;

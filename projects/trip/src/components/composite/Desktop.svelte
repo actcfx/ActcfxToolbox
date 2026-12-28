@@ -323,8 +323,18 @@
     const stayDraft = $derived(edit.stayDraft);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
-    // 正在編輯的內容有錯時不能拖曳，因為拖曳之前要先儲存
-    const editBlocked = $derived(!!edit.form && !edit.form.valid);
+    // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
+    const editBlocked = $derived(!!edit.form?.dirty && !edit.form.valid);
+    const standaloneForm = $derived(edit.form && editing?.kind !== "item" ? edit.form : null);
+    const standaloneTitle = $derived(
+        editing?.kind === "create"
+            ? "新增行程"
+            : editing?.kind === "pool-create"
+              ? "新增地點"
+              : editing?.kind === "pool-edit"
+                ? "編輯地點"
+                : "",
+    );
     function leaveThen(fn: () => void) {
         if (!edit.form?.hasPendingLookup()) {
             if (edit.leave()) fn();
@@ -634,7 +644,10 @@
                                         row={p.row}
                                         oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
                                         onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
-                                        ondelete={ro ? undefined : () => removePlace(p.row!.id)}
+                                        ondelete={ro ? undefined : () => {
+                                            edit.closePoolFor(p.row!.id);
+                                            removePlace(p.row!.id);
+                                        }}
                                     />
                                 {/if}
                             </div>
@@ -719,6 +732,23 @@
                                             />
                                         {/key}
                                     </div>
+                                {:else if standaloneForm}
+                                    <div class="formbar">
+                                        <h2>{standaloneTitle}</h2>
+                                        <DetailTools form={standaloneForm} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                                    </div>
+                                    <div class="detailscroll inset-scroll" use:scrollHide>
+                                        {#key editKey}
+                                            <ItemDetail
+                                                form={standaloneForm}
+                                                days={days.map((d) => ({ n: d.n, label: d.label }))}
+                                                onsave={() => void edit.saveForm()}
+                                                ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
+                                                onPlaceSearch={ro ? undefined : searchPlaces}
+                                                onPlaceResolve={ro ? undefined : resolvePlace}
+                                            />
+                                        {/key}
+                                    </div>
                                 {:else if editDraft && !edit.form}
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
@@ -787,7 +817,7 @@
                                         onAddStay={() => openStayCreate(safeDay)}
                                     />
                                 {/if}
-                                <Segmented width="160px" options={[{ label: "行程", on: ovMode === "list", pick: () => (ovMode = "list") }, { label: "地圖", on: ovMode === "map", pick: () => (ovMode = "map") }]} />
+                                <Segmented width="160px" options={[{ label: "行程", on: ovMode === "list", pick: () => (ovMode = "list") }, { label: "地圖", on: ovMode === "map", pick: () => leaveThen(() => (ovMode = "map")) }]} />
                             </div>
                         </div>
                         {#if ovMode === "list"}
@@ -1012,7 +1042,7 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
@@ -1030,6 +1060,23 @@
                         oncancel={cancelEdit}
                         onPlaceSearch={searchPlaces}
                         onPlaceResolve={resolvePlace}
+                    />
+                {/key}
+            </div>
+        {:else if standaloneForm}
+            <div class="formbar">
+                <h2>{standaloneTitle}</h2>
+                <DetailTools form={standaloneForm} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+            </div>
+            <div class="detailscroll inset-scroll" use:scrollHide>
+                {#key editKey}
+                    <ItemDetail
+                        form={standaloneForm}
+                        days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        onsave={() => void edit.saveForm()}
+                        ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
+                        onPlaceSearch={ro ? undefined : searchPlaces}
+                        onPlaceResolve={ro ? undefined : resolvePlace}
                     />
                 {/key}
             </div>
@@ -1299,6 +1346,23 @@
     }
     .pane > :global(.map:only-child) {
         flex: 1;
+    }
+    .formbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        background: var(--panel);
+    }
+    .formbar h2 {
+        margin: 0;
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
+        font-weight: var(--bold);
+        color: var(--ink);
+        white-space: nowrap;
     }
     .detailscroll {
         flex: 1;

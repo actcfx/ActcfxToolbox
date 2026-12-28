@@ -212,7 +212,100 @@ const offline = require('./lib/offline.cjs');
         await p.waitForTimeout(900);
         report('desktop: reload saves active edit via pagehide/leave', (await cardText('sensoji')).includes('淺草寺Reload'));
 
-        // 13. 背景暫存：visibilitychange(hidden) 寫入 trip:pending-edit:*，未先寫入 Yjs，重開後自動套用並清除
+        // 13. 新增行程／景點池的離開規則：空白離開不建立、空白不先標紅且不鎖拖曳、有錯攔截、有改自動儲存
+        const colCountBefore = await p.locator('.col [data-drag-id]').count();
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        const createNameIn = p.locator('.pane .detail.editing textarea[aria-label="行程名稱"]');
+        const blankNotInvalid = (await createNameIn.getAttribute('aria-invalid')) !== 'true';
+        await p.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await p.waitForTimeout(200);
+        const submitFlagsInvalid = (await createNameIn.getAttribute('aria-invalid')) === 'true' && (await p.locator('.pane .formbar').count()) === 1;
+        report('desktop: blank create stays neutral initially and flags invalid on submit', blankNotInvalid && submitFlagsInvalid, `${blankNotInvalid}/${submitFlagsInvalid}`);
+        await p.locator('.pane .formbar button', { hasText: '取消' }).click();
+        await p.waitForTimeout(250);
+
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        // 空白新增表單打開時不應誤鎖拖曳
+        const blankDragBox = await p.locator('.col [data-drag-id="skytree"]').boundingBox();
+        await p.mouse.move(blankDragBox.x + 80, blankDragBox.y + blankDragBox.height / 2);
+        await p.mouse.down();
+        await p.mouse.move(blankDragBox.x + 80, blankDragBox.y + blankDragBox.height / 2 + 24, { steps: 6 });
+        await p.waitForTimeout(150);
+        const dragAllowed = (await p.locator('.pane .formbar').count()) === 0;
+        await p.mouse.up();
+        await p.waitForTimeout(400);
+        report('desktop: blank create does not block dragging', dragAllowed);
+
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        await p.locator('button', { hasText: 'D2' }).first().click();
+        await p.waitForTimeout(600);
+        await p.locator('button', { hasText: 'D1' }).first().click();
+        await p.waitForTimeout(600);
+        report('desktop: leaving blank create creates no item', (await p.locator('.col [data-drag-id]').count()) === colCountBefore);
+
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        await p.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('90');
+        await p.locator('button', { hasText: 'D2' }).first().click();
+        await p.waitForTimeout(300);
+        const dirtyInvalidBlocked = (await p.locator('.pane .formbar').count()) === 1 && (await p.evaluate(() => document.activeElement?.getAttribute('aria-invalid') === 'true'));
+        await p.locator('.pane .detail.editing textarea[aria-label="行程名稱"]').fill('離開自動新增');
+        await p.locator('button', { hasText: 'D2' }).first().click();
+        await p.waitForTimeout(600);
+        await p.locator('button', { hasText: 'D1' }).first().click();
+        await p.waitForTimeout(600);
+        const autoCreatedItem = (await p.locator('.col').innerText()).includes('離開自動新增');
+        report('desktop: dirty invalid create blocks leave and valid create auto-saves on leave', dirtyInvalidBlocked && autoCreatedItem, `${dirtyInvalidBlocked}/${autoCreatedItem}`);
+
+        // 景點池：空白離開不建立、有改離開自動儲存、刪除開啟中的地點不誤觸遠端刪除通知
+        const poolCountBefore = await p.locator('.placelist .card').count();
+        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        await p.locator('header.top button', { hasText: '分帳' }).click();
+        await p.waitForTimeout(600);
+        await p.locator('header.top button', { hasText: '行程' }).click();
+        await p.waitForTimeout(600);
+        report('desktop: leaving blank pool-create creates no place', (await p.locator('.placelist .card').count()) === poolCountBefore);
+
+        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        await p.locator('.pane .detail.editing textarea[aria-label="行程名稱"]').fill('自動存景點');
+        await p.locator('header.top button', { hasText: '分帳' }).click();
+        await p.waitForTimeout(600);
+        await p.locator('header.top button', { hasText: '行程' }).click();
+        await p.waitForTimeout(600);
+        const poolSavedOnLeave = (await p.locator('.placelist').innerText()).includes('自動存景點');
+        const firstPoolCard = p.locator('.placelist .card').first();
+        await firstPoolCard.hover();
+        await p.waitForTimeout(150);
+        await firstPoolCard.locator('[aria-label="編輯景點"]').click();
+        await p.locator('.pane .formbar').waitFor();
+        await p.waitForTimeout(200);
+        await firstPoolCard.hover();
+        await p.waitForTimeout(150);
+        await firstPoolCard.locator('[aria-label="刪除景點"]').click();
+        await p.waitForTimeout(300);
+        const noFalseNotice = (await p.locator('.noticebar').count()) === 0 && (await p.locator('.pane .formbar').count()) === 0;
+        report('desktop: pool-create auto-saves on leave and local pool delete closes pool-edit without notice', poolSavedOnLeave && noFalseNotice, `${poolSavedOnLeave}/${noFalseNotice}`);
+
+        // 14. 背景暫存：visibilitychange(hidden) 寫入 trip:pending-edit:*，未先寫入 Yjs，重開後自動套用並清除
         await startEdit('sensoji');
         await setName('淺草寺Stash');
         await p.evaluate(() => {
@@ -268,7 +361,7 @@ const offline = require('./lib/offline.cjs');
             await p.mouse.down();
             await p.mouse.move(box.x + box.width / 2, box.y + 320, { steps: 10 });
             await p.mouse.up();
-            await p.waitForTimeout(600);
+            await p.waitForTimeout(850);
         };
         const cardText = () => p.locator('.daylist [data-drag-id="sensoji"]').innerText();
 
@@ -294,6 +387,50 @@ const offline = require('./lib/offline.cjs');
         await detail.locator('textarea[aria-label="行程名稱"]').fill('手機下滑儲存');
         await swipeClose();
         report('phone: swiping down sheet saves valid edit and closes', (await p.locator('.sheet').count()) === 0 && (await cardText()).includes('手機下滑儲存'));
+
+        // 5. 手機版新增行程離開規則
+        const pCountBefore = await p.locator('.daylist [data-drag-id]').count();
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.sheet .formbar').waitFor();
+        await p.waitForTimeout(300);
+        await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await p.waitForTimeout(550);
+        report('phone: leaving blank create via scrim creates no item', (await p.locator('.sheet').count()) === 0 && (await p.locator('.daylist [data-drag-id]').count()) === pCountBefore);
+
+        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.waitForTimeout(100);
+        await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
+        await p.locator('.sheet .formbar').waitFor();
+        await p.waitForTimeout(300);
+        await p.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('90');
+        await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await p.waitForTimeout(450);
+        const pInvalidKept = (await p.locator('.sheet .formbar').count()) === 1;
+        await p.locator('.sheet .detail.editing textarea[aria-label="行程名稱"]').fill('手機自動新增');
+        await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await p.waitForTimeout(600);
+        report('phone: dirty invalid create blocks scrim and valid create auto-saves', pInvalidKept && (await p.locator('.daylist').innerText()).includes('手機自動新增'));
+
+        // 6. 手機版景點池新增／編輯離開規則
+        await p.locator('nav button', { hasText: '景點' }).click();
+        await p.waitForTimeout(400);
+        const pPoolBefore = await p.locator('.placelist .card').count();
+        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.sheet .formbar').waitFor();
+        await p.waitForTimeout(300);
+        await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await p.waitForTimeout(550);
+        report('phone: leaving blank pool-create creates no place', (await p.locator('.placelist .card').count()) === pPoolBefore);
+
+        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.sheet .formbar').waitFor();
+        await p.waitForTimeout(300);
+        await p.locator('.sheet .detail.editing textarea[aria-label="行程名稱"]').fill('手機景點自動存');
+        await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
+        await p.waitForTimeout(600);
+        report('phone: valid pool-create auto-saves on scrim', (await p.locator('.placelist').innerText()).includes('手機景點自動存'));
 
         await ctx.close();
     }

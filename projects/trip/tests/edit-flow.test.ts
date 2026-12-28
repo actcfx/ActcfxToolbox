@@ -181,31 +181,122 @@ describe.each([
         expect(panel.travel).toBeNull();
     });
 
-    it("景點池：新增、修改和刪除", () => {
+    it("景點池：新增、修改、刪除、單步復原與離開規則", () => {
         panel.item = "sensoji";
+        const initialCount = pool().length;
+
+        // 空白離開不建立，也不設 attention
         edit.openPoolCreate();
         expect(panel.item).toBe("");
-        edit.saveEdit(res({ name: "新景點" }));
+        expect(edit.form?.isCreate).toBe(true);
+        expect(edit.form?.dirty).toBe(false);
+        expect(edit.leave()).toBe(true);
+        expect(edit.target).toBeNull();
+        expect(pool()).toHaveLength(initialCount);
+
+        // 空白按下「加入」留在表單並標紅
+        edit.openPoolCreate();
+        edit.saveForm();
+        expect(edit.target).not.toBeNull();
+        expect(edit.form?.attention).toBe(1);
+        expect(edit.form?.nameInvalid).toBe(true);
+
+        // 有改且合法離開會自動建立，單步復原移除
+        edit.form!.name = "自動建立景點";
+        edit.form!.queue = "10";
+        expect(edit.leave()).toBe(true);
+        expect(pool()).toHaveLength(initialCount + 1);
+        expect(order.shownPlaces()[0]?.name).toBe("自動建立景點");
+        order.undo();
+        expect(pool()).toHaveLength(initialCount);
+
+        // 透過 saveForm 新增，再編輯並支援單步復原
+        edit.openPoolCreate();
+        edit.form!.name = "新景點";
+        edit.form!.queue = "0";
+        edit.saveForm();
         const id = pool()[0];
+        expect(order.rawTripDoc()!.pool[0]).toMatchObject({ id, queue: 0, leadTime: 0 });
+
         edit.openPoolEdit(id);
-        expect(edit.draft?.name).toBe("新景點");
-        edit.saveEdit(res({ name: "改名" }));
+        expect(edit.form?.name).toBe("新景點");
+        // 未修改直接儲存不新增額外變更步驟
+        edit.saveForm();
+        expect(edit.target).toBeNull();
+
+        // 編輯有錯攔截離開
         edit.openPoolEdit(id);
-        expect(edit.draft?.name).toBe("改名");
+        edit.form!.name = "   ";
+        expect(edit.leave()).toBe(false);
+        expect(edit.form?.attention).toBe(1);
+        edit.form!.name = "改名";
+        edit.saveForm();
+        expect(order.shownPlaces().find((p) => p.id === id)?.name).toBe("改名");
+        order.undo();
+        expect(order.shownPlaces().find((p) => p.id === id)?.name).toBe("新景點");
+
+        // 不存在的地點 ID 不打開表單
+        edit.openPoolEdit("missing-pool-id");
+        expect(edit.target).toBeNull();
+
+        edit.openPoolEdit(id);
         edit.deleteFromEdit();
         expect(pool()).not.toContain(id);
         expect(panel.remove).not.toHaveBeenCalled();
     });
 
-    it("只關閉正在編輯同一個行程的表單", () => {
+    it("新增行程：空白離開不建立、有錯攔截、有改自動儲存不覆寫導航目標、明確加入跳到目標日", () => {
+        const beforeD2 = ids(1).length;
+        const beforeD3 = ids(2).length;
+
+        // 空白離開不建立
+        edit.openCreate(1);
+        expect(edit.form?.isCreate).toBe(true);
+        expect(edit.leave()).toBe(true);
+        expect(ids(1)).toHaveLength(beforeD2);
+
+        // 填了停留時間沒填名稱，離開被攔截
+        edit.openCreate(1);
+        edit.form!.duration = "90";
+        expect(edit.leave()).toBe(false);
+        expect(edit.form?.attention).toBe(1);
+        expect(edit.form?.nameInvalid).toBe(true);
+
+        // 合法內容離開會自動儲存，且不覆寫外部已設好的 panel.day／panel.item
+        edit.form!.name = "離開自動加入";
+        edit.form!.dayIndex = 2;
+        panel.day = 0;
+        panel.item = "sensoji";
+        expect(edit.leave()).toBe(true);
+        expect(ids(2)).toHaveLength(beforeD3 + 1);
+        expect(panel).toMatchObject({ day: 0, item: "sensoji" });
+        order.undo();
+        expect(ids(2)).toHaveLength(beforeD3);
+
+        // 明確按「加入」儲存會跳到 res.dayIndex 並清空 panel.item
+        edit.openCreate(1);
+        edit.form!.name = "明確加入";
+        edit.form!.dayIndex = 2;
+        edit.saveForm();
+        expect(ids(2)).toHaveLength(beforeD3 + 1);
+        expect(panel).toMatchObject({ day: 2, item: "" });
+    });
+
+    it("只關閉正在編輯同一個行程或地點的表單", () => {
         edit.openEdit(0, "skytree", false);
         edit.closeFor("sensoji");
         expect(edit.target).not.toBeNull();
         edit.closeFor("skytree");
         expect(edit.target).toBeNull();
-        edit.openPoolEdit("淺草寺");
-        edit.closeFor("淺草寺");
+        const existingPoolId = pool()[0];
+        edit.openPoolEdit(existingPoolId);
+        edit.closeFor(existingPoolId);
         expect(edit.target).not.toBeNull();
+        edit.closePoolFor("other-pool-id");
+        expect(edit.target).not.toBeNull();
+        edit.closePoolFor(existingPoolId);
+        expect(edit.target).toBeNull();
+        edit.openPoolEdit(existingPoolId);
         edit.close();
         expect(edit.target).toBeNull();
     });

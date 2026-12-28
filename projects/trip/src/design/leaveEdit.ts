@@ -5,6 +5,8 @@ export interface Editing {
     /** 有還沒儲存的修改，而且內容有錯，不能儲存 */
     blocked: () => boolean;
     active: () => boolean;
+    /** 重新整理或關閉分頁前先暫存再寫入，不清除暫存以免非同步寫入遭中斷 */
+    flushOnUnload?: () => void;
 }
 let current: Editing | null = null;
 
@@ -17,3 +19,4 @@ export function registerEditing(e: Editing): () => void {
 export const leaveEditing = (): boolean => current?.leave() ?? true;
 export const editingBlocked = (): boolean => current?.blocked() ?? false;
 export const isEditingInPlace = (): boolean => current?.active() ?? false;
+export const flushEditingOnUnload = (): void => current?.flushOnUnload?.();
