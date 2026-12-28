@@ -451,7 +451,7 @@ days:
                 <p class="catalog-p">可以顯示彩色標籤，也可以用鍵盤操作。選單浮在最上層，下方空間不夠時往上打開。</p>
                 <div class="specs tf-specs">
                     <Spec name="SelectField"><SelectField bind:value={selCat} options={catOpts} label="分類示範" /></Spec>
-                    <Spec name="SelectField" variant="short" note="只放圖示或標籤，選單裡仍然是文字"><div class="demo"><SelectField short bind:value={selKind} options={kindOpts} label="資訊項目示範" /><SelectField short bind:value={selTip} options={tipOpts} label="注意事項示範" /></div></Spec>
+                    <Spec name="SelectField" variant="short" note="只放圖示或標籤，選單裡有圖示和文字"><div class="demo"><SelectField short bind:value={selKind} options={kindOpts} label="資訊項目示範" /><SelectField short bind:value={selTip} options={tipOpts} label="注意事項示範" /></div></Spec>
                     <Spec name="SelectField" variant="phone">
                         <div class="phone frame short padpanel stack">
                             <SelectField phone bind:value={selPhoneCat} options={catOpts} label="手機分類示範" />

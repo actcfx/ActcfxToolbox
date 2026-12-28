@@ -3,7 +3,7 @@
         value: string;
         label: string;
         bg?: string;
-        // short 的觸發器只顯示圖示（選單裡還是文字）
+        // short 的觸發器只顯示圖示；選項若有 icon 則在選單文字前方顯示圖示
         icon?: string;
     }
 </script>
@@ -31,7 +31,7 @@
         placeholder?: string;
         phone?: boolean;
         disabled?: boolean;
-        // short：只放得下圖示或標籤的欄位，沒有箭頭
+        // short：只放得下圖示或標籤的欄位，保留向下箭頭
         short?: boolean;
         onchange?: (value: string) => void;
     } = $props();
@@ -199,7 +199,7 @@
                 <span class="val" class:empty={!cur || !cur.value}>{(!cur?.value && placeholder) || cur?.label || "請選擇"}</span>
             {/if}
         </span>
-        {#if !short}<span class="chev"><Icon d={ic.chev} size={12} /></span>{/if}
+        <span class="chev"><Icon d={ic.chev} size={12} /></span>
     </button>
 
     {#if open}
@@ -233,7 +233,10 @@
                     {#if opt.bg}
                         <Tag label={opt.label} bg={opt.bg} size={phone ? "md" : "sm"} />
                     {:else}
-                        <span class="optlbl" class:empty={!opt.value}>{opt.label}</span>
+                        <span class="optmain">
+                            {#if opt.icon}<span class="optico"><Icon d={opt.icon} size={16} /></span>{/if}
+                            <span class="optlbl" class:empty={!opt.value}>{opt.label}</span>
+                        </span>
                     {/if}
                 </button>
             {/each}
@@ -322,6 +325,7 @@
     }
     .short .trigger {
         width: auto;
+        gap: var(--space-1);
     }
     .short .content {
         flex: none;
@@ -381,6 +385,18 @@
     }
     .opt.on {
         background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
+    }
+    .optmain {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+    }
+    .optico {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        color: var(--ink2);
     }
     .optlbl {
         min-width: 0;

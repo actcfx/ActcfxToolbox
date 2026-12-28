@@ -84,6 +84,7 @@ export function reflow(node: Element, rects: { from: DOMRect; to: DOMRect }) {
 //   新的內容切到「下面那一塊目前的上緣」：和那一塊用同一條曲線、同樣的時間，所以中間不會有空白，也不會重疊
 //   root 裡要一起移動的元素加上 data-keep="名稱"，兩種狀態用同一個名稱；change 是切換狀態的程式
 //   data-text：這個元素是一段會變成欄位的文字，用文字（不是欄位的框）對齊，所以字不會跳動，欄位的底色另外淡入；靠右的欄位用字的實際寬度計算
+//   data-after：新出現的分隔符號（例如時間中間的 –），等相鄰文字歸位後再淡入
 //   已經往下捲動時，畫面最上面的那一塊留在原地（內容變長或變短都由捲動位置吸收）；root 的 scroll-margin-top 是上面固定住的區塊的高度
 const settling = new WeakMap<Element, Animation>();
 export function settle(root: HTMLElement | undefined, change: () => void) {
@@ -150,6 +151,11 @@ export function settle(root: HTMLElement | undefined, change: () => void) {
         if (!from) {
             // 外層也是新的：跟著外層一起出現
             if (outer && !before.has((outer as HTMLElement).dataset.keep!)) continue;
+            // 分隔符號（例如時間中間的 –）：等相鄰文字歸位後再淡入
+            if ("after" in el.dataset) {
+                settling.set(el, el.animate({ opacity: [0, 1] }, { duration: QUICK_MS, delay: Math.max(0, MEDIUM_MS - QUICK_MS), easing: SMOOTH_OUT, fill: "backwards" }));
+                continue;
+            }
             // 下面第一個留下來的內容，比原本往下移多少，就是打開多少空間
             const next = order.slice(i + 1).find(([n, e]) => before.has(n) && !el.contains(e) && after.get(n)!.y >= to.bottom - 1);
             const gap = next ? after.get(next[0])!.y - to.bottom : 0;
