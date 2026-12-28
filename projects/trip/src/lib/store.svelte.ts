@@ -40,6 +40,8 @@ const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f"
 // WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
 const STATE_FALLBACK_MS = 3000;
 const STATE_RETRY_MS = 10000;
+// 雲端的旅程最多等本機快取這麼久
+const CACHE_WAIT_MS = 2000;
 // 用 HTTP 讀到的內容套進文件時的 origin（不是本機修改，不進復原紀錄）
 const HTTP_ORIGIN = "http-state";
 // 唯讀通知 WebSocket 收到 "changed" 後的短暫合併延遲
@@ -95,7 +97,6 @@ export class TripStore {
     #provider?: YProvider;
     #watch?: WebSocket;
     #readonlyConnected = false;
-    #watchOpenedOnce = false;
     #fetchingState = false;
     #refetchQueued = false;
     #fetchAbort?: AbortController;
@@ -144,10 +145,9 @@ export class TripStore {
     }
 
     async open() {
-        if (typeof indexedDB !== "undefined") {
-            this.#idb = new IndexeddbPersistence(`trip:${this.entry.localId}`, this.doc);
-            await this.#idb.whenSynced;
-        }
+        if (this.entry.key) await this.#openCloudCache();
+        else if (typeof indexedDB !== "undefined") await this.#createCache().whenSynced;
+        if (this.#destroyed) return;
         this.refresh();
         if (this.entry.key) this.connect();
         else this.synced = true;
@@ -157,6 +157,35 @@ export class TripStore {
         } catch {
             // Safari 可能不支援或拒絕；資料仍以伺服器為準
         }
+    }
+
+    #createCache(): IndexeddbPersistence {
+        return (this.#idb = new IndexeddbPersistence(`trip:${this.entry.localId}`, this.doc));
+    }
+
+    /** 雲端的旅程以伺服器為準：快取打不開或太慢時不再等待，較晚讀到的內容仍然會合併 */
+    async #openCloudCache() {
+        let idb: IndexeddbPersistence;
+        try {
+            if (typeof indexedDB === "undefined") return;
+            idb = this.#createCache();
+        } catch {
+            return;
+        }
+        const inTime = await new Promise<boolean>((resolve) => {
+            const finish = (ok: boolean) => {
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            const timer = setTimeout(() => finish(false), CACHE_WAIT_MS);
+            this.#listeners.push(() => finish(false));
+            void idb.whenSynced.then(() => finish(true));
+            idb._db.catch(() => finish(false));
+        });
+        if (inTime || !this.readonly) return;
+        // 唯讀的文件合併舊的快取後，可能變回舊的內容，所以再讀取一次
+        const [id, secret] = this.entry.key!.split(".");
+        void idb.whenSynced.then(() => this.#scheduleReadonlyFetch(id, secret, true));
     }
 
     /** 從 Yjs 文件重新讀出畫面用的資料（通常自動執行；剛寫入後要立刻讀時手動呼叫） */
@@ -227,13 +256,20 @@ export class TripStore {
                 provider.connect();
             }
         };
-        const offline = () => (this.status = "offline");
+        const offline = () => {
+            if (this.status !== "denied") this.status = "offline";
+        };
+        // 短暫離線時連線可能沒有中斷，這時只要更新狀態
+        const online = () => {
+            if (this.status === "offline" && provider.wsconnected) this.status = "connected";
+            else wake();
+        };
         document.addEventListener("visibilitychange", wake);
-        window.addEventListener("online", wake);
+        window.addEventListener("online", online);
         window.addEventListener("offline", offline);
         this.#listeners.push(
             () => document.removeEventListener("visibilitychange", wake),
-            () => window.removeEventListener("online", wake),
+            () => window.removeEventListener("online", online),
             () => window.removeEventListener("offline", offline),
         );
     }
@@ -260,15 +296,19 @@ export class TripStore {
         const offline = () => {
             if (this.status !== "denied") this.status = "offline";
         };
+        const online = () => {
+            if (this.status === "offline" && this.#watch?.readyState === WS_OPEN) this.status = "connected";
+            wake();
+        };
         if (typeof document !== "undefined") {
             document.addEventListener("visibilitychange", wake);
             this.#listeners.push(() => document.removeEventListener("visibilitychange", wake));
         }
         if (typeof window !== "undefined") {
-            window.addEventListener("online", wake);
+            window.addEventListener("online", online);
             window.addEventListener("offline", offline);
             this.#listeners.push(
-                () => window.removeEventListener("online", wake),
+                () => window.removeEventListener("online", online),
                 () => window.removeEventListener("offline", offline),
             );
         }
@@ -278,15 +318,20 @@ export class TripStore {
         if (this.#destroyed || this.status === "denied") return;
         this.#closeWatchSocket();
         const proto = location.protocol === "https:" ? "wss" : "ws";
-        const ws = new WebSocket(`${proto}://${location.host}${API}/room/${id}/watch?k=${encodeURIComponent(secret)}`);
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(`${proto}://${location.host}${API}/room/${id}/watch?k=${encodeURIComponent(secret)}`);
+        } catch {
+            this.#retryWatchSocket(id, secret);
+            return;
+        }
         this.#watch = ws;
         ws.addEventListener("open", () => {
             if (this.#destroyed || this.#watch !== ws || this.status === "denied") return;
-            const isReconnect = this.#watchOpenedOnce;
-            this.#watchOpenedOnce = true;
             this.#failures = 0;
             this.status = "connected";
-            if (isReconnect) this.#scheduleReadonlyFetch(id, secret, true);
+            // 連上之前的修改不會收到通知，所以每次連上都讀取一次
+            this.#scheduleReadonlyFetch(id, secret, true);
         });
         ws.addEventListener("message", (ev: MessageEvent) => {
             if (this.#destroyed || this.#watch !== ws || this.status === "denied") return;
@@ -300,16 +345,21 @@ export class TripStore {
                 this.#deny();
                 return;
             }
-            this.#failures++;
-            this.status = typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting";
-            if (this.#failures === 1 || this.#failures === 3) void this.#checkKey();
-            if (this.#reconnectTimer !== undefined) clearTimeout(this.#reconnectTimer);
-            const delay = Math.min(10000, 1000 * 2 ** Math.min(this.#failures - 1, 4));
-            this.#reconnectTimer = setTimeout(() => {
-                this.#reconnectTimer = undefined;
-                this.#openWatchSocket(id, secret);
-            }, delay);
+            this.#retryWatchSocket(id, secret);
         });
+    }
+
+    /** 連線中斷或無法建立時，等待一段時間再連線；連續失敗時等待的時間會變長 */
+    #retryWatchSocket(id: string, secret: string) {
+        this.#failures++;
+        this.status = typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting";
+        if (this.#failures === 1 || this.#failures === 3) void this.#checkKey();
+        if (this.#reconnectTimer !== undefined) clearTimeout(this.#reconnectTimer);
+        const delay = Math.min(10000, 1000 * 2 ** Math.min(this.#failures - 1, 4));
+        this.#reconnectTimer = setTimeout(() => {
+            this.#reconnectTimer = undefined;
+            this.#openWatchSocket(id, secret);
+        }, delay);
     }
 
     #closeWatchSocket() {
@@ -396,7 +446,7 @@ export class TripStore {
             this.#fetchingState = false;
             if (this.#refetchQueued && !this.#destroyed && this.status !== "denied") {
                 this.#refetchQueued = false;
-                void this.#fetchReadonlyState(id, secret, false);
+                void this.#fetchReadonlyState(id, secret, true);
             }
         }
     }
@@ -646,7 +696,8 @@ export class TripStore {
         this.#closeWatchSocket();
         this.#snapshotWaiters.clear();
         this.#provider?.destroy();
-        this.#idb?.destroy();
+        // 快取打不開時，關閉也會失敗
+        this.#idb?.destroy().catch(() => {});
         this.#undo.destroy();
         this.doc.destroy();
     }
