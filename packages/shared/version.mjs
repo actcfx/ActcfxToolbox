@@ -1,4 +1,5 @@
 // 版本號計算模組：依循 v<major>.<minor>.<patch>[-dev|-alpha|-beta] 規則整合 version.json 與 Git 分支、tag 狀態。
+// major 只看 version.json；是不是正式版只看後綴（沒有後綴是正式版）。
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -6,54 +7,36 @@ import { fileURLToPath } from "node:url";
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const VALID_CHANNELS = new Set(["release", "alpha", "beta", "dev"]);
-const RELEASE_TAG_RE = /^v(\d+)\.0\.0$/;
-const BETA_TAG_RE = /^v(\d+)\.(\d+)\.0-beta$/;
-const ALPHA_TAG_RE = /^v(\d+)\.(\d+)\.0-alpha$/;
+const VERSION_TAG_RE = /^v(\d+)\.(\d+)\.0(?:-(alpha|beta))?$/;
 const BUMP_COMMIT_RE = /^Chore: Bump version to (v\d+\.\d+\.0(?:-(?:alpha|beta))?)$/;
 
-function matchHighestExactTag(exactTags = []) {
-    let bestRelease = -1;
-    let bestBeta = null;
-    let bestAlpha = null;
+/**
+ * 解析版本 tag，沒有後綴是正式版（release）。不是版本 tag 時回傳 null。
+ */
+export function parseVersionTag(tag = "") {
+    const match = VERSION_TAG_RE.exec(tag);
+    return match ? { major: Number(match[1]), minor: Number(match[2]), channel: match[3] ?? "release" } : null;
+}
 
-    for (const t of exactTags) {
-        const rm = RELEASE_TAG_RE.exec(t);
-        if (rm) {
-            const major = Number(rm[1]);
-            if (Number.isInteger(major) && major > bestRelease) bestRelease = major;
-            continue;
-        }
-        const bm = BETA_TAG_RE.exec(t);
-        if (bm) {
-            const major = Number(bm[1]);
-            const minor = Number(bm[2]);
-            if (
-                Number.isInteger(major) &&
-                Number.isInteger(minor) &&
-                (!bestBeta || major > bestBeta.major || (major === bestBeta.major && minor > bestBeta.minor))
-            ) {
-                bestBeta = { major, minor, channel: "beta" };
-            }
-            continue;
-        }
-        const am = ALPHA_TAG_RE.exec(t);
-        if (am) {
-            const major = Number(am[1]);
-            const minor = Number(am[2]);
-            if (
-                Number.isInteger(major) &&
-                Number.isInteger(minor) &&
-                (!bestAlpha || major > bestAlpha.major || (major === bestAlpha.major && minor > bestAlpha.minor))
-            ) {
-                bestAlpha = { major, minor, channel: "alpha" };
-            }
-        }
+const parseTags = (tags) => tags.map((t) => parseVersionTag(t)).filter(Boolean);
+
+/** 同一個 commit 有多個版本 tag 時，依正式版、beta、alpha 的順序，取版本最高的一個 */
+function matchHighestExactTag(exactTags, channels = ["release", "beta", "alpha"]) {
+    const found = parseTags(exactTags);
+    for (const channel of channels) {
+        const [best] = found.filter((t) => t.channel === channel).sort((a, b) => b.major - a.major || b.minor - a.minor);
+        if (best) return best;
     }
-
-    if (bestRelease >= 0) return { major: bestRelease, minor: 0, channel: "release" };
-    if (bestBeta) return bestBeta;
-    if (bestAlpha) return bestAlpha;
     return null;
+}
+
+/** 這個大版本用過的最高中版本，正式版和預發布共用同一個計數。沒有時回傳 0 */
+const highestMinor = (tags, major) => Math.max(0, ...parseTags(tags).filter((t) => t.major === major).map((t) => t.minor));
+
+function describeVersion({ major, minor, patch = 0, channel }) {
+    const base = `${major}.${minor}.${patch}`;
+    const version = channel === "release" ? base : `${base}-${channel}`;
+    return { major, minor, patch, channel, version, tag: `v${version}` };
 }
 
 /**
@@ -79,142 +62,39 @@ export function computeVersion({
     isBumpCommit = false,
 } = {}) {
     const isEnvBranch = branch === "main" || branch === "alpha" || branch === "beta";
-    const exactMatch = matchHighestExactTag(exactTags);
-    if (!VALID_CHANNELS.has(channelOverride) && !isEnvBranch && exactMatch) {
-        const version =
-            exactMatch.channel === "release"
-                ? `${exactMatch.major}.${exactMatch.minor}.0`
-                : `${exactMatch.major}.${exactMatch.minor}.0-${exactMatch.channel}`;
-        return {
-            major: exactMatch.major,
-            minor: exactMatch.minor,
-            patch: 0,
-            channel: exactMatch.channel,
-            version,
-            tag: `v${version}`,
-            branch,
-        };
-    }
+    const overridden = VALID_CHANNELS.has(channelOverride);
+    const channel = overridden ? channelOverride : branch === "main" ? "release" : branch === "alpha" || branch === "beta" ? branch : "dev";
 
-    let gitMajor = 0;
-    for (const t of tags) {
-        const match = RELEASE_TAG_RE.exec(t);
-        if (match) {
-            const n = Number(match[1]);
-            if (Number.isInteger(n) && n > gitMajor) gitMajor = n;
-        }
-    }
+    // 已經有 tag 的 commit 直接用 tag 的版本。main、alpha、beta 只看自己的 tag，其他分支看全部的 tag
+    const exact = isEnvBranch || overridden ? matchHighestExactTag(exactTags, [channel]) : matchHighestExactTag(exactTags);
+    if (exact) return { ...describeVersion(exact), branch };
 
-    const fileMajor = Number.isInteger(fallback?.major) && fallback.major >= 0 ? fallback.major : 0;
+    const major = Number.isInteger(fallback?.major) && fallback.major >= 0 ? fallback.major : 0;
     const fileMinor = Number.isInteger(fallback?.minor) && fallback.minor >= 0 ? fallback.minor : 0;
-    let major = Math.max(fileMajor, gitMajor);
+    // alpha 和 beta 看全部的 tag；main 和開發分支只看已經合併進來的 tag
+    const pool = (channel === "alpha" || channel === "beta") && allTags.length ? allTags : tags;
+    const minor = Math.max(fileMinor, highestMinor(pool, major));
 
-    let channel;
-    if (VALID_CHANNELS.has(channelOverride)) {
-        channel = channelOverride;
-    } else if (branch === "main") {
-        channel = "release";
-    } else if (branch === "beta") {
-        channel = "beta";
-    } else if (branch === "alpha") {
-        channel = "alpha";
-    } else {
-        channel = "dev";
+    if (pendingCi && !isBumpCommit && channel !== "dev") {
+        const target = channel === "release" ? "main" : channel;
+        return { ...nextReleaseVersion({ major, minor, allTags: allTags.length ? allTags : tags }, target), branch };
     }
 
-    let minor = 0;
-    if (channel !== "release") {
-        const minorTagPool = channel === "dev" ? tags : allTags.length ? allTags : tags;
-        const preRe = new RegExp(`^v${major}\\.(\\d+)\\.0-(alpha|beta)$`);
-        let gitMinor = 0;
-        for (const t of minorTagPool) {
-            const match = preRe.exec(t);
-            if (match) {
-                const n = Number(match[1]);
-                if (Number.isInteger(n) && n > gitMinor) gitMinor = n;
-            }
-        }
-        if (gitMajor > fileMajor) {
-            minor = gitMinor;
-        } else if (gitMajor === fileMajor) {
-            minor = Math.max(fileMinor, gitMinor);
-        } else {
-            minor = fileMinor;
-        }
-    }
-
-    const hasChannelExactTag =
-        channel === "dev"
-            ? false
-            : exactTags.some((t) =>
-                  channel === "release"
-                      ? RELEASE_TAG_RE.test(t)
-                      : channel === "beta"
-                        ? BETA_TAG_RE.test(t)
-                        : ALPHA_TAG_RE.test(t),
-              );
-
-    let patch =
-        channel === "release" || branch === "alpha" || branch === "beta" || hasChannelExactTag
-            ? 0
-            : Math.max(0, Math.floor(Number(aheadCount) || 0));
-
-    if (pendingCi && !hasChannelExactTag && !isBumpCommit) {
-        if (channel === "release") {
-            major += 1;
-            minor = 0;
-            patch = 0;
-        } else if (channel === "alpha" || channel === "beta") {
-            minor += 1;
-            patch = 0;
-        }
-    }
-
-    const base = `${major}.${minor}.${patch}`;
-    const version = channel === "release" ? base : `${base}-${channel}`;
-    const tag = `v${version}`;
-
-    return {
-        major,
-        minor,
-        patch,
-        channel,
-        version,
-        tag,
-        branch,
-    };
+    const patch = channel === "release" || branch === "alpha" || branch === "beta" ? 0 : Math.max(0, Math.floor(Number(aheadCount) || 0));
+    return { ...describeVersion({ major, minor, patch, channel }), branch };
 }
 
 /**
- * 計算下一次發布到 alpha、beta 或 main 的版本號與 Git tag。
+ * 計算下一次發布到 alpha、beta 或 main 的版本號與 Git tag。major 不變，要改時修改 version.json。
+ * alpha 和 beta 的 minor 加 1；main 沿用目前的 minor 並去掉後綴，這個正式版已經存在時才加 1。
  */
-export function nextReleaseVersion(current, target) {
-    if (target === "main") {
-        const major = current.major + 1;
-        const version = `${major}.0.0`;
-        return {
-            major,
-            minor: 0,
-            patch: 0,
-            channel: "release",
-            version,
-            tag: `v${version}`,
-        };
+export function nextReleaseVersion({ major, minor, allTags = [] }, target) {
+    if (!["alpha", "beta", "main"].includes(target)) {
+        throw new Error(`不支援的發布目標：${target}（請使用 alpha、beta 或 main）`);
     }
-    if (target === "alpha" || target === "beta") {
-        const major = current.major;
-        const minor = current.minor + 1;
-        const version = `${major}.${minor}.0-${target}`;
-        return {
-            major,
-            minor,
-            patch: 0,
-            channel: target,
-            version,
-            tag: `v${version}`,
-        };
-    }
-    throw new Error(`不支援的發布目標：${target}（請使用 alpha、beta 或 main）`);
+    const next = Math.max(minor, highestMinor(allTags, major)) + 1;
+    if (target !== "main") return describeVersion({ major, minor: next, channel: target });
+    return describeVersion({ major, minor: allTags.includes(`v${major}.${minor}.0`) ? next : minor, channel: "release" });
 }
 
 function readFallback(rootDir) {
@@ -253,11 +133,12 @@ export function resolveRepoVersion(rootDir = DEFAULT_ROOT, env = process.env) {
     ).trim();
 
     const isCiDeploy = Boolean(env.WORKERS_CI || env.WORKERS_CI_BRANCH || env.CF_PAGES);
-    const isShallow = git(["rev-parse", "--is-shallow-repository"]) === "true";
+    const shallow = () => git(["rev-parse", "--is-shallow-repository"]) === "true";
 
-    if (isCiDeploy && isShallow) {
+    if (isCiDeploy && shallow()) {
         try {
-            execFileSync("git", ["fetch", "--tags", "--quiet"], {
+            // main 要知道哪些 tag 已經合併進來，所以需要完整的歷史
+            execFileSync("git", ["fetch", "--tags", "--quiet", ...(branch === "main" ? ["--unshallow"] : [])], {
                 cwd: rootDir,
                 timeout: 10000,
                 stdio: "ignore",
@@ -304,7 +185,7 @@ export function resolveRepoVersion(rootDir = DEFAULT_ROOT, env = process.env) {
 
     const info = computeVersion({
         branch,
-        tags: isShallow ? allTags : mergedTags,
+        tags: shallow() ? allTags : mergedTags,
         allTags,
         aheadCount,
         fallback,

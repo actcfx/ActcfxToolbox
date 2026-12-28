@@ -174,14 +174,18 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 全站共用同一套版本號，格式為 `v<major>.<minor>.<patch>`（正式版 `main`）、`v<major>.<minor>.<patch>-<alpha|beta>`（測試分支 `alpha`／`beta`）與 `v<major>.<minor>.<patch>-dev`（尚未推上 `main`、`alpha` 或 `beta` 且沒有對應標籤的開發分支）。
 
-- `major`（大版本）：累積的正式發布次數（從 `v1.0.0` 起算，目前尚未正式發布，維持 `0`）。
-- `minor`（預發布次數）：該大版本週期內發布到 `alpha` 或 `beta` 的累積次數。從 `alpha` 進入 `beta` 時共用這一個計數並繼續遞增；發布新的 `main` 正式版後，下一輪預發布的 `minor` 會重新從 `1` 起算（在 `main` 上固定為 `0`）。
-- `patch`（功能分支提交數）：尚未取得 `main`、`alpha` 或 `beta` 標籤的開發分支，領先最近基準分支（`beta`、`alpha` 或 `main`）的 commit 數，並加上 `-dev` 後綴。若該 commit 已存在正式或 `alpha`／`beta` 標籤，則顯示該標籤版本且 `patch` 為 `0`。
+- `major`（大版本）：只看 `version.json` 的 `major`，由維護者手動修改，和發布到 `main` 的次數無關。
+- `minor`（發布次數）：該大版本發布到 `alpha` 或 `beta` 的累積次數，兩個分支共用同一個計數。只有 `major` 改變時才重新從 `1` 起算。`main` 沿用合併進來的 `minor` 並去掉後綴，例如 `v0.7.0-alpha` 合併到 `main` 後是 `v0.7.0`。這個正式版已經存在時（例如直接在 `main` 修正），改用這個大版本用過的最高 `minor` 加 `1`。
+- `patch`（功能分支提交數）：尚未取得 `main`、`alpha` 或 `beta` 標籤的開發分支，領先最近基準分支（`beta`、`alpha` 或 `main`）的 commit 數，並加上 `-dev` 後綴。`main`、`alpha` 和 `beta` 固定是 `0`。若該 commit 已存在正式或 `alpha`／`beta` 標籤，則顯示該標籤版本且 `patch` 為 `0`。
+
+是不是正式版只看後綴：沒有後綴是正式版，`-alpha`、`-beta` 和 `-dev` 都不是。
+
+要提高大版本時，把 `version.json` 改成 `{ "major": <新的大版本>, "minor": 0 }`，和其他修改一樣先合併到 `dev`。下一次發布到 `alpha` 就會是 `v<新的大版本>.1.0-alpha`。
 
 版本計算與顯示方式：
 
 - 當你把改動合併或 push 到 `main`、`alpha` 或 `beta` 分支時，GitHub Actions（`.github/workflows/release-tag.yml`）會執行 `node scripts/release.mjs "${GITHUB_REF_NAME}" --auto-tag --push`，自動在該 commit 上建立並推送對應的 Git tag，不會額外寫入或修改受 `CODEOWNERS` 保護的分支檔案。
-- `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動預加這一次版本進位，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
+- `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag（`main` 會同時取得完整的歷史，用來判斷哪些 tag 已經合併進來）；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動算出這一次發布的版本，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
 - 本機開發則結合 `version.json` 與目前分支的可達 Git tag 計算，不主動遞增；如要在本機手動預定版本並更新 `version.json`，仍可執行 `npm run release -- <alpha|beta|main>`。
 - 建置時由 `@toolbox/shared/version-plugin` 自動計算並透過 `@toolbox/shared/appVersion` 注入畫面，目前顯示在入口網站首頁頁尾右側，以及旅攜歸電腦版與手機版的「更多」分頁。在 `npm run dev` 開發模式中，`@toolbox/shared/version-plugin` 會監聽 `.git/HEAD`、`.git/refs`、`.git/packed-refs` 與 `version.json`，新增 commit、切換分支或更新標籤時會自動重新計算並重新整理畫面，無須重啟開發伺服器。
 
