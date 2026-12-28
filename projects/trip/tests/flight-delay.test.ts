@@ -89,4 +89,76 @@ describe("班機延誤", () => {
         expect(can).toEqual(expect.arrayContaining(["nrt", "flight", "ueno", "ameyoko"]));
         for (const id of ["lunch", "shibuya_sky", "hotel-am", "hotel-pm"]) expect(can).not.toContain(id);
     });
+
+    it("抵達班機延誤 30 分鐘時，後續彈性行程內有固定時間的子行程跟著順延，且不改寫原始資料", () => {
+        const view = delayed({ arrive: 30 });
+        const sensoji = detailOf(view.days[0], [], "sensoji")!;
+        expect(sensoji.start).toBe("14:53");
+        expect(sensoji.subs.map((s) => [s.name, s.time])).toEqual([
+            ["雷門", "14:53"],
+            ["仲見世通", "15:03"],
+            ["本堂", "15:33"],
+            ["五重塔", "15:53"],
+            ["淺草文化觀光中心", ""],
+            ["淺草メンチ", ""],
+            ["木村家本店", ""],
+        ]);
+        const skytree = detailOf(view.days[0], [], "skytree")!;
+        expect(skytree.subs.map((s) => [s.name, s.time])).toEqual([
+            ["天望甲板 350 m", "17:08"],
+            ["天望迴廊 450 m", "18:08"],
+            ["晴空街道", "18:38"],
+        ]);
+        // 原始 Detail 保持不變，避免編輯表單儲存時把暫時延誤寫進文件
+        expect(view.days[0].items.find((x) => x.id === "sensoji")!.detail!.subs[0][0]).toBe("14:23");
+
+        // 沒有延誤時維持原時間
+        const normal = detailOf(delayed({}).days[0], [], "sensoji")!;
+        expect(normal.subs[0]).toMatchObject({ name: "雷門", time: "14:23" });
+    });
+
+    it("固定時間主行程及其後的彈性行程不受前序班機延誤影響", () => {
+        const doc = designSampleDoc();
+        doc.days[0].items.find((x) => x.flight === "arrive")!.delay = 30;
+        doc.days[0].items.push({
+            id: "dinner",
+            title: "預約晚餐",
+            start: "19:30",
+            booked: true,
+            duration: 60,
+            subs: [{ id: "sd1", time: "19:35", name: "入座" }],
+        });
+        doc.days[0].items.push({
+            id: "after_dinner",
+            title: "餐後散步",
+            duration: 30,
+            subs: [{ id: "sa1", time: "20:40", name: "拍照" }],
+        });
+        const view = docToDesignView(doc);
+        expect(detailOf(view.days[0], [], "dinner")!.subs[0].time).toBe("19:35");
+        expect(detailOf(view.days[0], [], "after_dinner")!.subs[0].time).toBe("20:40");
+    });
+
+    it("手動切換「+N」延誤時，定時子行程跟著順延；未切換或遇到固定行程則不動", () => {
+        const doc = designSampleDoc();
+        doc.days[1].items[0].subs = [{ id: "su1", time: "09:30", name: "不忍池" }];
+        doc.days[1].items[1].subs = [{ id: "sa1", time: "10:40", name: "二木菓子" }];
+        doc.days[1].items[2].subs = [{ id: "sl1", time: "12:05", name: "點餐" }];
+        const view = docToDesignView(doc);
+        expect(detailOf(view.days[1], [], "ueno", undefined, {})!.subs[0].time).toBe("09:30");
+        expect(detailOf(view.days[1], [], "ameyoko", undefined, {})!.subs[0].time).toBe("10:40");
+
+        const late = { "D2:ueno": true };
+        expect(detailOf(view.days[1], [], "ueno", undefined, late)!.subs[0].time).toBe("10:00");
+        expect(detailOf(view.days[1], [], "ameyoko", undefined, late)!.subs[0].time).toBe("11:10");
+        expect(detailOf(view.days[1], [], "lunch", undefined, late)!.subs[0].time).toBe("12:05");
+
+        // 抵達班機延誤與手動 +N 同時開啟時相加順延
+        const d1Doc = designSampleDoc();
+        d1Doc.days[0].items.find((x) => x.flight === "arrive")!.delay = 30;
+        d1Doc.days[0].items.find((x) => x.id === "sensoji")!.delay = 15;
+        const d1View = docToDesignView(d1Doc);
+        expect(detailOf(d1View.days[0], [], "sensoji", undefined, {})!.subs[0].time).toBe("14:53");
+        expect(detailOf(d1View.days[0], [], "sensoji", undefined, { "D1:sensoji": true })!.subs[0].time).toBe("15:08");
+    });
 });

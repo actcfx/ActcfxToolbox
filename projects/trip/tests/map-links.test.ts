@@ -122,7 +122,7 @@ describe("地圖的「路線」和「導航」", () => {
         expect(navOf(d)).toEqual(["路線", d.navUrl]);
         const p = params(d.navUrl);
         expect(p).toMatchObject({ origin: "35.772,140.3929", destination: "35.7113,139.7963" });
-        expect(p.waypoints.split("|")).toHaveLength(2);
+        expect(p.waypoints.split("|")).toEqual(["35.7113,139.7963", "35.7148,139.7967", "35.7101,139.8107"]);
     });
 
     it("拖曳時標出拖著的行程，連結仍然是打開的那一段路", () => {

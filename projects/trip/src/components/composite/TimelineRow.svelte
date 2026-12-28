@@ -30,7 +30,7 @@
         if (r.delayed) return r.onWarn ? "點一下換回原本的時間" : "班機延誤後的時間";
         if (r.missed) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，超過預約的保留時間，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，超過預約的保留時間`;
         if (r.tight) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，還在預約的保留時間內，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，還在預約的保留時間內`;
-        return "會晚到（分鐘），點一下看延後的時間";
+        return r.onWarn ? "會晚到（分鐘），點一下看延後的時間" : "超過原本設定的結束時間（分鐘）";
     }
 
     function onWarn(e: Event) {

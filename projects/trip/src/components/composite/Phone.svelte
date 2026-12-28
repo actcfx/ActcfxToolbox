@@ -325,7 +325,7 @@
     const curShown = $derived(shown[safeDay]);
     const dayBlocks = $derived(curShown ? buildDay(curShown, openItem(safeDay), dayState, safeDay === last) : { blocks: [], extra: {} });
     const overview = $derived(shown.map((d, di) => ({ d, stats: statsOf(d, late, clockText), blocks: buildDay(d, openItem(di), dayState, di === last).blocks })));
-    const sel = $derived(sheet && curShown ? detailOf(curShown, dayBlocks.extra, sheet, pDetails) : null);
+    const sel = $derived(sheet && curShown ? detailOf(curShown, dayBlocks.extra, sheet, pDetails, late) : null);
     const sheetOpen = $derived(
         !!activeModal ||
             (isPoolEdit && tab === "pool") ||
