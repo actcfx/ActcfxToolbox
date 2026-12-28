@@ -6,6 +6,8 @@ import MapView from "../src/components/composite/MapView.svelte";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
 import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, stackPins, type MapDataset, type MapStop } from "../src/design/mapData";
 import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
+import { ItemForm } from "../src/design/itemForm.svelte";
+import { itemToDraft } from "../src/design/itemPatch";
 import { buildDay, detailOf } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
 import { settle } from "../src/lib/split";
@@ -523,24 +525,24 @@ describe("designSampleDoc full scenario coverage", () => {
 });
 
 describe("ItemDetail", () => {
-    it("omits non-functional RowActions from info and notes while keeping sub-item and backup actions", () => {
+    it("hides edit/delete row actions while viewing and exposes them in edit mode", () => {
         const view = docToDesignView(designSampleDoc());
         const sel = detailOf(view.days[0], [], "sensoji")!;
-        const { body } = render(ItemDetail, {
-            props: {
-                sel,
-                onedit: () => {},
-                onpart: () => {},
-                onpartdelete: () => {},
-            },
+        const viewing = render(ItemDetail, {
+            props: { sel },
         });
-        expect(body).toContain("資訊");
-        expect(body).toContain("注意事項");
-        for (const label of ["新增資訊", "編輯資訊", "刪除資訊", "新增注意事項", "編輯注意事項", "刪除注意事項"]) {
-            expect(body).not.toContain(`aria-label="${label}"`);
+        expect(viewing.body).toContain("資訊");
+        expect(viewing.body).toContain("注意事項");
+        for (const label of ["新增資訊", "編輯資訊", "刪除資訊", "新增注意事項", "編輯注意事項", "刪除注意事項", "編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
+            expect(viewing.body).not.toContain(`aria-label="${label}"`);
         }
-        for (const label of ["編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
-            expect(body).toContain(`aria-label="${label}"`);
+
+        const form = new ItemForm(itemToDraft(view.days[0].items.find((x) => x.id === "sensoji")!, 0, "14:23"));
+        const editing = render(ItemDetail, {
+            props: { sel, form },
+        });
+        for (const label of ["刪除資訊", "刪除注意事項", "編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
+            expect(editing.body).toContain(`aria-label="${label}"`);
         }
     });
 });

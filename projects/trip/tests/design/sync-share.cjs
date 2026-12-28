@@ -265,11 +265,12 @@ const openTrip = require('./lib/open.cjs');
 
         // 3. 快照歷史、差異預覽、還原與單步復原
         await dp.locator('.col [data-drag-id="sensoji"] [aria-label="編輯行程"]').click({ force: true });
+        await dp.locator('.pane .detail.editing').waitFor();
         await dp.waitForTimeout(200);
-        const durIn = dp.locator('.editor input[aria-label="停留時間"]');
+        const durIn = dp.locator('.pane .detail.editing input[aria-label="停留時間"]');
         await durIn.click();
         await durIn.fill('45');
-        await dp.locator('.editor button', { hasText: '儲存' }).click();
+        await dp.locator('.pane .map .nav button', { hasText: '儲存' }).click();
         await dp.waitForTimeout(300);
         const editedStay = (await dp.locator('.col [data-drag-id="sensoji"]').innerText()).includes('停留 45 分');
 
@@ -390,7 +391,7 @@ const openTrip = require('./lib/open.cjs');
         await rp.locator('.col .row', { hasText: '淺草寺' }).first().click();
         await rp.waitForTimeout(250);
         const roDetailOpen = (await rp.locator('.pane .detail h2').innerText()).includes('淺草寺');
-        const roDetailNoEdit = (await rp.locator('.pane .detail [aria-label="編輯行程"]').count()) === 0;
+        const roDetailNoEdit = (await rp.locator('.pane .map .nav button', { hasText: /^\s*編輯\s*$/ }).count()) === 0;
 
         await rp.locator('.col .travel.can').first().click();
         await rp.waitForTimeout(250);
@@ -499,7 +500,7 @@ const openTrip = require('./lib/open.cjs');
         await mp.waitForTimeout(450);
         const pRoSheetNoEdit =
             (await mp.locator('.sheet .detail h2').innerText()).includes('淺草寺') &&
-            (await mp.locator('.sheet .detail [aria-label="編輯行程"]').count()) === 0 &&
+            (await mp.locator('.sheet .map .nav button', { hasText: /^\s*編輯\s*$/ }).count()) === 0 &&
             (await mp.locator('.sheet .detail [aria-label="刪除行程"]').count()) === 0;
         await mp.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await mp.waitForTimeout(450);

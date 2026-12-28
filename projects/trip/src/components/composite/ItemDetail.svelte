@@ -1,155 +1,303 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
-    import { Button, Icon, IconButton, MetaLine, Tag } from "@toolbox/shared/ui";
+    import { tick, untrack } from "svelte";
+    import { Button, ChoiceChip, Icon, IconButton, SelectField, Tag, TextField } from "@toolbox/shared/ui";
+    import { settle } from "@toolbox/shared/ui/motion";
+    import { calcDurationMin } from "@toolbox/shared/ui/timeInput";
+    import ItemField, { type FieldName } from "./ItemField.svelte";
+    import PartFields from "./PartFields.svelte";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
+    import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { clockText } from "../../design/clock.svelte";
+    import type { ItemForm, PartName } from "../../design/itemForm.svelte";
+    import { INFO_OPTIONS, NOTE_OPTIONS } from "../../design/partOptions";
+    import { catTag, priorityTag } from "../../design/tags";
     import { detailRows, type Row, type Sel } from "../../design/timeline";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
     import { reveal, shift } from "../../design/ui/motion";
     import { dropList, type Slot } from "../../design/ui/reorder";
 
-    // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
-    //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
-    //   電腦：景點池的卡片可以拖進子行程、備案（data-part），放的位置在最後面（新加的沒有時間，本來就排在最後）
-    //   資訊、注意事項：在編輯行程表單裡修改
-    //   標題旁：電腦是關閉（浮窗）；手機的底部面板往下拉或點暗處就關閉，所以沒有關閉，改放編輯行程和刪除
+    // 行程詳情：檢視和編輯是同一頁
+    //   檢視：標籤、名稱、時間和有內容的區塊，都不能直接修改；電腦且非唯讀時，景點池的卡片可以拖進子行程、備案（data-part）
+    //   編輯（有 form）：每一段文字原地變成欄位，另外出現等候時間、日期等欄位、空的區塊、「移回景點池」和「刪除行程」
+    //   「編輯、取消、儲存」在地圖上（DetailTools）；班機、飯店、入住和退房按「編輯」會打開自己的表單
     let {
         sel,
-        closable = true,
+        form: target = null,
+        days = [],
         phone = false,
-        canDelete = true,
-        onclose,
-        onedit,
+        droppable = false,
+        onsave,
         ondelete,
-        onpart,
-        onpartdelete,
+        ontoPool,
+        onPlaceSearch,
+        onPlaceResolve,
     }: {
         sel: Sel;
-        closable?: boolean;
+        // 正在編輯的內容（editFlow 的 form）；null 是檢視
+        form?: ItemForm | null;
+        days?: { n: string; label: string }[];
         phone?: boolean;
-        canDelete?: boolean;
-        onclose?: () => void;
-        onedit?: () => void;
+        // 電腦版且非唯讀、不在編輯時：允許從景點池拖入子行程與備案
+        droppable?: boolean;
+        onsave?: () => void;
         ondelete?: () => void;
-        // 子行程、備案：打開表單（index 是第幾個，null 是新增）、刪除
-        onpart?: (kind: "sub" | "backup", index: number | null) => void;
-        onpartdelete?: (kind: "sub" | "backup", index: number) => void;
+        ontoPool?: () => void;
+        onPlaceSearch?: (query: string) => Promise<PlaceCandidate[] | PlaceSearchResponse>;
+        onPlaceResolve?: (input: { url?: string; placeId?: string }) => Promise<PlaceCandidate | null>;
     } = $props();
 
-    const rows = $derived(detailRows(sel));
-    const droppable = $derived(!phone && !!onpart);
+    let root: HTMLDivElement | undefined = $state();
+    const change = (fn: () => void) => settle(root, fn);
+    // 切換由外面的按鈕控制：先記下目前的位置，畫面更新之後再移動
+    let form = $state.raw(untrack(() => target));
+    // 打開欄位的子行程或備案："subs:編號"、"backups:編號"
+    let opened = $state("");
+    $effect(() => {
+        const next = target;
+        untrack(() => {
+            if (next !== form) {
+                queueMicrotask(() => {
+                    if (target === next && next !== form) change(() => ((form = next), (opened = ""), (holdOpen = isBooked(next))));
+                });
+            }
+        });
+    });
+
+    const canDrop = $derived(droppable && !phone && !form);
     // 拖移時的放的位置（ui/reorder.ts 告訴這裡）：在哪一個區塊、多高、提示
     let slot = $state.raw<{ kind: "sub" | "backup"; s: NonNullable<Slot> } | null>(null);
     const setSlot = (kind: "sub" | "backup") => (s: Slot) => {
         if (s) slot = { kind, s };
         else if (slot?.kind === kind) slot = null;
     };
-    type Part = { kind: "sub" | "backup"; what: string; rows: Row[]; at: number[]; empty: string; slot?: NonNullable<Slot> };
-    const slotOf = (kind: "sub" | "backup") => (slot?.kind === kind ? slot.s : undefined);
-    const parts = $derived<Part[]>([
-        // 有時間的子行程排在前面，at 是它在行程資料裡的第幾個
-        { kind: "sub", what: "子行程", rows: rows.subs, at: sel.subs.map((x) => x.at), empty: phone ? "從景點池加入子行程或美食" : "從景點池拖地點或美食到這裡", slot: slotOf("sub") },
-        { kind: "backup", what: "備案", rows: rows.backups, at: sel.backups.map((_, i) => i), empty: phone ? "從景點池加入備案" : "從景點池拖備案到這裡", slot: slotOf("backup") },
-    ]);
-    // 每一個區塊是列表的一項：出現放的位置或卡片增減時，下面的區塊滑開。key 包括名稱，換成別的行程時直接換掉
-    const sections = $derived<{ key: string; part?: Part; body?: Snippet }[]>([
-        ...(sel.places ? parts.map((part) => ({ key: part.kind, part })) : []),
-        ...(sel.info.length ? [{ key: "info", body: infoList }] : []),
-        ...(sel.notes.length ? [{ key: "notes", body: noteList }] : []),
-    ]);
+    const slotOf = (kind: "sub" | "backup") => (canDrop && slot?.kind === kind ? slot.s : undefined);
+    // 編輯期間關閉區塊位移，避免和 settle 的動畫衝突
+    const maybeShift = (node: Element, rects: { from: DOMRect; to: DOMRect }) => (form ? { duration: 0 } : shift(node, rects));
+
+    const shown = $derived(form ? form.cards(sel) : sel);
+    const rows = $derived(detailRows(shown));
+    const stay = $derived(sel.places && sel.start && sel.end ? calcDurationMin(sel.start, sel.end) : null);
+    // 檢視時的標籤和編輯時的欄位是同一個東西，切換時才會一起移動
+    const tagKey = (label: string) => (catTag[label] ? "category" : priorityTag[label] ? "priority" : "booked");
+
+    const TIMES: [FieldName, string][] = [["start", "開始時間"], ["end", "結束時間"], ["duration", "停留時間"]];
+    const MORE: [FieldName, string][] = [["queue", "等候時間"], ["day", "日期"]];
+    // 預約要有固定的開始時間
+    const isBooked = (f: ItemForm | null) => !!f?.start && f.booked;
+    const booked = $derived(isBooked(form));
+    // 保留時間的欄位：按「預約」或清除開始時間時，下面的內容滑到新的位置
+    let holdOpen = $state(untrack(() => isBooked(form)));
+    $effect(() => {
+        const next = booked;
+        untrack(() => {
+            if (next !== holdOpen) {
+                queueMicrotask(() => {
+                    if (booked === next && next !== holdOpen) change(() => (holdOpen = next));
+                });
+            }
+        });
+    });
+
+    type PartSection = { key: "subs" | "backups"; what: string; kind: "sub" | "backup"; empty: string; slot?: NonNullable<Slot> };
+    const sections = $derived.by(() => {
+        const list: (PartSection | { key: "info" | "notes"; what: string })[] = [];
+        if (sel.places) {
+            if (form || canDrop || shown.subs.length) list.push({ key: "subs", what: "子行程", kind: "sub", empty: "從景點池拖地點或美食到這裡", slot: slotOf("sub") });
+            if (form || canDrop || shown.backups.length) list.push({ key: "backups", what: "備案", kind: "backup", empty: "從景點池拖備案到這裡", slot: slotOf("backup") });
+        }
+        if (form || sel.info.length) list.push({ key: "info", what: "資訊" });
+        if (form || sel.notes.length) list.push({ key: "notes", what: "注意事項" });
+        return list;
+    });
+
+    // 離開或儲存時內容有錯：打開有錯的子行程或備案，游標移到第一個有錯的欄位
+    $effect(() => {
+        const f = form;
+        if (!f?.attention) return;
+        untrack(async () => {
+            const at = f.badPart;
+            // 不用動畫：動畫進行中，捲動的位置會算錯
+            if (at) opened = at;
+            await tick();
+            focusInvalid(root);
+        });
+    });
+
+    async function add(part: PartName) {
+        if (!form) return;
+        const f = form;
+        let key = "";
+        change(() => {
+            key = part + ":" + f.add(part);
+            if (part === "subs" || part === "backups") opened = key;
+        });
+        await tick();
+        root?.querySelector<HTMLElement>(`[data-edit-part="${key}"] textarea`)?.focus();
+    }
+    const toggle = (key: string) => change(() => (opened = opened === key ? "" : key));
+    const drop = (part: PartName, id: number) => change(() => form?.remove(part, id));
+    function onkeydown(e: KeyboardEvent) {
+        if (form && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) onsave?.();
+    }
 </script>
 
-<div class="detail" class:phone class:closable class:editable={!!onedit}>
-    <!-- 關閉（×）：往下捲動時固定在右上角（sticky），不會跟著捲走 -->
-    {#if closable || (!phone && onedit)}
-        <div class="closebar">
-            {#if !phone && onedit}<IconButton icon={ic.edit} label="編輯行程" size="sm" filled onclick={onedit} />{/if}
-            {#if closable}<IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled onclick={onclose} />{/if}
-        </div>
-    {/if}
-    <div class="head">
-        <div class="title">
-            {#if sel.tags.length}<MetaLine tags={sel.tags} gap={4} />{/if}
-            <h2>{sel.name}</h2>
-            {#if sel.start}<span class="range"><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{clockText(sel.start)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}{sel.end ? "–" + clockText(sel.end) : ""}</span>{/if}
-        </div>
-        <div class="tools">
-            {#if phone}
-                <!-- 手機：手指要按得到，用 md（40px；觸碰範圍再往外多 6px，見 tokens.css） -->
-                {#if onedit}<IconButton icon={ic.edit} label="編輯行程" size="md" filled onclick={onedit} />{/if}
-                {#if canDelete && ondelete}<IconButton icon={ic.trash} label="刪除行程" size="md" filled onclick={ondelete} />{/if}
+{#snippet field(name: FieldName, form: ItemForm)}
+    <div data-keep={name} data-text><ItemField {form} {name} {days} {phone} onPlaceSearch={name === "name" ? onPlaceSearch : undefined} onPlaceResolve={name === "name" ? onPlaceResolve : undefined} /></div>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="detail" class:phone class:editing={!!form} bind:this={root} {onkeydown}>
+    <div class="title">
+        {#if form}
+            {@const f = form}
+            <div class="cells two">
+                {@render field("category", f)}
+                {@render field("priority", f)}
+            </div>
+            {@render field("name", f)}
+            <div class="cells">
+                {#each TIMES as [name, label] (name)}
+                    <div class="cell">
+                        <span class="lbl" data-keep={"label-" + name}>{label}</span>
+                        {@render field(name, f)}
+                    </div>
+                {/each}
+            </div>
+            <div class="cells two" data-keep="more">
+                {#each MORE as [name, label] (name)}
+                    <div class="cell"><span class="lbl">{label}</span><ItemField form={f} {name} {days} {phone} /></div>
+                {/each}
+                <!-- 預約：和編輯交通的「直通運轉」相同，按了才在同一列出現保留時間，占滿按鈕右邊的寬度；按鈕對齊輸入框 -->
+                {#if sel.places}
+                    <div class="bookrow">
+                        <div class="book" data-keep="book"><ChoiceChip label="預約" tone="accent" size={phone ? "md" : "sm"} touch on={booked} onclick={() => f.setBooked(!booked)} /></div>
+                        {#if holdOpen}<div class="cell hold" data-keep="hold"><span class="lbl">保留時間</span><ItemField form={f} name="hold" {phone} /></div>{/if}
+                    </div>
+                {/if}
+            </div>
+        {:else}
+            {#if sel.tags.length}
+                <div class="tags">
+                    {#each sel.tags as t (t.label)}<div data-keep={tagKey(t.label)} data-text><Tag label={t.label} bg={t.bg} size="md" /></div>{/each}
+                </div>
             {/if}
-        </div>
+            <h2 data-keep="name" data-text>{sel.name}</h2>
+            {#if sel.start}
+                <div class="range">
+                    <span data-keep="start" data-text><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{clockText(sel.start)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}</span>
+                    {#if sel.end}<span>–</span><span data-keep="end" data-text>{clockText(sel.end)}</span>{/if}
+                    {#if stay}<span class="stay" data-keep="duration" data-text>{stay}<span class="unit">分</span></span>{/if}
+                    {#if sel.hold}<span class="stay" data-keep="hold-text" data-text><span class="what">保留</span>{sel.hold}<span class="unit">分</span></span>{/if}
+                </div>
+            {/if}
+        {/if}
     </div>
 
     {#each sections as s (sel.name + ":" + s.key)}
-        <section data-part={droppable ? s.part?.kind : undefined} use:dropList={droppable && s.part ? setSlot(s.part.kind) : undefined} animate:shift>
-            {#if s.part}{@render partList(s.part)}{:else}{@render s.body?.()}{/if}
+        {@const dropKind = canDrop && "kind" in s ? s.kind : undefined}
+        <section data-keep={s.key} data-part={dropKind} use:dropList={dropKind ? setSlot(dropKind) : undefined} animate:maybeShift>
+            {#if "kind" in s}
+                {@render sechead(s.key, s.what)}
+                {#if shown[s.key].length || s.slot}
+                    <div class="cards">
+                        {#each rows[s.key] as r, i (r.id)}
+                            {@render card(s.key, s.kind, s.what, r, s.key === "subs" ? shown.subs[i].at : (form?.backups[i]._id ?? i))}
+                        {/each}
+                        {#if s.slot}<div class="slotwrap" style:height="{s.slot.height}px" use:reveal><TripCard key="part-slot" placeholder slotMode={s.slot.mode} slotLabel={s.slot.label} /></div>{/if}
+                    </div>
+                {:else if canDrop}
+                    <div class="drop">{s.empty}</div>
+                {/if}
+            {:else if s.key === "info"}
+                {@render sechead("info", "資訊")}
+                {#if form}
+                    {#each form.info as x (x._id)}
+                        <div class="line" data-keep={"info:" + x._id} data-edit-part={"info:" + x._id}>
+                            <div data-keep={"info-kind:" + x._id} data-text><SelectField {phone} short bind:value={x.k} options={INFO_OPTIONS(x.k)} label="資訊項目" /></div>
+                            <div class="fill" data-keep={"info-text:" + x._id} data-text><TextField {phone} keep textSize="body" wrap bind:value={x.v} label="資訊內容" placeholder="內容" /></div>
+                            {@render del("info", "資訊", x._id)}
+                        </div>
+                    {/each}
+                {:else}
+                    <div class="list">
+                        {#each sel.info as x, i (i)}
+                            <div class="irow" data-keep={"info:" + i}>
+                                <span class="ico" data-keep={"info-kind:" + i} data-text><Icon d={x.icon} size={16} label={x.k} /></span><span data-keep={"info-text:" + i} data-text>{x.v}</span>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            {:else}
+                {@render sechead("notes", "注意事項")}
+                {#if form}
+                    {#each form.notes as x (x._id)}
+                        <div class="line" data-keep={"notes:" + x._id} data-edit-part={"notes:" + x._id}>
+                            <div data-keep={"notes-kind:" + x._id} data-text><SelectField {phone} short bind:value={x.kind} options={NOTE_OPTIONS} label="注意事項類別" /></div>
+                            <div class="fill" data-keep={"notes-text:" + x._id} data-text><TextField {phone} keep textSize="body" wrap bind:value={x.text} label="注意事項內容" placeholder="內容" /></div>
+                            {@render del("notes", "注意事項", x._id)}
+                        </div>
+                    {/each}
+                {:else}
+                    <div class="list">
+                        {#each sel.notes as x, i (i)}
+                            <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
+                            <div class="tip" data-keep={"notes:" + i}>
+                                <div data-keep={"notes-kind:" + i} data-text><Tag label={x.kind} bg={x.bg} size="md" /></div><span class="tiptext" data-keep={"notes-text:" + i} data-text>{x.text}</span>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            {/if}
         </section>
     {/each}
+
+    {#if form && (ontoPool || ondelete)}
+        <div class="footer" data-keep="footer">
+            {#if ontoPool}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
+            {#if ondelete}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除行程" onclick={ondelete} />{/if}
+        </div>
+    {/if}
 </div>
 
-<!-- 子行程（有時間的是行程表那種，沒有時間的也留著時間欄）、備案（沒有時間，景點池那種）：一張一張的行程卡，放的位置也是列表裡的一項 -->
-{#snippet partList(p: Part)}
+{#snippet sechead(part: PartName, what: string)}
     <div class="sechead">
-        <h3>{p.what}</h3>
-        {#if onpart}<Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => onpart(p.kind, null)} />{/if}
-    </div>
-    {#if p.rows.length || p.slot}
-        <div class="cards">
-            {#each p.rows as r, i (r.id + r.name)}{@render part(p.kind, p.what, r, p.at[i])}{/each}
-            {#if p.slot}<div class="slotwrap" style:height="{p.slot.height}px" use:reveal><TripCard key="part-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>{/if}
-        </div>
-    {:else}
-        <div class="drop">{onedit ? p.empty : "沒有" + p.what}</div>
-    {/if}
-{/snippet}
-
-{#snippet infoList()}
-    <div class="sechead">
-        <h3>資訊</h3>
-    </div>
-    <div class="list">
-        {#each sel.info as f, i (i + ":" + f.k)}
-            <div class="irow">
-                <span class="ico"><Icon d={f.icon} size={16} label={f.k} /></span><span>{f.v}</span>
-            </div>
-        {/each}
+        <h3>{what}</h3>
+        {#if form}<div data-keep={"add-" + part}><Button variant="soft" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => add(part)} /></div>{/if}
     </div>
 {/snippet}
 
-{#snippet noteList()}
-    <div class="sechead">
-        <h3>注意事項</h3>
-    </div>
-    <div class="list">
-        {#each sel.notes as n, i (i + ":" + n.kind + ":" + n.text)}
-            <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
-            <div class="tip">
-                <Tag label={n.kind} bg={n.bg} size="md" /><span class="tiptext">{n.text}</span>
-            </div>
-        {/each}
-    </div>
+<!-- 刪除一列：電腦滑過時出現，手機一直都在；位置一直留著，文字的寬度不變 -->
+{#snippet del(part: PartName, what: string, id: number)}
+    <span class="del"><IconButton icon={ic.trash} label={"刪除" + what} size={phone ? "md" : "sm"} onclick={() => drop(part, id)} /></span>
 {/snippet}
 
-<!-- 子行程、備案的行程卡：和編輯表單裡的一樣，點卡片或編輯都打開它的表單 -->
-{#snippet part(kind: "sub" | "backup", what: string, r: Row, i: number)}
-    <TripCard
-        key={kind + ":" + sel.name + ":" + r.id}
-        {phone}
-        {what}
-        shell
-        clickEdit={!!onpart}
-        landId={droppable ? `part-${kind}-${i}` : undefined}
-        actions={!!onpart}
-        row={onpart ? { ...r, onPick: () => onpart(kind, i) } : r}
-        onedit={() => onpart?.(kind, i)}
-        ondelete={() => onpartdelete?.(kind, i)}
-    />
+<!-- 子行程、備案的行程卡：編輯時點一下，在卡片下面打開欄位，再點一下收起 -->
+{#snippet card(part: "subs" | "backups", kind: "sub" | "backup", what: string, r: Row, id: number)}
+    {@const key = part + ":" + id}
+    <div class="partbox" class:open={opened === key} data-keep={key} data-edit-part={form ? key : undefined}>
+        <TripCard
+            key={part + ":" + sel.name + ":" + r.id}
+            {phone}
+            {what}
+            shell
+            clickEdit={!!form}
+            landId={canDrop ? `part-${kind}-${id}` : undefined}
+            actions={!!form}
+            row={form ? { ...r, onPick: () => toggle(key) } : r}
+            onedit={() => toggle(key)}
+            ondelete={() => drop(part, id)}
+        />
+        {#if form && opened === key}<div data-keep={"fields:" + key}><PartFields {form} {part} {id} {phone} /></div>{/if}
+    </div>
 {/snippet}
 
 <style>
+    .detail :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
     .detail {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
@@ -160,37 +308,20 @@
         --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1px;
         --tw: 44px;
+        /* 欄位和欄位之間，左右和上下都用這個距離 */
+        --gap: var(--space-2);
+        --box: var(--control-m);
+        /* 捲動位置由 settle 處理；--stuck 是手機捲動後留在上面的地圖 */
+        overflow-anchor: none;
+        scroll-margin-top: var(--stuck, 0);
     }
     .phone {
         --row-pad: var(--space-3) var(--space-3);
-        --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1.5px;
-        --tw: 44px;
+        --box: var(--control-l);
     }
-    /* × 那一列高度是 0（不佔空間，下面的 gap 也扣掉）；捲動時停在捲動區塊的內距下緣（和沒捲動時一樣的位置） */
-    .closebar {
-        position: sticky;
-        top: 0;
-        z-index: 3;
-        height: 0;
-        margin-bottom: calc(var(--space-4) * -1);
-        display: flex;
-        justify-content: flex-end;
-        gap: var(--space-1);
-    }
-    /* 標題右邊留出 × 與編輯按鈕的位置 */
-    .closable .title,
-    .editable:not(.phone) .title {
-        padding-right: calc(var(--control-s) + var(--space-3));
-    }
-    .closable.editable:not(.phone) .title {
-        padding-right: calc(var(--control-s) * 2 + var(--space-1) + var(--space-3));
-    }
-    .head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: var(--space-3);
+    .phone :global(:is(input, textarea, .tf)) {
+        scroll-margin-top: calc(var(--stuck) + var(--space-4));
     }
     /* 標籤、名稱、時間之間看起來一樣遠：文字的框切到剛好是字的大小，再用同一個間距 */
     .title {
@@ -199,6 +330,15 @@
         gap: var(--space-3);
         min-width: 0;
     }
+    .editing .title {
+        gap: var(--gap);
+    }
+    .tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-1);
+    }
     h2 {
         margin: 0;
         font-size: var(--text-h3);
@@ -206,7 +346,7 @@
         font-weight: var(--bold);
         text-box: trim-both cap alphabetic;
     }
-    /* 上面沒有標籤時，補回切掉的空白，名稱才會和右邊的按鈕對齊 */
+    /* 上面沒有標籤時，補回切掉的空白 */
     h2:first-child {
         margin-top: calc((var(--line-h3) - 1cap) / 2);
     }
@@ -214,17 +354,37 @@
         font-size: var(--text-h2);
         line-height: var(--line-h2);
     }
+    /* 時間：橫線兩邊的距離相同，停留時間再遠一點 */
     .range {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-1);
         font-size: var(--text-s);
         line-height: var(--line-s);
+        font-variant-numeric: tabular-nums;
+    }
+    .range > span {
+        white-space: nowrap;
         text-box: trim-both cap alphabetic;
     }
-    .range .fixed {
+    .stay {
+        margin-left: var(--space-2);
+    }
+    .unit {
+        margin-left: var(--space-1);
+        color: var(--ink2);
+    }
+    .what {
+        margin-right: var(--space-1);
+        color: var(--ink2);
+    }
+    .fixed {
         color: var(--accent-text);
         font-weight: var(--bold);
     }
     /* 班機延誤：和行程列一樣，原定的時間畫掉，後面是延誤後的時間 */
-    .range .old {
+    .old {
         font-weight: var(--regular);
         color: var(--ink2);
         text-decoration: line-through;
@@ -234,15 +394,50 @@
         font-weight: var(--bold);
         color: var(--warn);
     }
-    .tools {
+    /* 開始、結束、停留：三欄，每個框一樣大 */
+    .cells {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--gap);
+    }
+    .cell {
         display: flex;
+        flex-direction: column;
         gap: var(--space-1);
+        min-width: 0;
+    }
+    /* 預約自己一列：保留時間占滿按鈕右邊的寬度；按鈕對齊輸入框，不是對齊上面的名稱 */
+    .bookrow {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: end;
+        gap: var(--gap);
+    }
+    .book {
+        display: flex;
+        align-items: center;
         flex: none;
+        height: var(--box);
+    }
+    .hold {
+        flex: 1;
+    }
+    /* 分類和優先度、等候時間和日期：各占一半 */
+    .two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lbl {
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
+        color: var(--ink2);
     }
     section {
         display: flex;
         flex-direction: column;
         gap: var(--space-1);
+    }
+    .editing section {
+        gap: var(--gap);
     }
     .sechead {
         display: flex;
@@ -256,18 +451,19 @@
         font-weight: var(--regular);
         color: var(--ink2);
     }
-    .list {
+    /* 子行程、備案：一張一張分開的行程卡（TripCard） */
+    .cards,
+    .partbox {
         display: flex;
         flex-direction: column;
-        gap: var(--space-row);
-        border-radius: var(--radius-m);
-        overflow: hidden;
+        gap: var(--gap);
     }
-    /* 子行程、備案：一張一張分開的行程卡（TripCard），中間留 8px */
-    .cards {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
+    .partbox.open:not(:last-child) {
+        margin-bottom: var(--gap);
+    }
+    /* 檢視時卡片不能點，也沒有滑過和按下的樣子 */
+    .detail:not(.editing) .cards {
+        pointer-events: none;
     }
     /* 放的位置：TripCard placeholder 填滿這一格（高度由拖移決定） */
     .slotwrap {
@@ -289,6 +485,14 @@
         border: 2px dashed var(--sep);
         font-size: var(--text-s);
         color: var(--ink2);
+    }
+    /* 檢視時的資訊、注意事項 */
+    .list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-row);
+        border-radius: var(--radius-m);
+        overflow: hidden;
     }
     .irow {
         display: grid;
@@ -313,5 +517,40 @@
     .tiptext {
         min-width: 0;
         text-box: trim-both cap alphabetic;
+    }
+    /* 編輯時的資訊、注意事項：左邊是種類，右邊是內容；內容很長時只往下變高 */
+    .line {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: var(--gap);
+        /* 右邊一直留著刪除按鈕的位置 */
+        --field-end: var(--box);
+    }
+    .fill {
+        flex: 1;
+        min-width: 0;
+    }
+    .del {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: var(--box);
+        height: var(--box);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .detail:not(.phone) .line:not(:focus-within) .del {
+        opacity: 0;
+    }
+    @media (hover: hover) {
+        .detail:not(.phone) .line:hover .del {
+            opacity: 1;
+        }
+    }
+    .footer {
+        display: flex;
+        justify-content: space-between;
     }
 </style>

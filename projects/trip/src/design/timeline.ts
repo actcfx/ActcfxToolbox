@@ -463,6 +463,8 @@ export interface Sel {
     // 班機延誤後的時間（沒有延誤時沒有這個欄位）
     delayed?: string;
     fixed: boolean;
+    // 預約的保留時間（分鐘）；沒有預約、沒有設定或是 0 時沒有這個欄位
+    hold?: number;
     tags: { label: string; bg: string }[];
     // 住宿、交通沒有子行程和備案
     places: boolean;
@@ -475,6 +477,8 @@ export interface Sel {
 }
 
 const infoIcon: Record<string, IconName> = { 集合地點: "loc", 預約方式: "card", 營業時間: "clock", 交通: "tram", 地址: "loc", 門票: "cart", 入住: "bed", 退房: "out", 訂單: "card", 航班: "plane" };
+
+export const infoIconOf = (k: string) => ic[infoIcon[k] || "loc"];
 
 // 行程詳情：一般行程、飯店和班機。placeDetails 是每個地點的詳情（用名稱找），行程沒有自己的詳情時使用
 // late 用來同步手動切換的「+N」延誤，讓彈性主行程底下的定時子行程一起順延（不改寫原始資料）
@@ -518,6 +522,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
         end: it.end,
         ...("delayMin" in it && it.delayMin ? { delayed: addMin(it.time, it.delayMin) } : {}),
         fixed: it.fixed || !!("pinned" in it && it.pinned),
+        ...(it.fixed && "hold" in it && it.hold ? { hold: it.hold } : {}),
         tags: [...catStr.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預約", bg: bookedTag }] : [])],
         places: det.cat !== "住宿" && det.cat !== "交通",
         subs: subs.map(({ x: [time, name, stay, note, bk, cat], at }) => ({
@@ -532,7 +537,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
             via: bk?.via || "",
         })),
         backups: (det.backups || []).map(([name, note, cat, stay]) => ({ name, note, stay: stay ?? 0, tags: cat && catTag[cat] ? [tagOf(cat)] : [] })),
-        info: det.info.map(([k, v]) => ({ k, v, icon: ic[infoIcon[k] || "loc"] })),
+        info: det.info.map(([k, v]) => ({ k, v, icon: infoIconOf(k) })),
         notes: [
             ...det.tips.map(([k, text]) => ({ kind: tipTag[k][0], bg: tipTag[k][1], text })),
             ...det.more.filter(([icon]) => icon === "bell").map(([, , v]) => ({ kind: "提醒", bg: remindTag, text: v })),

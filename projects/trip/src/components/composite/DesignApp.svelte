@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { editingBlocked, isEditingInPlace, leaveEditing } from "../../design/leaveEdit";
     import Desktop from "./Desktop.svelte";
     import Phone from "./Phone.svelte";
     import TripForm from "./TripForm.svelte";
@@ -76,10 +77,26 @@
     const createBlank = async (o: { title: string; start: string; end: string }) => void (await createLocalTrip({ ...o, template: "blank" }));
     const createSample = async () => void (await createLocalTrip({ title: "", start: "", end: "", template: "sample" }));
 
+    // 重新整理或關閉分頁：先儲存正在編輯的內容；內容有錯時由瀏覽器詢問
+    $effect(() => {
+        const ask = (e: BeforeUnloadEvent) => {
+            if (editingBlocked()) e.preventDefault();
+            else leaveEditing();
+        };
+        const save = () => void leaveEditing();
+        window.addEventListener("beforeunload", ask);
+        window.addEventListener("pagehide", save);
+        return () => {
+            window.removeEventListener("beforeunload", ask);
+            window.removeEventListener("pagehide", save);
+        };
+    });
+
     // 全域復原／重做快捷鍵（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl+Y）；唯讀、輸入欄位或開啟對話框時保留原本行為
     $effect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!(e.metaKey || e.ctrlKey) || e.altKey || isReadOnly()) return;
+            // 正在編輯行程時不復原，輸入框自己的復原照常可以用
+            if (!(e.metaKey || e.ctrlKey) || e.altKey || isReadOnly() || isEditingInPlace()) return;
             if (document.querySelector('[role="dialog"][data-modal]')) return;
             const target = e.target as HTMLElement | null;
             if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
