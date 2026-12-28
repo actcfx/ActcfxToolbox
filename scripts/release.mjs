@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { nextReleaseVersion, parseBumpCommitTag, resolveRepoVersion } from "../packages/shared/version.mjs";
+import { nextReleaseVersion, parseBumpCommitTag, parseVersionTag, resolveRepoVersion } from "../packages/shared/version.mjs";
 import { root } from "./projects.mjs";
 
 const args = process.argv.slice(2);
@@ -68,48 +68,18 @@ if (!allowDirty && !dryRun) {
     }
 }
 
-const channelTagRe =
-    target === "main"
-        ? /^v\d+\.0\.0$/
-        : target === "beta"
-          ? /^v\d+\.\d+\.0-beta$/
-          : /^v\d+\.\d+\.0-alpha$/;
+const isTargetTag = (tag) => parseVersionTag(tag)?.channel === (target === "main" ? "release" : target);
 
 if (autoTag) {
-    const existingExactTag = current.exactTags.find((t) => channelTagRe.test(t));
+    const existingExactTag = current.exactTags.find(isTargetTag);
     if (existingExactTag) {
         console.log(`目前 HEAD 已有版本 tag（${existingExactTag}），略過建立`);
         process.exit(0);
     }
 
     const bumpTag = parseBumpCommitTag(current.headSubject);
-    let nextTag = "";
-    if (bumpTag && channelTagRe.test(bumpTag) && !gitOk(["rev-parse", "--verify", "--quiet", `refs/tags/${bumpTag}`])) {
-        nextTag = bumpTag;
-    } else {
-        let baseMajor = current.major;
-        if (target === "main") {
-            for (const t of current.allTags) {
-                const m = /^v(\d+)\.0\.0$/.exec(t);
-                if (m) {
-                    const n = Number(m[1]);
-                    if (Number.isInteger(n) && n > baseMajor) baseMajor = n;
-                }
-            }
-        }
-        let baseMinor = current.minor;
-        if (target === "alpha" || target === "beta") {
-            const preRe = new RegExp(`^v${baseMajor}\\.(\\d+)\\.0-(alpha|beta)$`);
-            for (const t of current.allTags) {
-                const m = preRe.exec(t);
-                if (m) {
-                    const n = Number(m[1]);
-                    if (Number.isInteger(n) && n > baseMinor) baseMinor = n;
-                }
-            }
-        }
-        nextTag = nextReleaseVersion({ major: baseMajor, minor: baseMinor }, target).tag;
-    }
+    const useBumpTag = isTargetTag(bumpTag) && !gitOk(["rev-parse", "--verify", "--quiet", `refs/tags/${bumpTag}`]);
+    const nextTag = useBumpTag ? bumpTag : nextReleaseVersion(current, target).tag;
 
     if (gitOk(["rev-parse", "--verify", "--quiet", `refs/tags/${nextTag}`])) {
         console.error(`Git tag ${nextTag} 已經存在`);
