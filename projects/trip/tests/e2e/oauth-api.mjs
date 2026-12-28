@@ -1,4 +1,4 @@
-// MCP 的 OAuth 測試：401 → 說明文件 → 同意 → 授權碼 → token → 讀取兩個行程 → 更新 → 撤銷，以及各種應該拒絕的情況
+// MCP 的 OAuth 測試：401 → 說明文件 → 同意 → 授權碼 → token → 讀取兩個行程 → 更新 → 撤銷 → 只能修改選了「可以修改」的行程，以及各種應該拒絕的情況
 // 用法：先開 npx wrangler dev（在 repo 根目錄，wrangler.toml 要有 OAUTH_KV），再執行 node projects/trip/tests/e2e/oauth-api.mjs [http://localhost:3999]
 // 用 Claude Code 公開的說明文件當作應用程式，所以要能連上網路。沒有授權頁也可以測試：這個程式直接送出授權頁會送出的請求。
 import { createHash, randomBytes } from "node:crypto";
@@ -40,9 +40,20 @@ const mcp = (bearer, name = "list_trips", args = {}) =>
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
     });
-const callText = async (...args) => {
+const call = async (...args) => {
     const body = await (await mcp(...args)).text();
-    return JSON.parse(/^data: (.+)$/m.exec(body)?.[1] ?? body).result.content[0].text;
+    const { result, error } = JSON.parse(/^data: (.+)$/m.exec(body)?.[1] ?? body);
+    return { ok: !error && !result.isError, text: error?.message ?? result.content[0].text };
+};
+const callText = async (...args) => (await call(...args)).text;
+/** 用 token 在景點池加入一個地點 */
+const add = (bearer, trip, name) => call(bearer, "add_to_pool", { trip: trip.id, entries: [{ name }] });
+/** 用可編輯的 key 讀取景點池的名稱，不經過 OAuth 和 MCP */
+const poolNames = async (trip) => {
+    const r = await fetch(`${base}/trip/api/room/${trip.id}/state`, { headers: { "x-trip-key": trip.edit.split(".")[1] } });
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, new Uint8Array(await r.arrayBuffer()));
+    return (doc.getMap("trip").toJSON().pool ?? []).map((p) => p.name).join();
 };
 
 // 說明文件
@@ -50,7 +61,7 @@ const denied = await mcp();
 const metadataUrl = /resource_metadata="([^"]+)"/.exec(denied.headers.get("www-authenticate") ?? "")?.[1];
 check(denied.status === 401 && !!metadataUrl, "沒有 token 時回傳 401 和說明文件的網址");
 const resource = await (await fetch(metadataUrl)).json();
-check(resource.resource === `${base}/trip/api/mcp` && resource.scopes_supported.join() === "trip:read", "MCP 端點的說明文件正確");
+check(resource.resource === `${base}/trip/api/mcp` && resource.scopes_supported.join() === "trip:read,trip:write", "MCP 端點的說明文件正確");
 const issuer = new URL(resource.authorization_servers[0]);
 const server = await (await fetch(`${issuer.origin}/.well-known/oauth-authorization-server${issuer.pathname}`)).json();
 check(server.issuer === issuer.href && server.code_challenge_methods_supported.join() === "S256" && server.client_id_metadata_document_supported === true, "授權伺服器的說明文件正確，支援 PKCE 和 CIMD");
@@ -157,6 +168,32 @@ check((await exchange(replay)).error === "invalid_grant" && (await mcp(stolen.ac
 const own = await exchange(await codeFor(osaka));
 await token({ token: own.refresh_token, token_type_hint: "refresh_token" });
 check((await mcp(own.access_token)).status === 401 && (await refresh(own.refresh_token)).error === "invalid_grant", "應用程式可以撤銷自己的 token");
+
+// 修改的權限
+const [kyoto, busan] = [await newTrip("京都"), await newTrip("釜山")];
+const readOnly = await begin({ scope: "trip:read offline_access" });
+check(!readOnly.scope.includes("trip:write"), "應用程式只要求讀取時，授權頁不提供修改");
+check((await decide(readOnly, { approve: true, trips: [{ key: kyoto.edit, perm: "write" }] })).status === 400 && (await grants(kyoto)).length === 0, "應用程式只要求讀取時，不能授權修改");
+const reader = await exchange(new URL((await decide(await begin({ scope: "trip:read offline_access" }), { approve: true, keys: [kyoto.edit] })).redirect).searchParams.get("code"));
+check(reader.scope === "trip:read offline_access" && !(await add(reader.access_token, kyoto, "只能讀取")).ok, "只要求讀取的應用程式拿不到修改的權限");
+
+const all = await begin({ scope: "trip:read trip:write offline_access" });
+const viewKey = await decide(all, { approve: true, trips: [{ key: kyoto.edit, perm: "write" }, { key: busan.view, perm: "write" }] });
+check(viewKey.status === 403 && viewKey.error === "write_requires_edit" && viewKey.trips.join() === busan.id, "唯讀的 key 不能授權修改，並指出是哪一個行程");
+check((await grants(kyoto)).every((g) => g.perm === "read") && (await grants(busan)).length === 0, "失敗時不會留下修改的授權");
+const mixed = await decide(viewKey, { approve: true, trips: [{ key: kyoto.edit, perm: "write" }, { key: busan.edit, perm: "read" }] });
+const writer = await exchange(new URL(mixed.redirect).searchParams.get("code"));
+check(writer.scope === "trip:read trip:write offline_access", "修改後可以直接再送出，token 有修改的權限");
+const allowed = await add(writer.access_token, kyoto, "第一次");
+check(allowed.ok && (await poolNames(kyoto)) === "第一次", `選了「可以修改」的行程可以寫入${allowed.ok ? "" : `（${allowed.text}）`}`);
+const blocked = await add(writer.access_token, busan, "不該寫入");
+check(!blocked.ok && blocked.text.includes("只開放讀取"), "只選讀取的行程不能寫入，並說明原因");
+const renewed = await refresh(writer.refresh_token);
+check(renewed.scope === writer.scope && (await add(renewed.access_token, kyoto, "第二次")).ok && (await poolNames(kyoto)) === "第一次,第二次", "更新 token 後還可以修改");
+check(!(await add(renewed.access_token, busan, "不該寫入")).ok && (await poolNames(busan)) === "", "更新 token 後，只選讀取的行程還是不能寫入");
+const writeGrant = (await grants(kyoto)).find((g) => g.perm === "write");
+await fetch(`${base}/trip/api/room/${kyoto.id}/grants/${writeGrant.id}`, { method: "DELETE", headers: { "x-trip-key": kyoto.edit.split(".")[1] } });
+check(!(await add(renewed.access_token, kyoto, "撤銷之後")).ok && (await poolNames(kyoto)) === "第一次,第二次", "撤銷後馬上不能修改");
 
 // 次數限制
 const same = nextIp();
