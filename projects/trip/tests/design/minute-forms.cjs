@@ -1,4 +1,4 @@
-// 表單的分鐘輸入錯誤：不能儲存、游標移到有錯的欄位而且看得到、原本的值還在；改正後可以儲存。行程和子行程，電腦和手機（其他欄位的規則在 minute-errors.test.ts）
+// 原地編輯的分鐘輸入錯誤：不能儲存、游標移到有錯的欄位而且看得到、原本的值還在；改正後可以儲存。行程和子行程，電腦和手機（其他欄位的規則在 minute-errors.test.ts）
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
@@ -22,10 +22,11 @@ const offline = require('./lib/offline.cjs');
         await openTrip(p, `${baseUrl}?layout=${kind}`);
         const wait = (ms = 700) => p.waitForTimeout(ms);
         await wait();
-        const editor = p.locator('.editor:visible').last();
-        const field = (label, i = 0) => editor.locator(`input[aria-label="${label}"]`).nth(i);
+        const detail = p.locator('.detail:visible').last();
+        const mapBtn = (label) => p.locator('.map .nav button:visible', { hasText: new RegExp(`^\\s*${label}\\s*$`) }).last();
+        const field = (label, i = 0) => detail.locator(`input[aria-label="${label}"]`).nth(i);
         const save = async () => {
-            await editor.locator('.head button', { hasText: '儲存' }).click();
+            await mapBtn('儲存').click();
             await wait(400);
         };
         const wrong = async (loc, text) => {
@@ -34,7 +35,7 @@ const offline = require('./lib/offline.cjs');
             await p.keyboard.type(text);
             await loc.blur();
         };
-        // 游標在欄位裡，而且欄位和下面的訊息都看得到，沒有被標題列蓋住
+        // 游標在欄位裡，而且欄位和下面的訊息都看得到，沒有被地圖／標題列蓋住
         const focusedInView = (loc) =>
             loc.evaluate((el) => {
                 const box = el.closest('.tf');
@@ -45,7 +46,6 @@ const offline = require('./lib/offline.cjs');
                 };
                 return [document.activeElement === el, seen(el), seen(box.querySelector('.hint'))];
             });
-        const detail = p.locator('.detail:visible').last();
         const openDetail = async () => {
             await p.locator('button', { hasText: 'D1' }).first().click();
             await wait();
@@ -53,20 +53,20 @@ const offline = require('./lib/offline.cjs');
             await wait(900);
         };
         const openEditor = async () => {
-            await detail.locator('[aria-label="編輯行程"]').first().click();
-            await wait();
+            await mapBtn('編輯').click();
+            await p.locator('.detail.editing:visible').waitFor();
+            await wait(400);
         };
 
         await openDetail();
         await openEditor();
-        const title = await editor.locator('h2').innerText();
         for (const [bad, message] of [['a', '請輸入數字'], ['-5', '不可小於 0'], ['1.5', '請輸入整數']]) {
             await wrong(field('停留時間'), bad);
             // 先捲到最下面，確認會捲回有錯的欄位
-            await editor.locator('button', { hasText: '刪除行程' }).scrollIntoViewIfNeeded();
+            await detail.locator('button', { hasText: '刪除行程' }).scrollIntoViewIfNeeded();
             await save();
-            const got = [await editor.locator('h2').innerText(), await field('停留時間').inputValue(), (await editor.locator('.hint').first().innerText()).trim(), await focusedInView(field('停留時間'))];
-            report(`${kind}: 停留時間 ${bad} is not saved, the field is focused and visible`, JSON.stringify(got) === JSON.stringify([title, bad, message, [true, true, true]]), got);
+            const got = [await p.locator('.detail.editing:visible').count(), await field('停留時間').inputValue(), (await detail.locator('.hint').first().innerText()).trim(), await focusedInView(field('停留時間'))];
+            report(`${kind}: 停留時間 ${bad} is not saved, the field is focused and visible`, JSON.stringify(got) === JSON.stringify([1, bad, message, [true, true, true]]), got);
         }
         await p.keyboard.press('Control+a');
         await p.keyboard.press('Backspace');
@@ -75,28 +75,29 @@ const offline = require('./lib/offline.cjs');
 
         // 已經填結束時間：停留時間輸入 1.5，結束時間還在
         await field('結束時間').click();
+        await p.keyboard.press('Control+a');
         await p.keyboard.type('1700');
         await field('結束時間').blur();
         await wrong(field('停留時間'), '1.5');
-        report(`${kind}: a wrong stay keeps the end time`, (await field('結束時間').inputValue()) === '17:00', await field('結束時間').inputValue());
+        report(`${kind}: a wrong stay keeps the end time`, (await field('停留時間').inputValue()) === '1.5' && (await field('結束時間').inputValue()) === '17:00', await field('結束時間').inputValue());
         await wrong(field('停留時間'), '75');
         report(`${kind}: a correct stay replaces the end time`, (await field('結束時間').inputValue()) === '', await field('結束時間').inputValue());
 
-        // 子行程：有錯時「返回」留在子行程
-        await editor.locator('button[aria-label="編輯子行程"]').first().evaluate((el) => el.click());
-        await wait();
-        const child = await editor.locator('h2').innerText();
-        await wrong(field('停留時間'), 'a');
-        await editor.locator('button[aria-label="返回"]').click();
-        await wait(400);
-        const stayed = [child, await editor.locator('h2').innerText(), await focusedInView(field('停留時間'))];
-        report(`${kind}: back stays in the sub item with a wrong number`, stayed[0] === '編輯子行程' && stayed[1] === stayed[0] && stayed[2].every(Boolean), stayed);
-        await wrong(field('停留時間'), '12');
+        // 子行程：收合時有錯，按儲存會自動展開並 focus 有錯的欄位
+        const firstSub = detail.locator('[data-edit-part^="subs:"]').first();
+        await firstSub.locator('.card').click();
+        await wait(350);
+        const subStay = firstSub.locator('input[aria-label="停留時間"]');
+        await wrong(subStay, 'a');
+        await firstSub.locator('.card').click();
+        await wait(300);
         await save();
-        report(`${kind}: the corrected sub item returns to the item`, (await editor.locator('h2').innerText()) === title);
+        const stayed = [await p.locator('.detail.editing:visible').count(), await firstSub.locator('.part').count(), await focusedInView(firstSub.locator('input[aria-label="停留時間"]'))];
+        report(`${kind}: save auto-opens collapsed sub item with a wrong number`, stayed[0] === 1 && stayed[1] === 1 && stayed[2].every(Boolean), stayed);
+        await wrong(firstSub.locator('input[aria-label="停留時間"]'), '12');
         await save();
         const text = (await detail.innerText()).replace(/\s+/g, ' ');
-        report(`${kind}: corrected minutes are saved`, text.includes('14:23–15:38') && text.includes('停留 12 分') && (await p.locator('.editor:visible').count()) === 0, text.slice(0, 200));
+        report(`${kind}: corrected minutes are saved`, /14:23\s*–\s*15:38/.test(text) && text.includes('停留 12 分') && (await p.locator('.detail.editing:visible').count()) === 0, text.slice(0, 200));
         await context.close();
     }
 
@@ -106,7 +107,7 @@ const offline = require('./lib/offline.cjs');
     } catch (e) {
         report('no exception', false, e.message);
     }
-    report('no page errors', errs.length === 0, errs);
+    report('no page errors', errs.length === 0, errs.join(' | '));
     await browser.close();
     process.exit(failed ? 1 : 0);
 })();

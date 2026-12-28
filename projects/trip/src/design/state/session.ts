@@ -1,6 +1,7 @@
 // 開啟、切換、建立和刪除行程，以及共用、快照、復原和 YAML 匯入。
 import { getMapsConfig } from "../../lib/mapsApi";
 import { createTrip, importDocYaml } from "../../lib/ops";
+import { leaveEditing } from "../leaveEdit";
 import { type GrantInfo, type Peer, type SnapshotMeta, type SyncStatus, TripStore } from "../../lib/store.svelte";
 import {
     entryFromKey,
@@ -117,6 +118,7 @@ function closeTrip(state: SessionState): void {
 
 /** 回到首頁（旅程清單）。push：留下瀏覽紀錄，可以用上一頁回到剛才的旅程 */
 export function goHome(push = true): void {
+    if (!leaveEditing()) return;
     setHashSilently("", push);
     closeTrip("home");
 }
@@ -169,6 +171,9 @@ export function initSession(): Promise<TripStore | undefined> {
 }
 
 export async function handleHashChange(): Promise<void> {
+    // 瀏覽器的上一頁：正在編輯的內容有錯時，留在這份旅程
+    const entry = session.store?.entry;
+    if (entry && !leaveEditing()) return setHashSilently(entry.key ? `#/k/${entry.key}` : `#/t/${entry.localId}`, true);
     await routeFromHash(false);
 }
 

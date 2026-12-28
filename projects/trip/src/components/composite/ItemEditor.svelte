@@ -4,7 +4,8 @@
     import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
-    import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
+    import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
+    import { createPlaceLookup } from "../../design/placeLookup.svelte";
     import { CAT_TO_ZH } from "../../design/docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
     import TripCard from "./TripCard.svelte";
@@ -88,17 +89,6 @@
     let navFrom = $state(0);
     let rootEl: HTMLDivElement | undefined = $state();
     let savedScroll = 0;
-
-    let resolvedPlace = $state<PlaceCandidate | null>(null);
-    let suggestions = $state<PlaceCandidate[]>([]);
-    let placeBusy = $state(false);
-    let placeHint = $state("");
-    let placeHintTone = $state<"muted" | "error">("muted");
-    let searchDisabled = $state(false);
-    let searchTimer = 0;
-    let placeReqSeq = 0;
-
-    $effect(() => () => clearTimeout(searchTimer));
 
     const isFlight = $derived(draft.mode === "flight" || draft.mode === "flight-create");
     const isHotelAm = $derived(draft.mode === "hotel-am");
@@ -336,7 +326,6 @@
     }
 
     function applyResolvedPlace(cand: PlaceCandidate) {
-        resolvedPlace = cand;
         name = cand.name;
         if (cand.category && !isHotelAm && !isHotelPm && !isFlight) {
             const zh = CAT_TO_ZH[cand.category];
@@ -348,119 +337,14 @@
         if (cand.openHours) upsertInfoRow("營業時間", cand.openHours);
     }
 
-    function handleNameInput(v: string) {
-        clearTimeout(searchTimer);
-        if (resolvedPlace && v.trim() !== resolvedPlace.name) {
-            resolvedPlace = null;
-        }
-        suggestions = [];
-        if (isChild) return;
-
-        const q = v.trim();
-        if (!q) {
-            placeBusy = false;
-            placeHint = "";
-            placeHintTone = "muted";
-            return;
-        }
-        if (isGoogleMapsUrl(q)) {
-            if (!onPlaceResolve) return;
-            const seq = ++placeReqSeq;
-            placeBusy = true;
-            placeHintTone = "muted";
-            placeHint = "正在解析 Google 地圖連結…";
-            searchTimer = window.setTimeout(() => {
-                onPlaceResolve({ url: q })
-                    .then((cand) => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        if (cand) {
-                            applyResolvedPlace(cand);
-                            placeHintTone = "muted";
-                            placeHint = "已從 Google 地圖帶入地點資訊";
-                        } else {
-                            placeHintTone = "error";
-                            placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                        }
-                    })
-                    .catch(() => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        placeHintTone = "error";
-                        placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                    });
-            }, 180);
-            return;
-        }
-
-        placeBusy = false;
-        placeHint = "";
-        placeHintTone = "muted";
-        if (q.length < 2 || !onPlaceSearch || searchDisabled) return;
-        const seq = ++placeReqSeq;
-        searchTimer = window.setTimeout(() => {
-            if (seq !== placeReqSeq || name.trim() !== q) return;
-            placeHintTone = "muted";
-            placeHint = "正在搜尋 Google 地圖…";
-            onPlaceSearch(q)
-                .then((raw) => {
-                    if (seq !== placeReqSeq || name.trim() !== q) return;
-                    const res: PlaceSearchResponse = Array.isArray(raw) ? { status: "ok", places: raw } : raw;
-                    if (res.status === "disabled") {
-                        searchDisabled = true;
-                        suggestions = [];
-                        placeHint = "";
-                        placeHintTone = "muted";
-                        return;
-                    }
-                    if (res.status === "error") {
-                        suggestions = [];
-                        placeHintTone = "error";
-                        placeHint = res.message || "搜尋失敗，請稍後再試或直接手動輸入";
-                        return;
-                    }
-                    if (res.places.length > 0) {
-                        suggestions = res.places;
-                        placeHint = "";
-                        placeHintTone = "muted";
-                    } else {
-                        suggestions = [];
-                        placeHintTone = "muted";
-                        placeHint = "Google 地圖查無相符地點，可直接手動輸入";
-                    }
-                })
-                .catch(() => {
-                    if (seq !== placeReqSeq) return;
-                    suggestions = [];
-                    placeHintTone = "error";
-                    placeHint = "搜尋失敗，請稍後再試或直接手動輸入";
-                });
-        }, 350);
-    }
-
-    async function pickSuggestion(cand: PlaceCandidate) {
-        suggestions = [];
-        applyResolvedPlace(cand);
-        placeHintTone = "muted";
-        if (!onPlaceResolve) {
-            placeHint = "已從 Google 地圖帶入地點資訊";
-            return;
-        }
-        const seq = ++placeReqSeq;
-        placeBusy = true;
-        placeHint = "正在帶入詳細資訊…";
-        try {
-            const full = await onPlaceResolve({ placeId: cand.googlePlaceId });
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            if (full) applyResolvedPlace(full);
-            placeHint = "已從 Google 地圖帶入地點資訊";
-        } catch {
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            placeHint = "已套用基本地點資訊";
-        }
-    }
+    const lookup = createPlaceLookup({
+        onApply: applyResolvedPlace,
+        getValue: () => name,
+        enabled: () => !isChild,
+        onSearch: onPlaceSearch ? (query) => onPlaceSearch(query) : undefined,
+        onResolve: onPlaceResolve ? (input) => onPlaceResolve(input) : undefined,
+    });
+    $effect(() => () => lookup.destroy());
 
     function addInfo() {
         const defaultKey = isFlight ? (infoItems.some((f) => f.k === "航班") ? "訂單" : "航班") : "營業時間";
@@ -511,7 +395,7 @@
             meet: isSub ? meet.trim() : undefined,
             via: isSub ? via.trim() : undefined,
             flight,
-            ...(resolvedPlace && !isChild ? { place: resolvedPlace } : {}),
+            ...(lookup.resolvedPlace && !isChild ? { place: lookup.resolvedPlace } : {}),
         });
     }
     function backOrSave() {
@@ -567,15 +451,15 @@
             placeholder={isFlight ? "例如：成田機場第 2 航廈（可搜尋或貼上地圖網址）" : isHotelAm || isHotelPm ? "輸入飯店名稱" : "輸入地點名稱或貼上 Google 地圖網址"}
             invalid={nameInvalid}
             clearable
-            oninput={handleNameInput}
+            oninput={(v) => lookup.handleInput(v)}
         />
-        {#if placeHint}
-            <p class="placehint" class:err={placeHintTone === "error"} role={placeHintTone === "error" ? "alert" : "status"}>{placeHint}</p>
+        {#if lookup.hint}
+            <p class="placehint" class:err={lookup.hintTone === "error"} role={lookup.hintTone === "error" ? "alert" : "status"}>{lookup.hint}</p>
         {/if}
-        {#if suggestions.length > 0 && !placeBusy}
+        {#if lookup.suggestions.length > 0 && !lookup.busy}
             <div class="suglist nest" role="listbox" aria-label="地點搜尋建議">
-                {#each suggestions as s (s.googlePlaceId)}
-                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
+                {#each lookup.suggestions as s (s.googlePlaceId)}
+                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void lookup.pickSuggestion(s)} />
                 {/each}
             </div>
         {/if}

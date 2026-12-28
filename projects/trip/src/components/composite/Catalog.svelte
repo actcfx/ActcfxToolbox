@@ -7,6 +7,8 @@
     import { BottomSheet, DragDock } from "../../design/ui/phone";
     import Spec from "@toolbox/shared/Spec.svelte";
     import CatalogPanels from "./CatalogPanels.svelte";
+    import DetailTools from "./DetailTools.svelte";
+    import { ItemForm } from "../../design/itemForm.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
     import type { Day } from "../../design/types";
@@ -161,6 +163,7 @@
     // 動畫 reflow 的示範：打亂順序時每一張卡片滑到新的位置
     let demo = $state(poolRows(pool).slice(0, 4));
     const sel = $derived(detailOf(days[0], built(0).extra, "sensoji")!);
+    let detailForm = $state.raw<ItemForm | null>(null);
     // 從景點池拖進子行程、備案：放下後只改這裡的示範資料
     const partPool = pool.slice(0, 4);
     let parts = $state<{ sub: typeof pool; backup: typeof pool }>({ sub: [pool[5]], backup: [] });
@@ -441,12 +444,13 @@
                     <h4 class="catalog-h4">電腦版（預設） ＋ 右側浮窗進出（<code class="catalog-code">popSlide</code>）</h4>
                     <div class="demo">
                         <Button size="sm" label={popDemo ? "關閉詳情浮窗" : "打開詳情浮窗"} onclick={() => (popDemo = !popDemo)} />
+                        <DetailTools form={detailForm} onedit={() => (detailForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"])))} onsave={() => (detailForm = null)} oncancel={() => (detailForm = null)} />
                     </div>
                     <div class="pop-stage">
-                        <div class="panel pad detail"><ItemDetail {sel} onpart={noop} onpartdelete={noop} /></div>
+                        <div class="panel pad detail"><ItemDetail {sel} /></div>
                         {#if popDemo}
                             <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" transition:popSlide>
-                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} onclose={() => (popDemo = false)} />
+                                <ItemDetail {sel} form={detailForm} />
                             </div>
                         {/if}
                     </div>
@@ -466,7 +470,7 @@
                                 </div>
                             {/each}
                         </div>
-                        <div class="panel pad"><ItemDetail sel={partSel} onpart={noop} onpartdelete={(kind, i) => parts[kind].splice(i, 1)} onedit={() => {}} closable={false} /></div>
+                        <div class="panel pad"><ItemDetail sel={partSel} droppable /></div>
                     </div>
                 </Spec>
                 <Spec name="ItemDetail" variant="phone" note="放在 BottomSheet 裡" wide>
@@ -474,11 +478,11 @@
                     <div class="phone frame">
                         <div class="scrollpad">
                             <div class="demo"><Button label="打開底部面板" onclick={() => (sheet = true)} /></div>
-                            <div class="stack top"><ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} /></div>
+                            <div class="stack top"><ItemDetail {sel} phone form={detailForm} /></div>
                         </div>
                         {#if sheet}
                             <BottomSheet label="行程資訊" onclose={() => (sheet = false)}>
-                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} />
+                                <ItemDetail {sel} phone form={detailForm} />
                             </BottomSheet>
                         {/if}
                     </div>

@@ -166,20 +166,22 @@ const offline = require('./lib/offline.cjs');
         report('a day item has no slot in the detail', !(await slots(p)).includes('sub'));
         await release(p);
         report('a day item is not moved', (await cards(p, 'sub')).join() === subs.join() && (await p.locator('.col [data-drag-id]').count()) === day);
-        // 編輯表單打開時不能放
+        // 編輯模式打開時沒有 drop list（data-part）；開始拖景點池卡片會自動離開編輯模式回到檢視模式
         const size = (await pool(p)).length;
-        await p.locator('.detail [aria-label="編輯行程"]').click();
-        await p.locator('.editor').waitFor();
+        await p.locator('.pane .map .nav button', { hasText: '編輯' }).click();
+        await p.locator('.detail.editing').waitFor();
         await p.waitForTimeout(400);
+        report('no drop list while editing', (await p.locator('.detail.editing [data-part]').count()) === 0);
+        const nameIn = p.locator('.detail.editing textarea[aria-label="行程名稱"]');
+        await nameIn.fill('   ');
+        await p.waitForTimeout(200);
         await lift(p, '.placelist [data-drag-id]');
-        const e = await box(p.locator('.editor'));
-        await p.mouse.move(e.cx, e.y + 300, { steps: 20 });
-        await p.waitForTimeout(400);
-        report('no slot while the form is open', (await slots(p)).length === 0);
+        await p.waitForTimeout(250);
+        report('drag disabled while edit is invalid', (await p.locator('.detail.editing').count()) === 1 && (await slots(p)).length === 0);
         await release(p);
         report('the pool card returns', (await pool(p)).length === size);
         // 飯店沒有子行程和備案
-        await p.locator('.editor button', { hasText: '取消' }).first().click();
+        await p.locator('.pane .map .nav button', { hasText: '取消' }).click();
         await p.waitForTimeout(400);
         await p.locator('.col .name', { hasText: '飯店' }).last().click();
         await p.waitForTimeout(500);

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { untrack } from "svelte";
+    import { untrack, type Snippet } from "svelte";
     import { Button, ListRow } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import { acquireSharedMap, createPinLayer, hasMapsKey, isMapsAuthFailed, onMapsAuthFailure, type PinLayer, type SharedMapHandle } from "../../lib/gmaps";
@@ -17,6 +17,7 @@
         compact = false,
         belowNav = false,
         onSelect,
+        tools,
     }: {
         height?: string;
         pins?: Pin[];
@@ -27,6 +28,8 @@
         /** 地圖很矮時使用：全部的圓點都在「路線」或「導航」按鈕下面 */
         belowNav?: boolean;
         onSelect?: (dayIndex: number, id: string) => void;
+        // 和「導航」排在同一組的按鈕。地圖往上捲走時，這一組停在畫面看得到的地方
+        tools?: Snippet;
     } = $props();
 
     let mapW = $state(0);
@@ -363,8 +366,15 @@
             {/if}
         {/if}
 
-        {#if nav && dataset.navUrl && dataset.navLabel && dataset.navIcon}
-            <div class="nav" bind:this={navEl} bind:offsetHeight={navH}><Button variant="primary" size="sm" label={dataset.navLabel} icon={ic[dataset.navIcon]} href={dataset.navUrl} external /></div>
+        {#if tools || (nav && dataset.navUrl && dataset.navLabel && dataset.navIcon)}
+            <div class="rail" bind:this={navEl}>
+                <div class="nav" bind:offsetHeight={navH}>
+                    {@render tools?.()}
+                    {#if nav && dataset.navUrl && dataset.navLabel && dataset.navIcon}
+                        <Button variant="primary" size="sm" label={dataset.navLabel} icon={ic[dataset.navIcon]} href={dataset.navUrl} external />
+                    {/if}
+                </div>
+            </div>
         {/if}
     {:else}
         {#if route}
@@ -373,8 +383,13 @@
         {#each pins as p, i (i)}
             <span class="pin" class:off={!p.on} class:hot={p.hot} style:left="{p.x}px" style:top="{p.y}px" style:width="{p.size}px" style:height="{p.size}px"><span class="t">{p.n}</span></span>
         {/each}
-        {#if nav}
-            <div class="nav"><Button variant="primary" size="sm" label="導航" icon={ic.nav} /></div>
+        {#if tools || nav}
+            <div class="rail" bind:this={navEl}>
+                <div class="nav" bind:offsetHeight={navH}>
+                    {@render tools?.()}
+                    {#if nav}<Button variant="primary" size="sm" label="導航" icon={ic.nav} />{/if}
+                </div>
+            </div>
         {/if}
     {/if}
 </div>
@@ -383,7 +398,8 @@
     .map {
         position: relative;
         width: 100%;
-        overflow: hidden;
+        /* 不用 hidden：hidden 會讓裡面的 sticky 失效 */
+        overflow: clip;
         flex: none;
         background: var(--map-bg);
     }
@@ -484,11 +500,20 @@
         color: var(--ink2);
         font-size: var(--text-xs);
     }
-    .nav {
+    /* 按鈕可以上下移動的範圍；下面多留一點，不蓋住 Google 地圖的版權文字 */
+    .rail {
         position: absolute;
-        right: 12px;
-        top: 12px;
+        inset: var(--space-3) var(--space-3) var(--space-4) auto;
         z-index: 8;
+        pointer-events: none;
+    }
+    .nav {
+        position: sticky;
+        top: var(--space-3);
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        pointer-events: auto;
     }
     .maptools {
         position: absolute;

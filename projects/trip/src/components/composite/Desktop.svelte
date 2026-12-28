@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { onMount } from "svelte";
+    import DetailTools from "./DetailTools.svelte";
     import {
         AddMenuButton,
         Button,
@@ -46,7 +48,6 @@
         detailForTravel,
         delayDraft,
         setDelay,
-        updatePart,
         duplicateItem,
         duplicatePlace,
         importTripYaml,
@@ -157,12 +158,13 @@
     let tabRun = $state(0);
     function pickTab(id: string) {
         if (id === tab) return;
-        const at = (x: string) => tabs.findIndex(([t]) => t === x);
-        tabFrom = at(id) > at(tab) ? PAGE_SHIFT : -PAGE_SHIFT;
-        tabRun++;
-        edit.close();
-        travelSel = null;
-        tab = id;
+        leaveThen(() => {
+            const at = (x: string) => tabs.findIndex(([t]) => t === x);
+            tabFrom = at(id) > at(tab) ? PAGE_SHIFT : -PAGE_SHIFT;
+            tabRun++;
+            travelSel = null;
+            tab = id;
+        });
     }
     let lastRun = 0;
     const pageFrom = $derived.by(() => {
@@ -262,14 +264,22 @@
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子
     const shown = $derived(days.map((d, di) => (dragging.lift && dragging.lift.day === di ? withoutItem(di, dragging.lift.id) : d)));
     const cur = $derived(shown[safeDay] ?? shown[0]);
+    let notice = $state("");
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    $effect(() => () => clearTimeout(noticeTimer));
+    function showNotice(message: string) {
+        notice = message;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => (notice = ""), 5000);
+    }
     function handleUndo() {
-        if (ro) return;
+        if (ro || edit.form) return;
         edit.close();
         travelSel = null;
         undo();
     }
     function handleRedo() {
-        if (ro) return;
+        if (ro || edit.form) return;
         edit.close();
         travelSel = null;
         redo();
@@ -302,9 +312,10 @@
         remove: (di, id) => {
             delItem(di, shown[di].n)(id);
         },
+        onNotice: showNotice,
     });
     const {
-        openCreate, openFlightCreate, openStayCreate, openEdit, openPart, openTravelEdit, openPoolCreate, openPoolEdit,
+        openCreate, openFlightCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
         saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
@@ -312,23 +323,39 @@
     const stayDraft = $derived(edit.stayDraft);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
-    const travelDetail = $derived.by(() => (travelSel ? detailForTravel(travelSel.di, travelSel.id) : null));
-
-    const pickItem = (id: string) => () => {
-        edit.close();
-        travelSel = null;
-        item = item === id ? "" : id;
-    };
-    function pickTravel(di: number, id: string) {
-        if (view === "overview" && ovMode === "map") ovMode = "list";
-        edit.close();
-        item = "";
-        if (travelSel && travelSel.di === di && travelSel.id === id) {
-            travelSel = null;
+    // 正在編輯的內容有錯時不能拖曳，因為拖曳之前要先儲存
+    const editBlocked = $derived(!!edit.form && !edit.form.valid);
+    function leaveThen(fn: () => void) {
+        if (!edit.form?.hasPendingLookup()) {
+            if (edit.leave()) fn();
             return;
         }
-        day = di;
-        travelSel = { di, id };
+        void edit.leaveAsync().then((ok) => {
+            if (ok) fn();
+        });
+    }
+    onMount(() => edit.connect());
+    $effect(() => {
+        edit.checkActive();
+    });
+    const travelDetail = $derived.by(() => (travelSel ? detailForTravel(travelSel.di, travelSel.id) : null));
+
+    const pickItem = (id: string) => () =>
+        leaveThen(() => {
+            travelSel = null;
+            item = item === id ? "" : id;
+        });
+    function pickTravel(di: number, id: string) {
+        leaveThen(() => {
+            if (view === "overview" && ovMode === "map") ovMode = "list";
+            item = "";
+            if (travelSel && travelSel.di === di && travelSel.id === id) {
+                travelSel = null;
+                return;
+            }
+            day = di;
+            travelSel = { di, id };
+        });
     }
     const delItem = (di: number, n: string) => (id: string) => {
         if (ro) return;
@@ -364,15 +391,15 @@
         shown.map((d, di) => {
             const b = buildDay(
                 d,
-                (id) => () => {
-                    edit.close();
-                    travelSel = null;
-                    if (day === di && item === id) item = "";
-                    else {
-                        day = di;
-                        item = id;
-                    }
-                },
+                (id) => () =>
+                    leaveThen(() => {
+                        travelSel = null;
+                        if (day === di && item === id) item = "";
+                        else {
+                            day = di;
+                            item = id;
+                        }
+                    }),
                 dayState,
                 di === days.length - 1,
             );
@@ -403,12 +430,21 @@
     const mapHot = $derived(!!dragging.preview && dragging.day === safeDay);
     const dayMapData = $derived(rawDoc ? buildDayMapData(rawDoc, safeDay, { selectedId: mapSel, hot: mapHot, designDay: dragDay, travel: travelDetail }) : undefined);
     const ovMapData = $derived(rawDoc ? buildOverviewMapData(rawDoc, mapDay) : undefined);
+    function goView(next: "overview" | "day", di = day) {
+        leaveThen(() => {
+            travelSel = null;
+            view = next;
+            day = di;
+            item = "";
+        });
+    }
     function selectMapStop(di: number, id: string) {
-        view = "day";
-        day = di;
-        edit.close();
-        travelSel = null;
-        item = item === id ? "" : id;
+        leaveThen(() => {
+            view = "day";
+            day = di;
+            travelSel = null;
+            item = item === id ? "" : id;
+        });
     }
     const pinsFull = $derived(dragDay ? pinsOf(dragDay, [[130, 430], [200, 190], [330, 240], [400, 470]], mapSel, 36, 28, routeFull, mapHot) : []);
     const pinsSmall = $derived(dragDay ? pinsOf(dragDay, [[130, 140], [210, 46], [330, 60], [400, 150]], mapSel, 34, 26, routeSmall, mapHot) : []);
@@ -533,7 +569,7 @@
         // 景點池的卡片也一樣：拖起來就先從景點池拿掉（poolHide），放進行程就是移過去
         // 打開行程資訊時拖它自己：資訊先收起，放下後還在行程表裡就再打開（end）
         lift: (id: string) => {
-            edit.closeFor(id);
+            edit.leave();
             if (travelSel && travelSel.di === src && travelSel.id === id) travelSel = null;
             if (src === "pool") poolHide = id;
             else {
@@ -556,12 +592,12 @@
         members={barMembers}
         syncStatus={curSync}
         readonly={ro}
-        canUndo={canUndo()}
-        canRedo={canRedo()}
+        canUndo={canUndo() && !edit.form}
+        canRedo={canRedo() && !edit.form}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onBack={() => goHome()}
-        onShare={() => (activeModal = "share")}
+        onShare={() => leaveThen(() => (activeModal = "share"))}
         channel={appVersion.channel}
         versionTag={appVersion.tag}
         tabs={tabs.map(([id, label, off, on]) => ({ label, icon: ic[off], iconOn: ic[on], on: tab === id, pick: () => pickTab(id) }))}
@@ -583,7 +619,7 @@
                         <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
                     </div>
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
-                    <div class="placelist" use:reorder={{ disabled: ro, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
+                    <div class="placelist" use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
                             <div class="pi" animate:reflow>
                                 {#if p.slot}
@@ -613,7 +649,7 @@
 
             <section class="trip" aria-label="行程" bind:clientWidth={tripW}>
                 <!-- 日期列（電腦）：ui/DateStrip -->
-                <DateStrip {days} overviewOn={view === "overview"} dayOn={safeDay} onOverview={() => (edit.close(), (travelSel = null), (view = "overview"), (item = ""))} onDay={(i) => (edit.close(), (travelSel = null), (view = "day"), (day = i), (item = ""))} />
+                <DateStrip {days} overviewOn={view === "overview"} dayOn={safeDay} onOverview={() => goView("overview")} onDay={(i) => goView("day", i)} />
 
                 {#key pageKey}
                 <!-- 換日期：新的一頁從旁邊進來（.page-in），舊的一頁同時往反方向離開（pageOut） -->
@@ -639,7 +675,7 @@
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                             <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                                <div class="col" data-day={safeDay} onclick={closeOnBlank} use:reorder={{ disabled: ro, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(safeDay)(id, to), id)), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
+                                <div class="col" data-day={safeDay} onclick={closeOnBlank} use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(safeDay)(id, to), id)), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
                                     <!-- 放的位置是列表裡的一項（slotted），其他卡片用 animate:reflow 滑開 -->
                                     {#each slotted(blocks, tlSlot && tlSlot.di === safeDay ? tlSlot.s : null) as v (v.key)}
                                         <div animate:reflow>
@@ -683,7 +719,7 @@
                                             />
                                         {/key}
                                     </div>
-                                {:else if editDraft}
+                                {:else if editDraft && !edit.form}
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <ItemEditor
@@ -708,17 +744,21 @@
                                         />
                                     </div>
                                 {:else if sel}
-                                    <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
+                                    <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} nav={!edit.form} tools={itemTools} />
                                     <div class="detailscroll inset-scroll" use:scrollHide>
-                                        <ItemDetail
-                                            {sel}
-                                            onclose={() => (item = "")}
-                                            onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
-                                            onpart={ro ? undefined : (kind, i) => openPart(safeDay, item, kind, i)}
-                                            onpartdelete={ro ? undefined : (kind, i) => updatePart(safeDay, item, kind, i, null)}
-                                            canDelete={!ro && item !== "hotel-am" && item !== "hotel-pm"}
-                                            ondelete={ro ? undefined : () => delItem(safeDay, cur.n)(item)}
-                                        />
+                                        {#key item}
+                                            <ItemDetail
+                                                {sel}
+                                                form={edit.form}
+                                                droppable={!ro && !edit.form}
+                                                days={days.map((d) => ({ n: d.n, label: d.label }))}
+                                                onsave={() => void edit.saveForm()}
+                                                ontoPool={moveBackToPool}
+                                                ondelete={deleteFromEdit}
+                                                onPlaceSearch={ro ? undefined : searchPlaces}
+                                                onPlaceResolve={ro ? undefined : resolvePlace}
+                                            />
+                                        {/key}
                                     </div>
                                 {:else}
                                     <MapView dataset={dayMapData} pins={pinsFull} route={routeFull} onSelect={selectMapStop} />
@@ -758,8 +798,8 @@
                                     <div class="columns" style:grid-template-columns="repeat({days.length}, minmax(260px, 1fr))" onclick={closeOnBlank}>
                                         {#each columns as col (col.d.n)}
                                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                                            <section class="column" data-day={col.di} onclick={closeOnBlank} use:reorder={{ disabled: ro, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(col.di)(id, to), id)), transfer: cardMove(col.di), slot: setTl(col.di) }}>
-                                                <button class="colhead" title="打開這一天" onclick={() => (edit.close(), (travelSel = null), (view = "day"), (day = col.di), (item = ""))}>
+                                            <section class="column" data-day={col.di} onclick={closeOnBlank} use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(col.di)(id, to), id)), transfer: cardMove(col.di), slot: setTl(col.di) }}>
+                                                <button class="colhead" title="打開這一天" onclick={() => goView("day", col.di)}>
                                                     <span class="title"><span class="dx small">{col.d.n}</span><span class="label">{col.d.label}</span></span>
                                                     <MetaLine items={col.stats} size={12} gap={8} />
                                                 </button>
@@ -993,7 +1033,7 @@
                     />
                 {/key}
             </div>
-        {:else if editDraft}
+        {:else if editDraft && !edit.form}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <ItemEditor
@@ -1018,21 +1058,36 @@
                 />
             </div>
         {:else if sel}
-            <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
+            <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} nav={!edit.form} tools={itemTools} />
             <div class="detailscroll inset-scroll" use:scrollHide>
-                <ItemDetail
-                    {sel}
-                    onclose={() => (item = "")}
-                    onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
-                    onpart={ro ? undefined : (kind, i) => openPart(safeDay, item, kind, i)}
-                    onpartdelete={ro ? undefined : (kind, i) => updatePart(safeDay, item, kind, i, null)}
-                    canDelete={!ro && item !== "hotel-am" && item !== "hotel-pm"}
-                    ondelete={ro ? undefined : () => delItem(safeDay, cur.n)(item)}
-                />
+                {#key item}
+                    <ItemDetail
+                        {sel}
+                        form={edit.form}
+                        droppable={!ro && !edit.form}
+                        days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        onsave={() => void edit.saveForm()}
+                        ontoPool={moveBackToPool}
+                        ondelete={deleteFromEdit}
+                        onPlaceSearch={ro ? undefined : searchPlaces}
+                        onPlaceResolve={ro ? undefined : resolvePlace}
+                    />
+                {/key}
             </div>
         {/if}
     </div>
 {/snippet}
+
+{#snippet itemTools()}
+    <DetailTools form={edit.form} onedit={ro ? undefined : () => openEdit(safeDay, item, true)} onsave={() => void edit.saveForm()} oncancel={cancelEdit} onclose={() => leaveThen(() => (item = ""))} />
+{/snippet}
+
+{#if notice}
+    <div class="noticebar" role="status" aria-live="polite">
+        <span>{notice}</span>
+        <IconButton icon={ic.close} label="關閉通知" size="sm" onclick={() => (notice = "")} />
+    </div>
+{/if}
 
 <style>
     .app {
@@ -1432,5 +1487,22 @@
         display: flex;
         align-items: center;
         gap: var(--space-3);
+    }
+    .noticebar {
+        position: fixed;
+        left: 50%;
+        bottom: var(--space-4);
+        transform: translateX(-50%);
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+        border-radius: var(--radius-m);
+        background: var(--panel);
+        color: var(--ink);
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+        box-shadow: var(--card-float);
     }
 </style>

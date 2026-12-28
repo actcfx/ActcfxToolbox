@@ -57,15 +57,16 @@ describe.each([
         vi.unstubAllGlobals();
     });
 
-    it("直接編輯行程：取消後關閉，資訊也不留著", () => {
+    it("直接編輯行程：原地編輯一定打開資訊，取消後關閉，資訊也不留著", () => {
         panel.travel = { di: 0, id: "skytree" };
         edit.openEdit(1, "ueno", false);
-        expect(panel).toMatchObject({ day: 1, travel: null, item: selectWhileEditing ? "ueno" : "" });
+        expect(panel).toMatchObject({ day: 1, travel: null, item: "ueno" });
         expect(panel.beforeOpen).toHaveBeenCalledTimes(1);
         expect(edit.key).toBe("edit:1:ueno");
         expect(edit.draft?.name).toBe("上野公園");
+        expect(edit.form?.name).toBe("上野公園");
         edit.cancelEdit();
-        expect([edit.target, edit.draft, edit.key, panel.item]).toEqual([null, null, "", ""]);
+        expect([edit.target, edit.draft, edit.form, edit.key, panel.item]).toEqual([null, null, null, "", ""]);
     });
 
     it("從資訊新增、編輯和刪除子行程與備案：只改那一個，之後回到資訊", () => {
@@ -106,10 +107,29 @@ describe.each([
         edit.cancelEdit();
         expect(panel.item).toBe("skytree");
         edit.openEdit(0, "skytree", true);
-        edit.saveEdit(res({ dayIndex: 1, name: "晴空塔夜景" }));
+        edit.form!.dayIndex = 1;
+        edit.form!.name = "晴空塔夜景";
+        edit.saveForm();
         expect(edit.target).toBeNull();
         expect(panel).toMatchObject({ day: 1, item: "skytree" });
         expect(ids(1)).toContain("skytree");
+    });
+
+    it("原地編輯：沒有修改不儲存，內容有錯時留在編輯並標出欄位", () => {
+        edit.openEdit(0, "skytree", true);
+        expect(edit.form!.dirty).toBe(false);
+        edit.saveForm();
+        expect([edit.target, panel.item]).toEqual([null, "skytree"]);
+
+        edit.openEdit(0, "skytree", false);
+        edit.form!.name = "   ";
+        expect(edit.leave()).toBe(false);
+        expect(edit.form!.attention).toBe(1);
+        expect(edit.target).not.toBeNull();
+        edit.form!.name = "晴空塔改名";
+        expect(edit.leave()).toBe(true);
+        expect(edit.target).toBeNull();
+        expect(order.shownDays()[0].items.find((x) => x.id === "skytree")?.name).toBe("晴空塔改名");
     });
 
     it("新增行程和修改飯店", () => {

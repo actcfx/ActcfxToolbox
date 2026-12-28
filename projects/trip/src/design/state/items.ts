@@ -183,7 +183,8 @@ export function draftForFlightCreate(di: number): ItemEditorDraft {
     return flightEmptyDraft(di);
 }
 
-export function updateItem(di: number, id: string, res: ItemEditorResult): string {
+/** base：修改之前的內容；有給時，只寫入和它不同的欄位 */
+export function updateItem(di: number, id: string, res: ItemEditorResult, base?: ItemEditorResult): string {
     const ref = docRef();
     if (!ref) return id;
     const { store, doc } = ref;
@@ -195,7 +196,10 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const placesById = new Map(doc.places.map((p) => [p.id, p]));
     const place = stored.place ? placesById.get(stored.place) : undefined;
     // 表單的名稱包括畫面自動加上的「入住 」「退房 」，不能存進資料。舊資料可能已經存了這些字，比較名稱之前也要去掉
-    if (stored.kind) res = { ...res, name: stripStayPrefix(res.name) };
+    if (stored.kind) {
+        res = { ...res, name: stripStayPrefix(res.name) };
+        if (base) base = { ...base, name: stripStayPrefix(base.name) };
+    }
     const cleanTitle = stored.kind ? stripStayPrefix(stored.title ?? "") : stored.title;
     const rawItem = { ...stored, title: stored.kind && cleanTitle === place?.name ? undefined : cleanTitle || undefined };
     const resolvedPlaceName = rawItem.title || place?.name || "";
@@ -207,10 +211,27 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const oldAddr = effectiveAddressOf(rawItem.info, place);
     const newAddr = infoAddressOf(res.info) || res.place?.address?.trim() || "";
     const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
-    const patch = itemResultToDocPatch({ ...rawItem, ...partRowsOf(doc, rawItem) }, resolvedPlaceName, res, effStart);
+    const existingWithParts = { ...rawItem, ...partRowsOf(doc, rawItem) };
+    const patch = itemResultToDocPatch(existingWithParts, resolvedPlaceName, res, effStart);
+    const old = base && itemResultToDocPatch(existingWithParts, resolvedPlaceName, base, autoStartOf(di, id));
     const isDep = rawItem.flight === "depart" || res.flight === "depart";
     // 班機沒有等候時間，機場的 leadTime 只給起飛班機使用
     const isFlight = !!(rawItem.flight || res.flight);
+    const eq = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    // 清單每次轉換都有新的 id，所以比較表單的內容
+    const LISTS = { subs: "subs", backups: "backups", info: "info", tips: "notes" } as const;
+    const untouched = new Set(
+        old && base
+            ? Object.keys(old).filter((k) => {
+                  // noCategory/noPriority 與非班機的 queue/leadTime 由後面的配對邏輯統一決定，避免單獨比較時誤刪
+                  if (k === "noCategory" || k === "noPriority") return false;
+                  if (!isFlight && !rawItem.kind && (k === "queue" || k === "leadTime")) return false;
+                  return k in LISTS
+                      ? eq(res[LISTS[k as keyof typeof LISTS]], base[LISTS[k as keyof typeof LISTS]])
+                      : eq(patch[k], old[k]);
+              })
+            : [],
+    );
     // 沒有填等候或提前到機場時，畫面顯示複製來源或地點的預設值，所以和那個數字比較
     const origin = rawItem.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === rawItem.origin) : undefined;
     const shownCat = categoryOf(rawItem, origin, place);
@@ -223,15 +244,19 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
         delete patch.queue;
         delete patch.leadTime;
     }
-    const locationChanged = !!res.place || res.name.trim() !== resolvedPlaceName || newAddr !== oldAddr || res.dayIndex !== di;
+    const oldBaseAddr = base ? infoAddressOf(base.info) : oldAddr;
+    const nameTouched = !base || res.name.trim() !== base.name.trim();
+    const addrChanged = base ? newAddr !== oldBaseAddr : newAddr !== oldAddr;
+    const locationChanged = !!res.place || (nameTouched && res.name.trim() !== resolvedPlaceName) || addrChanged || res.dayIndex !== di;
+    const queueFieldUntouched = !!(base && !isFlight && !rawItem.kind && eq(res.queue, base.queue) && !res.place);
     const timeChanged =
-        (patch.start ?? undefined) !== rawItem.start ||
-        (patch.end ?? undefined) !== rawItem.end ||
-        (patch.duration ?? undefined) !== rawItem.duration ||
-        (!isFlight && !rawItem.kind && nextWait !== shownWait) ||
-        (isFlight && (patch.leadTime ?? 0) !== shownLead) ||
-        ("delay" in patch && (patch.delay ?? undefined) !== rawItem.delay) ||
-        JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
+        (!untouched.has("start") && (patch.start ?? undefined) !== rawItem.start) ||
+        (!untouched.has("end") && (patch.end ?? undefined) !== rawItem.end) ||
+        (!untouched.has("duration") && (patch.duration ?? undefined) !== rawItem.duration) ||
+        (!isFlight && !rawItem.kind && !queueFieldUntouched && nextWait !== shownWait) ||
+        (isFlight && !untouched.has("leadTime") && (patch.leadTime ?? 0) !== shownLead) ||
+        ("delay" in patch && !untouched.has("delay") && (patch.delay ?? undefined) !== rawItem.delay) ||
+        (!untouched.has("clear") && JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined));
     const pairsToClear: [string, string][] = [];
     const curNameAfter = res.place?.name || res.name.trim() || oldCurName;
 
@@ -243,17 +268,19 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
             if (rawItem.place !== pid) {
                 if (!rawItem.travel?.pinned) patch.travel = null;
             }
-        } else if (rawItem.place && newAddr && newAddr !== oldAddr) {
+        } else if (rawItem.place && newAddr && newAddr !== oldAddr && (!base || addrChanged)) {
             if (!place?.address?.trim() || place.address.trim() === oldAddr) {
                 const placesArr = list(rootMap(store.doc), "places");
                 const pIdx = indexIn(placesArr, rawItem.place);
                 if (pIdx >= 0) patchYMap(placesArr.get(pIdx), { address: newAddr });
             }
         }
+        let queueUntouched = false;
         if (!isFlight && !rawItem.kind) {
             const targetPlaceId = typeof patch.place === "string" ? patch.place : (patch.place === null ? undefined : rawItem.place);
             const targetPlace = targetPlaceId ? readDoc(store.doc).places.find((p) => p.id === targetPlaceId) : undefined;
             const samePlace = !res.place || rawItem.place === targetPlaceId;
+            queueUntouched = !!(base && eq(res.queue, base.queue) && samePlace);
             const fallbackCat = categoryOf(origin, targetPlace);
             const fallbackPri = priorityOf(origin, targetPlace);
             const catFlag = resolveNoTagFlag({
@@ -272,7 +299,10 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
             });
             patch.noCategory = catFlag.noFlag;
             patch.noPriority = priFlag.noFlag;
-            if (samePlace && nextWait === shownWait) {
+            if (queueUntouched) {
+                delete patch.queue;
+                delete patch.leadTime;
+            } else if (samePlace && nextWait === shownWait) {
                 // D7：未更動等候時間時不重寫舊欄位
                 delete patch.queue;
                 delete patch.leadTime;
@@ -282,13 +312,28 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
                 patch.leadTime = null;
             }
         }
+        for (const k of untouched) delete patch[k];
+        if (base && !isFlight && !rawItem.kind) {
+            if (eq(res.category, base.category) && !res.place) {
+                delete patch.category;
+                delete patch.noCategory;
+            }
+            if (eq(res.priority, base.priority) && !res.place) {
+                delete patch.priority;
+                delete patch.noPriority;
+            }
+            if (queueUntouched) {
+                delete patch.queue;
+                delete patch.leadTime;
+            }
+        }
         const daysArr = list(rootMap(store.doc), "days");
         const srcDayMap = daysArr.get(di);
         const srcArr = srcDayMap ? list(srcDayMap, "items") : undefined;
         if (!srcDayMap || !srcArr) return;
         const idx = indexIn(srcArr, id);
         if (idx < 0) return;
-        if (!isFlight && !rawItem.kind && ("queue" in patch || "leadTime" in patch)) {
+        if (!isFlight && !rawItem.kind && !queueUntouched && ("queue" in patch || "leadTime" in patch)) {
             // 修改來源的等候時間前，先把只填了其中一個欄位的舊複製項目固定成合併後的數字
             const curDoc = readDoc(store.doc);
             const curPlaces = new Map(curDoc.places.map((p) => [p.id, p]));
