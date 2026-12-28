@@ -6,7 +6,7 @@
     // 導航與分頁列：切換主要頁面（行程、景點、地圖、分帳、更多）。
     // 分段控制（Segmented）只用來切換同一份內容的顯示方式；換頁用 NavBar。
     //   電腦（預設）：.nav.nest 圓角底軌（外框留白 4px、圓角 12px），選中為白底滑塊（glide）與實心圖示。flushPhone 只給章節連結在手機（760px 以下）使用。
-    //   手機（phone = true）：獨立固定在畫面底部，不和頂欄放在一起。以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊滑塊與 24px 圖示。
+    //   手機（phone = true）：獨立固定在畫面底部，不和頂欄放在一起。以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊與 24px 圖示。膠囊平常由分頁自己畫，滑塊只在切換時出現（glide 的 mask）。
     //     位置由元件自己決定，頁面不用再包一層；頁面內容的底部留 120px 加安全區。底部面板開著時傳 behind，暫停背景模糊。
     type Item = {
         label: string;
@@ -92,7 +92,7 @@
         class:sections
         class:flush-phone={flushPhone && !phone}
         aria-label={label}
-        use:glide={undefined}
+        use:glide={phone ? { mask: true } : undefined}
         style:grid-template-columns={phone ? `repeat(${items.length}, minmax(0, 1fr))` : undefined}
     >
         {#each items as t (t.label)}
@@ -300,5 +300,19 @@
     /* 按下：按鈕自己的底色（和行程卡按下一樣深，不疊遮罩） */
     .tabbar .item:active {
         background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
+    }
+    /* 選中：沒有滑動時由分頁自己畫淡色膠囊；按下時混進一樣多的顏色 */
+    .tabbar .item.on {
+        background: var(--tab-on);
+    }
+    .tabbar .item.on:active {
+        background: color-mix(in srgb, var(--tint-ink) var(--tint-press), var(--tab-on));
+    }
+    /* 滑動時（data-glide 由 glide 設定）：底色直接換，不播放漸變。滑塊抵達之前，剛選中的分頁沒有底色，按下的顏色也不留下來 */
+    .tabbar:global([data-glide]) .item {
+        transition: color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .tabbar:global([data-glide="run"]) .item.on {
+        background: transparent;
     }
 </style>

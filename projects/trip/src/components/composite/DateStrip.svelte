@@ -40,8 +40,9 @@
     const scrollDays = (dir: number) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.7, behavior: "smooth" });
 </script>
 
-<!-- 切換時，選中的白底從舊的日期滑到新的日期（glide）；總覽和日期之間也會滑過去 -->
-<nav class="dates" class:phone aria-label="日期" use:glide={{ clip: ".scroller" }}>
+<!-- 切換時，選中的白底從舊的日期滑到新的日期（glide）；總覽和日期之間也會滑過去。
+     mask：滑塊只在滑動時出現，沒有滑動時由日期自己畫選中的白底 -->
+<nav class="dates" class:phone aria-label="日期" use:glide={{ clip: ".scroller", mask: true }}>
     <div class="fixed">
         <ChoiceChip label="總覽" on={overviewOn} onclick={onOverview} />
         <span class="divider" aria-hidden="true"></span>
@@ -75,8 +76,7 @@
         --glide-bg: var(--chip-on);
         --glide-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.14);
     }
-    /* 選項 ChoiceChip：選中的白底改由滑塊畫，按鈕本身透明。
-       每個選項都有自己的灰底，所以滑塊要疊在灰底上面（--glide-z: 1），字再疊在滑塊上面（z-index: 2），滑動時才看得到 */
+    /* 每個選項都有自己的灰底，所以滑塊要疊在灰底上面（--glide-z: 1），字再疊在滑塊上面（z-index: 2），滑動時才看得到 */
     .dates :global(.chip .t) {
         position: relative;
         z-index: 2;
@@ -86,28 +86,20 @@
             background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
             color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
-    /* 剛選中時，自己的灰底和滑塊用同一條曲線、同樣的時間（FAST_MS）淡出，滑塊抵達時剛好接手，中間不會空掉、閃一下 */
-    .dates :global(.chip.on) {
-        transition:
-            background-color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
-            color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    /* 滑動時（data-glide 由 glide 設定）：底色直接換，不播放漸變，只有字的顏色慢慢改變 */
+    .dates:global([data-glide]) :global(.chip) {
+        transition: color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
-    .dates :global(.chip.on),
-    .dates :global(.chip.on:active) {
-        background: transparent;
+    /* 滑塊抵達之前，剛選中的日期維持灰底，按下的顏色也不留下來 */
+    .dates:global([data-glide="run"]) :global(.chip.on) {
+        background: var(--sub);
         box-shadow: none;
     }
+    /* 滑鼠停在剛選中的日期上：滑塊用一樣的顏色，抵達後換成日期自己的底色時才不會變色 */
     @media (hover: hover) {
-        .dates :global(.chip.on:hover) {
-            background: transparent;
-            box-shadow: none;
-        }
         .dates:has(:global(.chip.on:hover)) {
             --glide-bg: var(--chip-on-hover);
         }
-    }
-    .dates:has(:global(.chip.on:active)) {
-        --glide-bg: var(--chip-on-press);
     }
     .fixed {
         flex: none;
