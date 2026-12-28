@@ -63,6 +63,7 @@ import {
     type TripDoc,
 } from "../src/lib/schema";
 import { findDay } from "./view";
+import { categoryOf, priorityOf, resolveNoTagFlag } from "../src/lib/tagOf";
 
 const MAX_BATCH = 50;
 
@@ -706,8 +707,8 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                         ...rest
                     } = entry;
                     const merged = {
-                        ...(poolSource?.category ? { category: poolSource.category } : {}),
-                        ...(poolSource?.priority ? { priority: poolSource.priority } : {}),
+                        ...(rest.category ? {} : poolSource?.category ? { category: poolSource.category } : poolSource?.noCategory ? { noCategory: true } : {}),
+                        ...(rest.priority ? {} : poolSource?.priority ? { priority: poolSource.priority } : poolSource?.noPriority ? { noPriority: true } : {}),
                         ...(poolSource?.duration !== undefined ? { duration: poolSource.duration } : {}),
                         ...(poolSource?.leadTime !== undefined ? { leadTime: poolSource.leadTime } : {}),
                         ...(poolSource?.queue !== undefined ? { queue: poolSource.queue } : {}),
@@ -733,7 +734,7 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                 for (const entry of cmd.items ?? []) {
                     const cur = readDoc(doc);
                     const loc = locateItem(cur, entry.id, entry.day);
-                    const patch = entry.patch as Record<string, unknown>;
+                    const patch: Record<string, unknown> = { ...(entry.patch as Record<string, unknown>) };
                     const keys = Object.keys(patch).filter((k) => patch[k] !== undefined);
                     if (keys.includes("kind") || keys.includes("stay")) {
                         throw new MutateError(
@@ -761,18 +762,70 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                         if (!force) blocked.push(protectedDesc(cur, loc.date, loc.item));
                         else warnings.push(forceWarning(cur, loc.date, loc.item, "修改時間或狀態："));
                     }
+                    const isFlight = Boolean(loc.item.flight || patch.flight);
+                    if (!isFlight && !isStayAutoItem(loc.item) && (patch.category !== undefined || patch.priority !== undefined)) {
+                        const targetPlaceId =
+                            patch.place === null ? undefined : typeof patch.place === "string" ? patch.place : loc.item.place;
+                        const targetPlace = targetPlaceId ? cur.places.find((p) => p.id === targetPlaceId) : undefined;
+                        const origin = loc.item.origin
+                            ? cur.days.flatMap((d) => d.items).find((x) => x.id === loc.item.origin)
+                            : undefined;
+                        if (patch.category !== undefined) {
+                            patch.noCategory = resolveNoTagFlag({
+                                chosen: patch.category as Place["category"] | null,
+                                fallback: categoryOf(origin, targetPlace),
+                                samePlace: true,
+                                shown: undefined,
+                                incomingPlaceHasTag: false,
+                            }).noFlag;
+                        }
+                        if (patch.priority !== undefined) {
+                            patch.noPriority = resolveNoTagFlag({
+                                chosen: patch.priority as Place["priority"] | null,
+                                fallback: priorityOf(origin, targetPlace),
+                                samePlace: true,
+                                shown: undefined,
+                                incomingPlaceHasTag: false,
+                            }).noFlag;
+                        }
+                    }
                     updateItem(doc, who, loc.date, loc.item.id, patch);
                     addAffected(affected, loc.date);
                 }
                 for (const entry of cmd.pool ?? []) {
                     const cur = readDoc(doc);
-                    if (!cur.pool.some((p) => p.id === entry.id)) {
+                    const poolEntry = cur.pool.find((p) => p.id === entry.id);
+                    if (!poolEntry) {
                         throw new MutateError(400, "not_found", `在景點池找不到項目：${entry.id}`);
                     }
-                    if (typeof entry.patch.place === "string" && !cur.places.some((p) => p.id === entry.patch.place)) {
-                        throw new MutateError(400, "not_found", `找不到地點：${entry.patch.place}`);
+                    const patch: Record<string, unknown> = { ...(entry.patch as Record<string, unknown>) };
+                    if (typeof patch.place === "string" && !cur.places.some((p) => p.id === patch.place)) {
+                        throw new MutateError(400, "not_found", `找不到地點：${patch.place}`);
                     }
-                    updatePoolEntry(doc, who, entry.id, entry.patch);
+                    if (patch.category !== undefined || patch.priority !== undefined) {
+                        const targetPlaceId =
+                            patch.place === null ? undefined : typeof patch.place === "string" ? patch.place : poolEntry.place;
+                        const targetPlace = targetPlaceId ? cur.places.find((p) => p.id === targetPlaceId) : undefined;
+                        if (patch.category !== undefined) {
+                            patch.noCategory = resolveNoTagFlag({
+                                chosen: patch.category as Place["category"] | null,
+                                fallback: targetPlace?.category,
+                                samePlace: true,
+                                shown: undefined,
+                                incomingPlaceHasTag: false,
+                            }).noFlag;
+                        }
+                        if (patch.priority !== undefined) {
+                            patch.noPriority = resolveNoTagFlag({
+                                chosen: patch.priority as Place["priority"] | null,
+                                fallback: targetPlace?.priority,
+                                samePlace: true,
+                                shown: undefined,
+                                incomingPlaceHasTag: false,
+                            }).noFlag;
+                        }
+                    }
+                    updatePoolEntry(doc, who, entry.id, patch);
                 }
                 break;
             }
@@ -815,8 +868,8 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                                 {
                                     ...(p.place ? { place: p.place } : {}),
                                     ...(p.name ? { title: p.name } : {}),
-                                    ...(p.category ? { category: p.category } : {}),
-                                    ...(p.priority ? { priority: p.priority } : {}),
+                                    ...(p.category ? { category: p.category } : p.noCategory ? { noCategory: true } : {}),
+                                    ...(p.priority ? { priority: p.priority } : p.noPriority ? { noPriority: true } : {}),
                                     ...(p.duration !== undefined ? { duration: p.duration } : {}),
                                     ...(p.leadTime !== undefined ? { leadTime: p.leadTime } : {}),
                                     ...(p.queue !== undefined ? { queue: p.queue } : {}),
@@ -856,8 +909,8 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                                 {
                                     ...(it.place ? { place: it.place } : {}),
                                     ...(entryName ? { name: entryName } : {}),
-                                    ...(it.category ? { category: it.category } : {}),
-                                    ...(it.priority ? { priority: it.priority } : {}),
+                                    ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
+                                    ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
                                     ...(it.duration !== undefined ? { duration: it.duration } : {}),
                                     ...(it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
                                     ...(it.queue !== undefined ? { queue: it.queue } : {}),

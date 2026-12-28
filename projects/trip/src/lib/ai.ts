@@ -12,6 +12,7 @@ export const AI_GUIDE = `以下是一份旅行行程（YAML）。請依照我的
 - 交通（travel）放在「目的地」那個項目上；手動設定的交通請加 pinned: true，多段大眾運輸明細放在 travel.steps[]（segment 間可用 link 設定 transfer 轉乘或 direct 直通運轉）。
 - 子行程放在 subs[]、備案或提早結束可去地點放在 backups[]（兩者都要填 name，有對應的地點時 place 填 places 的 id）、補充鍵值資訊放在 info[]、提醒／踩雷放在 tips[]。
 - stays 是住宿；入住、退房項目（kind: checkin / checkout）由程式自動產生，不要手動新增或刪除，改 stays 就好。
+- 項目或景點池卡片設了 noCategory: true / noPriority: true 時，會隱藏從 place 或 origin 沿用的分類／優先度。
 - tips 的 kind：reminder（提醒）、food（美食）、pitfall（踩雷）、info（資訊）。有來源時填 source 網址。
 - 分帳（expenses）的 split.mode：all（全部均分）、some（部分均分）、aa（各付各的）、exact（指定金額）。
 - 不確定的資訊（營業時間、價格）請寫在 notes，並註明需要確認。

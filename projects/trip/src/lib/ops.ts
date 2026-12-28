@@ -22,6 +22,7 @@ import { dateRange, localDate, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
 import { foldClear, writeFold } from "./clear";
+import { categoryOf } from "./tagOf";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
 export const LOCAL_ORIGIN = { local: true };
@@ -428,14 +429,18 @@ export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, ba
 
     const curPlace = m.get("place") as string | undefined;
     const curTitle = m.get("title") as string | undefined;
-    const curCat = m.get("category") as string | undefined;
     const curLabel = itemName(doc, date, id);
 
     commit(doc, who, `${date}：把「${curLabel}」換成備案「${nextName}」`, () => {
         writeFold(doc, m);
+        const curCat = m.get("category") as NonNullable<Place["category"]> | undefined;
+        const curNoCat = m.get("noCategory") as boolean | undefined;
         const curDur = m.get("duration") as number | undefined;
         const placeRec = curPlace ? findIn(list(root(doc), "places"), curPlace) : undefined;
-        const prevCat = curCat ?? (placeRec?.get("category") as string | undefined);
+        const prevCat = categoryOf(
+            { category: curCat, noCategory: curNoCat },
+            placeRec ? { category: placeRec.get("category") as NonNullable<Place["category"]> | undefined } : undefined,
+        );
         const prevDur = curDur ?? (placeRec?.get("duration") as number | undefined);
         const prevBackup: Record<string, unknown> = {
             id: newId("bk"),
@@ -455,8 +460,15 @@ export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, ba
             m.delete("place");
             m.set("title", nextName);
         }
-        if (nextCat) m.set("category", nextCat);
-        else m.delete("category");
+        if (nextCat) {
+            m.set("category", nextCat);
+            m.delete("noCategory");
+        } else {
+            m.delete("category");
+            const nextPlaceRec = nextPlace ? findIn(list(root(doc), "places"), nextPlace) : undefined;
+            if (nextPlaceRec?.get("category")) m.set("noCategory", true);
+            else m.delete("noCategory");
+        }
         if (nextDur !== undefined) m.set("duration", nextDur);
         else m.delete("duration");
         if (nextNote && !m.get("notes")) m.set("notes", nextNote);

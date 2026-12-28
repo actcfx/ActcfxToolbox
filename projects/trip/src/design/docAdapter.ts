@@ -21,6 +21,7 @@ import { calcDurationMin, parseTimeMin, rollPastMidnight } from "@toolbox/shared
 import { clearOf, type ItemEditorResult } from "./itemPatch";
 import { buildTravelLegs, calcStepsTotalMinutes, rollStepTimes, type TravelEditorResult } from "./travelPatch";
 import { lastTravelMode, modeTravelKey, travelKey, type TravelModes } from "./travel";
+import { categoryOf, priorityOf } from "../lib/tagOf";
 
 type Category = NonNullable<SchemaPlace["category"]>;
 type Priority = NonNullable<SchemaPlace["priority"]>;
@@ -1094,8 +1095,8 @@ export function docToDesignView(
             const isFlight = !!rawItem.flight;
             const isStayItem = !!rawItem.kind;
 
-            const effCat = rawItem.category ?? originItem?.category ?? place?.category;
-            const effPri = rawItem.priority ?? originItem?.priority ?? place?.priority;
+            const effCat = categoryOf(rawItem, originItem, place);
+            const effPri = priorityOf(rawItem, originItem, place);
             const catStr = isFlight
                 ? "交通"
                 : isStayItem
@@ -1402,8 +1403,10 @@ export function docToDesignView(
     const poolRows: Row[] = doc.pool.map((entry) => {
         const p = entry.place ? placeById.get(entry.place) : undefined;
         const name = entry.name ?? p?.name ?? "（未命名）";
-        const cat = entry.category ? CAT_TO_ZH[entry.category] : p?.category ? CAT_TO_ZH[p.category] : "";
-        const pri = entry.priority ? PRI_TO_ZH[entry.priority] : p?.priority ? PRI_TO_ZH[p.priority] : "";
+        const effCat = categoryOf(entry, p);
+        const effPri = priorityOf(entry, p);
+        const cat = effCat ? CAT_TO_ZH[effCat] : "";
+        const pri = effPri ? PRI_TO_ZH[effPri] : "";
         const dur = entry.duration ?? p?.duration;
         const queue = entry.queue ?? p?.queue;
         return poolRow(entry.id, [name, cat, pri, dur ?? 0, queue ?? 0]);
@@ -1536,6 +1539,8 @@ export function itemResultToDocPatch(
                     : null,
             category: "transport",
             priority: null,
+            noCategory: null,
+            noPriority: null,
             info: parts.info ?? [],
             tips: parts.tips ?? [],
             reminders: null,
@@ -1580,6 +1585,8 @@ export function itemResultToDocPatch(
         leadTime,
         category,
         priority,
+        ...(category ? { noCategory: null } : {}),
+        ...(priority ? { noPriority: null } : {}),
         subs: parts.subs ?? [],
         backups: parts.backups ?? [],
         info: parts.info ?? [],
@@ -1646,8 +1653,8 @@ export function itemToPoolEntryData(it: SchemaItem, placeById: Map<string, Schem
         : it.tips;
     return {
         ...(p ? { place: p.id, ...(title && title !== p.name ? { name: title } : {}) } : { name: title || "（未命名）" }),
-        ...(it.category ? { category: it.category } : {}),
-        ...(it.priority ? { priority: it.priority } : {}),
+        ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
+        ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
         ...(it.duration !== undefined ? { duration: it.duration } : {}),
         ...(it.queue !== undefined ? { queue: it.queue } : {}),
         ...(it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
@@ -1664,8 +1671,26 @@ export function mergeItemIntoPoolEntry(entry: PoolEntry, it: SchemaItem, placeBy
     const pick = <T>(list: T[] | undefined, preset: T[] | undefined, kept: T[] | undefined) => (list && (list.length || preset?.length) ? list : kept);
     const place = it.place ?? entry.place;
     const data = itemToPoolEntryData({ ...it, place, info: pick(it.info, own?.info, entry.info), tips: pick(it.tips, own?.tips, entry.tips) }, placeById);
-    const { name, ...rest } = { ...entry, ...data };
-    return { ...rest, ...(name && name !== (place ? placeById.get(place)?.name : undefined) ? { name } : {}) };
+    const { name, category: _ec, noCategory: _enc, priority: _ep, noPriority: _enp, ...rest } = { ...entry, ...data };
+    const catPatch = it.category
+        ? { category: it.category }
+        : it.noCategory
+          ? { noCategory: true }
+          : entry.category
+            ? { category: entry.category }
+            : entry.noCategory
+              ? { noCategory: true }
+              : {};
+    const priPatch = it.priority
+        ? { priority: it.priority }
+        : it.noPriority
+          ? { noPriority: true }
+          : entry.priority
+            ? { priority: entry.priority }
+            : entry.noPriority
+              ? { noPriority: true }
+              : {};
+    return { ...rest, ...catPatch, ...priPatch, ...(name && name !== (place ? placeById.get(place)?.name : undefined) ? { name } : {}) };
 }
 
 /** 將景點池表單結果轉換成 PoolEntry 資料。 */
