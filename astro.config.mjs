@@ -14,5 +14,6 @@ export default defineConfig({
     build: { format: "directory" },
     trailingSlash: "ignore",
     server: { port: 3000 },
+    vite: { server: { watch: { ignored: ["**/.claude/**"] } } },
     integrations: [svelte(), ...toolboxDev(), toolboxVersion()],
 });

@@ -4,7 +4,7 @@
     import ThemeToggle from "./ThemeToggle.svelte";
 
     // 頂欄：左邊標題和狀態、右邊常用操作。
-    //   電腦（預設）：52px 的圓角面板，分頁（tabs）放在中間。
+    //   電腦（預設）：56px 的圓角面板，分頁（tabs）放在中間。
     //   手機（phone = true）：60px（按鈕 44px，上下各 8px），沒有面板底色，不放分頁；頁面另外放一個 <NavBar phone>，固定在畫面底部。
     //     左邊的返回按鈕離螢幕邊緣 8px，右邊只有切換主題時也是。沒有返回按鈕時，標題對齊頁面左邊 16px；右邊有其他操作時，離邊緣 16px。
     // 章節連結（tabs 全部是 #）在 840px 以下就放第二列。只有日語動詞新頁面在用，改版時再移除。
@@ -54,7 +54,7 @@
         </div>
         {#if tabs.length && !phone}
             <div class="navigation">
-                <NavBar items={tabs} label={navLabel} flush />
+                <NavBar items={tabs} label={navLabel} flushPhone={chapters} />
             </div>
         {/if}
         <div class="right">
@@ -82,14 +82,12 @@
         gap: var(--space-1);
     }
     .top {
-        min-height: 52px;
+        min-height: 56px;
         padding: 0 var(--space-2);
         border-radius: var(--radius-l);
-        /* 圖示按鈕、有文字的按鈕和分頁列都一樣高（36px），上下和左右都離頂欄邊緣 8px，圓角才對得上 */
+        /* 按鈕都是 36px，分頁列（NavBar）是 40px 的 .nav.nest 圓角底軌，在 56px 的頂欄上下各留 8px */
         --ib-size: var(--control-m);
         --btn-height: var(--control-m);
-        --nav-item-height: var(--control-m);
-        --nav-edge: var(--space-1);
         /* 圖示都是 16px，和 14px 的字搭配。不能按的圖示線條比較細，所以深一點 */
         --ib-icon: 16px;
         --ib-off-op: 0.28;
@@ -155,6 +153,9 @@
         padding: var(--space-2) var(--space-2);
         text-decoration: none;
     }
+    a.title:hover {
+        text-decoration: none;
+    }
     .badge, .meta {
         margin-right: var(--space-1);
         text-box: trim-both cap alphabetic;
@@ -168,8 +169,6 @@
     /* 依頂欄實際可用的寬度排列。電腦的寬度一定放得下一列；更窄只會出現在元件總覽的預覽，分頁放第二列。 */
     .navigation {
         min-width: 0;
-        /* 分頁列看不見的外框（--nav-edge）不佔位置，灰底才會和旁邊的按鈕對齊 */
-        margin: calc(var(--nav-edge) * -1);
     }
     @container (max-width: 840px) {
         .withNav {
@@ -251,6 +250,7 @@
         /* 加上頂欄左右的 8px，分頁列離螢幕邊緣 12px。外框的下緣就是分頁下面的 8px，不用抵銷 */
         .chapters .navigation {
             display: block;
+            margin: calc(var(--nav-edge) * -1);
             margin-bottom: 0;
             padding: 0 var(--space-1);
         }

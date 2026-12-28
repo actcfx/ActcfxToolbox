@@ -76,7 +76,7 @@ const openTrip = require('./lib/open.cjs');
     for (const width of [1280, 780]) {
         const d = await open({ viewport: { width, height: 900 } });
         const t = await state(d);
-        report(`desktop ${width}px: tabs are in the top bar on one row`, t.inHead && t.headH === 52 && t.tabBottom === null && !t.sideways, JSON.stringify(t));
+        report(`desktop ${width}px: tabs are in the top bar on one row`, t.inHead && t.headH === 56 && t.tabBottom === null && !t.sideways, JSON.stringify(t));
         await d.screenshot({ path: `${out}/site-nav-${width}.png` });
         // 視窗變窄再變寬：分頁換位置，滑塊仍然在選中的分頁上
         if (width === 1280) {
@@ -87,7 +87,7 @@ const openTrip = require('./lib/open.cjs');
             report('resize to 600px: tabs move to the bottom', !n.inHead && n.tabBottom === 12 && pillW > 50, JSON.stringify({ ...n, pillW }));
         }
     }
-    // 旅攜歸的電腦頂欄：「共用」、分頁和圖示按鈕一樣高，上下對齊；選中的底色頂滿灰底，圓角一樣
+    // 旅攜歸的電腦頂欄：頂欄 56px，按鈕 36px（離上下 10px）；NavBar 外框是 40px（離上下 8px、圓角 12px），分頁 32px（離上下 12px、圓角 8px）
     const t = await open({ viewport: { width: 1280, height: 800 } });
     await openTrip(t, new URL('/trip/', process.argv[2]).href);
     await t.waitForTimeout(800);
@@ -100,17 +100,16 @@ const openTrip = require('./lib/open.cjs');
             return { h: r.height, top: r.top - H.top, bottom: H.bottom - r.bottom, right: H.right - r.right, left: r.left, end: r.right, icon: e.querySelector('svg')?.getBoundingClientRect().width, radius: Math.round((parseFloat(getComputedStyle(e).borderTopLeftRadius) / scale) * 10) / 10 };
         };
         const right = [...head.querySelectorAll('.right .ib, .right .btn')].map(one);
-        return { back: one(head.querySelector('.left .ib')), item: one(head.querySelector('nav .item')), right, gaps: right.slice(1).map((r, i) => Math.round(r.left - right[i].end)) };
+        return { headH: H.height, back: one(head.querySelector('.left .ib')), nav: one(head.querySelector('nav')), item: one(head.querySelector('nav .item')), right, gaps: right.slice(1).map((r, i) => Math.round(r.left - right[i].end)) };
     });
     const share = bar.right.at(-1);
-    const row = [bar.back, bar.item, ...bar.right];
-    report('trip desktop: share, tabs and icon buttons are 36px high and 8px from the bar edges', row.every((r) => r.h === 36 && r.top === 8 && r.bottom === 8) && share.right === 8, JSON.stringify(row.map((r) => [r.h, r.top, r.bottom])) + ' right ' + share.right);
-    report('trip desktop: tab and share radius 8', bar.item.radius === 8 && share.radius === 8, JSON.stringify([bar.item.radius, share.radius]));
+    const buttonsRow = [bar.back, ...bar.right];
+    report('trip desktop: bar is 56px high, back and right buttons are 36px high and 10px from top/bottom edges', bar.headH === 56 && buttonsRow.every((r) => r.h === 36 && r.top === 10 && r.bottom === 10) && share.right === 8, JSON.stringify({ headH: bar.headH, buttons: buttonsRow.map((r) => [r.h, r.top, r.bottom]), right: share.right }));
+    report('trip desktop: nav track is 40px high, 8px from edges, radius 12; tab is 32px high, 12px from edges, radius 8', bar.nav.h === 40 && bar.nav.top === 8 && bar.nav.bottom === 8 && bar.nav.radius === 12 && bar.item.h === 32 && bar.item.top === 12 && bar.item.bottom === 12 && bar.item.radius === 8 && share.radius === 8, JSON.stringify({ nav: [bar.nav.h, bar.nav.top, bar.nav.bottom, bar.nav.radius], item: [bar.item.h, bar.item.top, bar.item.bottom, bar.item.radius], shareRadius: share.radius }));
     report('trip desktop: icons are 16px, back is 20px, 8px before share', bar.back.icon === 20 && bar.right.every((r) => r.icon === 16) && bar.gaps.join() === '4,4,8', JSON.stringify([bar.back.icon, bar.right.map((r) => r.icon), bar.gaps]));
 
-    // 灰底（外框的 content box）和分頁一樣高、圓角一樣；選到兩端和中間時，滑塊都和分頁重疊（滑塊的位置和寬度取整數，相差不到 1px）。
-    // 鍵盤的外框（2px，距離 2px）放得進外框的留白，不會被裁掉
-    const flush = async (p, nav) => {
+    // 外框是 .nav.nest：四邊留白 4px、border-box、圓角 12px；內層分頁離外框四邊各 4px；選到兩端和中間時，滑塊都和分頁重疊（相差不到 1px）
+    const nest = async (p, nav) => {
         const got = [];
         for (const i of [0, 1, 2]) {
             await p.locator(`${nav} .item`).nth(i).click();
@@ -119,27 +118,29 @@ const openTrip = require('./lib/open.cjs');
                 const bar = document.querySelector(sel);
                 const css = getComputedStyle(bar);
                 const scale = parseFloat(css.getPropertyValue('--corner-scale')) || 1;
-                const pad = parseFloat(css.paddingTop);
+                const pads = [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft].map((v) => parseFloat(v));
+                const pad = pads[0];
                 const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
                 const same = (x, y) => x.every((v, k) => Math.abs(v - y[k]) < 1);
                 const [l, t, r, b] = box(bar);
-                const base = [l + pad, t + pad, r - pad, b - pad];
+                const inner = [l + pad, t + pad, r - pad, b - pad];
                 const tabs = [...bar.querySelectorAll('.item')].map(box);
                 return {
-                    base: css.backgroundClip === 'content-box' && tabs.every((x) => same([x[1], x[3]], [base[1], base[3]])) && same([tabs[0][0], tabs.at(-1)[2]], [base[0], base[2]]),
-                    radius: Math.round((parseFloat(css.borderTopLeftRadius) / scale - pad) * 10) / 10,
+                    pads,
+                    bgClip: css.backgroundClip,
+                    inset: tabs.every((x) => same([x[1], x[3]], [inner[1], inner[3]])) && same([tabs[0][0], tabs.at(-1)[2]], [inner[0], inner[2]]),
+                    radius: Math.round((parseFloat(css.borderTopLeftRadius) / scale) * 10) / 10,
                     pill: same(box(bar.querySelector(':scope > span[aria-hidden]')), tabs[n]),
-                    pad,
                 };
             }, [nav, i]));
         }
         await p.locator(`${nav} .item`).first().click();
         await p.waitForTimeout(1200);
-        return [got.every((g) => g.base && g.pill && g.radius === 8 && g.pad >= 4), JSON.stringify(got)];
+        return [got.every((g) => g.pads.every((v) => v === 4) && g.bgClip === 'border-box' && g.inset && g.pill && g.radius === 12), JSON.stringify(got)];
     };
-    report('trip desktop: the selected tab fills the grey base at both ends and in the middle', ...(await flush(t, 'header.top nav')));
+    report('trip desktop: nav track is a 4px nested pill with aligned slider', ...(await nest(t, 'header.top nav')));
 
-    // 滑過選中的分頁：頂欄裡維持原本的顏色（滑過的淺灰和頂欄的底色幾乎一樣），按下才變；頂欄外的 NavBar 滑過時仍然變色
+    // 滑過與按下選中的分頁：頂欄裡與頂欄外的 NavBar 都會變色
     for (const colorScheme of ['light', 'dark']) {
         const h = await open({ viewport: { width: 1280, height: 900 }, colorScheme });
         const colors = async (nav) => {
@@ -160,11 +161,11 @@ const openTrip = require('./lib/open.cjs');
         };
         const inBar = await colors('.site-head nav');
         const outside = await colors('.sections nav');
-        report(`hub ${colorScheme}: the selected tab keeps its color on hover in the top bar only`, inBar.hover === inBar.rest && inBar.press !== inBar.rest && outside.hover !== outside.rest && outside.press !== outside.hover, JSON.stringify({ inBar, outside }));
+        report(`hub ${colorScheme}: the selected tab changes color on hover and press`, inBar.hover !== inBar.rest && inBar.press !== inBar.hover && inBar.press !== inBar.rest && outside.hover !== outside.rest && outside.press !== outside.hover, JSON.stringify({ inBar, outside }));
         await h.context().close();
     }
 
-    // 按分頁的上緣和下緣也會換頁（入口網站是連結，旅攜歸是按鈕），而且不會出現捲軸
+    // 按分頁與外框留白（.item::before 覆蓋的 4px 區域）的上緣和下緣也會換頁，而且不會出現捲軸
     const pressEdge = async (p, nav, label, edge) => {
         const tab = await p.locator(`${nav} .item`, { hasText: label }).boundingBox();
         await p.mouse.click(tab.x + tab.width / 2, edge === 'top' ? tab.y + 1 : tab.y + tab.height - 1);
@@ -174,12 +175,53 @@ const openTrip = require('./lib/open.cjs');
             return [n.querySelector('[aria-current="page"]').textContent.trim(), n.scrollHeight - n.clientHeight, n.scrollWidth - n.clientWidth].join();
         }, nav);
     };
+    const pressTrackEdge = async (p, nav, label, edge) => {
+        const navBox = await p.locator(nav).boundingBox();
+        const tab = await p.locator(`${nav} .item`, { hasText: label }).boundingBox();
+        await p.mouse.click(tab.x + tab.width / 2, edge === 'top' ? navBox.y + 1 : navBox.y + navBox.height - 1);
+        await p.waitForTimeout(1200);
+        return p.evaluate((sel) => {
+            const n = document.querySelector(sel);
+            return [n.querySelector('[aria-current="page"]').textContent.trim(), n.scrollHeight - n.clientHeight, n.scrollWidth - n.clientWidth].join();
+        }, nav);
+    };
     const hub = await open({ viewport: { width: 1280, height: 900 } });
-    report('hub desktop: the selected tab fills the grey base at both ends and in the middle', ...(await flush(hub, '.site-head nav')));
+    report('hub desktop: nav track is a 4px nested pill with aligned slider', ...(await nest(hub, '.site-head nav')));
     const links = [await pressEdge(hub, '.site-head nav', '旅攜歸', 'top'), await pressEdge(hub, '.site-head nav', '共用元件', 'bottom')];
     report('desktop links: the upper and lower edges of the tab bar open the page', links.join(' ') === '旅攜歸,0,0 共用元件,0,0', links.join(' '));
+    const linkTrack = [await pressTrackEdge(hub, '.site-head nav', '旅攜歸', 'top'), await pressTrackEdge(hub, '.site-head nav', '共用元件', 'bottom')];
+    report('desktop links: 1px inside the outer nav track top and bottom edges opens the page without scrollbars', linkTrack.join(' ') === '旅攜歸,0,0 共用元件,0,0', linkTrack.join(' '));
     const buttons = [await pressEdge(t, 'header.top nav', '分帳', 'top'), await pressEdge(t, 'header.top nav', '行程', 'bottom')];
     report('trip desktop buttons: the upper and lower edges of the tab bar change the page', buttons.join(' ') === '分帳,0,0 行程,0,0', buttons.join(' '));
+    const buttonTrack = [await pressTrackEdge(t, 'header.top nav', '分帳', 'top'), await pressTrackEdge(t, 'header.top nav', '行程', 'bottom')];
+    report('trip desktop buttons: 1px inside the outer nav track top and bottom edges changes the page without scrollbars', buttonTrack.join(' ') === '分帳,0,0 行程,0,0', buttonTrack.join(' '));
+
+    // 滑過連結時不應出現底線（頂欄標題、頂欄分頁、ListRow 連結、首頁工具卡片）；/components/shared/ 在 1280px 不得橫向捲動
+    const noSidewaysShared = await hub.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    report('hub /components/shared/ 1280px: no horizontal overflow', noSidewaysShared);
+    const hoverDeco = async (page, sel) => {
+        const loc = page.locator(sel).first();
+        await loc.scrollIntoViewIfNeeded();
+        await loc.hover();
+        await page.waitForTimeout(150);
+        return loc.evaluate((e) => getComputedStyle(e).textDecorationLine);
+    };
+    const titleDeco = await hoverDeco(hub, '.site-head a.title');
+    report('hover text-decoration: .site-head a.title stays none', titleDeco === 'none', titleDeco);
+    const navDeco = await hoverDeco(hub, '.site-head nav a.item');
+    report('hover text-decoration: .site-head nav a.item stays none', navDeco === 'none', navDeco);
+    const rowCount = await hub.locator('a.hit').count();
+    if (rowCount > 0) {
+        const rowDeco = await hoverDeco(hub, 'a.hit');
+        report(`hover text-decoration: ListRow a.hit stays none (count=${rowCount})`, rowDeco === 'none', rowDeco);
+    } else {
+        console.log('SKIP hover text-decoration: no ListRow a.hit found on /components/shared/ (count=0)');
+    }
+    await hub.goto(new URL('/', process.argv[2]).href);
+    await hub.waitForTimeout(800);
+    const cardDeco = await hoverDeco(hub, 'a.card');
+    report('hover text-decoration: home a.card stays none', cardDeco === 'none', cardDeco);
+    await hub.context().close();
 
     // 日語動詞新頁面的頂欄。760px 以下和手機的頂欄一樣：沒有面板，第一列 60px，按鈕 44px、離螢幕 8px，章節連結在第二列並對齊內容；更寬時是電腦的面板。
     // 第二列和旅攜歸的日期列一樣：40px，分頁 32px、14px 的字、下面留 8px；觸控範圍 48px（從第一列按鈕的下緣到細線），不蓋住按鈕和內容

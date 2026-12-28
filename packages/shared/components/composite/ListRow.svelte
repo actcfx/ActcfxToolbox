@@ -171,6 +171,9 @@
         text-align: left;
         text-decoration: none;
     }
+    .hit:hover {
+        text-decoration: none;
+    }
     .hit.can {
         cursor: pointer;
         border-radius: var(--radius-m);
