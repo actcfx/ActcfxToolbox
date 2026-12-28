@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { Button, Icon, IconButton, MetaLine, RowActions, Tag } from "@toolbox/shared/ui";
+    import { Button, Icon, IconButton, MetaLine, Tag } from "@toolbox/shared/ui";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
     import { clockText } from "../../design/clock.svelte";
@@ -11,7 +11,7 @@
     // 行程詳情（和畫布一樣）：標題 → 子行程（包括美食，有類別標籤）、備案 → 資訊 → 注意事項
     //   子行程、備案：用行程卡的模板（共用元件 TripCard，和行程表、景點池一樣）；電腦滑過時右邊出現編輯和刪除，手機往左滑
     //   電腦：景點池的卡片可以拖進子行程、備案（data-part），放的位置在最後面（新加的沒有時間，本來就排在最後）
-    //   資訊、注意事項：滑鼠在這個區塊裡，標題旁才出現「＋」；滑到某一列時那一列出現編輯和刪除
+    //   資訊、注意事項：在編輯行程表單裡修改
     //   標題旁：電腦是關閉（浮窗）；手機的底部面板往下拉或點暗處就關閉，所以沒有關閉，改放編輯行程和刪除
     let {
         sel,
@@ -36,8 +36,6 @@
         onpartdelete?: (kind: "sub" | "backup", index: number) => void;
     } = $props();
 
-    // 每一列右邊的編輯和刪除只有電腦在非唯讀時顯示；手機之後用往左滑
-    const rowActions = $derived(!phone && !!onedit);
     const rows = $derived(detailRows(sel));
     const droppable = $derived(!phone && !!onpart);
     // 拖移時的放的位置（ui/reorder.ts 告訴這裡）：在哪一個區塊、多高、提示
@@ -85,7 +83,7 @@
     </div>
 
     {#each sections as s (sel.name + ":" + s.key)}
-        <section class:sec={!s.part} data-part={droppable ? s.part?.kind : undefined} use:dropList={droppable && s.part ? setSlot(s.part.kind) : undefined} animate:shift>
+        <section data-part={droppable ? s.part?.kind : undefined} use:dropList={droppable && s.part ? setSlot(s.part.kind) : undefined} animate:shift>
             {#if s.part}{@render partList(s.part)}{:else}{@render s.body?.()}{/if}
         </section>
     {/each}
@@ -110,13 +108,11 @@
 {#snippet infoList()}
     <div class="sechead">
         <h3>資訊</h3>
-        {#if rowActions}<span class="add"><RowActions what="資訊" add /></span>{/if}
     </div>
     <div class="list">
         {#each sel.info as f, i (i + ":" + f.k)}
             <div class="irow">
                 <span class="ico"><Icon d={f.icon} size={16} label={f.k} /></span><span>{f.v}</span>
-                {#if rowActions}{@render actions("資訊")}{/if}
             </div>
         {/each}
     </div>
@@ -125,14 +121,12 @@
 {#snippet noteList()}
     <div class="sechead">
         <h3>注意事項</h3>
-        {#if rowActions}<span class="add"><RowActions what="注意事項" add /></span>{/if}
     </div>
     <div class="list">
         {#each sel.notes as n, i (i + ":" + n.kind + ":" + n.text)}
             <!-- 標籤和文字置中：文字框切到字的大小，再用 align-items: center -->
             <div class="tip">
                 <Tag label={n.kind} bg={n.bg} size="md" /><span class="tiptext">{n.text}</span>
-                {#if rowActions}{@render actions("注意事項")}{/if}
             </div>
         {/each}
     </div>
@@ -152,10 +146,6 @@
         onedit={() => onpart?.(kind, i)}
         ondelete={() => onpartdelete?.(kind, i)}
     />
-{/snippet}
-
-{#snippet actions(what: string)}
-    <span class="act"><RowActions {what} /></span>
 {/snippet}
 
 <style>
@@ -301,7 +291,6 @@
         color: var(--ink2);
     }
     .irow {
-        position: relative;
         display: grid;
         grid-template-columns: 16px minmax(0, 1fr);
         gap: var(--space-2);
@@ -315,7 +304,6 @@
         color: var(--ink2);
     }
     .tip {
-        position: relative;
         display: flex;
         align-items: center;
         gap: var(--space-2);
@@ -325,44 +313,5 @@
     .tiptext {
         min-width: 0;
         text-box: trim-both cap alphabetic;
-    }
-    /* 資訊、注意事項：電腦滑過時右邊出現編輯和刪除（只亮圖示，不疊色） */
-    /* 安全區：卡片右邊整個高度都是編輯和刪除的範圍（RowActions 自己會擋掉點擊，不會點到卡片） */
-    .act {
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        display: flex;
-        background: inherit;
-        /* 安全區蓋到卡片右邊的兩個角，圓角要跟著卡片，不然會露出方角 */
-        border-top-right-radius: inherit;
-        border-bottom-right-radius: inherit;
-        opacity: 0;
-    }
-    .irow:has(:focus-visible) .act,
-    .tip:has(:focus-visible) .act {
-        opacity: 1;
-    }
-    @media (hover: hover) {
-        .irow:hover .act,
-        .tip:hover .act {
-            opacity: 1;
-        }
-    }
-    /* 資訊、注意事項：滑鼠在這個區塊裡，標題旁才出現「＋」（RowActions，只亮圖示）；
-       按鈕 44px 比標題列（32px）高，上下各收 6px，標題列的高度不變；右邊和每一列的編輯、刪除對齊 */
-    .add {
-        display: flex;
-        margin: calc(var(--space-1) * -1) 0;
-        opacity: 0;
-    }
-    .sec:has(:focus-visible) .add {
-        opacity: 1;
-    }
-    @media (hover: hover) {
-        .sec:hover .add {
-            opacity: 1;
-        }
     }
 </style>

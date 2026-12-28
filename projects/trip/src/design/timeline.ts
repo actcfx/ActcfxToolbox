@@ -298,16 +298,19 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             pendKey = "";
         } else {
             if (r.warn && /^\+\d+$/.test(r.warn)) {
-                const key = day.n + ":" + r.id;
-                const on = !!state.late[key];
-                r.onWarn = () => state.toggleLate(key);
-                r.lateKey = key;
-                shift = on ? Number(r.warn.slice(1)) : 0;
-                toggleNow = on ? r.onWarn : undefined;
-                nowKey = on ? key : "";
-                pend = on ? 0 : Number(r.warn.slice(1));
-                pendClick = on ? undefined : r.onWarn;
-                pendKey = on ? "" : key;
+                // 結束時間鎖定的列若超過結束時間，+N 只作提示（不可點擊切換，也不重複往後加延誤）
+                if (r.delayable !== false) {
+                    const key = day.n + ":" + r.id;
+                    const on = !!state.late[key];
+                    r.onWarn = () => state.toggleLate(key);
+                    r.lateKey = key;
+                    shift = on ? Number(r.warn.slice(1)) : 0;
+                    toggleNow = on ? r.onWarn : undefined;
+                    nowKey = on ? key : "";
+                    pend = on ? 0 : Number(r.warn.slice(1));
+                    pendClick = on ? undefined : r.onWarn;
+                    pendKey = on ? "" : key;
+                }
             } else if (pend && r.time) {
                 r.warn = "+" + pend;
                 r.onWarn = pendClick;
@@ -436,7 +439,7 @@ const backShift = (day: Day, late: Record<string, boolean>) => {
     let shift = 0;
     for (const it of day.items) {
         if (it.fixed || it.pinned) shift = 0;
-        else if (it.warn && /^\+\d+$/.test(it.warn)) shift = late[day.n + ":" + it.id] ? Number(it.warn.slice(1)) : 0;
+        else if (!it.endPinned && it.warn && /^\+\d+$/.test(it.warn)) shift = late[day.n + ":" + it.id] ? Number(it.warn.slice(1)) : 0;
     }
     return shift;
 };
@@ -476,12 +479,37 @@ export interface Sel {
 const infoIcon: Record<string, IconName> = { 集合地點: "loc", 預約方式: "card", 營業時間: "clock", 交通: "tram", 地址: "loc", 門票: "cart", 入住: "bed", 退房: "out", 訂單: "card", 航班: "plane" };
 
 // 行程詳情：一般行程、飯店和班機。placeDetails 是每個地點的詳情（用名稱找），行程沒有自己的詳情時使用
-export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], id: string, placeDetails?: Record<string, Detail>): Sel | null {
+// late 用來同步手動切換的「+N」延誤，讓彈性主行程底下的定時子行程一起順延（不改寫原始資料）
+export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], id: string, placeDetails?: Record<string, Detail>, late?: DayState["late"]): Sel | null {
     const it: Item | (typeof extra)[number] | undefined = day.items.find((x) => x.id === id) || extra.find((x) => x.id === id);
     if (!it) return null;
     const isStay = /飯店$/.test(it.name);
     const det: Detail = ("detail" in it && it.detail) || placeDetails?.[it.name] || { cat: isStay ? "住宿" : /機場/.test(it.place || it.name) ? "交通" : "行程", subs: [], info: [], tips: [], more: [] };
     const tagOf = (label: string) => ({ label, bg: catTag[label] || priorityTag[label] || remindTag });
+    let flightShift = 0;
+    let lateShift = 0;
+    for (const x of day.items) {
+        if (x.flight === "arrive") {
+            flightShift = x.delayMin && x.delayMin > 0 ? x.delayMin : 0;
+            lateShift = 0;
+            if (x.id === it.id) {
+                flightShift = 0;
+                break;
+            }
+            continue;
+        }
+        if (x.fixed || x.pinned || x.flight) {
+            flightShift = 0;
+            lateShift = 0;
+            if (x.id === it.id) break;
+            continue;
+        }
+        if (!x.endPinned && x.warn && /^\+\d+$/.test(x.warn)) {
+            lateShift = late?.[day.n + ":" + x.id] ? Number(x.warn.slice(1)) : 0;
+        }
+        if (x.id === it.id) break;
+    }
+    const subShift = "detail" in it && !it.fixed && !it.pinned && !it.flight ? flightShift + lateShift : 0;
     // 有時間的子行程依時間排，沒有時間的放在最後
     const all = det.subs.map((x, at) => ({ x, at }));
     const subs = [...all.filter(({ x }) => x[0]).sort((a, b) => a.x[0].localeCompare(b.x[0])), ...all.filter(({ x }) => !x[0])];
@@ -494,7 +522,17 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
         fixed: it.fixed || !!("pinned" in it && it.pinned),
         tags: [...catStr.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預約", bg: bookedTag }] : [])],
         places: det.cat !== "住宿" && det.cat !== "交通",
-        subs: subs.map(({ x: [time, name, stay, note, bk, cat], at }) => ({ at, time, name, stay, note, tags: cat ? [tagOf(cat)] : [], booked: !!bk, meet: bk?.meet || "", via: bk?.via || "" })),
+        subs: subs.map(({ x: [time, name, stay, note, bk, cat], at }) => ({
+            at,
+            time: subShift && time && /^\d+:\d{2}$/.test(time) ? addMin(time, subShift) : time,
+            name,
+            stay,
+            note,
+            tags: cat ? [tagOf(cat)] : [],
+            booked: !!bk,
+            meet: bk?.meet || "",
+            via: bk?.via || "",
+        })),
         backups: (det.backups || []).map(([name, note, cat, stay]) => ({ name, note, stay: stay ?? 0, tags: cat && catTag[cat] ? [tagOf(cat)] : [] })),
         info: det.info.map(([k, v]) => ({ k, v, icon: ic[infoIcon[k] || "loc"] })),
         notes: [

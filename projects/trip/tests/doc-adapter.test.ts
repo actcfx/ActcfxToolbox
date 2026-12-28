@@ -13,6 +13,7 @@ import {
     travelResultToDocTravel,
 } from "../src/design/docAdapter";
 import { modeTravelKey, travelKey } from "../src/design/travel";
+import { buildDay, statsOf } from "../src/design/timeline";
 import { itemToDraft, type ItemEditorResult } from "../src/design/itemPatch";
 import type { TravelEditorResult } from "../src/design/travelPatch";
 
@@ -292,5 +293,36 @@ describe("docAdapter", () => {
             category: "food",
             duration: 45,
         });
+    });
+
+    it("clamps endPinned end time to startT when previous item finishes late and keeps overrun warn non-clickable", () => {
+        const doc = designSampleDoc();
+        const d4 = doc.days[3];
+        // 江之島延後 120 分鐘（13:22 → 15:22），橫濱紅磚倉庫（交通 35 分）開始變成 15:57，超過鎖定的結束時間 15:10（超過 47 分）
+        d4.items[1].duration = 210;
+        const view = docToDesignView(doc);
+        const yokohama = view.days[3].items.find((x) => x.id === "yokohama")!;
+        const popup = view.days[3].items.find((x) => x.id === "popup_shop")!;
+
+        expect(yokohama.time).toBe("15:57");
+        expect(yokohama.end).toBe("15:57");
+        expect(yokohama.stayMin).toBeUndefined();
+        expect(yokohama.warn).toBe("+47");
+        // 橫濱還有 clear 10 分（16:07），原宿交通 43 分 → 16:50，不得因為 15:10 往回跳
+        expect(popup.time).toBe("16:50");
+
+        const late = { "D4:yokohama": true };
+        const built = buildDay(view.days[3], () => () => {}, { late, toggleLate: () => {} });
+        const yRow = built.rows.find((r) => r.id === "yokohama" && r.kind === "plain")!;
+        const pRow = built.rows.find((r) => r.id === "popup_shop" && r.kind === "plain")!;
+        expect(yRow.warn).toBe("+47");
+        expect(yRow.onWarn).toBeUndefined();
+        expect(yRow.lateKey).toBeUndefined();
+        expect(yRow.delayed).toBeUndefined();
+        // 不重複把 +47 往後加到原宿，也不影響回飯店摘要時間
+        expect(pRow.warn).toBe("+10");
+        expect(pRow.delayed).toBeUndefined();
+        const backStat = statsOf(view.days[3], late).find((s) => s.label.startsWith("回飯店"));
+        expect(backStat?.old).toBeUndefined();
     });
 });

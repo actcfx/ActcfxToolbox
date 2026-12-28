@@ -60,6 +60,11 @@ function hasCoords(p: { lat?: number; lng?: number }): p is { lat: number; lng: 
     return typeof p.lat === "number" && Number.isFinite(p.lat) && typeof p.lng === "number" && Number.isFinite(p.lng);
 }
 
+function samePlace(a: Place, b: Place): boolean {
+    if (a.id && b.id && a.id === b.id) return true;
+    return hasCoords(a) && hasCoords(b) && a.lat === b.lat && a.lng === b.lng && a.name === b.name;
+}
+
 function resolvePlaceForStop(doc: TripDoc, placeId: string | undefined, name: string): Place {
     if (placeId) {
         const byId = doc.places.find((p) => p.id === placeId);
@@ -152,6 +157,7 @@ export function buildDayMapData(
     };
 
     const rawStops: RawStopEntry[] = [];
+    const timelinePlaces: Place[] = [];
     let morningPlace: Place | undefined;
     let eveningPlace: Place | undefined;
 
@@ -182,11 +188,19 @@ export function buildDayMapData(
             eveningPlace = resolvePlaceForStop(doc, schemaDay?.back?.place, dd.back.name);
             addHotel(eveningPlace, dd.back.name, "hotel-pm", toTravelMode(dd.back.mode ?? schemaDay?.back?.travel?.mode));
         }
-        for (const it of stopsOf(dd)) {
+        // 依當天時間軸順序蒐集路線點，包含當天入住的飯店
+        for (const it of dd.items) {
+            if (it.name.startsWith("退房")) continue;
             const schemaIt = schemaDay?.items.find((x) => x.id === it.id);
+            if (it.name.startsWith("入住")) {
+                const group = hotelGroups.find((h) => h.ids.includes(it.id));
+                timelinePlaces.push(group?.place ?? resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name));
+                continue;
+            }
             const p = resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name);
             const mode = toTravelMode(schemaIt?.travel?.mode ?? it.travel?.mode);
             rawStops.push({ id: it.id, name: it.name, place: p, mode });
+            timelinePlaces.push(p);
         }
     } else if (schemaDay) {
         morningPlace = inferMorningHotelPlace(doc, dayIndex);
@@ -197,6 +211,7 @@ export function buildDayMapData(
             if (it.kind === "checkin") {
                 const p = resolvePlaceForStop(doc, it.place, it.title || "飯店");
                 addHotel(p, it.title || p.name, it.id, toTravelMode(it.travel?.mode));
+                timelinePlaces.push(p);
                 continue;
             }
             if (it.kind === "checkout") continue;
@@ -207,6 +222,7 @@ export function buildDayMapData(
                 place: p,
                 mode: toTravelMode(it.travel?.mode),
             });
+            timelinePlaces.push(p);
         }
         if (schemaDay.back) {
             eveningPlace = resolvePlaceForStop(doc, schemaDay.back.place, schemaDay.back.name || "飯店");
@@ -223,9 +239,13 @@ export function buildDayMapData(
     }
 
     const orderedPlaces: Place[] = [];
-    if (morningPlace) orderedPlaces.push(morningPlace);
-    for (const s of rawStops) orderedPlaces.push(s.place);
-    if (eveningPlace) orderedPlaces.push(eveningPlace);
+    const pushOrdered = (p: Place) => {
+        const prev = orderedPlaces[orderedPlaces.length - 1];
+        if (!prev || !samePlace(prev, p)) orderedPlaces.push(p);
+    };
+    if (morningPlace) pushOrdered(morningPlace);
+    for (const p of timelinePlaces) pushOrdered(p);
+    if (eveningPlace) pushOrdered(eveningPlace);
 
     const stops: MapStop[] = [];
     for (const h of hotelGroups) {

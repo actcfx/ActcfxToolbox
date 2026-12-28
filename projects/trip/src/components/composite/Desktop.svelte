@@ -357,7 +357,7 @@
             travelSel && travelSel.di === safeDay ? travelSel.id : "",
         ),
     );
-    const sel = $derived(item && cur ? detailOf(cur, built.extra, item, pDetails) : null);
+    const sel = $derived(item && cur ? detailOf(cur, built.extra, item, pDetails, late) : null);
 
     // 總覽：一天一欄；點行程或交通在右邊浮出詳情，不跳到那一天
     const columns = $derived(

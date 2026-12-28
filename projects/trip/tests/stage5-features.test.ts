@@ -1,11 +1,12 @@
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import ItemDetail from "../src/components/composite/ItemDetail.svelte";
 import MapView from "../src/components/composite/MapView.svelte";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
 import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, stackPins, type MapDataset, type MapStop } from "../src/design/mapData";
 import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
-import { buildDay } from "../src/design/timeline";
+import { buildDay, detailOf } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
 import { settle } from "../src/lib/split";
 import {
@@ -56,6 +57,56 @@ describe("mapData", () => {
         const nonHotels = d.stops.filter((s) => s.kind === "stop");
         expect(nonHotels.map((s) => s.id)).toEqual(["noc1", "sensoji"]);
         expect(d.missingCoords).toBe(1);
+    });
+
+    it("buildDayMapData includes same-day check-in hotel in chronological polyline and navUrl and deduplicates consecutive identical places", () => {
+        const doc = designSampleDoc();
+        const ptOf = (id: string) => {
+            const p = doc.places.find((x) => x.id === id)!;
+            return { lat: p.lat!, lng: p.lng! };
+        };
+        const expectedD1 = [
+            ptOf("p_nrt"),
+            ptOf("p_hotel_asakusa"),
+            ptOf("p_sensoji"),
+            ptOf("p_skytree"),
+            ptOf("p_hotel_asakusa"),
+        ];
+
+        const fromSchema = buildDayMapData(doc, 0);
+        expect(fromSchema.polylines[0].points).toEqual(expectedD1);
+        const navParams = new URL(fromSchema.navUrl!).searchParams;
+        expect(navParams.get("origin")).toBe(`${expectedD1[0].lat},${expectedD1[0].lng}`);
+        expect(navParams.get("waypoints")).toBe(
+            expectedD1.slice(1, -1).map((p) => `${p.lat},${p.lng}`).join("|"),
+        );
+        expect(navParams.get("destination")).toBe(`${expectedD1[4].lat},${expectedD1[4].lng}`);
+
+        const fromDesign = buildDayMapData(doc, 0, { designDay: docToDesignView(doc).days[0] });
+        expect(fromDesign.polylines[0].points).toEqual(expectedD1);
+        expect(fromDesign.navUrl).toBe(fromSchema.navUrl);
+
+        // 換飯店當天（D3）：早上飯店 → 入住新飯店 → 晚餐 → 回新飯店
+        const d3 = buildDayMapData(doc, 2);
+        expect(d3.polylines[0].points).toEqual([
+            ptOf("p_hotel_asakusa"),
+            ptOf("p_hotel_shinjuku"),
+            ptOf("p_ichiran"),
+            ptOf("p_hotel_shinjuku"),
+        ]);
+
+        // 總覽地圖也沿用同一套時間順序
+        const ov = buildOverviewMapData(doc, -1);
+        expect(ov.polylines.find((pl) => pl.dayIndex === 0)?.points).toEqual(expectedD1);
+
+        // 連續相同地點（即使 id 不同，只要座標與名稱相同）只保留一個
+        const dedupDoc = designSampleDoc();
+        const asakusa = dedupDoc.places.find((x) => x.id === "p_hotel_asakusa")!;
+        dedupDoc.places.push({ id: "p_hotel_dup", name: asakusa.name, category: "hotel", lat: asakusa.lat, lng: asakusa.lng });
+        dedupDoc.days[1].items.unshift({ id: "in_dup", kind: "checkin", place: "p_hotel_dup" });
+        const dedup = buildDayMapData(dedupDoc, 1);
+        expect(dedup.polylines[0].points[0]).toEqual(ptOf("p_hotel_asakusa"));
+        expect(dedup.polylines[0].points[1]).toEqual(ptOf("p_ueno"));
     });
 
     it("buildOverviewMapData relabels stops by day number and merges polylines", () => {
@@ -468,5 +519,28 @@ describe("designSampleDoc full scenario coverage", () => {
         const report = settle(doc);
         expect(report.warnings).toEqual([]);
         expect(report.total).toBe(13098);
+    });
+});
+
+describe("ItemDetail", () => {
+    it("omits non-functional RowActions from info and notes while keeping sub-item and backup actions", () => {
+        const view = docToDesignView(designSampleDoc());
+        const sel = detailOf(view.days[0], [], "sensoji")!;
+        const { body } = render(ItemDetail, {
+            props: {
+                sel,
+                onedit: () => {},
+                onpart: () => {},
+                onpartdelete: () => {},
+            },
+        });
+        expect(body).toContain("資訊");
+        expect(body).toContain("注意事項");
+        for (const label of ["新增資訊", "編輯資訊", "刪除資訊", "新增注意事項", "編輯注意事項", "刪除注意事項"]) {
+            expect(body).not.toContain(`aria-label="${label}"`);
+        }
+        for (const label of ["編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
+            expect(body).toContain(`aria-label="${label}"`);
+        }
     });
 });

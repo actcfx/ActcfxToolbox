@@ -1219,8 +1219,14 @@ export function docToDesignView(
                 time = startT;
                 if (endPinned && end) {
                     const stay = toMin(end) - toMin(startT);
-                    effDur = stay;
-                    if (stay < 0) warn = "+" + -stay;
+                    if (stay < 0) {
+                        // 開始時間已超過鎖定的結束時間：結束時間不早於開始時間，避免卡片倒置與後續時間往回跳（同 schedule.ts）
+                        end = startT;
+                        effDur = 0;
+                        warn = "+" + -stay;
+                    } else {
+                        effDur = stay;
+                    }
                 } else {
                     end = effDur > 0 ? addMin(startT, effDur) : "";
                     if (rawItem.delay && rawItem.delay > 0) warn = "+" + rawItem.delay;
