@@ -18,7 +18,7 @@
 - **單一儲存庫多專案架構**：透過 npm workspaces 管理入口網站（`src/`）、各工具專案（`projects/<slug>/`）與共用套件（`packages/shared/`，套件名稱 `@toolbox/shared`）。首頁卡片依照各專案的 `project.json` 自動產生，建置時將入口網站與所有專案合併到 `dist/`。
 - **前端技術**：使用 Astro 7、Svelte 5 與 TypeScript 建置，搭配共用的設計系統元件與樣式變數（`@toolbox/shared`），全站使用自行託管的 M PLUS 2 字體，並支援深淺色主題與桌面／手機版面。
 - **後端與即時同步**：部署在 Cloudflare Workers，透過 `worker/index.js` 處理所有 `/<slug>/api/*` 與短網址 `/s/*` 請求，其餘路徑直接回傳 `dist/` 靜態檔案。旅攜歸以 Durable Objects（`TripRoom`，搭配 SQLite 儲存）、Yjs 與 IndexedDB 實現離線編輯與多人即時同步，同時提供路線計算、地點搜尋與網址解析、匯率查詢及行事曆訂閱端點。短網址與分享的題目存放在另一個 Durable Object（`LinkStore`）。
-- **環境與版本管理**：正式環境（`actcfxtoolbox`，對應 `main`）與測試環境（`actcfxtoolbox-alpha`，對應 `alpha`）分別部署至獨立的 Cloudflare Worker，各自擁有獨立的 Durable Object 資料。推送至 `main`、`alpha` 或 `beta` 時，由 GitHub Actions（`.github/workflows/release-tag.yml`）自動建立版本 Git 標籤。
+- **環境與版本管理**：正式環境（`actcfxtoolbox`，對應 `main`）與測試環境（`actcfxtoolbox-alpha`，對應 `beta`）分別部署至獨立的 Cloudflare Worker，各自擁有獨立的 Durable Object 資料。推送至 `main`、`alpha` 或 `beta` 時，由 GitHub Actions（`.github/workflows/release-tag.yml`）自動建立版本 Git 標籤。
 
 ## 本機開發
 
@@ -76,11 +76,11 @@ packages/shared/    共用元件（components/）、設計變數、圖示、版�
 worker/             Cloudflare Worker 入口，依 /<slug>/api/* 分派後端 API，並處理短網址 /s/*
 scripts/            多專案開發、建置、新增專案、圖示、預覽圖與版本發布腳本
 docs/USAGE.md       全站的維護、架構約定與 Cloudflare 部署說明（各專案的說明在 projects/<slug>/docs/）
-wrangler.toml       Cloudflare Workers（正式版與 alpha 版）與 Durable Objects 設定
+wrangler.toml       Cloudflare Workers（正式版與測試網站）與 Durable Objects 設定
 ```
 
 ## 維護與部署說明
 
 設計入口網站或工具介面時，請參閱[全站設計規範](docs/DESIGN.md)。
 
-更詳細的新專案約定、Cloudflare Workers（正式版與 alpha 版）部署步驟、版本標籤規則與連結預覽圖產生方式，請參閱 [docs/USAGE.md](docs/USAGE.md)。
+更詳細的新專案約定、Cloudflare Workers（正式版與測試網站）部署步驟、版本標籤規則與連結預覽圖產生方式，請參閱 [docs/USAGE.md](docs/USAGE.md)。

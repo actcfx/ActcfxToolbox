@@ -77,11 +77,11 @@ new_sqlite_classes = ["TripRoom"]
 tag = "v2"
 new_sqlite_classes = ["LinkStore"]
 
-# ── alpha 版：另一個 Worker（actcfxtoolbox-alpha），由 alpha branch 部署 ──
-# Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 alpha，
+# ── 測試網站：另一個 Worker（actcfxtoolbox-alpha），由 beta branch 部署 ──
+# Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 beta，
 # Build command：npm run build；Deploy command：npx wrangler deploy --env alpha
-# 有 Durable Object 的 Worker 沒有 preview 網址，所以 alpha 用獨立的 Worker；
-# 環境裡的 Durable Object、KV、次數限制和 migrations 不會繼承，要再寫一次（alpha 的行程資料和正式版分開）
+# 有 Durable Object 的 Worker 沒有 preview 網址，所以測試網站用獨立的 Worker；
+# 環境裡的 Durable Object、KV、次數限制和 migrations 不會繼承，要再寫一次（測試網站的行程資料和正式版分開）
 [env.alpha]
 name = "actcfxtoolbox-alpha"
 
