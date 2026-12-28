@@ -1,6 +1,7 @@
 // 景點池：排入行程、放回景點池、新增和修改景點。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
 import { readDoc } from "../../lib/ops";
 import { writeFold } from "../../lib/clear";
+import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
 import { poolRows, type Row } from "../timeline";
@@ -36,7 +37,9 @@ export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string, places
         if (entry.name && entry.name !== places.find((p) => p.id === entry.place)?.name) item.title = entry.name;
     } else item.title = entry.name || "景點";
     if (entry.category) item.category = entry.category;
+    else if (entry.noCategory) item.noCategory = true;
     if (entry.priority) item.priority = entry.priority;
+    else if (entry.noPriority) item.noPriority = true;
     if (entry.duration !== undefined) item.duration = entry.duration;
     if (entry.queue !== undefined) item.queue = entry.queue;
     if (entry.leadTime !== undefined) item.leadTime = entry.leadTime;
@@ -82,7 +85,7 @@ export function movePoolToPart(di: number, itemId: string, kind: PartKind, poolI
     // 景點池的一筆可能只有地點，內容要從地點補齊
     const place = doc.places.find((p) => p.id === entry.place);
     const name = entry.name ?? place?.name ?? "景點";
-    const category = entry.category ?? place?.category;
+    const category = categoryOf(entry, place);
     const duration = entry.duration ?? place?.duration;
     const row = {
         id: nextId(kind),
@@ -239,8 +242,8 @@ export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
     if (!entry) return null;
     const place = entry.place ? doc.places.find((p) => p.id === entry.place) : undefined;
     const name = entry.name ?? place?.name ?? "";
-    const cat = entry.category ?? place?.category;
-    const pri = entry.priority ?? place?.priority;
+    const cat = categoryOf(entry, place);
+    const pri = priorityOf(entry, place);
     const rawInfo = entry.info ?? place?.info ?? [];
     const rawTips = entry.tips ?? place?.tips ?? [];
     const notes: NoteDraft[] = rawTips.map((t) => ({
@@ -282,7 +285,11 @@ export function createPoolPlace(res: ItemEditorResult): string {
                 ...(res.lead !== undefined && res.lead > 0 ? { leadTime: Math.round(res.lead) } : {}),
             });
         }
-        const entry = poolResultToSchema(res, pid);
+        const entry: Record<string, unknown> = poolResultToSchema(res, pid);
+        if (pid && !entry.category && res.place?.category) {
+            const targetPlace = readDoc(store.doc).places.find((p) => p.id === pid);
+            if (targetPlace?.category) entry.noCategory = true;
+        }
         const poolArr = list(rootMap(store.doc), "pool");
         poolArr.insert(0, [mapFrom({ ...entry, id })]);
     });
@@ -298,6 +305,8 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
     const cleanName = res.name.trim();
     const parts = editorPartsToSchema({ info: res.info, notes: res.notes });
     const linkedPlace = existing.place ? doc.places.find((p) => p.id === existing.place) : undefined;
+    const shownCat = categoryOf(existing, linkedPlace);
+    const shownPri = priorityOf(existing, linkedPlace);
     const oldAddr = effectiveAddressOf(existing.info, linkedPlace);
     const newAddr = infoAddressOf(parts.info) || res.place?.address?.trim() || "";
     const addrChanged = newAddr !== oldAddr || !!res.place;
@@ -321,14 +330,31 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
         }
         const built = poolResultToSchema(res, pid);
         // 有對應的地點時，把原本的數字或內容清空要存成 0 或空的清單，否則會變回地點的預設值。本來就沒有的不存，才會用（新）地點的預設值
+        const targetPlace = pid ? readDoc(store.doc).places.find((p) => p.id === pid) : undefined;
         const samePlace = !!pid && pid === existing.place;
+        const catFlag = resolveNoTagFlag({
+            chosen: built.category,
+            fallback: targetPlace?.category,
+            samePlace,
+            shown: shownCat,
+            incomingPlaceHasTag: !!res.place?.category,
+        });
+        const priFlag = resolveNoTagFlag({
+            chosen: built.priority,
+            fallback: targetPlace?.priority,
+            samePlace,
+            shown: shownPri,
+            incomingPlaceHasTag: false,
+        });
         const cleared = (shown: number | undefined) => (pid && (samePlace ? shown !== undefined : !!shown) ? 0 : null);
         const emptied = (shown: unknown[] | undefined) => (pid && shown ? [] : null);
         const patch: Record<string, unknown> = {
             place: pid ?? null,
             name: built.name && !(samePlace && built.name === linkedPlace?.name) ? built.name : null,
-            category: built.category ?? null,
-            priority: built.priority ?? null,
+            category: catFlag.value,
+            priority: priFlag.value,
+            noCategory: catFlag.noFlag,
+            noPriority: priFlag.noFlag,
             duration: built.duration ?? cleared(existing.duration ?? linkedPlace?.duration),
             queue: built.queue ?? cleared(existing.queue ?? linkedPlace?.queue),
             leadTime: built.leadTime ?? cleared(existing.leadTime ?? linkedPlace?.leadTime),

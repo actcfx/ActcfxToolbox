@@ -2,6 +2,8 @@
 import { parseTimeMin } from "@toolbox/shared/ui/timeInput";
 import { readDoc } from "../../lib/ops";
 import { writeFold } from "../../lib/clear";
+import type { Place as SchemaPlace } from "../../lib/schema";
+import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import { addMin } from "../timeline";
@@ -87,7 +89,9 @@ export function duplicateItem(di: number, id: string): string | undefined {
     if (src.place) copyData.place = src.place;
     if (src.title) copyData.title = src.title;
     if (src.category) copyData.category = src.category;
+    else if (src.noCategory) copyData.noCategory = true;
     if (src.priority) copyData.priority = src.priority;
+    else if (src.noPriority) copyData.noPriority = true;
     if (src.duration !== undefined) copyData.duration = src.duration;
     if (src.queue !== undefined) copyData.queue = src.queue;
     if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
@@ -203,6 +207,8 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const isFlight = !!(rawItem.flight || res.flight);
     // 沒有填排隊和提前到時，畫面顯示複製來源或地點的預設值，所以和那個數字比較
     const origin = rawItem.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === rawItem.origin) : undefined;
+    const shownCat = categoryOf(rawItem, origin, place);
+    const shownPri = priorityOf(rawItem, origin, place);
     const shownQueue = rawItem.queue ?? origin?.queue ?? place?.queue ?? 0;
     const shownLead = rawItem.leadTime ?? origin?.leadTime ?? place?.leadTime ?? 0;
     // 入住和退房沒有排隊時間
@@ -236,6 +242,29 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
                 const pIdx = indexIn(placesArr, rawItem.place);
                 if (pIdx >= 0) patchYMap(placesArr.get(pIdx), { address: newAddr });
             }
+        }
+        if (!isFlight && !rawItem.kind) {
+            const targetPlaceId = typeof patch.place === "string" ? patch.place : (patch.place === null ? undefined : rawItem.place);
+            const targetPlace = targetPlaceId ? readDoc(store.doc).places.find((p) => p.id === targetPlaceId) : undefined;
+            const samePlace = !res.place || rawItem.place === targetPlaceId;
+            const fallbackCat = categoryOf(origin, targetPlace);
+            const fallbackPri = priorityOf(origin, targetPlace);
+            const catFlag = resolveNoTagFlag({
+                chosen: patch.category as SchemaPlace["category"] | null | undefined,
+                fallback: fallbackCat,
+                samePlace,
+                shown: shownCat,
+                incomingPlaceHasTag: !!res.place?.category,
+            });
+            const priFlag = resolveNoTagFlag({
+                chosen: patch.priority as SchemaPlace["priority"] | null | undefined,
+                fallback: fallbackPri,
+                samePlace,
+                shown: shownPri,
+                incomingPlaceHasTag: false,
+            });
+            patch.noCategory = catFlag.noFlag;
+            patch.noPriority = priFlag.noFlag;
         }
         const daysArr = list(rootMap(store.doc), "days");
         const srcDayMap = daysArr.get(di);
@@ -399,6 +428,10 @@ export function createItem(res: ItemEditorResult): string {
             const pid = upsertResolvedPlace(store, res.place, res.flight ? { category: "transport" } : undefined);
             patch.place = pid;
             if (res.name.trim() === res.place.name) delete patch.title;
+            if (!res.flight && !patch.category && res.place.category) {
+                const targetPlace = readDoc(store.doc).places.find((p) => p.id === pid);
+                if (targetPlace?.category) patch.noCategory = true;
+            }
         }
         const dayMap = list(rootMap(store.doc), "days").get(di);
         const itemsArr = dayMap ? list(dayMap, "items") : undefined;

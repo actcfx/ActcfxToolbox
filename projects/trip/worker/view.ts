@@ -3,6 +3,7 @@ import { docToDesignView, type DesignView } from "../src/design/docAdapter";
 import { addMin, buildDay } from "../src/design/timeline";
 import type { TravelInfo, TravelMeta } from "../src/design/types";
 import type { Place, Travel, TripDoc } from "../src/lib/schema";
+import { categoryOf, priorityOf } from "../src/lib/tagOf";
 
 const dayStateOff = { late: {}, toggleLate: () => {} };
 
@@ -100,7 +101,25 @@ export function dayDetail(doc: TripDoc, di: number) {
             const it = v.items[i];
             // 複製出來的項目沒有自己的資料時，沿用原本項目的子行程和備案（和畫面一樣）
             const origin = raw.origin ? items.get(raw.origin) : undefined;
-            const { id, place, title, stay, origin: _origin, start, end, endPinned, duration, queue, leadTime, travel, category, priority, ...rest } = raw;
+            const {
+                id,
+                place,
+                title,
+                stay,
+                origin: _origin,
+                start,
+                end,
+                endPinned,
+                duration,
+                queue,
+                leadTime,
+                travel,
+                category: _category,
+                priority: _priority,
+                noCategory: _noCategory,
+                noPriority: _noPriority,
+                ...rest
+            } = raw;
             const p: Place | undefined = place ? places.get(place) : undefined;
             return {
                 id,
@@ -109,8 +128,8 @@ export function dayDetail(doc: TripDoc, di: number) {
                 end: it.end || undefined,
                 timeType: it.fixed ? "booked" : it.pinned ? "fixed" : "flexible",
                 ...(endPinned ? { endFixed: true } : {}),
-                category: category ?? origin?.category ?? p?.category,
-                priority: priority ?? origin?.priority ?? p?.priority,
+                category: categoryOf(raw, origin, p),
+                priority: priorityOf(raw, origin, p),
                 duration: it.stayMin,
                 queue: it.queueMin,
                 leadTime: it.leadMin,
@@ -137,8 +156,18 @@ export function dayDetail(doc: TripDoc, di: number) {
 
 export function poolList(doc: TripDoc) {
     const places = new Map(doc.places.map((p) => [p.id, p]));
-    return doc.pool.map(({ id, place, name, ...entry }) => {
+    return doc.pool.map((raw) => {
+        const { id, place, name, category: _category, priority: _priority, noCategory: _noCategory, noPriority: _noPriority, ...entry } = raw;
         const p = place ? places.get(place) : undefined;
-        return { id, name: name ?? p?.name, ...entry, place: p };
+        const category = categoryOf(raw, p);
+        const priority = priorityOf(raw, p);
+        return {
+            id,
+            name: name ?? p?.name,
+            ...(category !== undefined ? { category } : {}),
+            ...(priority !== undefined ? { priority } : {}),
+            ...entry,
+            place: p,
+        };
     });
 }
