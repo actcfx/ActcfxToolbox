@@ -130,7 +130,7 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 每個專案用自己的 worktree 和 branch，每個 session 只改一個專案。下面的步驟由 Claude 執行：在 session 裡說「開 worktree 做 <專案>」就可以。
 
-合併的順序是：功能 branch → `dev` → `alpha`（測試網站）→ `main`（正式網站）。`dev` 用來集中完成的修改，不會部署。要在測試網站上確認時，再把 `dev` 合併到 `alpha`。
+合併的順序是：功能 branch → `dev` → `beta`（測試網站）→ `main`（正式網站）。`dev` 用來集中完成的修改，不會部署。要在測試網站上確認時，再把 `dev` 合併到 `beta`。
 
 1. 從本地的 `dev` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
    ```bash
@@ -156,19 +156,19 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 3. Build command：`npm run build`（會建置入口網站和全部專案）；Deploy command：`npx wrangler deploy`（預設值）。
 4. 部署完成後，到 Settings → Domains & Routes 綁定自己的網域。
 
-### alpha 版（另一個網址，測試用）
+### 測試網站（另一個網址）
 
-`alpha` branch 部署到另一個 Worker（`actcfxtoolbox-alpha`），設定在 `wrangler.toml` 的 `[env.alpha]`。旅攜歸的 Durable Object 在 alpha 是另一份，行程資料和正式版分開。有 Durable Object 的 Worker 不會產生 preview 網址，所以不用 branch preview，而是開一個獨立的 Worker。
+測試網站由 `beta` branch 部署到另一個 Worker（`actcfxtoolbox-alpha`），設定在 `wrangler.toml` 的 `[env.alpha]`。Worker 和設定的名稱保留 alpha，網址和行程資料才不會改變。旅攜歸的 Durable Object 在測試網站是另一份，行程資料和正式版分開。有 Durable Object 的 Worker 不會產生 preview 網址，所以不用 branch preview，而是開一個獨立的 Worker。
 
-1. 從本地 branch 建立 `alpha` 並 push。
+1. 從本地 branch 建立 `beta` 並 push。
 2. Cloudflare 後台 → Workers & Pages → Create → Import a repository，再選一次這個 repo；Worker 名稱填 `actcfxtoolbox-alpha`（要和 `[env.alpha]` 的 `name` 一樣）。
-3. Production branch：`alpha`；Build command：`npm run build`；Deploy command：`npx wrangler deploy --env alpha`。
-4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `alpha` 時才不會也在正式版建置。
+3. Production branch：`beta`；Build command：`npm run build`；Deploy command：`npx wrangler deploy --env alpha`。
+4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `beta` 時才不會也在正式版建置。
 5. 網址：預設是 `actcfxtoolbox-alpha.<帳號>.workers.dev`；要自己的網域時，到 alpha Worker 的 Settings → Domains & Routes 加上（例如 `alpha.tool.actcfx.net`）。
 6. 祕密值要另外設定一次：下面「祕密值」列出的每一個都執行 `npx wrangler secret put <名稱> --env alpha`。
 7. 連結預覽圖：alpha Worker → Settings → Build → Variables and secrets 加上 `SITE_URL`，值是 alpha 的網址（例如 `https://alpha.tool.actcfx.net`）。預覽圖和連結（`og:image`、`og:url`）要完整網址，沒有設定時會指到正式版的 `https://tool.actcfx.net`。這是建置時的變數，不是執行時的。
 
-之後把 `dev` 合併到 `alpha` 並 push，alpha 網址就會更新；正式版只跟著 `main`。
+之後把 `dev` 合併到 `beta` 並 push，測試網站就會更新；正式版只跟著 `main`。
 
 ## 版本號與發布（Git tag）
 
@@ -180,7 +180,7 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 是不是正式版只看後綴：沒有後綴是正式版，`-alpha`、`-beta` 和 `-dev` 都不是。
 
-要提高大版本時，把 `version.json` 改成 `{ "major": <新的大版本>, "minor": 0 }`，和其他修改一樣先合併到 `dev`。下一次發布到 `alpha` 就會是 `v<新的大版本>.1.0-alpha`。
+要提高大版本時，把 `version.json` 改成 `{ "major": <新的大版本>, "minor": 0 }`，和其他修改一樣先合併到 `dev`。下一次發布到 `beta` 就會是 `v<新的大版本>.1.0-beta`。
 
 版本計算與顯示方式：
 
