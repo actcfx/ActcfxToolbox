@@ -6,6 +6,7 @@
         Button,
         DataSheet,
         DateStrip,
+        DayHeading,
         DelayDialog,
         DeveloperSheet,
         FilterGroup,
@@ -670,12 +671,7 @@
                 {#if view === "day" && cur}
                     <div class="daygrid" style:grid-template-columns={paneShown ? `minmax(0, 1fr) 0px ${paneW}px` : "minmax(0, 1fr)"}>
                         <div class="timeline" aria-label="行程表">
-                            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                            <div class="dayhead" onclick={closeOnBlank}>
-                                <div class="titlecol">
-                                    <div class="title"><span class="dx">{cur.n}</span><h2>{cur.label}</h2></div>
-                                    <MetaLine items={statsOf(cur, late, clockText)} gap={12} />
-                                </div>
+                            <DayHeading n={cur.n} label={cur.label} items={statsOf(cur, late, clockText)} onclick={closeOnBlank}>
                                 {#if !ro}
                                     <AddMenuButton
                                         onAddItem={() => openCreate(safeDay)}
@@ -683,7 +679,7 @@
                                         onAddStay={() => openStayCreate(safeDay)}
                                     />
                                 {/if}
-                            </div>
+                            </DayHeading>
                             <!-- 打開行程資訊時，點行程表的空白處（卡片之間、兩旁、標題列）就關掉；點到卡片或交通不會關 -->
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                             <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
@@ -802,12 +798,7 @@
                 {:else}
                     <div class="overview" aria-label="總覽">
                         <!-- 和單日一樣：打開行程資訊時，點空白處（標題列、欄和欄之間、卡片之間）就關掉；點其他行程就換成那個行程 -->
-                        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                        <div class="dayhead" onclick={closeOnBlank}>
-                            <div class="titlecol">
-                                <h2>總覽</h2>
-                                <MetaLine gap={12} items={[{ icon: ic.cal, text: trip.range, label: "日期" }, { icon: ic.list, text: String(total), label: "行程數" }]} />
-                            </div>
+                        <DayHeading label="總覽" items={[{ icon: ic.cal, text: trip.range, label: "日期" }, { icon: ic.list, text: String(total), label: "行程數" }]} onclick={closeOnBlank}>
                             <!-- 總覽也可以加入行程 -->
                             <div class="ovtools">
                                 {#if !ro}
@@ -819,7 +810,7 @@
                                 {/if}
                                 <Segmented width="160px" options={[{ label: "行程", on: ovMode === "list", pick: () => (ovMode = "list") }, { label: "地圖", on: ovMode === "map", pick: () => leaveThen(() => (ovMode = "map")) }]} />
                             </div>
-                        </div>
+                        </DayHeading>
                         {#if ovMode === "list"}
                             <div class="ovbody" bind:clientWidth={ovW}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1293,19 +1284,7 @@
     .overview {
         flex: 1;
     }
-    /* 每天（和總覽）的標題列：左邊兩行字（標題、摘要）的文字框都切到字的大小，右邊的按鈕和這兩行置中 */
-    .dayhead {
-        padding: var(--space-5) var(--space-6);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-    }
-    .titlecol {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-    }
+    /* 總覽每一欄上方的日期 */
     .title {
         display: flex;
         align-items: baseline;
@@ -1321,12 +1300,6 @@
     .label {
         font-size: var(--text-m);
         font-weight: var(--bold);
-    }
-    .dayhead h2 {
-        margin: 0;
-        font-size: var(--text-h2);
-        font-weight: var(--bold);
-        text-box: trim-both cap alphabetic;
     }
     /* 上面留 10px：最上面的卡片滑過時往上浮，才不會被捲動區塊切掉
        isolation：裡面的層級（交通列在卡片上面一層）只在行程表裡比較，不會蓋到右邊的浮窗 */

@@ -1,4 +1,4 @@
-// 驗證階段 3：首頁的旅程切換與建立刪除、共用與身分設定、快照預覽與還原（含復原）、唯讀模式防護與無效連結回復
+// 驗證階段 3：首頁的旅程切換與建立刪除、共用與身分設定、快照預覽與還原（含復原）、唯讀模式防護、無效連結回復與同步中的狀態卡
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 
@@ -519,6 +519,54 @@ const openTrip = require('./lib/open.cjs');
             JSON.stringify({ pRoTag, pRoUndoGone, pRoAddGone, pRoSheetNoEdit, invalidShown, recovered }),
         );
         await roPhoneCtx.close();
+
+        // 5. 還沒有內容的共用旅程：同步中的狀態卡，等太久才出現按鈕；同步完成但沒有內容時直接有按鈕
+        const waitCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
+        await waitCtx.route('**/trip/api/**', (route) => {
+            const { pathname } = new URL(route.request().url());
+            // 空的 Yjs 更新：伺服器有這份旅程，但是沒有內容
+            if (pathname === '/trip/api/room/emptytrip1234/state') return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from([0, 0]) });
+            if (pathname.endsWith('/state')) return route.fulfill({ status: 503, body: '' });
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'view' }) });
+        });
+        const openCard = async (id) => {
+            const p = await waitCtx.newPage();
+            p.on('pageerror', (e) => errs.push('state-card: ' + e.message));
+            await p.goto(baseUrl + `?layout=desktop#/k/${id}.viewsecret1234567890`);
+            await p.locator('.statecard').waitFor();
+            return p;
+        };
+        const cardOf = (p) =>
+            p.locator('.statecard').evaluate((el) => ({
+                title: el.querySelector('h1').textContent.trim(),
+                text: el.querySelector('p').textContent.trim(),
+                buttons: [...el.querySelectorAll('button')].map((b) => b.textContent.trim()),
+                actionRows: el.querySelectorAll('.stateactions').length,
+            }));
+
+        const wp = await openCard('waitingtrip12');
+        const syncing = await cardOf(wp);
+        await wp.locator('.statecard button').waitFor({ timeout: 6000 }).catch(() => {});
+        const syncingLate = await cardOf(wp);
+        report(
+            'desktop: syncing card has no button at first, then offers the way back after waiting',
+            syncing.title === '正在同步雲端旅程…' && syncing.text.startsWith('正在從雲端房間載入') && syncing.buttons.length === 0 && syncing.actionRows === 0 &&
+                syncingLate.title === syncing.title && syncingLate.buttons.join() === '回到旅程清單',
+            JSON.stringify({ syncing, syncingLate }),
+        );
+
+        // 等候的時間是 3 秒，所以 2 秒內出現的按鈕是因為沒有內容，不是因為等太久
+        const ep = await openCard('emptytrip1234');
+        await ep.locator('.statecard button').waitFor({ timeout: 2000 }).catch(() => {});
+        const emptyCard = await cardOf(ep);
+        await ep.locator('.statecard button').click({ timeout: 2000 }).catch(() => {});
+        const wentHome = await ep.locator('.home').waitFor({ timeout: 3000 }).then(() => true, () => false);
+        report(
+            'desktop: empty shared trip card shows its own text and a button back to the trip list at once',
+            emptyCard.title === '這份共用旅程目前沒有內容' && emptyCard.text.startsWith('已連線到雲端房間') && emptyCard.buttons.join() === '回到旅程清單' && wentHome,
+            JSON.stringify({ emptyCard, wentHome }),
+        );
+        await waitCtx.close();
 
         if (errs.length) failed++;
         console.log(errs.length ? errs : 'no page errors');

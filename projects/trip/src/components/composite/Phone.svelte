@@ -5,6 +5,7 @@
         Button,
         DataSheet,
         DateStrip,
+        DayHeading,
         DelayDialog,
         DeveloperSheet,
         FilterGroup,
@@ -13,7 +14,6 @@
         ItemDetail,
         ItemEditor,
         MapView,
-        MetaLine,
         NavBar,
         Segmented,
         ShareSheet,
@@ -822,11 +822,7 @@
                                         {@const activeSlot = tab === "trip" && view === "overview" && tlSlot && tlSlot.di === di ? tlSlot.s : null}
                                         <!-- 長按拖移改變順序；拖到別天（手指下面的那一天、日期列）就移過去，拖到左邊景點池圖示則移回景點池 -->
                                         <section class="dayblock" class:sep={di > 0} aria-label="{o.d.n} {o.d.label}" data-day={di} use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => keepItem(() => move(di)(id, to), id), transfer: cardMove(di), slot: setTl(di) }}>
-                                            <div class="dayhead">
-                                                <div class="titlecol">
-                                                    <div class="title"><span class="dx">{o.d.n}</span><h2>{o.d.label}</h2></div>
-                                                    <MetaLine items={o.stats} gap={12} />
-                                                </div>
+                                            <DayHeading phone n={o.d.n} label={o.d.label} items={o.stats}>
                                                 <!-- 總覽也可以加入行程（加到這一天） -->
                                                 {#if !ro}
                                                     <AddMenuButton
@@ -836,7 +832,7 @@
                                                         onAddStay={() => openStayCreate(di)}
                                                     />
                                                 {/if}
-                                            </div>
+                                            </DayHeading>
                                             {#each phoneSlotted(di, o.blocks, activeSlot) as v (v.key)}
                                                 <div animate:reflow>
                                                     <TimelineBlock
@@ -860,11 +856,7 @@
                                 {:else if curShown}
                                     {@const activeSlot = tab === "trip" && view === "day" && tlSlot && tlSlot.di === safeDay ? tlSlot.s : null}
                                     <!-- 單日：標題列和電腦一樣（左邊兩行字、右邊加入行程，置中） -->
-                                    <div class="dayhead">
-                                        <div class="titlecol">
-                                            <div class="title"><span class="dx">{curShown.n}</span><h2>{curShown.label}</h2></div>
-                                            <MetaLine items={statsOf(curShown, late, clockText)} gap={12} />
-                                        </div>
+                                    <DayHeading phone n={curShown.n} label={curShown.label} items={statsOf(curShown, late, clockText)}>
                                         {#if !ro}
                                             <AddMenuButton
                                                 phone
@@ -873,7 +865,7 @@
                                                 onAddStay={() => openStayCreate(safeDay)}
                                             />
                                         {/if}
-                                    </div>
+                                    </DayHeading>
                                     <!-- 長按拖移改變順序；從景點池拖進來時也放進這裡（daylist） -->
                                     <div class="daylist" data-day={safeDay} use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => keepItem(() => move(safeDay)(id, to), id), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
                                         <!-- 放的位置是列表裡的一項（slotted）；被拖的那一張藏起來但留在頁面上（手指還按著它）；其他卡片用 animate:reflow 滑開 -->
@@ -1367,35 +1359,6 @@
 
 
 
-    /* 每天的標題列：左邊兩行字（文字框切到字的大小），右邊的按鈕和這兩行置中 */
-    .dayhead {
-        padding: var(--space-5) 0 var(--space-4);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-    }
-    .titlecol {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-    }
-    .title {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-2);
-    }
-    .dx,
-    .title h2 {
-        margin: 0;
-        font-size: var(--text-h2);
-        font-weight: var(--bold);
-        text-box: trim-both cap alphabetic;
-    }
-    .dx {
-        color: var(--accent-text);
-    }
     .daylist,
     .dayblock {
         position: relative;
