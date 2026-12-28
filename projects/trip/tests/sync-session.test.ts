@@ -300,11 +300,12 @@ describe("read-only sync isolation", () => {
         expect(store.data?.days[0].items.some((i) => i.id === tempId)).toBe(true);
         expect(store.log).toEqual([]);
 
-        // WebSocket 連線後狀態變為 connected，且初次 open 不會重複拉取 /state
-        const initialStateCalls = fetchCalls.filter((u) => u.includes("/state")).length;
+        // WebSocket 連線後狀態變為 connected，並再拉取一次 /state（連上之前的修改沒有通知）
         FakeWebSocket.instances[0].open();
         expect(store.status).toBe("connected");
-        expect(fetchCalls.filter((u) => u.includes("/state")).length).toBe(initialStateCalls);
+        await vi.advanceTimersByTimeAsync(0);
+        const initialStateCalls = fetchCalls.filter((u) => u.includes("/state")).length;
+        expect(initialStateCalls).toBe(2);
 
         // 伺服器刪除項目後連續送出兩次 "changed"，debounce 後只拉取一次並清掉已刪除項目
         removeItem(serverDoc, "華", date, tempId);
@@ -333,5 +334,118 @@ describe("read-only sync isolation", () => {
 
         store.destroy();
         serverDoc.destroy();
+    });
+
+    /** 模擬瀏覽器和伺服器，回傳唯讀的 store、伺服器的文件，以及觸發 window 事件和計算讀取次數的函式 */
+    function openReadonly(Socket: unknown) {
+        const winListeners = new Map<string, (() => void)[]>();
+        const nav = { onLine: true };
+        vi.stubGlobal("location", { host: "example.com", protocol: "https:", origin: "https://example.com", pathname: "/trip/" });
+        vi.stubGlobal("navigator", nav);
+        vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} });
+        vi.stubGlobal("window", {
+            addEventListener: (t: string, fn: () => void) => winListeners.set(t, [...(winListeners.get(t) ?? []), fn]),
+            removeEventListener: () => {},
+        });
+        vi.stubGlobal("WebSocket", Socket);
+        const serverDoc = new Y.Doc();
+        importPlain(serverDoc, designSampleDoc());
+        const server = { status: 200, reads: 0 };
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) => {
+                if (!url.includes("/state")) return new Response(JSON.stringify({ role: "view" }), { status: 200 });
+                server.reads++;
+                return new Response(server.status === 200 ? encodeCurrentTrip(serverDoc) : "error", { status: server.status });
+            }),
+        );
+        const store = new TripStore({ localId: "ro_test", title: "", key: "roomro123456.viewsecret1234567890", role: "view", updated: 0 });
+        const fire = (type: "online" | "offline") => {
+            nav.onLine = type === "online";
+            for (const fn of winListeners.get(type) ?? []) fn();
+        };
+        return { store, serverDoc, server, fire };
+    }
+
+    it("reads the trip over HTTP and retries with backoff when the WebSocket constructor throws", async () => {
+        const attempts: number[] = [];
+        let blocked = true;
+        const { store } = openReadonly(
+            class extends FakeWebSocket {
+                constructor(url: string) {
+                    attempts.push(Date.now());
+                    if (blocked) throw new DOMException("The operation is insecure.", "SecurityError");
+                    super(url);
+                }
+            },
+        );
+        const t0 = Date.now();
+        await store.open();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(store.data?.trip.title).toBe("東京五日遊");
+        expect(store.status).toBe("connecting");
+
+        await vi.advanceTimersByTimeAsync(27000);
+        expect(attempts.map((t) => (t - t0) / 1000)).toEqual([0, 1, 3, 7, 15, 25]);
+
+        blocked = false;
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(FakeWebSocket.instances).toHaveLength(1);
+        FakeWebSocket.instances[0].open();
+        expect(store.status).toBe("connected");
+        store.destroy();
+    });
+
+    it("reads again when the first WebSocket connection opens late", async () => {
+        const { store, serverDoc, server } = openReadonly(FakeWebSocket);
+        store.connect();
+        FakeWebSocket.instances[0].close(1006);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(store.data?.trip.title).toBe("東京五日遊");
+
+        (rootMap(serverDoc).get("trip") as Y.Map<unknown>).set("title", "連上之前的修改");
+        await vi.advanceTimersByTimeAsync(600);
+        FakeWebSocket.instances[1].open();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(store.status).toBe("connected");
+        expect(store.data?.trip.title).toBe("連上之前的修改");
+        expect(server.reads).toBe(2);
+        store.destroy();
+    });
+
+    it("retries a failed read that was queued by the WebSocket opening", async () => {
+        const { store, server } = openReadonly(FakeWebSocket);
+        server.status = 500;
+        store.connect();
+        FakeWebSocket.instances[0].open();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(server.reads).toBe(2);
+        expect(store.data).toBeUndefined();
+
+        server.status = 200;
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(store.data?.trip.title).toBe("東京五日遊");
+        store.destroy();
+    });
+
+    it("returns to connected after a short offline period when the read-only WebSocket stays open", async () => {
+        const { store, server, fire } = openReadonly(FakeWebSocket);
+        store.connect();
+        FakeWebSocket.instances[0].open();
+        await vi.advanceTimersByTimeAsync(0);
+        fire("offline");
+        expect(store.status).toBe("offline");
+        fire("online");
+        expect(store.status).toBe("connected");
+        expect(FakeWebSocket.instances).toHaveLength(1);
+
+        server.status = 403;
+        FakeWebSocket.instances[0].message("changed");
+        await vi.advanceTimersByTimeAsync(200);
+        expect(store.status).toBe("denied");
+        fire("offline");
+        fire("online");
+        expect(store.status).toBe("denied");
+        store.destroy();
     });
 });
