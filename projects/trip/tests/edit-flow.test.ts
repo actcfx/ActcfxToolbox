@@ -57,7 +57,7 @@ describe.each([
         vi.unstubAllGlobals();
     });
 
-    it("直接編輯行程：原地編輯一定打開資訊，取消後關閉，資訊也不留著", () => {
+    it("直接編輯行程：原地編輯取消或儲存後皆回到檢視模式，獨立表單取消仍關閉", () => {
         panel.travel = { di: 0, id: "skytree" };
         edit.openEdit(1, "ueno", false);
         expect(panel).toMatchObject({ day: 1, travel: null, item: "ueno" });
@@ -66,7 +66,26 @@ describe.each([
         expect(edit.draft?.name).toBe("上野公園");
         expect(edit.form?.name).toBe("上野公園");
         edit.cancelEdit();
-        expect([edit.target, edit.draft, edit.form, edit.key, panel.item]).toEqual([null, null, null, "", ""]);
+        expect([edit.target, edit.draft, edit.form, edit.key, panel.item]).toEqual([null, null, null, "", "ueno"]);
+
+        // 原地編輯：未修改按儲存回到檢視模式
+        edit.openEdit(1, "ueno", false);
+        expect(edit.form!.dirty).toBe(false);
+        edit.saveForm();
+        expect([edit.target, panel.item]).toEqual([null, "ueno"]);
+
+        // 原地編輯：有修改按儲存也回到檢視模式
+        edit.openEdit(1, "ueno", false);
+        edit.form!.name = "上野恩賜公園";
+        edit.saveForm();
+        expect([edit.target, panel.item]).toEqual([null, "ueno"]);
+        expect(order.shownDays()[1].items.find((x) => x.id === "ueno")?.name).toBe("上野恩賜公園");
+
+        // 獨立表單（如飯店）：returnDetail = false 取消時仍清空 panel.item
+        edit.openEdit(1, "hotel-am", false);
+        expect(edit.form).toBeNull();
+        edit.cancelEdit();
+        expect([edit.target, edit.draft, panel.item]).toEqual([null, null, ""]);
     });
 
     it("從資訊新增、編輯和刪除子行程與備案：只改那一個，之後回到資訊", () => {

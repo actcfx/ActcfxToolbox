@@ -29,6 +29,9 @@
     let travelKeptDemo = $state(true);
     let sheet = $state(false);
     let popDemo = $state(true);
+    let toolsEditDemo = $state(false);
+    let toolsGlassDemo = $state(true);
+    const toolsSampleForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"]));
     let delayShown = $state(true);
     type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "flight" | "hotel";
     let editorDemo = $state<EditorDemoKind>("edit");
@@ -490,6 +493,49 @@
             </div>
         </section>
 
+        <section class="card wide" data-comp="DetailTools">
+            <h3 class="catalog-h3">詳情工具列 DetailTools</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DetailTools.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">IconButton</code>（<code class="catalog-code">size="sm"</code>，維持原本 <code class="catalog-code">--radius-s</code> 圓角矩形）與 <code class="catalog-code">GlassSurface</code>（<code class="catalog-code">shadow="bar"</code>、<code class="catalog-code">radius="var(--radius-m)"</code>）組成；放在地圖下方 <code class="catalog-code">ItemDetail</code> 頂端。下方有內容捲過去時才傳入 <code class="catalog-code">glass</code> 顯示毛玻璃底層，地圖上的「導航」在編輯期間維持顯示</p>
+            <div class="demo">
+                <ChoiceChip label="編輯模式" size="sm" on={toolsEditDemo} onclick={() => (toolsEditDemo = !toolsEditDemo)} />
+                <ChoiceChip label="毛玻璃膠囊（glass）" size="sm" on={toolsGlassDemo} onclick={() => (toolsGlassDemo = !toolsGlassDemo)} />
+            </div>
+            <div class="grid two">
+                <Spec name="DetailTools" variant="檢視（glass=false）">
+                    <div class="panel pad tools-stage"><DetailTools onedit={() => {}} onclose={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="編輯（glass=false）">
+                    <div class="panel pad tools-stage"><DetailTools form={toolsSampleForm} onsave={() => {}} oncancel={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="檢視（glass=true）">
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools glass onedit={() => {}} onclose={() => {}} />
+                    </div>
+                </Spec>
+                <Spec name="DetailTools" variant="編輯（glass=true）">
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools form={toolsSampleForm} glass onsave={() => {}} oncancel={() => {}} />
+                    </div>
+                </Spec>
+                <Spec name="DetailTools" variant="互動預覽" wide>
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools
+                            form={toolsEditDemo ? toolsSampleForm : null}
+                            glass={toolsGlassDemo}
+                            onedit={() => (toolsEditDemo = true)}
+                            onclose={() => {}}
+                            onsave={() => (toolsEditDemo = false)}
+                            oncancel={() => (toolsEditDemo = false)}
+                        />
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
         <section class="card wide" data-comp="AddMenuButton">
             <h3 class="catalog-h3">加入行程選單 AddMenuButton</h3>
             <p class="catalog-file"><code>projects/trip/src/components/composite/AddMenuButton.svelte</code></p>
@@ -798,5 +844,36 @@
     .dock-stage {
         min-height: 360px;
         transform: translateZ(0);
+    }
+    .tools-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: var(--control-l);
+        overflow: hidden;
+    }
+    .tools-stage.glass-bg {
+        background: var(--bg);
+    }
+    .tools-stripes {
+        position: absolute;
+        inset: var(--space-2) var(--space-3);
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+        pointer-events: none;
+    }
+    .tools-stripes span {
+        border-radius: var(--radius-s);
+        background: var(--accent);
+        opacity: 0.35;
+    }
+    .tools-stripes span:nth-child(2) {
+        background: var(--sec);
+    }
+    .tools-stripes span:nth-child(3) {
+        background: var(--fill);
+        opacity: 1;
     }
 </style>
