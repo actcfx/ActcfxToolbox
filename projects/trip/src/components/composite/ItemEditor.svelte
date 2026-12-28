@@ -489,8 +489,8 @@
             duration: !isPool && end ? undefined : posInt(duration),
             queue: posInt(queue),
             lead: posInt(lead),
-            clearName: clearName.trim(),
-            clearMin: posInt(clearMin),
+            clearName: isFlight ? clearName.trim() : undefined,
+            clearMin: isFlight ? posInt(clearMin) : undefined,
             category,
             priority,
             subs: isRegular
@@ -675,19 +675,6 @@
                 <div class="col">
                     <span class="lbl">提前抵達</span>
                     <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
-                </div>
-            </div>
-        </section>
-
-        <section>
-            <div class="row2">
-                <div class="col">
-                    <span class="lbl">結束後行程</span>
-                    <TextField {phone} wrap bind:value={clearName} placeholder="例如：逛藥妝" label="結束後行程" clearable />
-                </div>
-                <div class="col">
-                    <span class="lbl">結束後行程時間</span>
-                    <TextField {phone} bind:value={clearMin} type="number" min={0} unit="分" align="right" placeholder="0" label="結束後行程時間" />
                 </div>
             </div>
         </section>

@@ -100,7 +100,7 @@ export const days: Day[] = [
         start: { time: "09:00", name: "淺草站前飯店" },
         items: [
             { id: "ueno", time: "09:20", end: "10:20", name: "上野公園", stayMin: 60, fixed: false, travel: { mode: "步行", minutes: 20 }, warn: "+30" },
-            { id: "ameyoko", time: "10:32", end: "11:32", name: "阿美橫町", stayMin: 60, fixed: false, travel: { mode: "步行", minutes: 12 }, clear: { name: "逛藥妝", minutes: 5 } },
+            { id: "ameyoko", time: "10:32", end: "11:37", name: "阿美橫町", stayMin: 65, fixed: false, travel: { mode: "步行", minutes: 12 }, detail: { cat: "", subs: [["", "逛藥妝", 5, "", null, ""]], info: [], tips: [], more: [] } },
             { id: "lunch", time: "12:00", end: "13:00", name: "午餐訂位", fixed: true, travel: { mode: "大眾運輸", minutes: 8 }, leadMin: 10, detail: details.lunch },
         ],
     },

@@ -260,10 +260,10 @@ const offline = require('./lib/offline.cjs');
             noExtraHeadings && dateBtnText === 'D1 3/1（一）',
             JSON.stringify({ noExtraHeadings, dateBtnText }),
         );
-        const afterItemLabelsOk =
-            (await dp.locator('.editor textarea[aria-label="結束後行程"]').isVisible()) &&
-            (await dp.locator('.editor input[aria-label="結束後行程時間"]').isVisible());
-        report('desktop: after-item fields use 結束後行程 and 結束後行程時間', afterItemLabelsOk);
+        const afterItemFieldsRemoved =
+            (await dp.locator('.editor textarea[aria-label="結束後行程"]').count()) === 0 &&
+            (await dp.locator('.editor input[aria-label="結束後行程時間"]').count()) === 0;
+        report('desktop: after-item fields are removed from regular ItemEditor', afterItemFieldsRemoved);
 
         await dp.locator('.editor button[aria-label="日期"]').click();
         const dateMenuMetrics = await dp.evaluate(() => {

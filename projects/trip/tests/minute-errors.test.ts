@@ -12,9 +12,9 @@ describe("表單的分鐘欄位", () => {
 
     it("只檢查畫面上有的欄位", () => {
         for (const mode of ["create", "edit"] as const) {
-            expect(shown(mode)).toEqual(["停留", "排隊", "提前", "結束後", "保留"]);
-            expect(shown(mode, { booked: false })).toEqual(["停留", "排隊", "提前", "結束後"]);
-            expect(shown(mode, { start: "" })).toEqual(["停留", "排隊", "提前", "結束後"]);
+            expect(shown(mode)).toEqual(["停留", "排隊", "提前", "保留"]);
+            expect(shown(mode, { booked: false })).toEqual(["停留", "排隊", "提前"]);
+            expect(shown(mode, { start: "" })).toEqual(["停留", "排隊", "提前"]);
         }
         for (const mode of ["pool-create", "pool-edit"] as const) expect(shown(mode)).toEqual(["停留", "排隊", "提前"]);
         for (const mode of ["sub-create", "sub-edit", "backup-create", "backup-edit"] as const) expect(shown(mode)).toEqual(["停留"]);
