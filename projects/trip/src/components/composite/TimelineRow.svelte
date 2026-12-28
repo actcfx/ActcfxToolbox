@@ -12,7 +12,7 @@
     //   c 有結束時間、沒有小字：兩個時間上下排，名稱跨兩列置中
     // 列高和兩行之間的距離由 padding 和 row-gap 決定，不靠行高
     // actions：右邊的編輯和刪除（由外層放進來，只放在一組的主行程那一列）
-    let { row: r, phone = false, actions }: { row: Row; phone?: boolean; actions?: Snippet } = $props();
+    let { row: r, phone = false, keepPrefix, actions }: { row: Row; phone?: boolean; keepPrefix?: string; actions?: Snippet } = $props();
 
     // 小字那行：標籤（類別、必去／想去）＋小字；下面多的幾行（lines）也算
     const hasMeta = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
@@ -63,7 +63,7 @@
     onkeydown={onKey}
 >
     <!-- 彈性時間被吃光：名稱和時間都畫掉 -->
-    <span class="time" class:strike={r.strike}>
+    <span class="time" class:strike={r.strike} data-keep={keepPrefix && r.time ? keepPrefix + ":time" : undefined} data-text={keepPrefix && r.time ? "" : undefined}>
         {#if r.icon && !r.time}
             <!-- 沒有時間：用看不見的「00:00」撐出時間的寬度，圖示放在正中間 -->
             <span class="slot"><span aria-hidden="true" class="ghost">00:00</span><span class="mid"><Icon d={r.icon} size={12} /></span></span>
@@ -84,7 +84,7 @@
         {#if w1Text}{@render warnItem(w1Text, !!r.delayed)}{/if}
         {#if r.delayed && newStart.day}<span class="nextday">{newStart.day}</span>{/if}
     </span>
-    <span class="name" class:iconed={!!(r.icon && r.time)}>
+    <span class="name" class:iconed={!!(r.icon && r.time)} data-keep={keepPrefix ? keepPrefix + ":name" : undefined} data-text={keepPrefix ? "" : undefined}>
         {#if r.icon && r.time}<span class="nicon" class:small={!!r.gap}><Icon d={r.icon} size={r.gap ? 16 : 20} /></span>{/if}<span class="ntext" class:strike={r.strike}>{r.name}</span>{#if r.nameAfter}<span class="after">{r.nameAfter}</span>{/if}
     </span>
     <span class="end">{end.text}</span>
@@ -93,9 +93,9 @@
         {#if w2Text}{@render warnItem(w2Text, !!r.delayed)}{/if}
         {#if r.delayed && newEnd.day}<span class="nextday">{newEnd.day}</span>{/if}
     </span>
-    {#if hasMeta}<span class="meta"><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
-    {#each r.lines ?? [] as ln (ln.k)}
-        <span class="line">{ln.k}　{#if ln.link}<a href="#top" class="v link">{ln.v}</a>{:else}<span class="v">{ln.v}</span>{/if}</span>
+    {#if hasMeta}<span class="meta" data-keep={keepPrefix ? keepPrefix + ":meta" : undefined} data-after={keepPrefix ? "" : undefined}><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
+    {#each r.lines ?? [] as ln, i (ln.k)}
+        <span class="line" data-keep={keepPrefix ? `${keepPrefix}:line:${i}` : undefined} data-after={keepPrefix ? "" : undefined}>{ln.k}　{#if ln.link}<a href="#top" class="v link">{ln.v}</a>{:else}<span class="v">{ln.v}</span>{/if}</span>
     {/each}
     {#if actions}<span class="act">{@render actions()}</span>{/if}
 </div>

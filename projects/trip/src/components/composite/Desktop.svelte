@@ -774,7 +774,7 @@
                                         />
                                     </div>
                                 {:else if sel}
-                                    <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} nav={!edit.form} tools={itemTools} />
+                                    <MapView height="220px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
                                     <div class="detailscroll inset-scroll" use:scrollHide>
                                         {#key item}
                                             <ItemDetail
@@ -782,7 +782,10 @@
                                                 form={edit.form}
                                                 droppable={!ro && !edit.form}
                                                 days={days.map((d) => ({ n: d.n, label: d.label }))}
+                                                onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
                                                 onsave={() => void edit.saveForm()}
+                                                oncancel={cancelEdit}
+                                                onclose={() => leaveThen(() => (item = ""))}
                                                 ontoPool={moveBackToPool}
                                                 ondelete={deleteFromEdit}
                                                 onPlaceSearch={ro ? undefined : searchPlaces}
@@ -1105,7 +1108,7 @@
                 />
             </div>
         {:else if sel}
-            <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} nav={!edit.form} tools={itemTools} />
+            <MapView height="200px" compact dataset={dayMapData} pins={pinsSmall} route={routeSmall} onSelect={selectMapStop} />
             <div class="detailscroll inset-scroll" use:scrollHide>
                 {#key item}
                     <ItemDetail
@@ -1113,7 +1116,10 @@
                         form={edit.form}
                         droppable={!ro && !edit.form}
                         days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
                         onsave={() => void edit.saveForm()}
+                        oncancel={cancelEdit}
+                        onclose={() => leaveThen(() => (item = ""))}
                         ontoPool={moveBackToPool}
                         ondelete={deleteFromEdit}
                         onPlaceSearch={ro ? undefined : searchPlaces}
@@ -1123,10 +1129,6 @@
             </div>
         {/if}
     </div>
-{/snippet}
-
-{#snippet itemTools()}
-    <DetailTools form={edit.form} onedit={ro ? undefined : () => openEdit(safeDay, item, true)} onsave={() => void edit.saveForm()} oncancel={cancelEdit} onclose={() => leaveThen(() => (item = ""))} />
 {/snippet}
 
 {#if notice}

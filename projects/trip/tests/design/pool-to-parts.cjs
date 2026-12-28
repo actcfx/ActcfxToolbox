@@ -168,7 +168,7 @@ const offline = require('./lib/offline.cjs');
         report('a day item is not moved', (await cards(p, 'sub')).join() === subs.join() && (await p.locator('.col [data-drag-id]').count()) === day);
         // 編輯模式打開時沒有 drop list（data-part）；開始拖景點池卡片會自動離開編輯模式回到檢視模式
         const size = (await pool(p)).length;
-        await p.locator('.pane .map .nav button', { hasText: '編輯' }).click();
+        await p.locator('.pane .detail .closebar button[aria-label="編輯"]').click();
         await p.locator('.detail.editing').waitFor();
         await p.waitForTimeout(400);
         report('no drop list while editing', (await p.locator('.detail.editing [data-part]').count()) === 0);
@@ -181,7 +181,7 @@ const offline = require('./lib/offline.cjs');
         await release(p);
         report('the pool card returns', (await pool(p)).length === size);
         // 飯店沒有子行程和備案
-        await p.locator('.pane .map .nav button', { hasText: '取消' }).click();
+        await p.locator('.pane .detail .editbar button[aria-label="取消"]').click();
         await p.waitForTimeout(400);
         await p.locator('.col .name', { hasText: '飯店' }).last().click();
         await p.waitForTimeout(500);

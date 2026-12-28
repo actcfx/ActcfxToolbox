@@ -282,7 +282,6 @@ export function createEditFlow(panel: EditPanel) {
         if (!form.dirty) {
             clearStash();
             target = null;
-            if (cur.kind === "item" && !cur.returnDetail) panel.item = "";
             return;
         }
         const di = persist();
@@ -295,7 +294,7 @@ export function createEditFlow(panel: EditPanel) {
         }
         if (cur.kind === "item") {
             if (di >= 0) panel.day = di;
-            panel.item = cur.returnDetail && di >= 0 ? cur.id : "";
+            panel.item = di >= 0 ? cur.id : "";
         }
     }
 
@@ -550,7 +549,7 @@ export function createEditFlow(panel: EditPanel) {
             const cur = target;
             clearStash();
             target = null;
-            if (cur?.kind === "item" && !cur.returnDetail) panel.item = "";
+            if (cur?.kind === "item" && !cur.form && !cur.returnDetail) panel.item = "";
             if (cur?.kind === "travel" && !cur.returnDetail) panel.travel = null;
         },
         deleteFromEdit(): void {

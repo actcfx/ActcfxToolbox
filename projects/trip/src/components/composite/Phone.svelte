@@ -1152,12 +1152,9 @@
                     onedit={ro ? undefined : () => travelSheet && openTravelEdit(travelSheet.di, travelSheet.id, true)}
                 />
             {:else if sel && curShown}
-                <!-- 往下捲動時，地圖只留下有按鈕的那一條，按鈕一直按得到，也不會蓋到內容 -->
                 <div class="itempage">
-                    <div class="mapbar">
-                        <div class="minimap">
-                            <MapView height="var(--map-h)" compact belowNav dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} nav={!edit.form} tools={itemTools} />
-                        </div>
+                    <div class="minimap">
+                        <MapView height="var(--map-h)" compact belowNav dataset={itemMiniMapData} pins={pinsOf(curShown, [[90, 110], [150, 36], [250, 50], [300, 110]], sheet, 34, 26, routeMini)} route={routeMini} />
                     </div>
                     {#key sheet}
                         <ItemDetail
@@ -1165,7 +1162,9 @@
                             phone
                             form={edit.form}
                             days={days.map((d) => ({ n: d.n, label: d.label }))}
+                            onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)}
                             onsave={() => void edit.saveForm()}
+                            oncancel={cancelEdit}
                             ontoPool={moveBackToPool}
                             ondelete={deleteFromEdit}
                             onPlaceSearch={ro ? undefined : searchPlaces}
@@ -1271,10 +1270,6 @@
         <DelayDialog {...delayInfo} phone onsave={saveDelay} onclose={() => (delayAt = null)} />
     {/key}
 {/if}
-
-{#snippet itemTools()}
-    <DetailTools form={edit.form} onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
-{/snippet}
 
 {#if notice}
     <div class="noticebar" role="status" aria-live="polite">
@@ -1544,8 +1539,7 @@
 
     .itempage {
         --map-h: 160px;
-        /* 捲動後留下來的高度：按鈕、上下的距離（和 MapView 的 .rail 相同）和下面的空白 */
-        --stuck: calc(var(--space-3) + var(--control-s) + var(--space-4) + var(--space-2));
+        --stuck: calc(var(--space-2) + var(--control-s) + var(--space-2));
     }
     .formpage {
         --stuck: calc(var(--space-2) + var(--control-s) + var(--space-3) + var(--space-2));
@@ -1570,18 +1564,6 @@
         font-weight: var(--bold);
         color: var(--ink);
         white-space: nowrap;
-    }
-    .mapbar {
-        position: sticky;
-        top: calc(var(--stuck) - var(--map-h) - var(--space-2));
-        z-index: 4;
-        /* 往左右蓋到面板的邊，捲過去的卡片才不會露出陰影 */
-        margin: 0 calc(var(--space-4) * -1) var(--space-2);
-        padding: 0 var(--space-4) var(--space-2);
-        background: var(--panel);
-    }
-    .mapbar .minimap {
-        margin-bottom: 0;
     }
     .minimap {
         border-radius: var(--radius-m);

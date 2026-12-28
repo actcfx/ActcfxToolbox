@@ -29,7 +29,7 @@ const offline = require('./lib/offline.cjs');
         const detail = p.locator('.detail:visible').last();
         const section = (title) => detail.locator('section').filter({ has: p.locator('h3', { hasText: new RegExp(`^${title}$`) }) }).last();
         const cards = async (title) => (await section(title).locator('.card .name').allInnerTexts()).map((x) => x.trim());
-        const mapBtn = (label) => p.locator('.map .nav button:visible', { hasText: new RegExp(`^\\s*${label}\\s*$`) }).last();
+        const detailBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
 
         // 名稱（前面有圖示時是圖示）和標籤那行、下面多的幾行的左緣，差多少
         const left = await p.evaluate(() => {
@@ -54,10 +54,115 @@ const offline = require('./lib/offline.cjs');
         const subs = await cards('子行程');
         const backups = await cards('備案');
 
-        // 進入原地編輯模式新增子行程
-        await mapBtn('編輯').click();
+        // 進入原地編輯模式：收合中的子行程／備案 .meta 不應觸發 data-after 淡入
+        await detailBtn('編輯').click();
+        const enterMetaCheck = await detail.evaluate(() => {
+            const items = [...document.querySelectorAll('.detail .cards .meta')];
+            return {
+                count: items.length,
+                allOpaque: items.length > 0 && items.every((el) => getComputedStyle(el).opacity === '1'),
+                faded: items.filter((el) => getComputedStyle(el).opacity !== '1').map((el) => ({ text: el.textContent?.trim(), op: getComputedStyle(el).opacity })),
+            };
+        });
+        report(`${name}: entering edit mode keeps collapsed card meta at opacity 1`, enterMetaCheck.allOpaque, JSON.stringify(enterMetaCheck));
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(400);
+
+        // 動畫檢查工具：驗證有 data-keep + data-after、作用中的 WAAPI 動畫（delay >= 250），以及當下 opacity === "0"
+        const inspectDelayed = (rootSel, selectors) =>
+            p.evaluate(
+                ({ rootSel, selectors }) => {
+                    const root = document.querySelector(rootSel);
+                    if (!root) return { ok: false, reason: 'missing-root' };
+                    const details = {};
+                    let ok = true;
+                    for (const sel of selectors) {
+                        const els = [...root.querySelectorAll(sel)];
+                        if (!els.length) {
+                            details[sel] = { count: 0 };
+                            ok = false;
+                            continue;
+                        }
+                        const items = els.map((el) => {
+                            const anims = el.getAnimations().map((a) => {
+                                const timing = a.effect?.getTiming?.() || {};
+                                return { playState: a.playState, delay: Number(timing.delay || 0), duration: Number(timing.duration || 0) };
+                            });
+                            const op = getComputedStyle(el).opacity;
+                            const hasKeep = el.hasAttribute('data-keep');
+                            const hasAfter = el.hasAttribute('data-after');
+                            const hasDelayedAnim = anims.some((a) => a.playState === 'running' && a.delay >= 250);
+                            return { text: el.textContent?.trim(), op, hasKeep, hasAfter, anims, pass: hasKeep && hasAfter && hasDelayedAnim && op === '0' };
+                        });
+                        details[sel] = items;
+                        if (!items.every((x) => x.pass)) ok = false;
+                    }
+                    return { ok, details };
+                },
+                { rootSel, selectors },
+            );
+        const inspectOpaque = (rootSel, selectors) =>
+            p.evaluate(
+                ({ rootSel, selectors }) => {
+                    const root = document.querySelector(rootSel);
+                    if (!root) return { ok: false, reason: 'missing-root' };
+                    const details = {};
+                    let ok = true;
+                    for (const sel of selectors) {
+                        const els = [...root.querySelectorAll(sel)];
+                        if (!els.length) {
+                            details[sel] = { count: 0 };
+                            ok = false;
+                            continue;
+                        }
+                        const ops = els.map((el) => getComputedStyle(el).opacity);
+                        details[sel] = ops;
+                        if (!ops.every((op) => op === '1')) ok = false;
+                    }
+                    return { ok, details };
+                },
+                { rootSel, selectors },
+            );
+
+        // 1) 子行程（雷門，有分類「景點」、時間與 meta）展開／收合動畫（含 .row > .line 延遲淡入）
+        const kaminariKey = await section('子行程').locator('[data-edit-part^="subs:"]', { hasText: '雷門' }).getAttribute('data-edit-part');
+        const kaminariSel = `.detail.editing [data-edit-part="${kaminariKey}"]`;
+        const kaminariBox = section('子行程').locator(`[data-edit-part="${kaminariKey}"]`);
+        await kaminariBox.locator('.card').click();
+        const subExpandAnim = await inspectDelayed(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        report(`${name}: expanding sub-item delays cat, label-name and acts fade-in`, subExpandAnim.ok, JSON.stringify(subExpandAnim));
+        await p.waitForTimeout(700);
+        const subExpandSettled = await inspectOpaque(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        report(`${name}: expanded sub-item cat, label-name and acts settle at opacity 1`, subExpandSettled.ok, JSON.stringify(subExpandSettled));
+        await kaminariBox.locator('textarea[aria-label="集合地點"]').fill('雷門燈籠下');
+        await kaminariBox.locator('button[aria-label="收起"]').click();
+        const subCollapseAnim = await inspectDelayed(kaminariSel, ['.meta', '.row > .line']);
+        report(`${name}: collapsing sub-item delays meta and row line fade-in`, subCollapseAnim.ok, JSON.stringify(subCollapseAnim));
+        await p.waitForTimeout(700);
+        const subCollapseSettled = await inspectOpaque(kaminariSel, ['.meta', '.row > .line']);
+        report(`${name}: collapsed sub-item meta and row line settle at opacity 1`, subCollapseSettled.ok, JSON.stringify(subCollapseSettled));
+        await kaminariBox.locator('.card').click();
+        await p.waitForTimeout(600);
+        await kaminariBox.locator('textarea[aria-label="集合地點"]').fill('');
+        await kaminariBox.locator('button[aria-label="收起"]').click();
+        await p.waitForTimeout(600);
+
+        // 2) 備案（合羽橋道具街，有 meta）展開／收合動畫
+        const kappabashiKey = await section('備案').locator('[data-edit-part^="backups:"]', { hasText: '合羽橋道具街' }).getAttribute('data-edit-part');
+        const kappabashiSel = `.detail.editing [data-edit-part="${kappabashiKey}"]`;
+        const kappabashiBox = section('備案').locator(`[data-edit-part="${kappabashiKey}"]`);
+        await kappabashiBox.locator('.card').click();
+        const bkExpandAnim = await inspectDelayed(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        report(`${name}: expanding backup delays cat, label-name and acts fade-in`, bkExpandAnim.ok, JSON.stringify(bkExpandAnim));
+        await p.waitForTimeout(700);
+        const bkExpandSettled = await inspectOpaque(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        report(`${name}: expanded backup cat, label-name and acts settle at opacity 1`, bkExpandSettled.ok, JSON.stringify(bkExpandSettled));
+        await kappabashiBox.locator('button[aria-label="收起"]').click();
+        const bkCollapseAnim = await inspectDelayed(kappabashiSel, ['.meta']);
+        report(`${name}: collapsing backup delays meta fade-in`, bkCollapseAnim.ok, JSON.stringify(bkCollapseAnim));
+        await p.waitForTimeout(700);
+        const bkCollapseSettled = await inspectOpaque(kappabashiSel, ['.meta']);
+        report(`${name}: collapsed backup meta settles at opacity 1`, bkCollapseSettled.ok, JSON.stringify(bkCollapseSettled));
 
         await section('子行程').locator('button', { hasText: '新增' }).click();
         await p.waitForTimeout(400);
@@ -66,31 +171,32 @@ const offline = require('./lib/offline.cjs');
             const el = document.activeElement;
             return !!el && el.tagName === 'TEXTAREA' && !!el.closest('[data-edit-part^="subs:"]');
         });
-        report(`${name}: add opens inline sub-item fields and focuses name`, (await newSubBox.locator('.part').count()) === 1 && newSubFocused);
+        report(`${name}: add opens inline sub-item fields replacing card and focuses name`, (await newSubBox.locator('.part').count()) === 1 && (await newSubBox.locator('.card').count()) === 0 && newSubFocused);
         await newSubBox.locator('textarea[aria-label="名稱"]').fill('測試早到');
         await newSubBox.locator('input[aria-label="時間"]').fill('14:20');
         await newSubBox.locator('input[aria-label="時間"]').blur();
-        await mapBtn('儲存').click();
+        await detailBtn('儲存').click();
         await p.waitForTimeout(600);
         const added = await cards('子行程');
         report(`${name}: new sub-item is saved and sorted by time`, added[0] === '測試早到' && added.length === subs.length + 1, added.join('、'));
 
-        // 重新編輯：點「測試早到」卡片展開並改名
-        await mapBtn('編輯').click();
+        // 重新編輯：點「測試早到」卡片原地變形為 PartFields 並改名
+        await detailBtn('編輯').click();
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(350);
-        const subBox = section('子行程').locator('[data-edit-part^="subs:"]').filter({ hasText: '測試早到' });
+        const subKey = await section('子行程').locator('[data-edit-part^="subs:"]').filter({ hasText: '測試早到' }).getAttribute('data-edit-part');
+        const subBox = section('子行程').locator(`[data-edit-part="${subKey}"]`);
         await subBox.locator('.card').click();
         await p.waitForTimeout(350);
-        report(`${name}: clicking a card expands that sub-item inline`, (await subBox.locator('textarea[aria-label="名稱"]').inputValue()) === '測試早到');
+        report(`${name}: clicking a card morphs that sub-item inline`, (await subBox.locator('.card').count()) === 0 && (await subBox.locator('textarea[aria-label="名稱"]').inputValue()) === '測試早到');
         await subBox.locator('textarea[aria-label="名稱"]').fill('改名的子行程');
-        await mapBtn('儲存').click();
+        await detailBtn('儲存').click();
         await p.waitForTimeout(600);
         const renamed = await cards('子行程');
         report(`${name}: only that sub-item changes`, renamed.join() === ['改名的子行程', ...subs].join(), renamed.join('、'));
 
         // 編輯模式刪除該子行程
-        await mapBtn('編輯').click();
+        await detailBtn('編輯').click();
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(350);
         if (layout === 'desktop') {
@@ -112,30 +218,33 @@ const offline = require('./lib/offline.cjs');
             await card.locator('[aria-label="刪除子行程"]').tap();
             await p.waitForTimeout(800);
         }
-        await mapBtn('儲存').click();
+        await detailBtn('儲存').click();
         await p.waitForTimeout(600);
         const removed = await cards('子行程');
         report(`${name}: delete removes only that sub-item`, removed.join() === subs.join(), removed.join('、'));
 
         // 新增、展開、刪除備案
-        await mapBtn('編輯').click();
+        await detailBtn('編輯').click();
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(350);
         await section('備案').locator('button', { hasText: '新增' }).click();
         await p.waitForTimeout(350);
         const bkBox = section('備案').locator('[data-edit-part^="backups:"]').last();
         await bkBox.locator('textarea[aria-label="名稱"]').fill('測試備案');
-        await mapBtn('儲存').click();
+        await detailBtn('儲存').click();
         await p.waitForTimeout(600);
         report(`${name}: new backup is saved`, (await cards('備案')).join() === [...backups, '測試備案'].join());
 
-        await mapBtn('編輯').click();
+        await detailBtn('編輯').click();
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(350);
-        const bkEdit = section('備案').locator('[data-edit-part^="backups:"]').filter({ hasText: '測試備案' });
+        const bkKey = await section('備案').locator('[data-edit-part^="backups:"]').filter({ hasText: '測試備案' }).getAttribute('data-edit-part');
+        const bkEdit = section('備案').locator(`[data-edit-part="${bkKey}"]`);
         await bkEdit.locator('.card').click();
         await p.waitForTimeout(300);
-        report(`${name}: backup expands inline`, (await bkEdit.locator('textarea[aria-label="名稱"]').inputValue()) === '測試備案');
+        report(`${name}: backup morphs inline`, (await bkEdit.locator('.card').count()) === 0 && (await bkEdit.locator('textarea[aria-label="名稱"]').inputValue()) === '測試備案');
+        await bkEdit.locator('button[aria-label="收起"]').click();
+        await p.waitForTimeout(300);
         if (layout === 'desktop') {
             await bkEdit.locator('.card').hover();
             await bkEdit.locator('[aria-label="刪除備案"]').click();
@@ -154,7 +263,7 @@ const offline = require('./lib/offline.cjs');
             await card.locator('[aria-label="刪除備案"]').tap();
             await p.waitForTimeout(800);
         }
-        await mapBtn('儲存').click();
+        await detailBtn('儲存').click();
         await p.waitForTimeout(600);
         report(`${name}: delete backup returns to the detail`, (await cards('備案')).join() === backups.join());
         if (process.argv[3]) await p.screenshot({ path: `${process.argv[3]}/detail-parts-${name}.png` });

@@ -110,16 +110,18 @@ const offline = require('./lib/offline.cjs');
         const holdLbl = dp.locator('.detail.editing .bookrow .hold .lbl');
         const holdInput = dp.locator('.detail.editing .bookrow input[aria-label="保留時間"]');
         const holdVisible = await holdInput.isVisible();
+        const rowBox = await dp.locator('.detail.editing .bookrow').boundingBox();
         const chipBox = await bookedChip.boundingBox();
         const lblBox = await holdLbl.boundingBox();
         const holdBox = await holdInput.boundingBox();
         const twoRowBeside =
+            !!rowBox &&
             !!chipBox &&
             !!lblBox &&
             !!holdBox &&
             lblBox.y + lblBox.height <= holdBox.y + 1 &&
             holdBox.x > chipBox.x &&
-            Math.abs((chipBox.y + chipBox.height / 2) - (holdBox.y + holdBox.height / 2)) < 4;
+            Math.abs((chipBox.y + chipBox.height / 2) - (rowBox.y + rowBox.height / 2)) < 2;
         const accentApplied =
             bookedVisual.pressed === 'true' &&
             bookedVisual.bg !== beforeBookedBg &&
@@ -162,7 +164,7 @@ const offline = require('./lib/offline.cjs');
         await dp.keyboard.type('823');
         const typedVal = await startInput.inputValue();
         await durInput.fill('30');
-        await dp.locator('.pane .map .nav button', { hasText: '儲存' }).click();
+        await dp.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await dp.waitForTimeout(300);
 
         const uenoStart2 = (await dp.locator('.col [data-drag-id="ueno"] .time').first().innerText()).trim();
@@ -174,10 +176,15 @@ const offline = require('./lib/offline.cjs');
             JSON.stringify({ typedVal, uenoStart2, uenoEnd2, ameyokoStart }),
         );
 
+        // 儲存後原地回到檢視模式：先關閉詳情再點阿美橫町的編輯按鈕，並確認取消也回到檢視模式
+        const uenoReturnedToView = (await dp.locator('.pane .detail h2').innerText()).trim() === '上野公園' && (await dp.locator('.pane .detail.editing').count()) === 0;
+        await dp.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
+        await dp.waitForTimeout(250);
         // 取消編輯不改動行程（同時檢查 wrap 變體單行起跳、擋掉手動換行、長網址自動折行）
         await dp.locator('.col [data-drag-id="ameyoko"] [aria-label="編輯行程"]').click({ force: true });
         await dp.locator('.pane .detail.editing').waitFor();
         await dp.waitForTimeout(250);
+        report('desktop: saving card-pen edit returns to view mode', uenoReturnedToView);
         const nameArea = dp.locator('.detail.editing textarea[aria-label="行程名稱"]');
         const nameInitBox = await nameArea.boundingBox();
         await nameArea.click();
@@ -198,21 +205,24 @@ const offline = require('./lib/offline.cjs');
             JSON.stringify({ initH: nameInitBox?.height, grownH: nameGrownBox?.height, hasNl: afterEnterName.includes('\n') }),
         );
         await nameArea.fill('不應該儲存');
-        const cancelBtn = dp.locator('.pane .map .nav button', { hasText: '取消' });
+        const cancelBtn = dp.locator('.pane .detail .editbar button[aria-label="取消"]');
         const cancelCentered = await cancelBtn.evaluate((b) => {
             const br = b.getBoundingClientRect();
-            const t = b.querySelector('.t');
-            if (!t) return { ok: false };
-            const tr = t.getBoundingClientRect();
+            const g = b.querySelector('svg');
+            if (!g) return { ok: false };
+            const tr = g.getBoundingClientRect();
             const dx = Math.abs((tr.left + tr.width / 2) - (br.left + br.width / 2));
             const dy = Math.abs((tr.top + tr.height / 2) - (br.top + br.height / 2));
             return { ok: dx <= 1.5 && dy <= 1.5, dx, dy };
         });
-        report('desktop: cancel button text is centered inside button', cancelCentered.ok, JSON.stringify(cancelCentered));
+        report('desktop: cancel icon is centered inside button', cancelCentered.ok, JSON.stringify(cancelCentered));
         await cancelBtn.click();
         await dp.waitForTimeout(200);
         const ameyokoTitle = await dp.locator('.col [data-drag-id="ameyoko"] .name').first().innerText();
-        report('desktop: cancel edit preserves original item name', ameyokoTitle.includes('阿美橫町'), ameyokoTitle);
+        const ameyokoCancelView = (await dp.locator('.pane .detail h2').innerText()).trim() === '阿美橫町' && (await dp.locator('.pane .detail.editing').count()) === 0;
+        report('desktop: cancel edit preserves original item name and returns to view mode', ameyokoTitle.includes('阿美橫町') && ameyokoCancelView, JSON.stringify({ ameyokoTitle, ameyokoCancelView }));
+        await dp.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
+        await dp.waitForTimeout(250);
 
         // 點「＋ 加入行程」→「行程」，檢查無景點池快選、名稱含 Google 地圖網址提示，改以下拉選單挑彩色標籤並加入
         await dp.locator('.dayhead button', { hasText: '加入行程' }).click();
@@ -227,7 +237,7 @@ const offline = require('./lib/offline.cjs');
         await dp.locator('[role="listbox"][aria-label="分類"] [role="option"]', { hasText: '美食' }).click();
         await dp.locator('.pane .detail.editing button[aria-label="優先度"]').click();
         await dp.locator('[role="listbox"][aria-label="優先度"] [role="option"]', { hasText: '必去' }).click();
-        await dp.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await dp.locator('.pane .formbar button[aria-label="加入"]').click();
         await dp.waitForTimeout(300);
         const sumidaCard = dp.locator('.col [data-drag-id^="new-"]').filter({ hasText: '墨田水族館' }).first();
         const sumidaText = await sumidaCard.innerText();
@@ -292,7 +302,8 @@ const offline = require('./lib/offline.cjs');
         );
 
         const subSec = ed.locator('section').filter({ has: dp.locator('h3', { hasText: /^子行程$/ }) });
-        const kaminariBox = subSec.locator('[data-edit-part^="subs:"]', { hasText: '雷門' });
+        const kaminariKey = await subSec.locator('[data-edit-part^="subs:"]', { hasText: '雷門' }).getAttribute('data-edit-part');
+        const kaminariBox = subSec.locator(`[data-edit-part="${kaminariKey}"]`);
         const kaminariCard = kaminariBox.locator('.card');
         await kaminariCard.hover();
         await dp.waitForTimeout(200);
@@ -309,41 +320,45 @@ const offline = require('./lib/offline.cjs');
             (await kaminariBox.locator('textarea[aria-label="集合地點"]').isVisible()) &&
             (await kaminariBox.locator('textarea[aria-label="預約方式"]').isVisible());
         report(
-            'desktop: sub-item expands inline and shows booking fields directly',
-            (await kaminariBox.locator('.part').count()) === 1 && directBookingFields,
+            'desktop: sub-item morphs into PartFields and shows booking fields directly',
+            (await kaminariBox.locator('.part').count()) === 1 && (await kaminariBox.locator('.card').count()) === 0 && directBookingFields,
             JSON.stringify({ directBookingFields }),
         );
         await kaminariBox.locator('input[aria-label="停留時間"]').fill('20');
         await kaminariBox.locator('textarea[aria-label="集合地點"]').fill('雷門前');
-        await kaminariCard.click();
+        await kaminariBox.locator('button[aria-label="收起"]').click();
         await dp.waitForTimeout(250);
         const subAfterEdit = await kaminariCard.innerText();
         report(
             'desktop: collapsing sub-item updates card preview in place',
-            (await kaminariBox.locator('.part').count()) === 0 && subAfterEdit.includes('停留 20 分') && subAfterEdit.includes('雷門前'),
+            (await kaminariBox.locator('.part').count()) === 0 && (await kaminariBox.locator('.card').count()) === 1 && subAfterEdit.includes('停留 20 分') && subAfterEdit.includes('雷門前'),
             subAfterEdit,
         );
 
         await subSec.locator('button', { hasText: '＋ 新增' }).click();
         await dp.waitForTimeout(250);
         const newSubBox = subSec.locator('[data-edit-part^="subs:"]').last();
-        report('desktop: adding sub-item expands inline fields', (await newSubBox.locator('.part').count()) === 1);
+        report('desktop: adding sub-item morphs into inline fields', (await newSubBox.locator('.part').count()) === 1 && (await newSubBox.locator('.card').count()) === 0);
         await newSubBox.locator('textarea[aria-label="名稱"]').fill('晴空塔夜景');
         await newSubBox.locator('input[aria-label="時間"]').click();
         await dp.keyboard.type('1540');
         await newSubBox.locator('input[aria-label="停留時間"]').fill('20');
+        await newSubBox.locator('button[aria-label="收起"]').click();
+        await dp.waitForTimeout(250);
         report('desktop: new sub-item card renders in detail editor', (await subSec.innerText()).includes('晴空塔夜景'));
 
         const bkSec = ed.locator('section').filter({ has: dp.locator('h3', { hasText: /^備案$/ }) });
         await bkSec.locator('button', { hasText: '＋ 新增' }).click();
         await dp.waitForTimeout(250);
         const newBkBox = bkSec.locator('[data-edit-part^="backups:"]').last();
-        report('desktop: adding backup expands inline fields', (await newBkBox.locator('.part').count()) === 1);
+        report('desktop: adding backup morphs into inline fields', (await newBkBox.locator('.part').count()) === 1 && (await newBkBox.locator('.card').count()) === 0);
         await newBkBox.locator('textarea[aria-label="名稱"]').fill('東武博物館');
         await newBkBox.locator('input[aria-label="停留時間"]').fill('45');
         await newBkBox.locator('button[aria-label="分類"]').click();
         await dp.locator('[role="listbox"][aria-label="分類"] [role="option"]', { hasText: '景點' }).click();
         await newBkBox.locator('textarea[aria-label="備註"]').fill('雨天方案');
+        await newBkBox.locator('button[aria-label="收起"]').click();
+        await dp.waitForTimeout(250);
         const bkText = await bkSec.innerText();
         report('desktop: new backup card renders in detail editor', bkText.includes('東武博物館') && bkText.includes('雨天方案'), bkText);
 
@@ -379,10 +394,8 @@ const offline = require('./lib/offline.cjs');
         });
         report('desktop: info and note rows render flat without nested subcard container', flatRows);
 
-        await dp.locator('.pane .map .nav button', { hasText: '儲存' }).click();
+        await dp.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await dp.waitForTimeout(400);
-        await dp.locator('.col [data-drag-id="sensoji"]').click();
-        await dp.waitForTimeout(300);
         const detailText = await dp.locator('.pane .detail').innerText();
         const hasEditedDetails = ['停留 20 分', '晴空塔夜景', '東武博物館', '雨天方案', '全年無休', '週末人潮很多'].every((t) => detailText.includes(t));
         report('desktop: edited sub-item, backup, info, and pitfall note render in ItemDetail', hasEditedDetails);
@@ -881,7 +894,7 @@ const offline = require('./lib/offline.cjs');
         await mp.waitForTimeout(450);
         report('phone: detail sheet opens', (await mp.locator('.sheet .detail h2').innerText()) === '淺草寺');
 
-        await mp.locator('.sheet .map .nav button', { hasText: '編輯' }).click();
+        await mp.locator('.sheet .detail .closebar button[aria-label="編輯"]').click();
         await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(250);
         const sheetCount = await mp.locator('.sheet').count();
@@ -916,7 +929,7 @@ const offline = require('./lib/offline.cjs');
         report('phone: start, end, and stay duration fit on one row without clipping time', phoneTimeRow.ok, JSON.stringify(phoneTimeRow));
 
         await mp.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('45');
-        await mp.locator('.sheet .map .nav button', { hasText: '儲存' }).click();
+        await mp.locator('.sheet .detail .editbar button[aria-label="儲存"]').click();
         await mp.waitForTimeout(300);
 
         const returnedToDetail = await mp.locator('.sheet .detail h2').innerText();
@@ -931,7 +944,7 @@ const offline = require('./lib/offline.cjs');
         await mp.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
         await mp.waitForTimeout(450);
         await mp.locator('.sheet .detail.editing textarea[aria-label="行程名稱"]').fill('表參道');
-        await mp.locator('.sheet .formbar button', { hasText: '加入' }).click();
+        await mp.locator('.sheet .formbar button[aria-label="加入"]').click();
         await mp.waitForTimeout(550);
         const dayText = await mp.locator('.daylist').innerText();
         report('phone: created item appears on timeline', dayText.includes('表參道'));

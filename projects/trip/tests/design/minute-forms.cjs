@@ -23,10 +23,10 @@ const offline = require('./lib/offline.cjs');
         const wait = (ms = 700) => p.waitForTimeout(ms);
         await wait();
         const detail = p.locator('.detail:visible').last();
-        const mapBtn = (label) => p.locator('.map .nav button:visible', { hasText: new RegExp(`^\\s*${label}\\s*$`) }).last();
+        const detailBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
         const field = (label, i = 0) => detail.locator(`input[aria-label="${label}"]`).nth(i);
         const save = async () => {
-            await mapBtn('儲存').click();
+            await detailBtn('儲存').click();
             await wait(400);
         };
         const wrong = async (loc, text) => {
@@ -53,7 +53,7 @@ const offline = require('./lib/offline.cjs');
             await wait(900);
         };
         const openEditor = async () => {
-            await mapBtn('編輯').click();
+            await detailBtn('編輯').click();
             await p.locator('.detail.editing:visible').waitFor();
             await wait(400);
         };
@@ -89,7 +89,7 @@ const offline = require('./lib/offline.cjs');
         await wait(350);
         const subStay = firstSub.locator('input[aria-label="停留時間"]');
         await wrong(subStay, 'a');
-        await firstSub.locator('.card').click();
+        await firstSub.locator('button[aria-label="收起"]').click();
         await wait(300);
         await save();
         const stayed = [await p.locator('.detail.editing:visible').count(), await firstSub.locator('.part').count(), await focusedInView(firstSub.locator('input[aria-label="停留時間"]'))];

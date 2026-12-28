@@ -146,7 +146,7 @@ const offline = require('./lib/offline.cjs');
         await page.waitForTimeout(300);
         const afterKey = await page.evaluate(() => [document.activeElement?.title, document.activeElement?.getAttribute('aria-label')]);
         report('desktop small map: Enter opens the next place and the pile keeps the focus', afterKey[0] === '東京晴空塔' && /淺草站前飯店、淺草寺/.test(afterKey[1] || ''), JSON.stringify(afterKey));
-        await page.locator('.pane .map .nav [aria-label="關閉詳細資訊"]').click();
+        await page.locator('.pane .detail [aria-label="關閉詳細資訊"]').click();
         await page.waitForTimeout(400);
 
         // Pool filter: 分類 and 優先度 are separate groups; a place must match both

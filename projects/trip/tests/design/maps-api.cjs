@@ -259,7 +259,7 @@ const openTrip = require('./lib/open.cjs');
         );
 
         await page.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('60');
-        await page.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await page.locator('.pane .formbar button[aria-label="加入"]').click();
         await page.waitForTimeout(700);
 
         // 2. 驗證 structured Google Routes v2 transit steps 已寫入且能在 TravelDetail 展開
@@ -301,7 +301,7 @@ const openTrip = require('./lib/open.cjs');
             .locator('.pane .detail.editing [aria-label="資訊內容"]')
             .evaluateAll((els) => els.map((e) => e.value));
         await page.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('45');
-        await page.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await page.locator('.pane .formbar button[aria-label="加入"]').click();
         await page.waitForTimeout(400);
 
         report(
@@ -329,7 +329,7 @@ const openTrip = require('./lib/open.cjs');
             .locator('.pane .detail.editing [aria-label="資訊內容"]')
             .evaluateAll((els) => els.map((e) => e.value));
         await page.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('50');
-        await page.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await page.locator('.pane .formbar button[aria-label="加入"]').click();
         await page.waitForTimeout(300);
         const topPoolCard = page.locator('.placelist .card').first();
         const topPoolText = (await topPoolCard.innerText()).trim();
@@ -339,7 +339,7 @@ const openTrip = require('./lib/open.cjs');
         await page.waitForTimeout(200);
         const poolEditHeading = (await page.locator('.pane .formbar h2').innerText()).trim();
         const poolEditDur = await page.locator('.pane .detail.editing input[aria-label="停留時間"]').inputValue();
-        await page.locator('.pane .formbar button', { hasText: '取消' }).click();
+        await page.locator('.pane .formbar button[aria-label="取消"]').click();
         await page.waitForTimeout(200);
         report(
             'maps: desktop pool create & edit supports Google Places search and saves to top of pool',
@@ -406,7 +406,7 @@ const openTrip = require('./lib/open.cjs');
         await page.locator('[role="listbox"][aria-label="資訊項目"] [role="option"]', { hasText: '地址' }).click();
         await page.locator('.pane .detail.editing textarea[aria-label="資訊內容"]').fill('東京都澀谷區猿樂町 17-5');
         await page.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('40');
-        await page.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await page.locator('.pane .formbar button[aria-label="加入"]').click();
         await page.waitForTimeout(700);
         const addrCall = routeCalls.slice(routesBeforeAddr).find((c) => c.body.destination?.address === '東京都澀谷區猿樂町 17-5');
         const addrRowText = (await page.locator('.col .block', { hasText: '代官山咖啡館' }).first().locator('.travel').innerText()).trim();
@@ -475,7 +475,7 @@ const openTrip = require('./lib/open.cjs');
         await searchHintIn.fill('搜尋錯誤測試');
         await page.waitForTimeout(550);
         const errHint = (await page.locator('.pane .detail.editing .placehint').innerText()).trim();
-        await page.locator('.pane .formbar button', { hasText: '取消' }).click();
+        await page.locator('.pane .formbar button[aria-label="取消"]').click();
         await page.waitForTimeout(200);
         report(
             'maps: place search displays empty and error feedback hints',
@@ -490,7 +490,7 @@ const openTrip = require('./lib/open.cjs');
         await page.waitForTimeout(200);
         await page.locator('.pane .detail.editing textarea[aria-label="行程名稱"]').fill('無地址秘密景點');
         await page.locator('.pane .detail.editing input[aria-label="停留時間"]').fill('30');
-        await page.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await page.locator('.pane .formbar button[aria-label="加入"]').click();
         await page.waitForTimeout(600);
         const secretRow = page.locator('.col .block', { hasText: '無地址秘密景點' }).first();
         const hotelPmRow = page.locator('.col .block').last();
@@ -513,7 +513,7 @@ const openTrip = require('./lib/open.cjs');
         await page.locator('.pane .detail.editing button[aria-label="資訊項目"]').click();
         await page.locator('[role="listbox"][aria-label="資訊項目"] [role="option"]', { hasText: '地址' }).click();
         await page.locator('.pane .detail.editing textarea[aria-label="資訊內容"]').fill('東京都澀谷區道玄坂 2-1');
-        await page.locator('.pane .map .nav button', { hasText: '儲存' }).click();
+        await page.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await page.waitForTimeout(800);
 
         const newAddrCalls = routeCalls.slice(routesBeforeAddAddr);
@@ -584,7 +584,7 @@ const openTrip = require('./lib/open.cjs');
         await pp.waitForTimeout(550);
         await pp.locator('[role="dialog"] .detail.editing [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).click();
         await pp.waitForTimeout(400);
-        await pp.locator('[role="dialog"] .formbar button', { hasText: '加入' }).click();
+        await pp.locator('[role="dialog"] .formbar button[aria-label="加入"]').click();
         await pp.waitForTimeout(350);
         const pTopPool = (await pp.locator('.placelist .card').first().innerText()).trim();
         report(

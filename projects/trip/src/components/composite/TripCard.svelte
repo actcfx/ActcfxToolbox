@@ -21,6 +21,7 @@
         canDelete = true,
         dragId,
         landId,
+        keepPrefix,
         shell = false,
         gap = 0,
         cover = "var(--bg)",
@@ -48,6 +49,8 @@
         dragId?: string;
         // 不能拖、但可以放下新卡片的列表（行程資訊的子行程、備案）：放下的動畫用它找到新的卡片
         landId?: string;
+        // 卡片原地變形為表單時，傳給 TimelineRow 的 data-keep 前綴
+        keepPrefix?: string;
         shell?: boolean;
         gap?: number;
         // 手機：卡片的底色（蓋住列和列之間的空隙）
@@ -81,9 +84,9 @@
     {:else if row}
         <!-- 只有一列（景點池）：編輯和刪除放在這一列的右邊 -->
         {#if !phone && actions && showActions}
-            <TimelineRow {row} {phone}>{#snippet actions()}{@render act()}{/snippet}</TimelineRow>
+            <TimelineRow {row} {phone} {keepPrefix}>{#snippet actions()}{@render act()}{/snippet}</TimelineRow>
         {:else}
-            <TimelineRow {row} {phone} />
+            <TimelineRow {row} {phone} {keepPrefix} />
         {/if}
     {/if}
 {/snippet}

@@ -23,8 +23,8 @@ const offline = require('./lib/offline.cjs');
         await openTrip(p, `${baseUrl}?layout=desktop`);
         await p.waitForTimeout(700);
 
-        const navBtn = (label) => p.locator('.pane .map .nav button', { hasText: new RegExp(`^\\s*${label}\\s*$`) });
         const detail = p.locator('.pane .detail');
+        const navBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
         const undoBtn = p.locator('header.top button[aria-label="復原"]');
         const redoBtn = p.locator('header.top button[aria-label="重做"]');
 
@@ -192,9 +192,9 @@ const offline = require('./lib/offline.cjs');
         await p.keyboard.press('Control+a');
         await p.keyboard.type('abc');
         await subStay.blur();
-        await firstSub.locator('.card').click();
+        await firstSub.locator('button[aria-label="收起"]').click();
         await p.waitForTimeout(250);
-        report('desktop: sub part is collapsed before leave', (await firstSub.locator('.part').count()) === 0);
+        report('desktop: sub part is collapsed before leave', (await firstSub.locator('.part').count()) === 0 && (await firstSub.locator('.card').count()) === 1);
         await p.locator('button', { hasText: 'D2' }).first().click();
         await p.waitForTimeout(400);
         const autoOpened = (await firstSub.locator('.part').count()) === 1;
@@ -221,11 +221,11 @@ const offline = require('./lib/offline.cjs');
         await p.waitForTimeout(200);
         const createNameIn = p.locator('.pane .detail.editing textarea[aria-label="行程名稱"]');
         const blankNotInvalid = (await createNameIn.getAttribute('aria-invalid')) !== 'true';
-        await p.locator('.pane .formbar button', { hasText: '加入' }).click();
+        await p.locator('.pane .formbar button[aria-label="加入"]').click();
         await p.waitForTimeout(200);
         const submitFlagsInvalid = (await createNameIn.getAttribute('aria-invalid')) === 'true' && (await p.locator('.pane .formbar').count()) === 1;
         report('desktop: blank create stays neutral initially and flags invalid on submit', blankNotInvalid && submitFlagsInvalid, `${blankNotInvalid}/${submitFlagsInvalid}`);
-        await p.locator('.pane .formbar button', { hasText: '取消' }).click();
+        await p.locator('.pane .formbar button[aria-label="取消"]').click();
         await p.waitForTimeout(250);
 
         await p.locator('.dayhead button', { hasText: '加入行程' }).click();
@@ -345,8 +345,8 @@ const offline = require('./lib/offline.cjs');
         await openTrip(p, `${baseUrl}?layout=phone`);
         await p.waitForTimeout(700);
 
-        const navBtn = (label) => p.locator('.sheet .map .nav button', { hasText: new RegExp(`^\\s*${label}\\s*$`) });
         const detail = p.locator('.sheet .detail');
+        const navBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
         const startEdit = async () => {
             await p.locator('.daylist [data-drag-id="sensoji"]').click();
             await detail.locator('h2').waitFor();

@@ -64,7 +64,7 @@ const offline = require('./lib/offline.cjs');
         const end = await type('結束時間', '0100');
         report(`${kind}: end 01:00 after 22:00 becomes 25:00`, end === '25:00', end);
         await shot('editor');
-        await p.locator('.pane .map .nav button', { hasText: '儲存' }).click();
+        await p.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await p.waitForTimeout(900);
 
         if (kind === 'phone') await p.setViewportSize(options.viewport);

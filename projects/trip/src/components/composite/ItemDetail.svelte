@@ -3,6 +3,7 @@
     import { Button, ChoiceChip, Icon, IconButton, SelectField, Tag, TextField } from "@toolbox/shared/ui";
     import { settle } from "@toolbox/shared/ui/motion";
     import { calcDurationMin } from "@toolbox/shared/ui/timeInput";
+    import DetailTools from "./DetailTools.svelte";
     import ItemField, { type FieldName } from "./ItemField.svelte";
     import PartFields from "./PartFields.svelte";
     import TripCard from "./TripCard.svelte";
@@ -12,7 +13,7 @@
     import type { ItemForm, PartName } from "../../design/itemForm.svelte";
     import { INFO_OPTIONS, NOTE_OPTIONS } from "../../design/partOptions";
     import { catTag, priorityTag } from "../../design/tags";
-    import { detailRows, type Row, type Sel } from "../../design/timeline";
+    import { detailRows, durText, type Row, type Sel } from "../../design/timeline";
     import { focusInvalid } from "../../design/ui/focusInvalid";
     import { reveal, shift } from "../../design/ui/motion";
     import { dropList, type Slot } from "../../design/ui/reorder";
@@ -20,14 +21,17 @@
     // 行程詳情：檢視和編輯是同一頁
     //   檢視：標籤、名稱、時間和有內容的區塊，都不能直接修改；電腦且非唯讀時，景點池的卡片可以拖進子行程、備案（data-part）
     //   編輯（有 form）：每一段文字原地變成欄位，另外出現等候時間、日期等欄位、空的區塊、「移回景點池」和「刪除行程」
-    //   「編輯、取消、儲存」在地圖上（DetailTools）；班機、飯店、入住和退房按「編輯」會打開自己的表單
+    //   「編輯、取消、儲存、關閉」放在地圖下方的內容頂端（DetailTools，既有行程才顯示）；班機、飯店、入住和退房按「編輯」會打開自己的表單
     let {
         sel: selProp = null,
         form: target = null,
         days = [],
         phone = false,
         droppable = false,
+        onedit,
         onsave,
+        oncancel,
+        onclose,
         ondelete,
         ontoPool,
         onPlaceSearch,
@@ -40,7 +44,10 @@
         phone?: boolean;
         // 電腦版且非唯讀、不在編輯時：允許從景點池拖入子行程與備案
         droppable?: boolean;
+        onedit?: () => void;
         onsave?: () => void;
+        oncancel?: () => void;
+        onclose?: () => void;
         ondelete?: () => void;
         ontoPool?: () => void;
         onPlaceSearch?: (query: string) => Promise<PlaceCandidate[] | PlaceSearchResponse>;
@@ -48,7 +55,17 @@
     } = $props();
 
     let root: HTMLDivElement | undefined = $state();
-    const change = (fn: () => void) => settle(root, fn);
+    let toolsBar: HTMLDivElement | undefined = $state();
+    let toolsGlass = $state(false);
+    let settling = false;
+    const change = (fn: () => void) => {
+        settling = true;
+        try {
+            settle(root, fn);
+        } finally {
+            settling = false;
+        }
+    };
     // 切換由外面的按鈕控制：先記下目前的位置，畫面更新之後再移動
     let form = $state.raw(untrack(() => target));
     const sel = $derived<Sel>(
@@ -87,8 +104,8 @@
         else if (slot?.kind === kind) slot = null;
     };
     const slotOf = (kind: "sub" | "backup") => (canDrop && slot?.kind === kind ? slot.s : undefined);
-    // 編輯期間關閉區塊位移，避免和 settle 的動畫衝突
-    const maybeShift = (node: Element, rects: { from: DOMRect; to: DOMRect }) => (form ? { duration: 0 } : shift(node, rects));
+    // 編輯期間與 settle() 切換期間關閉區塊位移，避免和 settle 的動畫及捲動錨點衝突
+    const maybeShift = (node: Element, rects: { from: DOMRect; to: DOMRect }) => (form || settling ? { duration: 0 } : shift(node, rects));
 
     const shown = $derived(form ? form.cards(sel) : sel);
     const rows = $derived(detailRows(shown));
@@ -152,6 +169,64 @@
     }
     const toggle = (key: string) => change(() => (opened = opened === key ? "" : key));
     const drop = (part: PartName, id: number) => change(() => form?.remove(part, id));
+    // 下方有內容捲到工具按鈕後面時，才顯示毛玻璃膠囊底
+    $effect(() => {
+        const rEl = root;
+        const bar = toolsBar;
+        const isEdit = !!form;
+        void opened;
+        void sel;
+        if (!rEl || !bar) {
+            toolsGlass = false;
+            return;
+        }
+        let scroller = rEl.parentElement;
+        while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+        const selector = isEdit
+            ? ":scope > .title > .cells, :scope > .title > .cell, :scope > section > .sechead, :scope > section > .cards, :scope > section > .line, :scope > .footer"
+            : ":scope > .title > .range > span, :scope > section > .sechead, :scope > section > .cards, :scope > section > .list, :scope > section > .drop, :scope > .footer";
+        const checkUnder = () => {
+            const tools = bar.querySelector<HTMLElement>(".tools");
+            if (!tools) {
+                toolsGlass = false;
+                return;
+            }
+            const b = tools.getBoundingClientRect();
+            if (b.width <= 0 || b.height <= 0) {
+                toolsGlass = false;
+                return;
+            }
+            let hit = false;
+            for (const el of rEl.querySelectorAll<HTMLElement>(selector)) {
+                const r = el.getBoundingClientRect();
+                if (r.height > 0 && r.width > 0 && r.bottom > b.top + 1 && r.top < b.bottom - 1 && r.right > b.left + 1 && r.left < b.right - 1) {
+                    hit = true;
+                    break;
+                }
+            }
+            toolsGlass = hit;
+        };
+        let raf = 0;
+        const schedule = () => {
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                checkUnder();
+            });
+        };
+        checkUnder();
+        schedule();
+        scroller?.addEventListener("scroll", schedule, { passive: true });
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+        ro?.observe(rEl);
+        if (scroller) ro?.observe(scroller);
+        return () => {
+            if (raf) cancelAnimationFrame(raf);
+            scroller?.removeEventListener("scroll", schedule);
+            ro?.disconnect();
+        };
+    });
+
     function onkeydown(e: KeyboardEvent) {
         if (form && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) onsave?.();
     }
@@ -162,7 +237,25 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="detail" class:phone class:editing={!!form} bind:this={root} {onkeydown}>
+<div
+    class="detail"
+    class:phone
+    class:editing={!!form}
+    class:has-bar={!!form && !!selProp && !!(onsave || oncancel)}
+    class:has-edit={!form && !!selProp && !!onedit}
+    class:has-close={!form && !!selProp && !!onclose}
+    bind:this={root}
+    {onkeydown}
+>
+    {#if form && selProp && (onsave || oncancel)}
+        <div class="editbar" bind:this={toolsBar}>
+            <DetailTools {form} glass={toolsGlass} {onsave} {oncancel} />
+        </div>
+    {:else if !form && selProp && (onedit || onclose)}
+        <div class="closebar" bind:this={toolsBar}>
+            <DetailTools glass={toolsGlass} {onedit} {onclose} />
+        </div>
+    {/if}
     <div class="title">
         {#if form}
             {@const f = form}
@@ -217,8 +310,8 @@
             {#if sel.start}
                 <div class="range">
                     <span data-keep="start" data-text><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{clockText(sel.start)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}</span>
-                    {#if sel.end}<span>–</span><span data-keep="end" data-text>{clockText(sel.end)}</span>{/if}
-                    {#if stay}<span class="stay" data-keep="duration" data-text>{stay}<span class="unit">分</span></span>{/if}
+                    {#if sel.end}<span data-keep="dash" data-after>–</span><span data-keep="end" data-text>{clockText(sel.end)}</span>{/if}
+                    {#if stay}<span class="stay" data-keep="duration" data-text><span class="what">停留</span>{durText(stay)}</span>{/if}
                     {#if sel.hold}<span class="stay" data-keep="hold-text" data-text><span class="what">保留</span>{sel.hold}<span class="unit">分</span></span>{/if}
                 </div>
             {/if}
@@ -298,28 +391,41 @@
     </div>
 {/snippet}
 
-<!-- 刪除一列：電腦滑過時出現，手機一直都在；位置一直留著，文字的寬度不變 -->
+<!-- 刪除一列：排在輸入框外面；位置一直留著，寬度不變 -->
 {#snippet del(part: PartName, what: string, id: number)}
     <span class="del"><IconButton icon={ic.trash} label={"刪除" + what} size={phone ? "md" : "sm"} onclick={() => drop(part, id)} /></span>
 {/snippet}
 
-<!-- 子行程、備案的行程卡：編輯時點一下，在卡片下面打開欄位，再點一下收起 -->
+<!-- 子行程、備案的行程卡：編輯時點一下，卡片原地變形為輸入框區，按「收起」變回卡片 -->
 {#snippet card(part: "subs" | "backups", kind: "sub" | "backup", what: string, r: Row, id: number)}
     {@const key = part + ":" + id}
     <div class="partbox" class:open={opened === key} data-keep={key} data-edit-part={form ? key : undefined}>
-        <TripCard
-            key={part + ":" + sel.name + ":" + r.id}
-            {phone}
-            {what}
-            shell
-            clickEdit={!!form}
-            landId={canDrop ? `part-${kind}-${id}` : undefined}
-            actions={!!form}
-            row={form ? { ...r, onPick: () => toggle(key) } : r}
-            onedit={() => toggle(key)}
-            ondelete={() => drop(part, id)}
-        />
-        {#if form && opened === key}<div data-keep={"fields:" + key}><PartFields {form} {part} {id} {phone} /></div>{/if}
+        {#if form && opened === key}
+            <PartFields
+                {form}
+                {part}
+                {id}
+                {phone}
+                {what}
+                keepPrefix={key}
+                onclose={() => toggle(key)}
+                ondelete={() => drop(part, id)}
+            />
+        {:else}
+            <TripCard
+                key={part + ":" + sel.name + ":" + r.id}
+                {phone}
+                {what}
+                shell
+                clickEdit={!!form}
+                landId={canDrop ? `part-${kind}-${id}` : undefined}
+                keepPrefix={key}
+                actions={!!form}
+                row={form ? { ...r, onPick: () => toggle(key) } : r}
+                onedit={() => toggle(key)}
+                ondelete={() => drop(part, id)}
+            />
+        {/if}
     </div>
 {/snippet}
 
@@ -353,6 +459,49 @@
     }
     .phone :global(:is(input, textarea, .tf)) {
         scroll-margin-top: calc(var(--stuck) + var(--space-4));
+    }
+    .has-bar,
+    .has-edit,
+    .has-close {
+        --stuck: calc(var(--space-2) + var(--control-s) + var(--space-2));
+    }
+    .has-bar :global(:is(input, textarea, .tf)) {
+        scroll-margin-top: calc(var(--stuck) + var(--space-4));
+    }
+    .closebar {
+        position: sticky;
+        top: calc(var(--space-2) - var(--space-4));
+        z-index: 4;
+        height: 0;
+        margin-bottom: calc(var(--space-4) * -1);
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+        pointer-events: none;
+    }
+    .editbar {
+        position: sticky;
+        top: calc(var(--space-2) - var(--space-4));
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        margin-bottom: calc(var(--space-2) * -1);
+        pointer-events: none;
+    }
+    .phone .closebar,
+    .phone .editbar {
+        top: var(--space-2);
+    }
+    .has-edit .tags,
+    .has-edit h2,
+    .has-close .tags,
+    .has-close h2 {
+        padding-right: calc(var(--control-s) + var(--space-3));
+    }
+    .has-edit.has-close .tags,
+    .has-edit.has-close h2 {
+        padding-right: calc(var(--control-s) * 2 + var(--space-1) + var(--space-3));
     }
     /* 標籤、名稱、時間之間看起來一樣遠：文字的框切到剛好是字的大小，再用同一個間距 */
     .title {
@@ -437,18 +586,18 @@
         gap: var(--space-1);
         min-width: 0;
     }
-    /* 預約自己一列：保留時間占滿按鈕右邊的寬度；按鈕對齊輸入框，不是對齊上面的名稱 */
+    /* 預約自己一列：保留時間占滿按鈕右邊的寬度；預留保留時間的高度並垂直置中，切換時下方不跳動 */
     .bookrow {
         grid-column: 1 / -1;
         display: flex;
-        align-items: end;
+        align-items: center;
+        min-height: calc(var(--line-xs) + var(--space-1) + var(--box));
         gap: var(--gap);
     }
     .book {
         display: flex;
         align-items: center;
         flex: none;
-        height: var(--box);
     }
     .hold {
         flex: 1;
@@ -488,9 +637,6 @@
         display: flex;
         flex-direction: column;
         gap: var(--gap);
-    }
-    .partbox.open:not(:last-child) {
-        margin-bottom: var(--gap);
     }
     /* 檢視時卡片不能點，也沒有滑過和按下的樣子 */
     .detail:not(.editing) .cards {
@@ -549,36 +695,26 @@
         min-width: 0;
         text-box: trim-both cap alphabetic;
     }
-    /* 編輯時的資訊、注意事項：左邊是種類，右邊是內容；內容很長時只往下變高 */
+    /* 編輯時的資訊、注意事項：左邊是種類，中間是內容，刪除按鈕排在輸入框外面；位置一直留著，寬度不變 */
     .line {
-        position: relative;
         display: flex;
         align-items: flex-start;
         gap: var(--gap);
-        /* 右邊一直留著刪除按鈕的位置 */
-        --field-end: var(--box);
     }
     .fill {
         flex: 1;
         min-width: 0;
     }
     .del {
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: var(--box);
+        flex: none;
+        width: var(--control-s);
         height: var(--box);
         display: flex;
         align-items: center;
         justify-content: center;
     }
-    .detail:not(.phone) .line:not(:focus-within) .del {
-        opacity: 0;
-    }
-    @media (hover: hover) {
-        .detail:not(.phone) .line:hover .del {
-            opacity: 1;
-        }
+    .phone .del {
+        width: var(--box);
     }
     .footer {
         display: flex;
