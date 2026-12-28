@@ -45,7 +45,18 @@
     - access token 的期限是 1 小時；更新 token 每次使用都會更換，90 天沒有使用就失效。
     - 在一個行程撤銷授權後，下一個請求就無法再存取那個行程，其他行程不受影響。全部的行程都撤銷後，下一次更新 token 時要重新授權。
     - 應用程式自己撤銷 token 後，token 馬上失效，但行程的授權清單仍然會列出它，直到 90 天沒有使用或手動撤銷。
-    - 次數限制（`OAUTH_LIMIT`）：每個 IP 每分鐘 10 次，用在授權頁的 API。計算的方式是大約的。
+    - 次數限制（Cloudflare Rate Limiting，計算方式是大約的，週期都是 60 秒；程式在 [rate-limit.ts](../worker/rate-limit.ts)，`OAUTH_LIMIT` 在 [oauth.ts](../worker/oauth.ts)）：未設定綁定時會略過，超過限制時回傳 `429 Too Many Requests`、`cache-control: no-store` 與 `retry-after: 60`（除了 `OAUTH_LIMIT` 回傳 `{ "error": "too_many_requests" }` 外，其餘端點回傳 `{ "error": "rate_limited", "message": "請求過於頻繁，請稍後再試。" }`）。
+
+        | 綁定 | 端點 | 計數依據 | 上限（每 60 秒） | `namespace_id`（正式／alpha） |
+        |---|---|---|---|---|
+        | `OAUTH_LIMIT` | `GET`、`POST /trip/api/oauth/authorize` | 用戶端 IP（`cf-connecting-ip`） | 10 次 | `1001`／`1002` |
+        | `OAUTH_TOKEN_LIMIT` | `POST /trip/api/oauth/token` | 用戶端 IP（`cf-connecting-ip`） | 30 次 | `1003`／`1004` |
+        | `MCP_IP_LIMIT` | `/trip/api/mcp` | 用戶端 IP（`cf-connecting-ip`） | 120 次 | `1005`／`1006` |
+        | `MCP_TOKEN_LIMIT` | `/trip/api/mcp` | 憑證的 SHA-256 雜湊（`Authorization: Bearer`、`x-trip-grant` 或 `x-trip-key`；不傳原始密鑰，沒有憑證時略過） | 60 次 | `1007`／`1008` |
+        | `MAPS_API_LIMIT` | `POST /trip/api/route`、`POST /trip/api/place/search`、`POST /trip/api/place/resolve` | 用戶端 IP（`cf-connecting-ip`） | 60 次 | `1009`／`1010` |
+        | `TRIPS_CREATE_LIMIT` | `POST /trip/api/trips` | 用戶端 IP（`cf-connecting-ip`） | 15 次 | `1011`／`1012` |
+
+      MCP 的限制會在呼叫 `oauth.ts` 或 `serveMcp` 之前執行，所以未授權的大量請求也會先被擋下。
 - AI 的授權（grant）：存在每個行程的 `TripRoom`，程式在 [grants.ts](../worker/grants.ts)。OAuth 的 token 用它存取行程。
     - 授權預設只能讀取目前的行程：`GET /trip/api/room/<id>/state`（完整的行程）和 `/info`（名稱和日期），header 是 `x-trip-grant: <密鑰>`。內容不包括變更紀錄和已經刪除的項目（見 [grant-state.ts](../worker/grant-state.ts)）。具備 `perm: "write"` 的授權另外可以呼叫 `POST /trip/api/room/<id>/mutate`。不能用 WebSocket、讀取快照，也不能管理授權。
     - 管理授權的 header 是 `x-trip-key: <secret>`（行程 key 在 `.` 後面的部分），不接受網址裡的 key：

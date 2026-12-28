@@ -39,6 +39,36 @@ name = "OAUTH_LIMIT"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
 
+# OAuth token 端點的次數限制：每個 IP 每分鐘 30 次
+[[ratelimits]]
+name = "OAUTH_TOKEN_LIMIT"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+# MCP 端點的次數限制：每個 IP 每分鐘 120 次
+[[ratelimits]]
+name = "MCP_IP_LIMIT"
+namespace_id = "1005"
+simple = { limit = 120, period = 60 }
+
+# MCP 端點的次數限制：每個憑證 SHA-256 雜湊每分鐘 60 次
+[[ratelimits]]
+name = "MCP_TOKEN_LIMIT"
+namespace_id = "1007"
+simple = { limit = 60, period = 60 }
+
+# Google Maps 代理 API 的次數限制：每個 IP 每分鐘 60 次
+[[ratelimits]]
+name = "MAPS_API_LIMIT"
+namespace_id = "1009"
+simple = { limit = 60, period = 60 }
+
+# 建立行程 API 的次數限制：每個 IP 每分鐘 15 次
+[[ratelimits]]
+name = "TRIPS_CREATE_LIMIT"
+namespace_id = "1011"
+simple = { limit = 15, period = 60 }
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TripRoom"]
@@ -77,6 +107,31 @@ id = "2e937255d37d4d9195ab080e155e359e"
 name = "OAUTH_LIMIT"
 namespace_id = "1002"
 simple = { limit = 10, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "OAUTH_TOKEN_LIMIT"
+namespace_id = "1004"
+simple = { limit = 30, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MCP_IP_LIMIT"
+namespace_id = "1006"
+simple = { limit = 120, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MCP_TOKEN_LIMIT"
+namespace_id = "1008"
+simple = { limit = 60, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MAPS_API_LIMIT"
+namespace_id = "1010"
+simple = { limit = 60, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "TRIPS_CREATE_LIMIT"
+namespace_id = "1012"
+simple = { limit = 15, period = 60 }
 
 [[env.alpha.migrations]]
 tag = "v1"
