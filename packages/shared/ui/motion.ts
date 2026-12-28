@@ -844,25 +844,17 @@ function hideLeavingSlots(node: HTMLElement) {
     }
 }
 
-// ---- 電腦換頁、換日期的舊內容（transitions.dev 的 page side-by-side）：固定在原本的位置，往反方向滑 8px、變模糊並淡出 ----
-//   新內容用 tokens.css 的 .page-in 同時進來；外層要 position: relative。dir：1 往後（舊內容往左），-1 往前，0 直接消失
+// ---- 電腦換頁、換日期的舊內容（transitions.dev 的 page side-by-side）：留在原本的位置，往反方向滑 8px、變模糊並淡出 ----
+//   新內容用 tokens.css 的 .page-in 同時進來；外層要用 grid，把新舊兩頁放在同一格（grid-area），舊內容的大小和位置才不會變。dir：1 往後（舊內容往左），-1 往前，0 直接消失
 //   要用 out:（不要用 transition:），參數可以傳函式，換頁時才讀方向
 export function pageOut(node: HTMLElement, opts: { dir: number } | (() => { dir: number })) {
     const { dir } = typeof opts === "function" ? opts() : opts;
     if (!dir || reducedMotion()) return { duration: 0 };
-    Object.assign(node.style, {
-        position: "absolute",
-        top: `${node.offsetTop}px`,
-        left: `${node.offsetLeft}px`,
-        width: `${node.offsetWidth}px`,
-        height: `${node.offsetHeight}px`,
-        margin: "0",
-        pointerEvents: "none",
-    });
+    // 樣式都寫在 css 裡，不直接寫在元素上：動畫中切回來時，Svelte 會繼續用同一個元素，寫在元素上的樣式會留下來
     return {
         duration: FAST_MS,
         easing: smoothOut,
-        css: (t: number, u: number) => `opacity: ${t}; transform: translate3d(${-dir * PAGE_SHIFT * u}px, 0, 0); filter: blur(${PAGE_BLUR * u}px)`,
+        css: (t: number, u: number) => `pointer-events: none; opacity: ${t}; transform: translate3d(${-dir * PAGE_SHIFT * u}px, 0, 0); filter: blur(${PAGE_BLUR * u}px)`,
     };
 }
 
