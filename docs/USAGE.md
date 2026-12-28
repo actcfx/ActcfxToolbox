@@ -208,7 +208,14 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]` 讓 `/<slug>/api/*`、短網址與 `/.well-known/*`（例如旅攜歸 MCP OAuth 的說明文件）先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
 2. 慣例：每個專案的 API 放在 `/<slug>/api/*`，程式放在專案自己的資料夾（例如 `projects/trip/worker/`），`worker/index.js` 只負責分派。Durable Object 的 class 也要從 `worker/index.js` 匯出。
-3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。目前旅攜歸的 MCP OAuth 另外使用 `OAUTH_KV`（KV namespace）與 `OAUTH_LIMIT`（rate limit，每個 IP 每分鐘 10 次）兩個綁定。
+3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。目前旅攜歸另外使用 `OAUTH_KV`（KV namespace）與六組 rate limit 綁定（週期都是 60 秒；正式環境與 alpha 環境各自使用獨立的 `namespace_id`）：
+   - `OAUTH_LIMIT`（`1001`／`1002`）：每個 IP 每分鐘 10 次，用於 `/trip/api/oauth/authorize`。
+   - `OAUTH_TOKEN_LIMIT`（`1003`／`1004`）：每個 IP 每分鐘 30 次，用於 `POST /trip/api/oauth/token`。
+   - `MCP_IP_LIMIT`（`1005`／`1006`）：每個 IP 每分鐘 120 次，用於 `/trip/api/mcp`。
+   - `MCP_TOKEN_LIMIT`（`1007`／`1008`）：每個憑證的 SHA-256 雜湊每分鐘 60 次，用於 `/trip/api/mcp`（依序檢查 `Authorization: Bearer`、`x-trip-grant`、`x-trip-key`；沒有憑證 header 時只套用 IP 限制）。
+   - `MAPS_API_LIMIT`（`1009`／`1010`）：每個 IP 每分鐘 60 次，共用在 `POST /trip/api/route`、`POST /trip/api/place/search`、`POST /trip/api/place/resolve`。
+   - `TRIPS_CREATE_LIMIT`（`1011`／`1012`）：每個 IP 每分鐘 15 次，用於 `POST /trip/api/trips`。
+   細節見[旅攜歸使用說明](../projects/trip/docs/usage.md)。
 4. 本機測試：`npm run dev` 會一起開 `wrangler dev`；要測試建置後的整個網站，用 `npm run build && npx wrangler dev`。
 
 文件：https://developers.cloudflare.com/workers/static-assets/、https://developers.cloudflare.com/durable-objects/

@@ -22,6 +22,7 @@
 import { readJson, readText } from "./body";
 import { ID_RE, isLocalHost, room, splitKey } from "./key";
 import { describeError } from "./log";
+import { limitByIp, limitByMcpToken } from "./rate-limit";
 import { MAX_MUTATE_BODY, sha256 } from "./room";
 import {
     expandGoogleMapsUrl,
@@ -88,6 +89,8 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
     // 用 await 等結果，發生的錯誤才會在下面處理
     try {
         if (kind === "trips" && request.method === "POST") {
+            const limited = await limitByIp(env.TRIPS_CREATE_LIMIT, request);
+            if (limited) return limited;
             const id = randomToken(12);
             const edit = randomToken(20);
             const view = randomToken(20);
@@ -129,6 +132,10 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
         }
 
         if (kind === "mcp") {
+            const ipLimited = await limitByIp(env.MCP_IP_LIMIT, request);
+            if (ipLimited) return ipLimited;
+            const tokenLimited = await limitByMcpToken(env.MCP_TOKEN_LIMIT, request);
+            if (tokenLimited) return tokenLimited;
             // 工具和 SDK 只有這裡用到，需要時才載入
             const { bearerKey, serveMcp, unauthorized } = await import("./mcp");
             const local = isLocalHost(url.hostname);
@@ -154,21 +161,33 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             return await serveMcp(request, [{ id: key[0], read: ask, ...(write ? { write } : {}) }]);
         }
 
-        if (kind === "oauth") return (await oauth(request, env, ctx)) ?? json({ error: "not found" }, 404);
+        if (kind === "oauth") {
+            if (url.pathname === "/trip/api/oauth/token" && request.method === "POST") {
+                const limited = await limitByIp(env.OAUTH_TOKEN_LIMIT, request);
+                if (limited) return limited;
+            }
+            return (await oauth(request, env, ctx)) ?? json({ error: "not found" }, 404);
+        }
 
         if (kind === "route" && request.method === "POST") {
+            const limited = await limitByIp(env.MAPS_API_LIMIT, request);
+            if (limited) return limited;
             const denied = await requireEditKey(request, env);
             if (denied) return denied;
             return await computeRoute(request, env, ctx);
         }
 
         if (kind === "place" && parts[1] === "search" && request.method === "POST") {
+            const limited = await limitByIp(env.MAPS_API_LIMIT, request);
+            if (limited) return limited;
             const denied = await requireEditKey(request, env);
             if (denied) return denied;
             return await searchPlaces(request, env, ctx);
         }
 
         if (kind === "place" && parts[1] === "resolve" && request.method === "POST") {
+            const limited = await limitByIp(env.MAPS_API_LIMIT, request);
+            if (limited) return limited;
             const denied = await requireEditKey(request, env);
             if (denied) return denied;
             return await resolvePlace(request, env, ctx);
