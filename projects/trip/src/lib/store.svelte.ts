@@ -6,7 +6,7 @@ import YProvider from "y-partyserver/provider";
 import type { TripDoc } from "./schema";
 import { AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "./ops";
 import { createUndoManager } from "./undo";
-import { importPlain, isEmpty, logArray, type LogEntry } from "./ydoc";
+import { importPlain, isEmpty, logArray, rootMap, toPlain, type LogEntry } from "./ydoc";
 import { resolveWho, saveEntry, type TripEntry } from "./trips";
 
 export type SyncStatus = "local" | "connecting" | "connected" | "offline" | "denied";
@@ -42,6 +42,39 @@ const STATE_FALLBACK_MS = 3000;
 const STATE_RETRY_MS = 10000;
 // 用 HTTP 讀到的內容套進文件時的 origin（不是本機修改，不進復原紀錄）
 const HTTP_ORIGIN = "http-state";
+// 唯讀通知 WebSocket 收到 "changed" 後的短暫合併延遲
+const WATCH_DEBOUNCE_MS = 150;
+const WS_OPEN = 1;
+
+/**
+ * 用伺服器回傳的精簡快照（encodeCurrentTrip）覆寫唯讀本機文件：
+ * 直接取代有變動的第一層欄位並清空 log，避免不同 clientID 的 Yjs 更新合併後殘留已刪除項目或重複資料。
+ */
+export function applyCurrentTrip(doc: Y.Doc, update: Uint8Array, origin: unknown = HTTP_ORIGIN): void {
+    const next = new Y.Doc();
+    try {
+        Y.applyUpdate(next, update);
+        const plain = toPlain(next) as Record<string, unknown>;
+        const root = rootMap(doc);
+        const log = logArray(doc);
+        doc.transact(() => {
+            if (log.length > 0) log.delete(0, log.length);
+            for (const k of [...root.keys()]) {
+                if (!(k in plain) || plain[k] === undefined) root.delete(k);
+            }
+            for (const [k, v] of Object.entries(plain)) {
+                if (v === undefined) continue;
+                const cur = root.get(k);
+                const curJson = cur instanceof Y.AbstractType ? cur.toJSON() : cur;
+                if (JSON.stringify(curJson) !== JSON.stringify(v)) {
+                    root.set(k, v);
+                }
+            }
+        }, origin);
+    } finally {
+        next.destroy();
+    }
+}
 
 const API = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/").replace(/\/$/, "")}/api`;
 
@@ -60,6 +93,15 @@ export class TripStore {
 
     #idb?: IndexeddbPersistence;
     #provider?: YProvider;
+    #watch?: WebSocket;
+    #readonlyConnected = false;
+    #watchOpenedOnce = false;
+    #fetchingState = false;
+    #refetchQueued = false;
+    #fetchAbort?: AbortController;
+    #debounceTimer?: ReturnType<typeof setTimeout>;
+    #retryTimer?: ReturnType<typeof setTimeout>;
+    #reconnectTimer?: ReturnType<typeof setTimeout>;
     #undo: Y.UndoManager;
     #failures = 0;
     #listeners: (() => void)[] = [];
@@ -121,11 +163,12 @@ export class TripStore {
     refresh() {
         if (isEmpty(this.doc)) {
             this.data = undefined;
+            if (this.readonly) this.log = [];
             return;
         }
         const d = readDoc(this.doc);
         this.data = d;
-        this.log = logArray(this.doc).toArray();
+        this.log = this.readonly ? [] : logArray(this.doc).toArray();
         if (this.entry.title !== d.trip.title || this.entry.start !== d.trip.start || this.entry.end !== d.trip.end) {
             this.entry = { ...this.entry, title: d.trip.title, start: d.trip.start, end: d.trip.end, updated: Date.now() };
             saveEntry(this.entry);
@@ -134,9 +177,13 @@ export class TripStore {
 
     connect() {
         const key = this.entry.key;
-        if (!key || this.#provider) return;
+        if (!key || this.#provider || this.#readonlyConnected) return;
         if (typeof location === "undefined" || typeof WebSocket === "undefined") return;
         const [id, secret] = key.split(".");
+        if (this.readonly) {
+            this.#connectReadonly(id, secret);
+            return;
+        }
         this.status = "connecting";
         const provider = new YProvider(location.host, id, this.doc, {
             prefix: `${API}/room/${id}`,
@@ -191,14 +238,185 @@ export class TripStore {
         );
     }
 
+    #connectReadonly(id: string, secret: string) {
+        this.#readonlyConnected = true;
+        this.peers = [];
+        this.status = typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting";
+        this.#openWatchSocket(id, secret);
+        void this.#fetchReadonlyState(id, secret, true);
+
+        const wake = () => {
+            if (this.#destroyed || this.status === "denied") return;
+            if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+            if (!this.#watch || this.#watch.readyState > WS_OPEN) {
+                if (this.#reconnectTimer !== undefined) {
+                    clearTimeout(this.#reconnectTimer);
+                    this.#reconnectTimer = undefined;
+                }
+                this.#openWatchSocket(id, secret);
+            }
+            this.#scheduleReadonlyFetch(id, secret, true);
+        };
+        const offline = () => {
+            if (this.status !== "denied") this.status = "offline";
+        };
+        if (typeof document !== "undefined") {
+            document.addEventListener("visibilitychange", wake);
+            this.#listeners.push(() => document.removeEventListener("visibilitychange", wake));
+        }
+        if (typeof window !== "undefined") {
+            window.addEventListener("online", wake);
+            window.addEventListener("offline", offline);
+            this.#listeners.push(
+                () => window.removeEventListener("online", wake),
+                () => window.removeEventListener("offline", offline),
+            );
+        }
+    }
+
+    #openWatchSocket(id: string, secret: string) {
+        if (this.#destroyed || this.status === "denied") return;
+        this.#closeWatchSocket();
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        const ws = new WebSocket(`${proto}://${location.host}${API}/room/${id}/watch?k=${encodeURIComponent(secret)}`);
+        this.#watch = ws;
+        ws.addEventListener("open", () => {
+            if (this.#destroyed || this.#watch !== ws || this.status === "denied") return;
+            const isReconnect = this.#watchOpenedOnce;
+            this.#watchOpenedOnce = true;
+            this.#failures = 0;
+            this.status = "connected";
+            if (isReconnect) this.#scheduleReadonlyFetch(id, secret, true);
+        });
+        ws.addEventListener("message", (ev: MessageEvent) => {
+            if (this.#destroyed || this.#watch !== ws || this.status === "denied") return;
+            if (ev.data === "changed") this.#scheduleReadonlyFetch(id, secret, false);
+        });
+        ws.addEventListener("close", (ev: CloseEvent) => {
+            if (this.#destroyed || this.#watch !== ws) return;
+            this.#watch = undefined;
+            if (this.status === "denied") return;
+            if (ev.code === 4401 || ev.code === 4403) {
+                this.#deny();
+                return;
+            }
+            this.#failures++;
+            this.status = typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting";
+            if (this.#failures === 1 || this.#failures === 3) void this.#checkKey();
+            if (this.#reconnectTimer !== undefined) clearTimeout(this.#reconnectTimer);
+            const delay = Math.min(10000, 1000 * 2 ** Math.min(this.#failures - 1, 4));
+            this.#reconnectTimer = setTimeout(() => {
+                this.#reconnectTimer = undefined;
+                this.#openWatchSocket(id, secret);
+            }, delay);
+        });
+    }
+
+    #closeWatchSocket() {
+        const ws = this.#watch;
+        this.#watch = undefined;
+        if (ws && ws.readyState <= WS_OPEN) {
+            try {
+                ws.close();
+            } catch {
+                // 忽略關閉時的錯誤
+            }
+        }
+    }
+
+    #clearReadonlyTimers() {
+        if (this.#debounceTimer !== undefined) {
+            clearTimeout(this.#debounceTimer);
+            this.#debounceTimer = undefined;
+        }
+        if (this.#retryTimer !== undefined) {
+            clearTimeout(this.#retryTimer);
+            this.#retryTimer = undefined;
+        }
+        if (this.#reconnectTimer !== undefined) {
+            clearTimeout(this.#reconnectTimer);
+            this.#reconnectTimer = undefined;
+        }
+    }
+
+    #scheduleReadonlyFetch(id: string, secret: string, immediate: boolean) {
+        if (this.#destroyed || this.status === "denied") return;
+        if (this.#debounceTimer !== undefined) {
+            clearTimeout(this.#debounceTimer);
+            this.#debounceTimer = undefined;
+        }
+        if (immediate) {
+            void this.#fetchReadonlyState(id, secret, true);
+            return;
+        }
+        this.#debounceTimer = setTimeout(() => {
+            this.#debounceTimer = undefined;
+            void this.#fetchReadonlyState(id, secret, true);
+        }, WATCH_DEBOUNCE_MS);
+    }
+
+    async #fetchReadonlyState(id: string, secret: string, retry: boolean) {
+        if (this.#destroyed || this.status === "denied") return;
+        if (this.#fetchingState) {
+            this.#refetchQueued = true;
+            return;
+        }
+        if (this.#retryTimer !== undefined) {
+            clearTimeout(this.#retryTimer);
+            this.#retryTimer = undefined;
+        }
+        this.#fetchingState = true;
+        const ctrl = new AbortController();
+        this.#fetchAbort = ctrl;
+        try {
+            const r = await fetch(`${API}/room/${id}/state?k=${encodeURIComponent(secret)}`, { cache: "no-store", signal: ctrl.signal });
+            if (this.#destroyed || ctrl.signal.aborted) return;
+            if (r.status === 403) {
+                this.#deny();
+                return;
+            }
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const update = new Uint8Array(await r.arrayBuffer());
+            if (this.#destroyed || ctrl.signal.aborted) return;
+            applyCurrentTrip(this.doc, update, HTTP_ORIGIN);
+            this.synced = true;
+            this.refresh();
+        } catch {
+            if (this.#destroyed || ctrl.signal.aborted) return;
+            if (typeof navigator !== "undefined" && !navigator.onLine && this.status !== "denied") {
+                this.status = "offline";
+            }
+            if (!retry) return;
+            this.#retryTimer = setTimeout(() => {
+                this.#retryTimer = undefined;
+                void this.#fetchReadonlyState(id, secret, false);
+            }, STATE_RETRY_MS);
+        } finally {
+            if (this.#fetchAbort === ctrl) this.#fetchAbort = undefined;
+            this.#fetchingState = false;
+            if (this.#refetchQueued && !this.#destroyed && this.status !== "denied") {
+                this.#refetchQueued = false;
+                void this.#fetchReadonlyState(id, secret, false);
+            }
+        }
+    }
+
+    #deny() {
+        this.status = "denied";
+        this.#clearReadonlyTimers();
+        this.#fetchAbort?.abort();
+        this.#fetchAbort = undefined;
+        this.#closeWatchSocket();
+        this.#provider?.disconnect();
+    }
+
     async #fetchState(id: string, secret: string, retry: boolean) {
         if (this.synced || this.#destroyed) return;
         try {
             const r = await fetch(`${API}/room/${id}/state?k=${encodeURIComponent(secret)}`, { cache: "no-store" });
             if (this.synced || this.#destroyed) return;
             if (r.status === 403) {
-                this.status = "denied";
-                this.#provider?.disconnect();
+                this.#deny();
                 return;
             }
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -217,12 +435,12 @@ export class TripStore {
         try {
             const [id, secret] = this.entry.key!.split(".");
             const r = await fetch(`${API}/room/${id}?k=${encodeURIComponent(secret)}`);
+            if (this.#destroyed) return;
             if (r.status === 403) {
-                this.status = "denied";
-                this.#provider?.disconnect();
+                this.#deny();
             }
         } catch {
-            this.status = "offline";
+            if (!this.#destroyed && this.status !== "denied") this.status = "offline";
         }
     }
 
@@ -422,6 +640,10 @@ export class TripStore {
     destroy() {
         this.#destroyed = true;
         for (const f of this.#listeners) f();
+        this.#clearReadonlyTimers();
+        this.#fetchAbort?.abort();
+        this.#fetchAbort = undefined;
+        this.#closeWatchSocket();
         this.#snapshotWaiters.clear();
         this.#provider?.destroy();
         this.#idb?.destroy();
