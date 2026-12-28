@@ -22,7 +22,7 @@
     //   編輯（有 form）：每一段文字原地變成欄位，另外出現等候時間、日期等欄位、空的區塊、「移回景點池」和「刪除行程」
     //   「編輯、取消、儲存」在地圖上（DetailTools）；班機、飯店、入住和退房按「編輯」會打開自己的表單
     let {
-        sel,
+        sel: selProp = null,
         form: target = null,
         days = [],
         phone = false,
@@ -33,7 +33,7 @@
         onPlaceSearch,
         onPlaceResolve,
     }: {
-        sel: Sel;
+        sel?: Sel | null;
         // 正在編輯的內容（editFlow 的 form）；null 是檢視
         form?: ItemForm | null;
         days?: { n: string; label: string }[];
@@ -51,6 +51,21 @@
     const change = (fn: () => void) => settle(root, fn);
     // 切換由外面的按鈕控制：先記下目前的位置，畫面更新之後再移動
     let form = $state.raw(untrack(() => target));
+    const sel = $derived<Sel>(
+        selProp ?? {
+            name: "",
+            start: "",
+            end: "",
+            fixed: false,
+            tags: [],
+            places: !form?.isPool,
+            subs: [],
+            backups: [],
+            info: [],
+            notes: [],
+        },
+    );
+    const sectionPrefix = $derived(selProp ? sel.name : (form?.mode ?? "standalone"));
     // 打開欄位的子行程或備案："subs:編號"、"backups:編號"
     let opened = $state("");
     $effect(() => {
@@ -102,7 +117,7 @@
     type PartSection = { key: "subs" | "backups"; what: string; kind: "sub" | "backup"; empty: string; slot?: NonNullable<Slot> };
     const sections = $derived.by(() => {
         const list: (PartSection | { key: "info" | "notes"; what: string })[] = [];
-        if (sel.places) {
+        if (sel.places && !form?.isPool) {
             if (form || canDrop || shown.subs.length) list.push({ key: "subs", what: "子行程", kind: "sub", empty: "從景點池拖地點或美食到這裡", slot: slotOf("sub") });
             if (form || canDrop || shown.backups.length) list.push({ key: "backups", what: "備案", kind: "backup", empty: "從景點池拖備案到這裡", slot: slotOf("backup") });
         }
@@ -155,27 +170,43 @@
                 {@render field("category", f)}
                 {@render field("priority", f)}
             </div>
-            {@render field("name", f)}
-            <div class="cells">
-                {#each TIMES as [name, label] (name)}
+            <div class="cell">
+                <span class="lbl" data-keep="label-name">{f.isPool ? "地點" : "行程"}</span>
+                {@render field("name", f)}
+            </div>
+            {#if f.isPool}
+                <div class="cells two">
                     <div class="cell">
-                        <span class="lbl" data-keep={"label-" + name}>{label}</span>
-                        {@render field(name, f)}
+                        <span class="lbl">停留時間</span>
+                        {@render field("duration", f)}
                     </div>
-                {/each}
-            </div>
-            <div class="cells two" data-keep="more">
-                {#each MORE as [name, label] (name)}
-                    <div class="cell"><span class="lbl">{label}</span><ItemField form={f} {name} {days} {phone} /></div>
-                {/each}
-                <!-- 預約：和編輯交通的「直通運轉」相同，按了才在同一列出現保留時間，占滿按鈕右邊的寬度；按鈕對齊輸入框 -->
-                {#if sel.places}
-                    <div class="bookrow">
-                        <div class="book" data-keep="book"><ChoiceChip label="預約" tone="accent" size={phone ? "md" : "sm"} touch on={booked} onclick={() => f.setBooked(!booked)} /></div>
-                        {#if holdOpen}<div class="cell hold" data-keep="hold"><span class="lbl">保留時間</span><ItemField form={f} name="hold" {phone} /></div>{/if}
+                    <div class="cell">
+                        <span class="lbl">等候時間</span>
+                        {@render field("queue", f)}
                     </div>
-                {/if}
-            </div>
+                </div>
+            {:else}
+                <div class="cells">
+                    {#each TIMES as [name, label] (name)}
+                        <div class="cell">
+                            <span class="lbl" data-keep={"label-" + name}>{label}</span>
+                            {@render field(name, f)}
+                        </div>
+                    {/each}
+                </div>
+                <div class="cells two" data-keep="more">
+                    {#each MORE as [name, label] (name)}
+                        <div class="cell"><span class="lbl">{label}</span><ItemField form={f} {name} {days} {phone} /></div>
+                    {/each}
+                    <!-- 預約：和編輯交通的「直通運轉」相同，按了才在同一列出現保留時間，占滿按鈕右邊的寬度；按鈕對齊輸入框 -->
+                    {#if sel.places}
+                        <div class="bookrow">
+                            <div class="book" data-keep="book"><ChoiceChip label="預約" tone="accent" size={phone ? "md" : "sm"} touch on={booked} onclick={() => f.setBooked(!booked)} /></div>
+                            {#if holdOpen}<div class="cell hold" data-keep="hold"><span class="lbl">保留時間</span><ItemField form={f} name="hold" {phone} /></div>{/if}
+                        </div>
+                    {/if}
+                </div>
+            {/if}
         {:else}
             {#if sel.tags.length}
                 <div class="tags">
@@ -194,7 +225,7 @@
         {/if}
     </div>
 
-    {#each sections as s (sel.name + ":" + s.key)}
+    {#each sections as s (sectionPrefix + ":" + s.key)}
         {@const dropKind = canDrop && "kind" in s ? s.kind : undefined}
         <section data-keep={s.key} data-part={dropKind} use:dropList={dropKind ? setSlot(dropKind) : undefined} animate:maybeShift>
             {#if "kind" in s}
@@ -253,9 +284,9 @@
     {/each}
 
     {#if form && (ontoPool || ondelete)}
-        <div class="footer" data-keep="footer">
+        <div class="footer" class:end={!ontoPool} data-keep="footer">
             {#if ontoPool}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
-            {#if ondelete}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除行程" onclick={ondelete} />{/if}
+            {#if ondelete}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={ondelete} />{/if}
         </div>
     {/if}
 </div>
@@ -552,5 +583,8 @@
     .footer {
         display: flex;
         justify-content: space-between;
+    }
+    .footer.end {
+        justify-content: flex-end;
     }
 </style>

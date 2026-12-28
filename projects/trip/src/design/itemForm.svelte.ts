@@ -8,6 +8,7 @@ import {
     type BackupDraft,
     type InfoDraft,
     type ItemEditorDraft,
+    type ItemEditorMode,
     type ItemEditorResult,
     type NoteDraft,
     type ResolvedPlaceData,
@@ -24,6 +25,10 @@ type Keyed<T> = T & Wrong;
 /** 可以在詳細頁原地編輯的行程：一般行程。班機、飯店、入住和退房有自己的表單 */
 export const editsInPlace = (d: ItemEditorDraft | null): d is ItemEditorDraft => d?.mode === "edit" && !/^(入住|退房) /.test(d.name);
 
+/** 使用 ItemForm + ItemDetail 的模式：現有一般行程、新增行程，以及景點池新增與編輯 */
+export const usesItemForm = (d: ItemEditorDraft | null): d is ItemEditorDraft =>
+    editsInPlace(d) || d?.mode === "create" || d?.mode === "pool-create" || d?.mode === "pool-edit";
+
 const posInt = (raw: string): number | undefined => {
     const n = Number(raw);
     return raw.trim() !== "" && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined;
@@ -37,7 +42,28 @@ const plain = <T extends Wrong>(list: T[]): Omit<T, keyof Wrong>[] => list.map((
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const LINKED: (keyof ItemEditorResult)[][] = [["name", "place"], ["start", "booked", "hold"], ["end", "duration"]];
 
+/** 沒有改過的欄位用 now（目前資料的內容），才不會蓋掉其他裝置剛才的修改。互相有關的欄位一起決定 */
+export function mergeFormResult(before: ItemEditorResult, mine: ItemEditorResult, now: ItemEditorResult): ItemEditorResult {
+    const out: Record<string, unknown> = { ...mine };
+    const keys = new Set([...Object.keys(mine), ...Object.keys(before), ...Object.keys(now)]);
+    const single = [...keys]
+        .filter((k) => !LINKED.some((g) => g.includes(k as keyof ItemEditorResult)))
+        .map((k) => [k as keyof ItemEditorResult]);
+    for (const group of [...LINKED, ...single]) {
+        if (group.every((k) => same(mine[k], before[k]))) {
+            for (const k of group) out[k] = now[k];
+        }
+    }
+    return out as unknown as ItemEditorResult;
+}
+
+/** 檢查表單修改是否已套用在目前資料上，避免重開時重複寫入並產生多餘復原步驟 */
+export function isFormResultApplied(before: ItemEditorResult, mine: ItemEditorResult, cur: ItemEditorResult): boolean {
+    return same(mergeFormResult(before, mine, cur), cur);
+}
+
 export class ItemForm {
+    readonly mode: ItemEditorMode;
     readonly autoStart: string;
     dayIndex = $state(0);
     #name = $state("");
@@ -71,14 +97,26 @@ export class ItemForm {
     readonly #mins = $derived.by(() => (this.end ? calcDurationMin(this.effStart, this.effEnd) : null));
     readonly minAuto = $derived.by(() => (this.duration ? "" : this.end ? (this.#mins !== null ? String(this.#mins) : "？") : "0"));
     readonly endInvalid = $derived.by(() => !!this.end && parseTimeMin(this.end) !== null && parseTimeMin(this.effStart) !== null && this.#mins === null);
-    readonly #minutesOk = $derived.by(() => shownMinutes({ ...this.#minuteFields(), mode: "edit" }).every(minutesOk));
+    readonly #minutesOk = $derived.by(() => shownMinutes({ ...this.#minuteFields(), mode: this.mode }).every(minutesOk));
     /** 有錯的子行程或備案（"subs:編號"、"backups:編號"），它的欄位可能還沒打開 */
     readonly badPart = $derived.by(() => {
         const sub = this.subs.find((s) => !timeOk(s.time) || s._time !== undefined || s._stay !== undefined);
         const backup = this.backups.find((b) => b._stay !== undefined);
         return sub ? "subs:" + sub._id : backup ? "backups:" + backup._id : "";
     });
-    readonly valid = $derived.by(() => !!this.name.trim() && timeOk(this.start) && timeOk(this.end) && !this.endInvalid && this.#minutesOk && !this.badPart);
+    readonly nameInvalid = $derived.by(() => !this.name.trim() && (!this.isCreate || this.attention > 0 || this.dirty));
+    readonly valid = $derived.by(() =>
+        this.isPool
+            ? !!this.name.trim() && this.#minutesOk
+            : !!this.name.trim() && timeOk(this.start) && timeOk(this.end) && !this.endInvalid && this.#minutesOk && !this.badPart,
+    );
+
+    get isPool(): boolean {
+        return this.mode === "pool-create" || this.mode === "pool-edit";
+    }
+    get isCreate(): boolean {
+        return this.mode === "create" || this.mode === "pool-create";
+    }
 
     get name(): string {
         return this.#name;
@@ -91,6 +129,7 @@ export class ItemForm {
     }
 
     constructor(d: ItemEditorDraft) {
+        this.mode = d.mode;
         this.autoStart = d.autoStart;
         this.dayIndex = d.dayIndex;
         this.#name = d.name;
@@ -113,6 +152,7 @@ export class ItemForm {
 
     /** 有修改；輸入錯誤的分鐘數不會出現在 result，也算有修改，離開時才會留在編輯 */
     get dirty(): boolean {
+        if (this.isPool) return !this.#minutesOk || !same(this.result(), this.#before);
         return !this.#minutesOk || !!this.badPart || !same(this.result(), this.#before);
     }
 
@@ -181,18 +221,7 @@ export class ItemForm {
 
     /** 沒有改過的欄位用 now（目前資料的內容），才不會蓋掉其他裝置剛才的修改。互相有關的欄位一起決定 */
     changes(now: ItemEditorResult): ItemEditorResult {
-        const mine = this.result();
-        const out: Record<string, unknown> = { ...mine };
-        const keys = new Set([...Object.keys(mine), ...Object.keys(this.#before), ...Object.keys(now)]);
-        const single = [...keys]
-            .filter((k) => !LINKED.some((g) => g.includes(k as keyof ItemEditorResult)))
-            .map((k) => [k as keyof ItemEditorResult]);
-        for (const group of [...LINKED, ...single]) {
-            if (group.every((k) => same(mine[k], this.#before[k]))) {
-                for (const k of group) out[k] = now[k];
-            }
-        }
-        return out as unknown as ItemEditorResult;
+        return mergeFormResult(this.#before, this.result(), now);
     }
 
     /** 新增一筆空白的內容，回傳它的編號 */

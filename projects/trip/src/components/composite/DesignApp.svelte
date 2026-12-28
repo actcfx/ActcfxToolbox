@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { editingBlocked, isEditingInPlace, leaveEditing } from "../../design/leaveEdit";
+    import { editingBlocked, flushEditingOnUnload, isEditingInPlace } from "../../design/leaveEdit";
     import Desktop from "./Desktop.svelte";
     import Phone from "./Phone.svelte";
     import TripForm from "./TripForm.svelte";
@@ -81,9 +81,9 @@
     $effect(() => {
         const ask = (e: BeforeUnloadEvent) => {
             if (editingBlocked()) e.preventDefault();
-            else leaveEditing();
+            else flushEditingOnUnload();
         };
-        const save = () => void leaveEditing();
+        const save = () => flushEditingOnUnload();
         window.addEventListener("beforeunload", ask);
         window.addEventListener("pagehide", save);
         return () => {

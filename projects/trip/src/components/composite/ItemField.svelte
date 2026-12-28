@@ -73,9 +73,10 @@
 {:else if name === "priority"}
     <SelectField {phone} bind:value={form.priority} options={tagged(priorityTag)} placeholder="優先度" label="優先度" />
 {:else if name === "name"}
+    {@const what = form.isPool ? "地點" : "行程"}
     {#if hasLookup}
         <div class="namewrap">
-            <TextField {phone} keep textSize="title" wrap bind:value={form.name} label="行程名稱" placeholder="名稱" invalid={!form.name.trim()} oninput={handleNameInput} />
+            <TextField {phone} keep wrap bind:value={form.name} label="行程名稱" placeholder={`輸入${what}名稱或貼上 Google 地圖網址`} invalid={form.nameInvalid} hint={form.nameInvalid ? `請輸入${what}` : ""} oninput={handleNameInput} />
             {#if lookup.hint}
                 <p class="placehint" class:err={lookup.hintTone === "error"} role={lookup.hintTone === "error" ? "alert" : "status"}>{lookup.hint}</p>
             {/if}
@@ -88,7 +89,7 @@
             {/if}
         </div>
     {:else}
-        <TextField {phone} keep textSize="title" wrap bind:value={form.name} label="行程名稱" placeholder="名稱" invalid={!form.name.trim()} oninput={handleNameInput} />
+        <TextField {phone} keep wrap bind:value={form.name} label="行程名稱" placeholder={what} invalid={form.nameInvalid} hint={form.nameInvalid ? `請輸入${what}` : ""} oninput={handleNameInput} />
     {/if}
 {:else if name === "start"}
     <TextField {...time} bind:value={form.start} placeholder={fieldTime(form.autoStart) || "HH:MM"} tone={form.start ? "accent" : "default"} label="開始時間" />

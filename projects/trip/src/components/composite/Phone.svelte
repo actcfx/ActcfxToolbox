@@ -167,8 +167,18 @@
     const stayDraft = $derived(edit.stayDraft);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
-    // 正在編輯的內容有錯時不能拖曳，因為拖曳之前要先儲存
-    const editBlocked = $derived(!!edit.form && !edit.form.valid);
+    // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
+    const editBlocked = $derived(!!edit.form?.dirty && !edit.form.valid);
+    const standaloneForm = $derived(edit.form && editing?.kind !== "item" ? edit.form : null);
+    const standaloneTitle = $derived(
+        editing?.kind === "create"
+            ? "新增行程"
+            : editing?.kind === "pool-create"
+              ? "新增地點"
+              : editing?.kind === "pool-edit"
+                ? "編輯地點"
+                : "",
+    );
     function leaveThen(fn: () => void) {
         if (!edit.form?.hasPendingLookup()) {
             if (edit.leave()) fn();
@@ -778,7 +788,10 @@
                                         row={p.row}
                                         oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
                                         onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
-                                        ondelete={ro ? undefined : () => removePlace(p.row!.id)}
+                                        ondelete={ro ? undefined : () => {
+                                            edit.closePoolFor(p.row!.id);
+                                            removePlace(p.row!.id);
+                                        }}
                                     />
                                 {/if}
                             </div>
@@ -1067,7 +1080,7 @@
     {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || stayDraft || travelDraft) && tab === "trip"))}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
         <BottomSheet
-            label={isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊"}
+            label={standaloneTitle || (isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")}
             onclose={() =>
                 leaveThen(() => {
                     sheet = "";
@@ -1097,6 +1110,24 @@
                         onPlaceResolve={resolvePlace}
                     />
                 {/key}
+            {:else if standaloneForm}
+                <div class="itempage formpage">
+                    <div class="formbar">
+                        <h2>{standaloneTitle}</h2>
+                        <DetailTools form={standaloneForm} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                    </div>
+                    {#key editKey}
+                        <ItemDetail
+                            phone
+                            form={standaloneForm}
+                            days={days.map((d) => ({ n: d.n, label: d.label }))}
+                            onsave={() => void edit.saveForm()}
+                            ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
+                            onPlaceSearch={ro ? undefined : searchPlaces}
+                            onPlaceResolve={ro ? undefined : resolvePlace}
+                        />
+                    {/key}
+                </div>
             {:else if editDraft && !edit.form}
                 {#key editKey}
                     <ItemEditor
@@ -1515,6 +1546,30 @@
         --map-h: 160px;
         /* 捲動後留下來的高度：按鈕、上下的距離（和 MapView 的 .rail 相同）和下面的空白 */
         --stuck: calc(var(--space-3) + var(--control-s) + var(--space-4) + var(--space-2));
+    }
+    .formpage {
+        --stuck: calc(var(--space-2) + var(--control-s) + var(--space-3) + var(--space-2));
+    }
+    .formbar {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin: 0 calc(var(--space-4) * -1) var(--space-4);
+        padding: var(--space-2) var(--space-4) var(--space-3);
+        background: var(--panel);
+        border-bottom: 1px solid var(--sep);
+    }
+    .formbar h2 {
+        margin: 0;
+        font-size: var(--text-h3);
+        line-height: var(--line-h3);
+        font-weight: var(--bold);
+        color: var(--ink);
+        white-space: nowrap;
     }
     .mapbar {
         position: sticky;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditPanel } from "../src/design/editFlow.svelte";
-import { editsInPlace, ItemForm } from "../src/design/itemForm.svelte";
-import { emptyDraft, itemToDraft, type ItemEditorDraft, type ItemEditorResult } from "../src/design/itemPatch";
+import { editsInPlace, ItemForm, usesItemForm } from "../src/design/itemForm.svelte";
+import { emptyDraft, itemToDraft, poolEmptyDraft, poolEntryToDraft, type ItemEditorDraft, type ItemEditorResult } from "../src/design/itemPatch";
 import { indexIn, list, patchYMap, rootMap } from "../src/lib/ydoc";
 
 const baseDraft = (patch: Partial<ItemEditorDraft> = {}): ItemEditorDraft => ({
@@ -19,14 +19,76 @@ const baseDraft = (patch: Partial<ItemEditorDraft> = {}): ItemEditorDraft => ({
 });
 
 describe("ItemForm", () => {
-    it("only edits regular items in place", () => {
+    it("only edits regular items in place while usesItemForm includes create and pool modes", () => {
         expect(editsInPlace(baseDraft())).toBe(true);
         expect(editsInPlace(null)).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "create" }))).toBe(false);
+        expect(editsInPlace(baseDraft({ mode: "pool-create" }))).toBe(false);
+        expect(editsInPlace(baseDraft({ mode: "pool-edit" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "flight" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "hotel-am" }))).toBe(false);
         expect(editsInPlace(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
         expect(editsInPlace(baseDraft({ name: "退房 淺草飯店" }))).toBe(false);
+
+        expect(usesItemForm(baseDraft())).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "create" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "pool-create" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "pool-edit" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "flight" }))).toBe(false);
+        expect(usesItemForm(baseDraft({ mode: "hotel-am" }))).toBe(false);
+        expect(usesItemForm(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
+        expect(usesItemForm(null)).toBe(false);
+    });
+
+    it("handles create and pool nameInvalid, queue undefined vs 0, and pool minute checks", () => {
+        const createForm = new ItemForm(emptyDraft(1, "09:30"));
+        expect(createForm.isCreate).toBe(true);
+        expect(createForm.isPool).toBe(false);
+        expect(createForm.dirty).toBe(false);
+        expect(createForm.valid).toBe(false);
+        expect(createForm.nameInvalid).toBe(false);
+        // Dirtying another field without filling name turns nameInvalid true
+        createForm.duration = "90";
+        expect(createForm.dirty).toBe(true);
+        expect(createForm.nameInvalid).toBe(true);
+        createForm.duration = "60";
+        expect(createForm.dirty).toBe(false);
+        expect(createForm.nameInvalid).toBe(false);
+        // Pressing save increments attention and flags nameInvalid
+        createForm.attention++;
+        expect(createForm.nameInvalid).toBe(true);
+        createForm.name = "新行程";
+        expect(createForm.nameInvalid).toBe(false);
+        expect(createForm.valid).toBe(true);
+
+        const poolCreate = new ItemForm(poolEmptyDraft());
+        expect(poolCreate.isCreate).toBe(true);
+        expect(poolCreate.isPool).toBe(true);
+        expect(poolCreate.dirty).toBe(false);
+        expect(poolCreate.valid).toBe(false);
+        expect(poolCreate.nameInvalid).toBe(false);
+        expect(poolCreate.result().queue).toBeUndefined();
+        poolCreate.name = "新地點";
+        poolCreate.queue = "0";
+        expect(poolCreate.result().queue).toBe(0);
+        expect(poolCreate.valid).toBe(true);
+        poolCreate.queue = "abc";
+        expect(poolCreate.valid).toBe(false);
+        expect(poolCreate.dirty).toBe(true);
+
+        const poolEdit = new ItemForm(poolEntryToDraft({ name: "上野公園", duration: 60, queue: 15 }));
+        expect(poolEdit.isCreate).toBe(false);
+        expect(poolEdit.isPool).toBe(true);
+        expect(poolEdit.dirty).toBe(false);
+        expect(poolEdit.valid).toBe(true);
+        expect(poolEdit.nameInvalid).toBe(false);
+        // Pool ignores start/end/sub errors since those fields are not shown
+        poolEdit.start = "99:99";
+        poolEdit.setStay({ _id: 0, stay: 5 }, "bad");
+        expect(poolEdit.valid).toBe(true);
+        poolEdit.name = "   ";
+        expect(poolEdit.nameInvalid).toBe(true);
+        expect(poolEdit.valid).toBe(false);
     });
 
     it("tracks dirty, valid, setStay, setTime, badPart, and beforeSnapshot", () => {
@@ -447,6 +509,153 @@ describe("updateItem partial base updates and editFlow edge cases", () => {
         expect(rawItem(0, "sensoji").duration).toBe(origDur);
         expect(storage.get(pendingKey())).toBeUndefined();
         expect(notices).toEqual(["權限已改為唯讀，未儲存剛才的修改"]);
+        off();
+    });
+
+    it("handles create, pool-create, and pool-edit stash, remote delete, closePoolFor, and read-only downgrade", async () => {
+        const off = edit.connect();
+
+        // create and pool-create are never stashed
+        edit.openCreate(0);
+        edit.form!.name = "不該暫存的行程";
+        fireVis("hidden");
+        expect(storage.get(pendingKey())).toBeUndefined();
+        edit.cancelEdit();
+
+        edit.openPoolCreate();
+        edit.form!.name = "不該暫存的地點";
+        fireVis("hidden");
+        expect(storage.get(pendingKey())).toBeUndefined();
+        edit.cancelEdit();
+
+        // pool-edit stashes with kind: "pool-edit" and restores cleanly on next connect()
+        const poolId = order.rawTripDoc()!.pool[0].id;
+        edit.openPoolEdit(poolId);
+        edit.form!.name = "暫存地點名稱";
+        edit.form!.queue = "20";
+        fireVis("hidden");
+        const stashed = storage.get(pendingKey());
+        expect(stashed).toBeTruthy();
+        expect(JSON.parse(stashed!).kind).toBe("pool-edit");
+        edit.close();
+        storage.set(pendingKey(), stashed!);
+        const freshEdit = createEditFlow(panel);
+        const offFresh = freshEdit.connect();
+        expect(order.shownPlaces().find((p) => p.id === poolId)?.name).toBe("暫存地點名稱");
+        expect(storage.get(pendingKey())).toBeUndefined();
+        offFresh();
+
+        // remote delete of pool-edit notifies and clears stash
+        edit.openPoolEdit(poolId);
+        edit.form!.name = "被刪掉的地點";
+        fireVis("hidden");
+        expect(storage.get(pendingKey())).toBeTruthy();
+        order.removePlace(poolId);
+        await flush();
+        edit.checkActive();
+        expect(edit.target).toBeNull();
+        expect(storage.get(pendingKey())).toBeUndefined();
+        expect(notices.at(-1)).toBe("「被刪掉的地點」已被其他裝置刪除");
+
+        // local closePoolFor before removePlace emits no notice
+        const poolId2 = order.rawTripDoc()!.pool[0].id;
+        const noticeCount = notices.length;
+        edit.openPoolEdit(poolId2);
+        edit.closePoolFor(poolId2);
+        order.removePlace(poolId2);
+        await flush();
+        edit.checkActive();
+        expect(notices.length).toBe(noticeCount);
+
+        // read-only downgrade closes create, pool-create, and pool-edit with notice
+        const store = order.getStore()!;
+        const poolId3 = order.rawTripDoc()!.pool[0].id;
+        for (const opener of [
+            () => edit.openCreate(0),
+            () => edit.openPoolCreate(),
+            () => edit.openPoolEdit(poolId3),
+        ]) {
+            store.entry = { ...store.entry, role: "edit" };
+            opener();
+            expect(edit.form).not.toBeNull();
+            const beforeLen = notices.length;
+            store.entry = { ...store.entry, role: "view" };
+            edit.checkActive();
+            expect(edit.target).toBeNull();
+            expect(notices.slice(beforeLen)).toEqual(["權限已改為唯讀，未儲存剛才的修改"]);
+        }
+
+        off();
+    });
+
+    it("flushOnUnload stashes and persists without clearing stash, and restoreStash is idempotent for item and pool-edit", () => {
+        const off = edit.connect();
+
+        // 1. item: flushOnUnload writes both localStorage stash and Yjs, leaving stash intact
+        const origItemName = order.shownDays()[0].items.find((x) => x.id === "sensoji")?.name;
+        edit.openEdit(0, "sensoji", true);
+        edit.form!.name = "卸載儲存行程";
+        edit.flushOnUnload();
+        expect(edit.target).toBeNull();
+        expect(rawItem(0, "sensoji").title ?? order.shownDays()[0].items.find((x) => x.id === "sensoji")?.name).toBe("卸載儲存行程");
+        const itemStash = storage.get(pendingKey());
+        expect(itemStash).toBeTruthy();
+        expect(JSON.parse(itemStash!).res.name).toBe("卸載儲存行程");
+
+        // Reconnecting when change is already applied clears stash without adding an extra undo step
+        const logBeforeItem = order.changeLog().length;
+        const freshItemEdit = createEditFlow(panel);
+        const offFreshItem = freshItemEdit.connect();
+        expect(storage.get(pendingKey())).toBeUndefined();
+        expect(order.changeLog().length).toBe(logBeforeItem);
+        offFreshItem();
+        order.undo();
+        expect(order.shownDays()[0].items.find((x) => x.id === "sensoji")?.name).toBe(origItemName);
+
+        // 2. pool-edit: flushOnUnload writes both localStorage stash and Yjs, leaving stash intact
+        const poolId = order.rawTripDoc()!.pool[0].id;
+        const origPoolName = order.shownPlaces().find((p) => p.id === poolId)?.name;
+        edit.openPoolEdit(poolId);
+        edit.form!.name = "卸載儲存地點";
+        edit.form!.queue = "25";
+        edit.flushOnUnload();
+        expect(edit.target).toBeNull();
+        expect(order.shownPlaces().find((p) => p.id === poolId)?.name).toBe("卸載儲存地點");
+        const poolStash = storage.get(pendingKey());
+        expect(poolStash).toBeTruthy();
+        expect(JSON.parse(poolStash!).kind).toBe("pool-edit");
+
+        // Reconnecting when pool-edit change is already applied clears stash without adding an extra undo step
+        const logBeforePool = order.changeLog().length;
+        const freshPoolEdit = createEditFlow(panel);
+        const offFreshPool = freshPoolEdit.connect();
+        expect(storage.get(pendingKey())).toBeUndefined();
+        expect(order.changeLog().length).toBe(logBeforePool);
+        offFreshPool();
+        order.undo();
+        expect(order.shownPlaces().find((p) => p.id === poolId)?.name).toBe(origPoolName);
+
+        // Verify pool-edit restoreStash merges untouched remote field when replaying an unapplied stash
+        const origBefore = new ItemForm(order.draftForPoolEdit(poolId)!).result();
+        const unapplied = { ...origBefore, name: "未套用地名" };
+        order.updatePoolPlace(poolId, { ...origBefore, duration: 120 });
+        storage.set(
+            pendingKey(),
+            JSON.stringify({
+                tripKey: order.activeEntry()!.localId,
+                kind: "pool-edit",
+                id: poolId,
+                before: origBefore,
+                res: unapplied,
+            }),
+        );
+        const mergeEdit = createEditFlow(panel);
+        const offMerge = mergeEdit.connect();
+        expect(storage.get(pendingKey())).toBeUndefined();
+        expect(order.shownPlaces().find((p) => p.id === poolId)?.name).toBe("未套用地名");
+        expect(order.rawTripDoc()!.pool.find((p) => p.id === poolId)?.duration).toBe(120);
+        offMerge();
+
         off();
     });
 });
