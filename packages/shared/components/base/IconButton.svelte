@@ -61,6 +61,9 @@
             background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
             color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
+    .ib:hover {
+        text-decoration: none;
+    }
     @media (hover: hover) {
         .ib:hover {
             background: var(--ib-hover, var(--ghost-hover));
