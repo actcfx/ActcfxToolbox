@@ -1142,8 +1142,9 @@
         height: 100dvh;
         box-sizing: border-box;
         padding: var(--space-3);
-        display: flex;
-        flex-direction: column;
+        /* 頂欄一列，頁面一列。換分頁時新舊兩頁疊在同一格，舊頁的大小才不會被新頁擠小 */
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
         gap: var(--space-3);
         overflow: hidden;
         background: var(--bg);
@@ -1154,9 +1155,14 @@
 
     /* 景點池和行程之間不用 gap，改放拖動邊界的 Splitter（寬 12px，剛好是原本的間距） */
     .main {
-        flex: 1;
-        min-height: 0;
         display: flex;
+    }
+    .main,
+    .placeholder,
+    .moneypanel {
+        grid-area: 2 / 1;
+        min-width: 0;
+        min-height: 0;
     }
 
     /* 換分頁：面板裡的內容滑進來（日期內容自己有 .page-in，時間要相同） */
@@ -1239,8 +1245,9 @@
         position: relative;
         flex: 1;
         min-width: 0;
-        display: flex;
-        flex-direction: column;
+        /* 日期列一列，頁面一列。換日期時新舊兩頁疊在同一格 */
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
         border-radius: var(--radius-m);
         background: var(--panel);
         overflow: hidden;
@@ -1248,7 +1255,8 @@
 
     /* 一天（或總覽）的一頁：換日期時整頁進出 */
     .pagebox {
-        flex: 1;
+        grid-area: 2 / 1;
+        min-width: 0;
         min-height: 0;
         display: flex;
         flex-direction: column;
@@ -1441,7 +1449,6 @@
     }
 
     .placeholder {
-        flex: 1;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1449,8 +1456,6 @@
         background: var(--panel);
     }
     .moneypanel {
-        flex: 1;
-        min-height: 0;
         /* 內容從旁邊滑進來時，不出現水平捲軸 */
         overflow-x: hidden;
         overflow-y: auto;
