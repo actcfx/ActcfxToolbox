@@ -71,4 +71,4 @@
     - 密鑰只在建立時回傳一次，伺服器只存 SHA-256。90 天沒有使用的授權會失效。
     - 每個行程用可編輯和唯讀的 key 各可以建立 20 個授權。名稱最多 100 個字元，網域最多 255 個字元。看不見的字元會從名稱去掉，去掉後是空白的名稱不接受。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`，AI 讀取授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`，OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

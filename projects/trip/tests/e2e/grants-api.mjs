@@ -1,4 +1,4 @@
-// AI 讀取授權的測試：建立 → 用授權讀取 → 其他功能都拒絕授權 → 可編輯和唯讀的 key 看到的範圍 → 撤銷後馬上失效
+// AI 授權的測試：建立 → 用授權讀取 → 其他功能都拒絕授權 → 可編輯和唯讀的 key 看到的範圍 → 撤銷後馬上失效 → 修改的授權只能寫入自己的行程
 // 用法：先開 npx wrangler dev（在 repo 根目錄），再執行 node projects/trip/tests/e2e/grants-api.mjs [http://127.0.0.1:3999]
 import { spawnSync } from "node:child_process";
 import * as Y from "yjs";
@@ -18,12 +18,15 @@ const newTrip = async () => {
 const trip = await newTrip();
 const room = `${base}/trip/api/room/${trip.id}`;
 const as = (key, path = "/grants", init = {}) => fetch(room + path, { ...init, headers: { "x-trip-key": key } });
-const create = async (key, client = "Claude", host = "claude.ai") => {
-    const r = await as(key, "/grants", { method: "POST", body: JSON.stringify({ client, host }) });
+const create = async (key, client = "Claude", host = "claude.ai", perm) => {
+    const r = await as(key, "/grants", { method: "POST", body: JSON.stringify({ client, host, perm }) });
     return { status: r.status, ...(await r.json()) };
 };
 const list = async (key) => (await as(key)).json();
 const read = (secret, path = "/state", init = {}) => fetch(room + path, { ...init, headers: { "x-trip-grant": secret } });
+/** 用授權在景點池加入一個地點，回傳 HTTP 狀態碼 */
+const mutate = async (headers, name, url = `${room}/mutate`) =>
+    (await fetch(url, { method: "POST", headers, body: JSON.stringify({ command: { kind: "add_to_pool", entries: [{ name }] } }) })).status;
 /** 用 WebSocket 升級的請求，回傳 HTTP 狀態碼。連線成功時 curl 會等到逾時，所以不看它的結束代碼 */
 const upgrade = (query, ...headers) =>
     spawnSync("curl", ["-s", "-m", "2", "-o", "/dev/null", "-w", "%{http_code}", "-H", "Connection: Upgrade", "-H", "Upgrade: websocket", "-H", "Sec-WebSocket-Version: 13",
@@ -68,6 +71,7 @@ for (const path of ["/auth", "/snapshots", "/snapshots/1", "/ics", "/yaml", "/gr
     check(codes.every((c) => c === 403), `授權不能用在 ${path}（${codes}）`);
 }
 check((await as(e.secret, "/state")).status === 403 && (await fetch(`${room}/state?k=${e.secret}`)).status === 403, "授權不能當成 key，也不能放在網址裡");
+check((await mutate({ "x-trip-grant": e.secret }, "讀取授權")) === 403, "讀取的授權不能寫入");
 check((await read(e.secret, "/grants", { method: "POST", body: JSON.stringify({ client: "x", host: "a.com" }) })).status === 403, "授權不能建立授權");
 check((await read(e.secret, `/grants/${v.id}`, { method: "DELETE" })).status === 403, "授權不能撤銷授權");
 check(upgrade(`?k=${trip.edit}`) === "101", "可編輯的 key 可以用 WebSocket（對照）");
@@ -83,7 +87,8 @@ check(elsewhere.status === 403, "授權不能讀取其他行程");
 const [all, mine] = [await list(trip.edit), await list(trip.view)];
 check(all.length === 2 && all[0].id === v.id, "可編輯的 key 看得到全部的授權，新的在前");
 check(mine.length === 1 && mine[0].id === v.id && mine[0].client === "ChatGPT" && mine[0].host === "chatgpt.com", "唯讀的 key 只看得到用唯讀的 key 建立的授權");
-check(Object.keys(all[0]).sort().join() === "client,created,host,id,role,used" && ![e, v].some((g) => JSON.stringify(all).includes(g.secret)), "清單沒有密鑰和 hash");
+check(Object.keys(all[0]).sort().join() === "client,created,host,id,perm,role,used" && ![e, v].some((g) => JSON.stringify(all).includes(g.secret)), "清單沒有密鑰和 hash");
+check(all.every((g) => g.perm === "read"), "沒有指定權限時，授權只能讀取");
 check(all.every((g) => g.used >= g.created), "有記錄使用的時間");
 
 // key 和輸入的檢查
@@ -102,6 +107,27 @@ check((await as(trip.edit, `/grants/${e.id}`, { method: "DELETE" })).status === 
 check((await read(v.secret)).status === 200, "其他授權不受影響");
 check((await as(trip.view, `/grants/${v.id}`, { method: "DELETE" })).status === 200 && (await read(v.secret)).status === 403, "唯讀的 key 可以撤銷用唯讀的 key 建立的授權");
 check((await list(trip.edit)).length === 0, "撤銷後不會出現在清單上");
+
+// 修改的授權
+const poolNames = () => (doc.getMap("trip").get("pool")?.toJSON() ?? []).map((p) => p.name).join();
+const viewWrite = await create(trip.view, "Claude", "claude.ai", "write");
+check(viewWrite.status === 403 && !viewWrite.secret && (await list(trip.edit)).length === 0, "唯讀的 key 不能建立修改的授權");
+check((await create(trip.edit, "Claude", "claude.ai", "admin")).status === 400, "不認識的權限不接受");
+const w = await create(trip.edit, "Claude", "claude.ai", "write");
+check(w.status === 201 && w.perm === "write" && (await list(trip.edit))[0].perm === "write", "可編輯的 key 可以建立修改的授權，清單會顯示權限");
+check((await mutate({ "x-trip-grant": w.secret }, "授權寫入")) === 200, "修改的授權可以寫入");
+await new Promise((r) => setTimeout(r, 500));
+check(poolNames() === "授權寫入" && doc.getArray("log").toJSON().at(-1).who === "Claude（AI）", "其他裝置收到修改，變更紀錄寫出是哪個應用程式的 AI");
+const strangerRoom = `${base}/trip/api/room/${stranger.id}`;
+const strangerState = async () => Buffer.from(await (await fetch(`${strangerRoom}/state`, { headers: { "x-trip-key": stranger.edit } })).arrayBuffer());
+check((await mutate({ "x-trip-grant": w.secret }, "其他行程", `${strangerRoom}/mutate`)) === 403 && !(await strangerState()).includes("其他行程"), "修改的授權不能寫入其他行程");
+const wrongWay = [await mutate({ "x-trip-key": w.secret }, "錯誤的用法"), await mutate({}, "錯誤的用法", `${room}/mutate?k=${w.secret}`), await mutate({}, "錯誤的用法")];
+check(wrongWay.every((c) => c === 403), `修改的授權不能當成 key，也不能放在網址裡（${wrongWay}）`);
+check((await read(w.secret, "/snapshots")).status === 403 && (await read(w.secret, "/grants")).status === 403 && upgrade("", `x-trip-grant: ${w.secret}`) === "403", "修改的授權不能讀取快照、管理授權或使用 WebSocket");
+await as(trip.edit, `/grants/${w.id}`, { method: "DELETE" });
+check((await mutate({ "x-trip-grant": w.secret }, "撤銷之後")) === 403, "撤銷後馬上不能寫入");
+await new Promise((r) => setTimeout(r, 500));
+check(poolNames() === "授權寫入", "被拒絕的寫入都沒有改到行程");
 
 // 名額
 const many = [];
