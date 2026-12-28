@@ -2,6 +2,7 @@
 import { readDoc } from "../../lib/ops";
 import { writeFold } from "../../lib/clear";
 import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
+import { waitOf } from "../../lib/wait";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
 import { poolRows, type Row } from "../timeline";
@@ -253,8 +254,7 @@ export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
     return poolEntryToDraft({
         name,
         duration: entry.duration ?? place?.duration,
-        queue: entry.queue ?? place?.queue,
-        leadTime: entry.leadTime ?? place?.leadTime,
+        queue: waitOf([entry], place) || undefined,
         category: cat ? CAT_TO_ZH[cat] : "",
         priority: pri ? PRI_TO_ZH[pri] : "",
         info: rawInfo.map((f) => ({ k: f.k, v: f.v })),
@@ -282,7 +282,6 @@ export function createPoolPlace(res: ItemEditorResult): string {
                 ...(priority ? { priority } : {}),
                 ...(res.duration !== undefined && res.duration > 0 ? { duration: Math.round(res.duration) } : {}),
                 ...(res.queue !== undefined && res.queue > 0 ? { queue: Math.round(res.queue) } : {}),
-                ...(res.lead !== undefined && res.lead > 0 ? { leadTime: Math.round(res.lead) } : {}),
             });
         }
         const entry: Record<string, unknown> = poolResultToSchema(res, pid);
@@ -348,6 +347,13 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
         });
         const cleared = (shown: number | undefined) => (pid && (samePlace ? shown !== undefined : !!shown) ? 0 : null);
         const emptied = (shown: unknown[] | undefined) => (pid && shown ? [] : null);
+        const shownWait = waitOf([existing], linkedPlace);
+        const waitFields =
+            built.queue !== undefined
+                ? { queue: built.queue, leadTime: 0 }
+                : pid && (samePlace ? shownWait > 0 || existing.queue !== undefined || existing.leadTime !== undefined : shownWait > 0)
+                  ? { queue: 0, leadTime: 0 }
+                  : { queue: null, leadTime: null };
         const patch: Record<string, unknown> = {
             place: pid ?? null,
             name: built.name && !(samePlace && built.name === linkedPlace?.name) ? built.name : null,
@@ -356,8 +362,7 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
             noCategory: catFlag.noFlag,
             noPriority: priFlag.noFlag,
             duration: built.duration ?? cleared(existing.duration ?? linkedPlace?.duration),
-            queue: built.queue ?? cleared(existing.queue ?? linkedPlace?.queue),
-            leadTime: built.leadTime ?? cleared(existing.leadTime ?? linkedPlace?.leadTime),
+            ...waitFields,
             info: built.info ?? emptied(existing.info ?? linkedPlace?.info),
             tips: built.tips ?? emptied(existing.tips ?? linkedPlace?.tips),
         };

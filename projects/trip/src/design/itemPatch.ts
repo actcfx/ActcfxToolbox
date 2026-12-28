@@ -125,10 +125,10 @@ export function shownMinutes(d: Pick<ItemEditorDraft, "mode" | "flight" | "start
             return [d.duration];
         case "pool-create":
         case "pool-edit":
-            return [d.duration, d.queue, d.lead];
+            return [d.duration, d.queue];
         default:
             // 沒有預約時，保留時間的欄位不在畫面上
-            return [d.duration, d.queue, d.lead, ...(d.start && d.booked ? [d.hold] : [])];
+            return [d.duration, d.queue, ...(d.start && d.booked ? [d.hold] : [])];
     }
 }
 
@@ -297,7 +297,7 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
         hold,
         queueMin: minutesOf(res.queue),
         stayMin: dur,
-        leadMin: minutesOf(res.lead),
+        leadMin: undefined,
         cat,
         detail: draftPartsToDetail(cat, res),
     };
@@ -325,8 +325,8 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
         hold: it.fixed && !isFlight ? String(it.hold ?? 10) : "10",
         end: useEnd ? it.end : "",
         duration: useEnd ? "" : stayMin ? String(stayMin) : "",
-        queue: it.queueMin ? String(it.queueMin) : "",
-        lead: it.leadMin ? String(it.leadMin) : "",
+        queue: isFlight ? "" : (it.queueMin ?? 0) + (it.leadMin ?? 0) ? String((it.queueMin ?? 0) + (it.leadMin ?? 0)) : "",
+        lead: isFlight && it.leadMin ? String(it.leadMin) : "",
         clearName: isFlight ? (it.clear?.name ?? "入關") : "",
         clearMin: isFlight && it.clear ? String(it.clear.minutes) : "",
         category: cat.category,
@@ -571,7 +571,7 @@ export function poolEntryToDraft(input: {
         end: "",
         duration: input.duration !== undefined && input.duration > 0 ? String(Math.round(input.duration)) : "",
         queue: input.queue !== undefined && input.queue > 0 ? String(Math.round(input.queue)) : "",
-        lead: input.leadTime !== undefined && input.leadTime > 0 ? String(Math.round(input.leadTime)) : "",
+        lead: "",
         clearName: "",
         clearMin: "",
         category: input.category || "",

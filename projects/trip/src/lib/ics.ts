@@ -65,7 +65,7 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
             const desc: string[] = [];
             if (s.travel) desc.push(`交通：${MODE_LABEL[s.item.travel?.mode ?? "transit"]} ${formatDuration(s.travel)}（${formatTime(s.depart, false)} 出發）`);
             if (s.leadTime) desc.push(`提前 ${formatDuration(s.leadTime)} 抵達`);
-            if (s.queue && !s.fixed) desc.push(`排隊約 ${formatDuration(s.queue)}`);
+            if (s.queue) desc.push(`等候 ${formatDuration(s.queue)}`);
             if (s.item.kind && s.item.stay) {
                 const st = stays.get(s.item.stay);
                 if (st) desc.push(s.item.kind === "checkin" ? `規定入住時間 ${st.checkIn.time}` : `規定退房時間 ${st.checkOut.time}`);
@@ -87,12 +87,12 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
             if (s.place?.lat !== undefined && s.place?.lng !== undefined) ev.push(`GEO:${s.place.lat};${s.place.lng}`);
             if (url) ev.push(`URL:${url}`);
             if (desc.length) ev.push(`DESCRIPTION:${esc(desc.join("\n"))}`);
-            // 出發提醒：要移動或要提前抵達的項目
+            // 出發提醒：要移動或要提前抵達、等候的項目
             const leave = (s.beginAt - s.departAt) / 60_000;
-            if (leave > 0 && (s.travel || s.leadTime)) ev.push(...alarm(leave + 5, `該出發去 ${s.label}`));
+            if (leave > 0 && (s.travel || s.leadTime || s.queue)) ev.push(...alarm(leave + 5, `該出發去 ${s.label}`));
             for (const r of s.item.reminders ?? []) ev.push(...alarm(-(parseOffset(r.at) ?? 0), r.text));
             if (s.item.kind === "checkout") ev.push(...alarm(30, "準備退房"));
-            if (opts.defaultAlarm !== undefined && !(leave > 0 && (s.travel || s.leadTime))) ev.push(...alarm(opts.defaultAlarm, s.label));
+            if (opts.defaultAlarm !== undefined && !(leave > 0 && (s.travel || s.leadTime || s.queue))) ev.push(...alarm(opts.defaultAlarm, s.label));
             ev.push("END:VEVENT");
             lines.push(...ev);
         }

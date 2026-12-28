@@ -4,6 +4,7 @@ import { addMin, buildDay } from "../src/design/timeline";
 import type { TravelInfo, TravelMeta } from "../src/design/types";
 import type { Place, Travel, TripDoc } from "../src/lib/schema";
 import { categoryOf, priorityOf } from "../src/lib/tagOf";
+import { waitOf } from "../src/lib/wait";
 
 const dayStateOff = { late: {}, toggleLate: () => {} };
 
@@ -157,15 +158,28 @@ export function dayDetail(doc: TripDoc, di: number) {
 export function poolList(doc: TripDoc) {
     const places = new Map(doc.places.map((p) => [p.id, p]));
     return doc.pool.map((raw) => {
-        const { id, place, name, category: _category, priority: _priority, noCategory: _noCategory, noPriority: _noPriority, ...entry } = raw;
+        const {
+            id,
+            place,
+            name,
+            queue: _q,
+            leadTime: _lt,
+            category: _category,
+            priority: _priority,
+            noCategory: _noCategory,
+            noPriority: _noPriority,
+            ...entry
+        } = raw;
         const p = place ? places.get(place) : undefined;
         const category = categoryOf(raw, p);
         const priority = priorityOf(raw, p);
+        const wait = waitOf([raw], p);
         return {
             id,
             name: name ?? p?.name,
             ...(category !== undefined ? { category } : {}),
             ...(priority !== undefined ? { priority } : {}),
+            ...(wait > 0 ? { queue: wait } : {}),
             ...entry,
             place: p,
         };

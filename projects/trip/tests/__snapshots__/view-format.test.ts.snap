@@ -19,7 +19,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
-        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
+        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"等候 30 分"}",
         "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
       ],
       [
@@ -59,7 +59,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"8 分","legs":["大眾運輸 8 分"]}",
-        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"提前 10 分到","pre":true}",
+        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"等候 10 分","pre":true}",
         "{"id":"lunch","kind":"plain","place":"午餐訂位","time":"12:00","end":"13:00","name":"午餐訂位","fixed":true,"hold":10,"lead":10,"meta":["停留 1 小時"],"actions":true,"missBy":25,"missed":true,"lateKey":"D2:ueno","tags":["美食","預約"],"canDelay":true}",
       ],
       [
@@ -102,7 +102,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
-        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
+        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"等候 30 分","travelPinned":true}",
         "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
       ],
       [
@@ -144,7 +144,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       ],
       [
         "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
-        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
+        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"等候 15 分"}",
         "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
       ],
       [
@@ -224,13 +224,13 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
 exports[`範例行程的畫面內容 > 景點池，以及行程拖到景點池時的樣子 1`] = `
 [
   "{"id":"淺草寺","kind":"plain","place":"淺草寺","name":"淺草寺","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
-  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","排隊 30 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","等候 30 分"],"actions":true,"tags":["景點","想去"]}",
   "{"id":"合羽橋道具街","kind":"plain","place":"合羽橋道具街","name":"合羽橋道具街","meta":["停留 40 分"],"actions":true,"tags":["購物"]}",
-  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","排隊 30 分"],"actions":true,"tags":["美食"]}",
+  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","等候 30 分"],"actions":true,"tags":["美食"]}",
   "{"id":"成田機場第 2 航廈","kind":"plain","place":"成田機場第 2 航廈","name":"成田機場第 2 航廈","actions":true}",
   "{"id":"上野公園","kind":"plain","place":"上野公園","name":"上野公園","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
   "{"id":"墨田水族館","kind":"plain","place":"墨田水族館","name":"墨田水族館","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
-  "{"id":"築地場外市場","kind":"plain","place":"築地場外市場","name":"築地場外市場","meta":["停留 1 小時 15 分","排隊 20 分"],"actions":true,"tags":["美食","必去"]}",
+  "{"id":"築地場外市場","kind":"plain","place":"築地場外市場","name":"築地場外市場","meta":["停留 1 小時 15 分","等候 20 分"],"actions":true,"tags":["美食","必去"]}",
   "{"id":"東京車站一番街寄物","kind":"plain","place":"東京車站一番街寄物","name":"東京車站一番街寄物","meta":["停留 15 分"],"actions":true,"tags":["其他"]}",
   "{"id":"自由散步採買","kind":"plain","place":"自由散步採買","name":"自由散步採買","meta":["停留 1 小時"],"actions":true}",
 ]
@@ -241,14 +241,14 @@ exports[`範例行程的畫面內容 > 景點池，以及行程拖到景點池�
   "{"id":"成田機場第 2 航廈","kind":"plain","place":"成田機場第 2 航廈","name":"成田機場第 2 航廈","actions":true}",
   "{"id":"入住 淺草站前飯店","kind":"plain","place":"入住 淺草站前飯店","name":"入住 淺草站前飯店","actions":true}",
   "{"id":"淺草寺","kind":"plain","place":"淺草寺","name":"淺草寺","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
-  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","排隊 30 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"東京晴空塔","kind":"plain","place":"東京晴空塔","name":"東京晴空塔","meta":["停留 2 小時","等候 30 分"],"actions":true,"tags":["景點","想去"]}",
   "{"id":"上野公園","kind":"plain","place":"上野公園","name":"上野公園","meta":["停留 1 小時"],"actions":true,"tags":["景點"]}",
   "{"id":"阿美橫町","kind":"plain","place":"阿美橫町","name":"阿美橫町","meta":["停留 1 小時 5 分"],"actions":true}",
-  "{"id":"午餐訂位","kind":"plain","place":"午餐訂位","name":"午餐訂位","meta":["停留 1 小時"],"actions":true,"tags":["美食"]}",
+  "{"id":"午餐訂位","kind":"plain","place":"午餐訂位","name":"午餐訂位","meta":["停留 1 小時","等候 10 分"],"actions":true,"tags":["美食"]}",
   "{"id":"入住 新宿東口飯店","kind":"plain","place":"入住 新宿東口飯店","name":"入住 新宿東口飯店","actions":true}",
-  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","排隊 30 分"],"actions":true,"tags":["美食"]}",
+  "{"id":"一蘭拉麵 新宿","kind":"plain","place":"一蘭拉麵 新宿","name":"一蘭拉麵 新宿","meta":["停留 40 分","等候 30 分"],"actions":true,"tags":["美食"]}",
   "{"id":"鎌倉大佛・長谷","kind":"plain","place":"鎌倉大佛・長谷","name":"鎌倉大佛・長谷","meta":["停留 1 小時 30 分"],"actions":true,"tags":["景點","必去"]}",
-  "{"id":"江之島展望燈塔","kind":"plain","place":"江之島展望燈塔","name":"江之島展望燈塔","meta":["停留 1 小時 30 分","排隊 15 分"],"actions":true,"tags":["景點","想去"]}",
+  "{"id":"江之島展望燈塔","kind":"plain","place":"江之島展望燈塔","name":"江之島展望燈塔","meta":["停留 1 小時 30 分","等候 15 分"],"actions":true,"tags":["景點","想去"]}",
   "{"id":"橫濱紅磚倉庫","kind":"plain","place":"橫濱紅磚倉庫","name":"橫濱紅磚倉庫","meta":["停留 1 小時 23 分"],"actions":true,"tags":["購物","想去"]}",
   "{"id":"原宿快閃市集（待確認位置）","kind":"plain","place":"原宿快閃市集（待確認位置）","name":"原宿快閃市集（待確認位置）","meta":["停留 27 分"],"actions":true,"tags":["購物"]}",
   "{"id":"SHIBUYA SKY 展望台","kind":"plain","place":"SHIBUYA SKY 展望台","name":"SHIBUYA SKY 展望台","meta":["停留 1 小時"],"actions":true,"tags":["景點","必去"]}",
@@ -276,7 +276,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"15 分","legs":["步行・7 分","東武晴空塔線・淺草 → とうきょうスカイツリー・3 分・1 站","步行・5 分"]}",
-        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"排隊等候"}",
+        "{"id":"skytree","kind":"wait","place":"東京晴空塔","time":"16:08","name":"等候 30 分"}",
         "{"id":"skytree","kind":"plain","place":"東京晴空塔","time":"16:38","end":"18:38","name":"東京晴空塔","lead":30,"meta":["停留 2 小時"],"actions":true,"delayable":true,"tags":["景點","想去","預約"]}",
       ],
       [
@@ -316,7 +316,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"8 分","legs":["大眾運輸 8 分"]}",
-        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"提前 10 分到","pre":true}",
+        "{"id":"lunch","kind":"wait","place":"午餐訂位","time":"11:50","name":"等候 10 分","pre":true}",
         "{"id":"lunch","kind":"plain","place":"午餐訂位","time":"12:00","end":"13:00","name":"午餐訂位","fixed":true,"hold":10,"lead":10,"meta":["停留 1 小時"],"actions":true,"missBy":25,"missed":true,"lateKey":"D2:ueno","tags":["美食","預約"],"canDelay":true}",
       ],
       [
@@ -359,7 +359,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"5 分","legs":["步行 5 分"],"pinned":true}",
-        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"排隊等候","travelPinned":true}",
+        "{"id":"ichiran","kind":"wait","place":"一蘭拉麵 新宿","time":"15:20","name":"等候 30 分","travelPinned":true}",
         "{"id":"ichiran","kind":"plain","place":"一蘭拉麵 新宿","time":"15:50","end":"16:30","name":"一蘭拉麵 新宿","lead":30,"meta":["停留 40 分"],"actions":true,"delayable":true,"tags":["美食"]}",
       ],
       [
@@ -401,7 +401,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       ],
       [
         "{"text":"25 分","legs":["公車 京急巴士・長谷觀音 → 江之島入口・15 分","步行・10 分"]}",
-        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"排隊等候"}",
+        "{"id":"enoshima","kind":"wait","place":"江之島展望燈塔","time":"11:37","name":"等候 15 分"}",
         "{"id":"enoshima","kind":"plain","place":"江之島展望燈塔","time":"11:52","end":"13:22","name":"江之島展望燈塔","lead":15,"meta":["停留 1 小時 30 分"],"actions":true,"delayable":true,"tags":["景點","想去"]}",
       ],
       [
@@ -529,7 +529,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{"from":"上野公園","to":"阿美橫町","mode":"步行","duration":"12 分","autoText":"步行 12 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7156%2C139.7745&destination=35.7107%2C139.7746&travelmode=walking"}",
     },
     {
-      "item": "{"mode":"edit","dayIndex":1,"name":"午餐訂位","autoStart":"11:55","start":"12:00","booked":true,"hold":"10","duration":"60","lead":"10","category":"美食","info":[{"k":"集合地點","v":"店門口"},{"k":"預約方式","v":"TableCheck"}]}",
+      "item": "{"mode":"edit","dayIndex":1,"name":"午餐訂位","autoStart":"11:55","start":"12:00","booked":true,"hold":"10","duration":"60","queue":"10","category":"美食","info":[{"k":"集合地點","v":"店門口"},{"k":"預約方式","v":"TableCheck"}]}",
       "travel": "{"from":"阿美橫町","to":"午餐訂位","mode":"大眾運輸","minutes":"8","autoText":"大眾運輸 8 分","originPoint":{"name":"阿美橫町","lat":35.7107,"lng":139.7746},"destPoint":{"name":"午餐訂位","lat":35.7125,"lng":139.776}}",
       "travelDetail": "{"from":"阿美橫町","to":"午餐訂位","mode":"大眾運輸","duration":"8 分","autoText":"大眾運輸 8 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7107%2C139.7746&destination=35.7125%2C139.776&travelmode=transit"}",
     },

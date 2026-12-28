@@ -7,7 +7,7 @@
 - 元件：介面專用元件從 `src/design/ui/index.ts` 引入，共用元件來自 `packages/shared/`。共用元件在 `/components/shared/`，旅攜歸元件在 `/components/trip/`（入口網站的 `src/pages/components/[scope].astro`、[共用範例](../../../src/components/composite/Catalog.svelte)、[旅攜歸範例](../src/components/composite/Catalog.svelte)）。
 - 資料格式在 `src/lib/schema.ts`（zod，`schemaVersion: 2`）。同一份定義用在 YAML 匯入匯出（`src/lib/yaml.ts`）、Yjs 文件（`src/lib/ydoc.ts`）和 `trip.schema.json`（建置時由 `src/pages/trip.schema.json.ts` 產生）。改格式時，記得一起改給 AI 的說明（`src/lib/ai.ts`）和範例行程（`src/lib/sample.ts`）。
 - 行程、子行程和交通的時間從開始的那一天往上加：隔天 01:30 存成 `"25:30"`，最多到 `"29:59"`。住宿、`startTime` 和 `dayStart` 只用 `"00:00"` 到 `"23:59"`。畫面用 30 小時制或 24 小時制顯示，由 `src/design/clock.svelte.ts` 轉換，設定存在這台裝置的 localStorage（`trip-clock`）。
-- 畫面資料由 `src/design/docAdapter.ts` 從儲存的資料轉換，型別在 [types.ts](../src/design/types.ts)。時間長度（停留、排隊、提前到、交通）都存成分鐘數，顯示時才用 `durText`、`travelText` 轉成文字，不從文字反推數字。範例行程的畫面內容記錄在 `tests/view-format.test.ts` 的 snapshot；畫面內容真的要改時，用 `npm test -w @toolbox/trip -- -u` 更新。
+- 畫面資料由 `src/design/docAdapter.ts` 從儲存的資料轉換，型別在 [types.ts](../src/design/types.ts)。時間長度（停留、等候、提前到機場、交通）都存成分鐘數，顯示時才用 `durText`、`travelText` 轉成文字，不從文字反推數字。範例行程的畫面內容記錄在 `tests/view-format.test.ts` 的 snapshot；畫面內容真的要改時，用 `npm test -w @toolbox/trip -- -u` 更新。
 - 行程狀態在 [src/design/state/](../src/design/state/)，畫面元件統一從 `src/design/order.svelte.ts` 引入。引用方向只能由上往下，上面的檔案不引用下面的檔案：
     - `base.svelte.ts`：目前打開的行程，以及讀寫 Yjs 文件的小工具。
     - `travelSync.svelte.ts`：查詢交通時間、快取和寫回結果。也記住每一段路上次用的交通方式（先看同一天，再看其他天），地點移走再移回來時沿用；只在旅程打開的期間有效，不存進行程。查詢失敗的結果只寫進行程，不留在快取。

@@ -22,6 +22,7 @@ import { clearOf, type ItemEditorResult } from "./itemPatch";
 import { buildTravelLegs, calcStepsTotalMinutes, rollStepTimes, type TravelEditorResult } from "./travelPatch";
 import { lastTravelMode, modeTravelKey, travelKey, type TravelModes } from "./travel";
 import { categoryOf, priorityOf } from "../lib/tagOf";
+import { beforeMinutes, waitOf, waitPatch } from "../lib/wait";
 
 type Category = NonNullable<SchemaPlace["category"]>;
 type Priority = NonNullable<SchemaPlace["priority"]>;
@@ -1103,8 +1104,8 @@ export function docToDesignView(
                   ? "住宿"
                   : [effCat ? CAT_TO_ZH[effCat] : "", effPri ? PRI_TO_ZH[effPri] : ""].filter(Boolean).join("・");
 
-            const queueMin = rawItem.queue ?? originItem?.queue ?? place?.queue ?? 0;
-            const leadMin = rawItem.leadTime !== undefined ? rawItem.leadTime : (originItem?.leadTime ?? place?.leadTime ?? 0);
+            const waitMin = isFlight || isStayItem ? 0 : waitOf([rawItem, originItem], place);
+            const leadMin = rawItem.flight === "depart" ? beforeMinutes(rawItem, originItem, place) : 0;
             const durVal = rawItem.duration !== undefined ? rawItem.duration : (originItem?.duration ?? place?.duration ?? (isStayItem ? 15 : isFlight ? 0 : 60));
 
             // 計算這一段交通：沒有前一地點或同一地點時為空；手動 pinned 維持原樣並在換站時標示提示；自動交通依序讀儲值、快取或非同步查詢
@@ -1208,7 +1209,7 @@ export function docToDesignView(
                 } else if (prevEnd) {
                     // 出發的班機延誤時，到機場的時間跟著延後
                     const delay = isFlight ? (rawItem.delay ?? 0) : 0;
-                    const by = toMin(prevEnd) + trMin + leadMin + queueMin - toMin(time) - delay;
+                    const by = toMin(prevEnd) + trMin + waitMin + leadMin - toMin(time) - delay;
                     if (by > 0) warn = "+" + by;
                 }
                 dirtyTime = false;
@@ -1217,7 +1218,7 @@ export function docToDesignView(
                 timeLoading = true;
                 warn = undefined;
             } else {
-                const startT = prevEnd ? addMin(prevEnd, trMin + leadMin + queueMin) : rawItem.start || doc.trip.dayStart || "09:00";
+                const startT = prevEnd ? addMin(prevEnd, trMin + waitMin + leadMin) : rawItem.start || doc.trip.dayStart || "09:00";
                 time = startT;
                 if (endPinned && end) {
                     const stay = toMin(end) - toMin(startT);
@@ -1245,7 +1246,7 @@ export function docToDesignView(
                 end,
                 name,
                 place: placeStr,
-                ...(regular && queueMin > 0 ? { queueMin } : {}),
+                ...(regular && waitMin > 0 ? { queueMin: waitMin } : {}),
                 ...(regular && effDur > 0 ? { stayMin: effDur } : {}),
                 fixed,
                 ...(pinned ? { pinned: true } : {}),
@@ -1408,8 +1409,8 @@ export function docToDesignView(
         const cat = effCat ? CAT_TO_ZH[effCat] : "";
         const pri = effPri ? PRI_TO_ZH[effPri] : "";
         const dur = entry.duration ?? p?.duration;
-        const queue = entry.queue ?? p?.queue;
-        return poolRow(entry.id, [name, cat, pri, dur ?? 0, queue ?? 0]);
+        const queue = waitOf([entry], p);
+        return poolRow(entry.id, [name, cat, pri, dur ?? 0, queue]);
     });
 
     return {
@@ -1568,9 +1569,7 @@ export function itemResultToDocPatch(
     const category = ZH_TO_CAT[res.category.trim()] ?? null;
     const priority = ZH_TO_PRI[res.priority.trim()] ?? null;
     // 編輯時清空就存成 0，否則會變回地點的預設值；新增時沒有填就用預設值
-    const blank = existing ? 0 : null;
-    const leadTime = res.lead && res.lead > 0 ? Math.round(res.lead) : blank;
-    const queue = res.queue && res.queue > 0 ? Math.round(res.queue) : blank;
+    const waitFields = res.queue !== undefined ? waitPatch(res.queue) : existing ? waitPatch(0) : { queue: null, leadTime: null };
 
     const patch: Record<string, unknown> = {
         start: hasStart ? res.start : null,
@@ -1581,8 +1580,7 @@ export function itemResultToDocPatch(
         // 延誤在另外的彈窗輸入（setDelay），編輯時保留；改成固定時間後用不到，就清掉
         ...(!existing?.flight && !hasStart && !hasEnd ? {} : { delay: null }),
         duration,
-        queue,
-        leadTime,
+        ...waitFields,
         category,
         priority,
         ...(category ? { noCategory: null } : {}),
@@ -1656,8 +1654,8 @@ export function itemToPoolEntryData(it: SchemaItem, placeById: Map<string, Schem
         ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
         ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
         ...(it.duration !== undefined ? { duration: it.duration } : {}),
-        ...(it.queue !== undefined ? { queue: it.queue } : {}),
-        ...(it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
+        ...(!it.flight && it.queue !== undefined ? { queue: it.queue } : {}),
+        ...(!it.flight && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
         ...(it.info ? { info: it.info } : {}),
         ...(tips ? { tips } : {}),
         ...(it.notes ? { notes: it.notes } : {}),
@@ -1709,8 +1707,7 @@ export function poolResultToSchema(res: ItemEditorResult, resolvedPlaceId?: stri
     if (category) out.category = category;
     if (priority) out.priority = priority;
     if (res.duration !== undefined && res.duration > 0) out.duration = Math.round(res.duration);
-    if (res.queue !== undefined && res.queue > 0) out.queue = Math.round(res.queue);
-    if (res.lead !== undefined && res.lead > 0) out.leadTime = Math.round(res.lead);
+    if (res.queue !== undefined) Object.assign(out, waitPatch(res.queue));
     if (parts.info?.length) out.info = parts.info;
     if (parts.tips?.length) out.tips = parts.tips;
     return out;

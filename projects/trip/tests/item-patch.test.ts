@@ -109,7 +109,7 @@ describe("itemPatch", () => {
         expect(pFixed.hold).toBe(15);
         expect(pFixed.queueMin).toBe(20);
         expect(pFixed.stayMin).toBe(45);
-        expect(pFixed.leadMin).toBe(10);
+        expect(pFixed.leadMin).toBeUndefined();
         expect(pFixed.clear).toBeUndefined();
         expect(pFixed.detail).toEqual({
             cat: "景點・必去",
@@ -351,7 +351,7 @@ describe("itemPatch", () => {
         expect(edited.name).toBe("新宿御苑");
         expect(edited.duration).toBe("90");
         expect(edited.queue).toBe("15");
-        expect(edited.lead).toBe("10");
+        expect(edited.lead).toBe("");
         expect(edited.category).toBe("景點");
         expect(edited.priority).toBe("必去");
         expect(edited.info).toEqual([{ k: "地址", v: "東京都新宿區內藤町 11" }]);

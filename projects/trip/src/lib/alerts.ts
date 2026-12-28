@@ -60,10 +60,15 @@ export function computeAlerts(doc: TripDoc, timeline: TimedDay[], settings: Aler
                 });
             }
 
-            // 該出發了（下一站需要移動，或是固定時間、要提前抵達）
-            if (next && (next.travel > 0 || next.leadTime > 0) && next.departAt > s.beginAt) {
+            // 該出發了（下一站需要移動，或要提前抵達、等候）
+            if (next && (next.travel > 0 || next.leadTime > 0 || next.queue > 0) && next.departAt > s.beginAt) {
+                const waitNote = next.leadTime
+                    ? `，要提前 ${formatDuration(next.leadTime)} 抵達`
+                    : next.queue
+                      ? `，等候 ${formatDuration(next.queue)}`
+                      : "";
                 const fixedText = next.fixed
-                    ? `（${hhmm(next.beginAt, tz)} ${next.item.end ? "出發" : "開始"}${next.leadTime ? `，要提前 ${formatDuration(next.leadTime)} 抵達` : ""}）`
+                    ? `（${hhmm(next.beginAt, tz)} ${next.item.end ? "出發" : "開始"}${waitNote}）`
                     : "";
                 out.push({
                     id: id("leave") + ":" + next.item.id, kind: "leave", date: s.date, itemId: next.item.id,

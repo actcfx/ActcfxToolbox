@@ -1,4 +1,4 @@
-// 拖起和放下時，小字那行的變化和時間同時：拖起東京晴空塔時「預約」收起、「排隊 30 分」展開；放回行程表時反過來。
+// 拖起和放下時，小字那行的變化和時間同時：拖起東京晴空塔時「預約」收起、「等候 30 分」展開；放回行程表時反過來。
 // 拖起後的小字要和真的放進景點池的卡片一樣，放下時才不會跳
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
@@ -38,7 +38,7 @@ const openTrip = require('./lib/open.cjs');
     const end = await parts('ghost');
     console.log('  lift mid:', JSON.stringify(mid), '\n  lift end:', JSON.stringify(end));
     report('lift: 預約 is shrinking mid-way', w(mid, '預約') !== null && w(mid, '預約') > 0 && w(mid, '預約') < 40, String(w(mid, '預約')));
-    report('lift: 排隊 30 分 is expanding mid-way and shown at the end', w(mid, '排隊 30 分') > 0 && w(end, '排隊 30 分') > w(mid, '排隊 30 分'), `${w(mid, '排隊 30 分')} -> ${w(end, '排隊 30 分')}`);
+    report('lift: 等候 30 分 is expanding mid-way and shown at the end', w(mid, '等候 30 分') > 0 && w(end, '等候 30 分') > w(mid, '等候 30 分'), `${w(mid, '等候 30 分')} -> ${w(end, '等候 30 分')}`);
     report('lift end: no 預約', w(end, '預約') === null, JSON.stringify(end));
     // 放回原位（沒移動）：行程卡的小字，預約展開、排隊收起
     await p.mouse.move(s.x + 200, s.y + s.height - 14, { steps: 2 });
@@ -49,7 +49,7 @@ const openTrip = require('./lib/open.cjs');
     await p.waitForTimeout(600);
     const dend = await parts('.col [data-drag-id="skytree"]');
     console.log('  drop 500ms:', JSON.stringify(dmid), '\n  drop end:', JSON.stringify(dend));
-    report('drop end: trip card has 預約 again and no extra 排隊 30 分', w(dend, '預約') > 20 && w(dend, '排隊 30 分') === null, JSON.stringify(dend));
+    report('drop end: trip card has 預約 again and no extra 等候 30 分', w(dend, '預約') > 20 && w(dend, '等候 30 分') === null, JSON.stringify(dend));
     // 放進景點池：小字的內容和拖起時一樣
     const names = (arr) => (arr || []).map((v) => v.split(':')[0]).join('|');
     const pool = await p.locator('.placelist [data-drag-id="上野公園"]').boundingBox();

@@ -4,6 +4,7 @@ import { readDoc } from "../../lib/ops";
 import { writeFold } from "../../lib/clear";
 import type { Place as SchemaPlace } from "../../lib/schema";
 import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
+import { beforeMinutes, waitOf, waitPatch } from "../../lib/wait";
 import type { TripStore } from "../../lib/store.svelte";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import { addMin } from "../timeline";
@@ -93,8 +94,13 @@ export function duplicateItem(di: number, id: string): string | undefined {
     if (src.priority) copyData.priority = src.priority;
     else if (src.noPriority) copyData.noPriority = true;
     if (src.duration !== undefined) copyData.duration = src.duration;
-    if (src.queue !== undefined) copyData.queue = src.queue;
-    if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
+    if (src.flight) {
+        if (src.leadTime !== undefined) copyData.leadTime = src.leadTime;
+    } else if (!src.kind && (src.queue !== undefined || src.leadTime !== undefined)) {
+        const srcOrigin = src.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === src.origin) : undefined;
+        const srcPlace = src.place ? doc.places.find((p) => p.id === src.place) : undefined;
+        Object.assign(copyData, waitPatch(waitOf([src, srcOrigin], srcPlace)));
+    }
     if (src.flight && src.clear) copyData.clear = src.clear;
     if (src.hold !== undefined) copyData.hold = src.hold;
     // 班機的時間是固定的，要一起複製；一般行程的複製依前一項推算時間
@@ -203,23 +209,27 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
     const effStart = res.dayIndex !== di ? autoStartOf(res.dayIndex) : autoStartOf(di, id);
     const patch = itemResultToDocPatch({ ...rawItem, ...partRowsOf(doc, rawItem) }, resolvedPlaceName, res, effStart);
     const isDep = rawItem.flight === "depart" || res.flight === "depart";
-    // 班機沒有排隊時間，機場的預設值不影響班機的時間
+    // 班機沒有等候時間，機場的 leadTime 只給起飛班機使用
     const isFlight = !!(rawItem.flight || res.flight);
-    // 沒有填排隊和提前到時，畫面顯示複製來源或地點的預設值，所以和那個數字比較
+    // 沒有填等候或提前到機場時，畫面顯示複製來源或地點的預設值，所以和那個數字比較
     const origin = rawItem.origin ? doc.days.flatMap((d) => d.items).find((x) => x.id === rawItem.origin) : undefined;
     const shownCat = categoryOf(rawItem, origin, place);
     const shownPri = priorityOf(rawItem, origin, place);
-    const shownQueue = rawItem.queue ?? origin?.queue ?? place?.queue ?? 0;
-    const shownLead = rawItem.leadTime ?? origin?.leadTime ?? place?.leadTime ?? 0;
-    // 入住和退房沒有排隊時間
-    if (rawItem.kind) delete patch.queue;
+    const shownWait = isFlight || rawItem.kind ? 0 : waitOf([rawItem, origin], place);
+    const shownLead = isFlight ? beforeMinutes(rawItem, origin, place) : 0;
+    const nextWait = isFlight || rawItem.kind ? 0 : (res.queue ?? 0);
+    // 入住和退房沒有等候或提前抵達時間
+    if (rawItem.kind) {
+        delete patch.queue;
+        delete patch.leadTime;
+    }
     const locationChanged = !!res.place || res.name.trim() !== resolvedPlaceName || newAddr !== oldAddr || res.dayIndex !== di;
     const timeChanged =
         (patch.start ?? undefined) !== rawItem.start ||
         (patch.end ?? undefined) !== rawItem.end ||
         (patch.duration ?? undefined) !== rawItem.duration ||
-        (!isFlight && "queue" in patch && (patch.queue ?? 0) !== shownQueue) ||
-        (patch.leadTime ?? 0) !== shownLead ||
+        (!isFlight && !rawItem.kind && nextWait !== shownWait) ||
+        (isFlight && (patch.leadTime ?? 0) !== shownLead) ||
         ("delay" in patch && (patch.delay ?? undefined) !== rawItem.delay) ||
         JSON.stringify(patch.clear ?? undefined) !== JSON.stringify(rawItem.clear ?? undefined);
     const pairsToClear: [string, string][] = [];
@@ -232,9 +242,6 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
             patch.title = res.name.trim() === res.place.name ? null : res.name.trim();
             if (rawItem.place !== pid) {
                 if (!rawItem.travel?.pinned) patch.travel = null;
-                // 換了地點，而且原本就沒有數字（不是使用者清空的）時不存 0，才會用新地點的預設值
-                if (!isFlight && !rawItem.kind && !patch.queue && !shownQueue) patch.queue = null;
-                if (!isFlight && !patch.leadTime && !shownLead) patch.leadTime = null;
             }
         } else if (rawItem.place && newAddr && newAddr !== oldAddr) {
             if (!place?.address?.trim() || place.address.trim() === oldAddr) {
@@ -265,6 +272,15 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
             });
             patch.noCategory = catFlag.noFlag;
             patch.noPriority = priFlag.noFlag;
+            if (samePlace && nextWait === shownWait) {
+                // D7：未更動等候時間時不重寫舊欄位
+                delete patch.queue;
+                delete patch.leadTime;
+            } else if (!samePlace && res.queue === undefined && shownWait === 0) {
+                // 換到新地點且原本沒有等候時間（不是使用者清空的），不存 0，才會沿用新地點的預設 queue
+                patch.queue = null;
+                patch.leadTime = null;
+            }
         }
         const daysArr = list(rootMap(store.doc), "days");
         const srcDayMap = daysArr.get(di);
@@ -272,6 +288,25 @@ export function updateItem(di: number, id: string, res: ItemEditorResult): strin
         if (!srcDayMap || !srcArr) return;
         const idx = indexIn(srcArr, id);
         if (idx < 0) return;
+        if (!isFlight && !rawItem.kind && ("queue" in patch || "leadTime" in patch)) {
+            // 修改來源的等候時間前，先把只填了其中一個欄位的舊複製項目固定成合併後的數字
+            const curDoc = readDoc(store.doc);
+            const curPlaces = new Map(curDoc.places.map((p) => [p.id, p]));
+            curDoc.days.forEach((d, cdi) => {
+                const cDayMap = daysArr.get(cdi);
+                const cArr = cDayMap ? list(cDayMap, "items") : undefined;
+                if (!cArr) return;
+                for (const c of d.items) {
+                    if (c.origin === id && !c.flight && !c.kind && (c.queue === undefined) !== (c.leadTime === undefined)) {
+                        const cIdx = indexIn(cArr, c.id);
+                        if (cIdx >= 0) {
+                            const cPlace = c.place ? curPlaces.get(c.place) : undefined;
+                            patchYMap(cArr.get(cIdx), waitPatch(waitOf([c, rawItem], cPlace)));
+                        }
+                    }
+                }
+            });
+        }
         const m = srcArr.get(idx);
         writeFold(store.doc, m);
         patchYMap(m, patch);

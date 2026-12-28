@@ -186,28 +186,26 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
             return;
         }
         const place = it.place || placeOf(it.name);
-        const q = it.queueMin ?? 0;
-        const lead = it.leadMin ?? 0;
-        // 彈性時間：預約行程的前一個行程結束（包括它結束後的附屬行程）到該出發去預約（要提前到、排隊的話再往前）之間空出來的時間，屬於前一個行程
+        const wait = (it.queueMin ?? 0) + (it.leadMin ?? 0);
+        // 彈性時間：預約行程的前一個行程結束（包括它結束後的附屬行程）到該出發去預約（要等候的話再往前）之間空出來的時間，屬於前一個行程
         const prev = idx > 0 ? day.items[idx - 1] : null;
         // 時間固定：預約，或手動調整過（pinned）
         const fx = it.fixed || !!it.pinned;
         const trv = { travel: it.travel, legs: it.legs, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading };
         if (fx && prev && prev.end && !prev.timeLoading && !it.travelLoading) {
-            const leave = toMin(it.time) - lead - q - (it.travel?.minutes ?? 0);
+            const leave = toMin(it.time) - wait - (it.travel?.minutes ?? 0);
             const gap = leave - toMin(endOf(prev));
             if (gap > 0) rows.push({ id: prev.id, kind: "wait", place: prev.place || placeOf(prev.name), time: addMin("00:00", leave), end: "", name: "彈性時間 " + durText(gap), fixed: false, icon: ic.clock, gap, meta: [], onPick: pick(prev.id), op: 1 });
         }
-        // 前面的附屬行程（顯示開始時間）：先提前到，再排隊；交通接在第一列
+        // 前面的附屬行程（顯示開始時間）：等候；交通接在第一列
         const before: Row[] = [];
-        if (lead) before.push({ ...waitRow(it.id, place, it.time ? addMin(it.time, -lead - q) : "", "提前 " + durText(lead) + "到"), timeLoading: !!it.timeLoading });
-        if (q) before.push({ ...waitRow(it.id, place, it.time ? addMin(it.time, -q) : "", "排隊等候"), timeLoading: !!it.timeLoading });
+        if (wait) before.push({ ...waitRow(it.id, place, it.time ? addMin(it.time, -wait) : "", "等候 " + durText(wait)), timeLoading: !!it.timeLoading });
         if (before.length) Object.assign(before[0], trv);
         if (fx) before.forEach((r) => (r.pre = true));
         rows.push(...before);
         rows.push({
             id: it.id, kind: "plain", place, ...(before.length ? {} : trv),
-            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, hold: it.hold, lead: lead + q, meta: [stayMeta(it.stayMin)].filter(Boolean), tags: tagsOf(it), warn: it.warn, actions: true, delayable: !fx && !it.endPinned, onPick: pick(it.id), op: 1,
+            time: it.time, end: it.end, timeLoading: !!it.timeLoading, name: it.name, fixed: fx, hold: it.hold, lead: wait, meta: [stayMeta(it.stayMin)].filter(Boolean), tags: tagsOf(it), warn: it.warn, actions: true, delayable: !fx && !it.endPinned, onPick: pick(it.id), op: 1,
         });
         // 後面的附屬行程（顯示結束時間）
         if (it.clear) rows.push({ ...waitRow(it.id, place, endOf(it), clearText(it.clear)), timeLoading: !!it.timeLoading });
@@ -652,7 +650,7 @@ export function poolRow(id: string, [name, cat, pri, stay, queue]: [string, stri
         end: "",
         name,
         fixed: false,
-        meta: [stayMeta(stay), queue ? "排隊 " + durText(queue) : ""].filter(Boolean),
+        meta: [stayMeta(stay), queue ? "等候 " + durText(queue) : ""].filter(Boolean),
         tags: [...(catTag[cat] ? [{ label: cat, bg: catTag[cat] }] : []), ...(priorityTag[pri] ? [{ label: pri, bg: priorityTag[pri] }] : [])],
         actions: true,
         onPick: () => {},

@@ -61,7 +61,7 @@ const openTrip = require('./lib/open.cjs');
     const d2 = await rowInfo();
     await p.screenshot({ path: `${out}/cut-d2.png` });
     console.log('  D2 after:', d2.map((r) => r.time + ' ' + r.name + (r.warns.length ? ' [' + r.warns.join(' ') + ']' : '')).join(' | '));
-    const names = ['淺草寺', '上野公園', '阿美橫町', '提前 10 分到', '午餐訂位'];
+    const names = ['淺草寺', '上野公園', '阿美橫町', '等候 10 分', '午餐訂位'];
     const kept = names.map((n) => d2.find((r) => r.name === n));
     const sens = kept[0];
     const lunch = kept[4];

@@ -23,7 +23,7 @@ describe("scheduleDay", () => {
 
     it("applies lead time: a 10:00 flight with 150 min lead and 60 min travel means leaving at 06:30", () => {
         const doc = sampleTrip();
-        doc.days[3].items = [{ id: "f", place: "p_nrt", start: "10:00", duration: 0, travel: { mode: "transit", minutes: 60 } }];
+        doc.days[3].items = [{ id: "f", place: "p_nrt", flight: "depart", start: "10:00", duration: 0, travel: { mode: "transit", minutes: 60 } }];
         const s = scheduleDay(doc, day(doc, "2027-03-04"));
         expect(formatTime(s.slots[0].depart)).toBe("06:30");
         expect(formatTime(s.slots[0].arrive)).toBe("07:30");
