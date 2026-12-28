@@ -93,10 +93,30 @@ const { chromium } = require('playwright');
     await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2 - 20);
     report('touch chip: 44 px high target', (await chip.getAttribute('aria-pressed')) !== was, c.height);
 
+    const shortChevs = [];
+    for (const label of ['資訊項目示範', '注意事項示範']) {
+        const chev = p.locator(`.sel.short button[aria-label="${label}"] .chev svg`);
+        await chev.scrollIntoViewIfNeeded();
+        const box = await chev.boundingBox();
+        shortChevs.push([label, (await chev.isVisible()) && !!box && box.width > 0 && box.height > 0]);
+    }
+    report('short select: both triggers show a chevron icon', shortChevs.every(([, ok]) => ok), shortChevs);
+
     await p.locator('[aria-label^="資訊項目示範"]').first().click();
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(450);
+    const optIcons = await p.locator('[role="listbox"][aria-label="資訊項目示範"] [role="option"]').evaluateAll((opts) =>
+        opts.map((opt) => {
+            const svg = opt.querySelector('.optico svg');
+            const lbl = opt.querySelector('.optlbl');
+            if (!svg || !lbl) return { text: opt.textContent?.trim(), ok: false };
+            const s = svg.getBoundingClientRect();
+            const l = lbl.getBoundingClientRect();
+            return { text: lbl.textContent?.trim(), ok: s.width > 0 && s.height > 0 && s.right <= l.left };
+        }),
+    );
+    report('short select: options show icon to the left of label', optIcons.length > 0 && optIcons.every((o) => o.ok), optIcons);
     await p.locator('[role=option]:visible', { hasText: '地址' }).click();
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(450);
     report('short select: shows the new icon', (await p.locator('.sel.short [aria-label="地址"]').count()) > 0);
 
     // 底部面板：內容有錯時點背景，回到打開的位置；改好之後才關閉
