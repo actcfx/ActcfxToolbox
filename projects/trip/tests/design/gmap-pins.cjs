@@ -160,6 +160,75 @@ const offline = require('./lib/offline.cjs');
         await page.emulateMedia({ colorScheme: 'dark' });
         report('phone D1: the number on a dimmed pin is readable in both themes', Object.entries(contrast).every(([name, c]) => c.ratio >= 4.5 && c.lightInk === name.endsWith('dark')), JSON.stringify(contrast));
 
+        // 4b. 手機 D1 放大到 16：點畫面內未選取的圖釘不改縮放也不改中心
+        await page.evaluate(() => {
+            const map = window.fakeMap.maps[0];
+            map.setCenter({ lat: 35.713, lng: 139.7965 });
+            map.setZoom(16);
+        });
+        await page.waitForTimeout(300);
+        const zoomedBox = await page.locator('.mapfill .gmap').boundingBox();
+        const zoomedPins = await piles(page, '.mapfill');
+        const visibleUnselected = zoomedPins.filter((p) => !p.current && p.x > 20 && p.x < zoomedBox.width - 20 && p.y > 70 && p.y < zoomedBox.height - 180);
+        const targetPin = visibleUnselected.find((p) => p.label?.includes('淺草寺') || p.label?.includes('東京晴空塔')) ?? visibleUnselected[0];
+        const beforeZoomTap = await view();
+        if (targetPin) {
+            await page.locator(`.mapfill .gmap button.pinbtn[aria-label=${JSON.stringify(targetPin.label)}]`).tap();
+            await page.waitForTimeout(300);
+        }
+        const afterZoomTap = await view();
+        const zoomTapFocus = await page.locator('.mapfocuscard .mfhead strong').innerText();
+        report(
+            'phone D1: tapping a visible unselected pin while zoomed keeps zoom and center',
+            !!targetPin && (await zoom(page)) === 16 && afterZoomTap === beforeZoomTap && zoomTapFocus.includes(targetPin.label.split('，和')[0]),
+            JSON.stringify({ target: targetPin?.label, beforeZoomTap, afterZoomTap, zoomTapFocus }),
+        );
+
+        // 4c. 維持放大狀態，從地點清單選畫面外的成田機場：縮放維持 16 且平移到畫面內
+        const nrtPos = { lat: 35.772, lng: 140.3929 };
+        const nrtOutBefore = await page.evaluate((pos) => {
+            const b = window.fakeMap.maps[0].getBounds();
+            return !!b && !b.contains(pos);
+        }, nrtPos);
+        await page.locator('.maptools button', { hasText: '地點清單' }).click();
+        await page.waitForTimeout(200);
+        await page.locator('.stoplist .lr button.hit', { hasText: '成田機場第 2 航廈' }).click();
+        await page.waitForTimeout(300);
+        const nrtState = await page.evaluate((pos) => {
+            const map = window.fakeMap.maps[0];
+            const b = map.getBounds();
+            return { zoom: map.getZoom(), inside: !!b && b.contains(pos) };
+        }, nrtPos);
+        const nrtFocus = await page.locator('.mapfocuscard .mfhead strong').innerText();
+        report(
+            'phone D1: picking an offscreen stop from list keeps zoom 16 and pans it into view',
+            nrtOutBefore && nrtState.zoom === 16 && nrtState.inside && nrtFocus.includes('成田機場'),
+            JSON.stringify({ nrtOutBefore, nrtState, nrtFocus }),
+        );
+
+        // 4d. 從放大狀態切到 D2：重新調整範圍，D2 所有圖釘都在畫面內
+        await page.locator('.mapdaychips button', { hasText: 'D2' }).click();
+        await page.waitForTimeout(500);
+        const d2Coords = [
+            { lat: 35.7113, lng: 139.7963 },
+            { lat: 35.7156, lng: 139.7745 },
+            { lat: 35.7107, lng: 139.7746 },
+            { lat: 35.7125, lng: 139.776 },
+        ];
+        const d2Bounds = await page.evaluate((pts) => {
+            const map = window.fakeMap.maps[0];
+            const b = map.getBounds();
+            return { zoom: map.getZoom(), allInBounds: !!b && pts.every((p) => b.contains(p)) };
+        }, d2Coords);
+        const d2Host = await page.locator('.mapfill .gmap').boundingBox();
+        const d2Pins = await piles(page, '.mapfill');
+        const d2AllVisible = d2Pins.length > 0 && d2Pins.every((p) => p.x >= 0 && p.x <= d2Host.width && p.y >= 0 && p.y <= d2Host.height);
+        report(
+            'phone: switching from zoomed D1 to D2 refits bounds so all D2 pins fit',
+            d2Bounds.zoom !== 16 && d2Bounds.allInBounds && d2AllVisible,
+            JSON.stringify({ d2Bounds, pins: d2Pins.length, d2AllVisible }),
+        );
+
         // 5. 換分頁、開小地圖：只有一個地圖，離開後沒有留下圖層
         await page.locator('nav.tabbar button[aria-label="行程"]').dispatchEvent('click');
         await page.waitForTimeout(900);
@@ -207,6 +276,34 @@ const offline = require('./lib/offline.cjs');
         await d.waitForTimeout(700);
         const detail = await d.locator('.pane .detail').first().innerText();
         report('desktop: Enter opens the focused place', detail.includes(label.split('，和')[0]), label);
+
+        // 6b. 電腦版小地圖（compact）切到同天遠距離行程（sensoji -> nrt）
+        if (!detail.includes('淺草寺')) {
+            await d.locator('.col [data-drag-id="sensoji"]').click();
+            await d.waitForTimeout(700);
+        }
+        const dNrtPos = { lat: 35.772, lng: 140.3929 };
+        const miniBefore = await d.evaluate((pos) => {
+            const map = window.fakeMap.maps[0];
+            const b = map.getBounds();
+            return { zoom: map.getZoom(), nrtOutside: !!b && !b.contains(pos) };
+        }, dNrtPos);
+        await d.locator('.col [data-drag-id="nrt"]').click();
+        await d.waitForTimeout(700);
+        const miniAfter = await d.evaluate((pos) => {
+            const map = window.fakeMap.maps[0];
+            const b = map.getBounds();
+            return { zoom: map.getZoom(), nrtInside: !!b && b.contains(pos) };
+        }, dNrtPos);
+        const miniBox = await d.locator('.pane .gmap').boundingBox();
+        const miniPins = await piles(d, '.pane');
+        const miniNrtPin = miniPins.find((p) => p.current && p.label?.includes('成田機場'));
+        const miniNrtVisible = !!miniNrtPin && miniNrtPin.x >= 0 && miniNrtPin.x <= miniBox.width && miniNrtPin.y >= 0 && miniNrtPin.y <= miniBox.height;
+        report(
+            'desktop compact map: switching to a distant stop on the same day pans it into view',
+            miniBefore.nrtOutside && miniAfter.nrtInside && miniNrtVisible,
+            JSON.stringify({ miniBefore, miniAfter, miniNrtPin }),
+        );
         await dCtx.close();
     } finally {
         await browser.close();
