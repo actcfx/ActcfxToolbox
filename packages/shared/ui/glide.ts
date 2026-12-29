@@ -112,11 +112,28 @@ export function glide(node: HTMLElement, opts: Opts) {
         // 換區塊（例如從「總覽」到某一天）時，滑動中先放在整列上：捲動區塊會裁掉外面的部分，放進去的話一開始會被遮住；
         // 滑完再放進捲動區塊（位置不變、沒有動畫）
         const holder = slide && placed && pill.parentElement !== home ? node : home;
-        const at = (box: DOMRect, r: DOMRect) => ({
-            // absolute 是從 padding box 算起：扣掉邊框，加上已經捲動的距離
-            x: edge(r.left) - edge(box.left) - holder.clientLeft + holder.scrollLeft,
-            y: edge(r.top) - edge(box.top) - holder.clientTop + holder.scrollTop,
-        });
+        const num = (v: string | undefined) => parseFloat(v || "") || 0;
+        const scaleOf = (el: HTMLElement, rect: DOMRect) => {
+            const cw = el.clientWidth;
+            const ch = el.clientHeight;
+            if (!cw || !ch) return { sx: 1, sy: 1 };
+            const cs = getComputedStyle(el);
+            const uw = cw + num(cs.borderLeftWidth) + num(cs.borderRightWidth);
+            const uh = ch + num(cs.borderTopWidth) + num(cs.borderBottomWidth);
+            const sx = uw > 0 && Math.abs(rect.width - uw) > 0.5 && Math.abs(rect.width / uw - 1) > 0.005 ? rect.width / uw : 1;
+            const sy = uh > 0 && Math.abs(rect.height - uh) > 0.5 && Math.abs(rect.height / uh - 1) > 0.005 ? rect.height / uh : 1;
+            return { sx, sy };
+        };
+        const at = (box: DOMRect, r: DOMRect) => {
+            const { sx, sy } = scaleOf(holder, box);
+            // absolute 是從 padding box 算起：扣掉邊框，加上已經捲動的距離；外層有 CSS scale 時還原成未縮放座標
+            return {
+                x: (edge(r.left) - edge(box.left)) / sx - holder.clientLeft + holder.scrollLeft,
+                y: (edge(r.top) - edge(box.top)) / sy - holder.clientTop + holder.scrollTop,
+                sx,
+                sy,
+            };
+        };
         if (pill.parentElement !== holder) {
             // 換地方：先放到原本看到的位置（沒有動畫），下一步再滑過去
             const old = pill.getBoundingClientRect();
@@ -124,8 +141,8 @@ export function glide(node: HTMLElement, opts: Opts) {
             holder.prepend(pill);
             if (placed) {
                 const p = at(holder.getBoundingClientRect(), old);
-                const ow = snap(old.width);
-                const oh = snap(old.height);
+                const ow = snap(old.width / p.sx);
+                const oh = snap(old.height / p.sy);
                 pill.style.transition = "none";
                 pill.style.transform = `translate3d(${snap(p.x)}px, ${snap(p.y)}px, 0)`;
                 pill.style.width = `${ow}px`;
@@ -139,8 +156,8 @@ export function glide(node: HTMLElement, opts: Opts) {
         const p = at(holder.getBoundingClientRect(), r);
         const x = snap(p.x);
         const y = snap(p.y);
-        const w = snap(edge(r.left + r.width) - edge(r.left));
-        const h = snap(edge(r.top + r.height) - edge(r.top));
+        const w = snap((edge(r.left + r.width) - edge(r.left)) / p.sx);
+        const h = snap((edge(r.top + r.height) - edge(r.top)) / p.sy);
         if (slide) {
             // 只有尺寸確實改變時才附加 width/height 過渡，其餘保持純 transform 合成移動
             const tr = [`transform ${ms}ms ${EASE}`];
