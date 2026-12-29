@@ -10,6 +10,7 @@
 //   swapLabel                           按鈕文字改變時，新文字從下方進入；回到原本的文字時從上方進入
 import { flushSync } from "svelte";
 import { flip } from "svelte/animate";
+import { flushMetaLines } from "../components/composite/MetaLine.svelte";
 
 export const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 export const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -109,6 +110,7 @@ export function settle(root: HTMLElement | undefined, change: () => void) {
     let scroller = root.parentElement;
     while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
     flushSync(change);
+    flushMetaLines();
     const now = kept();
     for (const el of now.values()) settling.get(el)?.cancel();
     if (scroller?.scrollTop) {
