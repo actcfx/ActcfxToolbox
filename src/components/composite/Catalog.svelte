@@ -848,7 +848,7 @@ days:
             </section>
             <section class="card" data-comp="sheetIn / sheetOut · scrimIn / scrimOut">
                 <h3 class="catalog-h3">底部面板與背景</h3>
-                <p class="catalog-p">BottomSheet 上浮時背景同步變暗，關閉時沿原路退回。點背景關閉，或向下拉把手感受手勢的速度。</p>
+                <p class="catalog-p">BottomSheet 上浮時背景同步變暗，關閉時往下移並和背景一起淡出。點背景或向下拉把手關閉；拉一點就放開時，會順著手勢的速度彈回。</p>
                 <code class="catalog-code">{SMOOTH_OUT} · 開啟 {SHEET_IN_MS} ms · 關閉 {SHEET_OUT_MS} ms</code>
                 <div class="phone frame navframe">
                     <div class="scrollpad"><Button label="開啟底部面板" variant="soft" onclick={() => (motionSheet = true)} /></div>

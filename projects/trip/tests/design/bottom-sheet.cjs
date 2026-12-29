@@ -4,6 +4,7 @@
 //   3. 下拉把手 160px 放開關閉，於退場中（120ms）重新點開行程，能完整展開
 //   4. 開啟動畫途中（100ms）輕點一下把手不觸發誤關，也不會卡在半路
 //   5. 快速往下甩動把手能順利關閉面板且無任何錯誤
+//   6. 點暗處、慢慢往下拉再放開、往下甩：面板都從當下的位置再往下移 40px，面板和背景同時淡出，每一格的進度都相同
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 (async () => {
@@ -142,6 +143,66 @@ const openTrip = require('./lib/open.cjs');
     await page.waitForTimeout(700);
     const leftCount = await page.locator('.sheet').count();
     report('fast downward flick closes sheet cleanly', leftCount === 0, `sheet=${leftCount}`);
+
+    // 6. 三種關閉方式用同一套動畫。在同一格比較位移和透明度的進度，所以和電腦的速度無關。取樣太少時重新開關一次
+    // 記錄每一格的位移和透明度，到面板移除為止
+    const sampleClose = () =>
+        page.evaluate(
+            () =>
+                new Promise((resolve) => {
+                    const list = [];
+                    const t0 = performance.now();
+                    const step = () => {
+                        const sh = document.querySelector('.sheet');
+                        const sc = document.querySelector('.scrim');
+                        if (!sh || !sc || performance.now() - t0 > 5000) return resolve(list);
+                        const cs = getComputedStyle(sh);
+                        list.push({ y: new DOMMatrix(cs.transform).m42, sheet: Number(cs.opacity), scrim: Number(getComputedStyle(sc).opacity) });
+                        requestAnimationFrame(step);
+                    };
+                    requestAnimationFrame(step);
+                }),
+        );
+    // 拉把手：每次移動 step px、間隔 wait ms，共 n 次，停在放開手指之前
+    const pullHandle = async (n, step, wait) => {
+        const h = await page.locator('.sheet .handle').boundingBox();
+        const x = h.x + h.width / 2;
+        const y = h.y + h.height / 2;
+        await touch('touchStart', x, y);
+        for (let i = 1; i <= n; i++) {
+            await touch('touchMove', x, y + i * step);
+            await page.waitForTimeout(wait);
+        }
+        await page.waitForTimeout(60);
+    };
+    const gestures = [
+        ['tap close', 0, null, () => tap(200, 48)],
+        ['slow drag close', 160, () => pullHandle(8, 20, 60), () => touch('touchEnd')],
+        ['flick close', 90, () => pullHandle(2, 45, 4), () => touch('touchEnd')],
+    ];
+    for (const [name, from, before, close] of gestures) {
+        let frames = [];
+        let moving = 0;
+        for (let i = 0; i < 5 && moving < 4; i++) {
+            await tapEl('[data-drag-id="sensoji"]');
+            await page.waitForTimeout(900);
+            await before?.();
+            const sampled = sampleClose();
+            await page.waitForTimeout(50);
+            await close();
+            const list = await sampled;
+            // 換成 0 到 1 的進度：第一格還沒開始關閉
+            frames = list.map((f) => ({ move: (f.y - list[0].y) / 40, sheet: 1 - f.sheet, scrim: 1 - f.scrim / list[0].scrim, y: f.y }));
+            moving = frames.filter((f) => f.move > 0.02 && f.move < 0.99).length;
+            await page.waitForTimeout(200);
+        }
+        const gap = (key) => Math.max(...frames.map((f) => Math.abs(f.move - f[key])));
+        report(
+            `${name} moves 40px from its place and fades the sheet and the scrim together`,
+            moving >= 4 && Math.abs(frames[0].y - from) <= 2 && gap('sheet') < 0.1 && gap('scrim') < 0.1,
+            JSON.stringify({ moving, from: Math.round(frames[0]?.y), to: Math.round(frames.at(-1)?.y), sheetGap: Number(gap('sheet').toFixed(2)), scrimGap: Number(gap('scrim').toFixed(2)) }),
+        );
+    }
 
     console.log(errs.length ? errs : 'no page errors');
     await b.close();

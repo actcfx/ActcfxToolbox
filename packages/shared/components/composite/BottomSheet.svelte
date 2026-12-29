@@ -1,11 +1,11 @@
 <script lang="ts">
     import { tick, type Snippet } from "svelte";
     import { springTo, tracker } from "../../ui/spring";
-    import { SHEET_IN_MS, SHEET_OUT_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
+    import { SHEET_IN_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
 
     // 手機的底部面板：由 ui/motion.ts 的原生雙端點合成屬性轉場（sheetIn / sheetOut / scrimIn / scrimOut）負責開關；沒有 ×。
     // 關閉：點暗處、往下拉把手，或內容已經捲到最上面時再往下滑（面板是從下面上來的，所以往下滑就收回去）。
-    // 放開手指時：拉超過一定距離或往下甩就帶速度收起，不然從手指位置順著速度彈回（spring.ts）。
+    // 放開手指時：拉超過一定距離或往下甩就從手指的位置收起，動畫和點暗處相同；不然順著速度彈回（spring.ts）。
     let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
 
     let sheet: HTMLDivElement | undefined = $state();
@@ -19,8 +19,6 @@
     let scrimMounted = false;
     let grabbed = false;
     let bodyPulling = false;
-    let closeVel = 0;
-    let closeDragged = false;
     let leaving = false;
     let dragStartPull = 0;
     let dragFrame = 0;
@@ -100,8 +98,6 @@
         leaving = false;
         grabbed = false;
         pull = fromTr ? readY(node) : 0;
-        closeVel = 0;
-        closeDragged = false;
         return sheetIn(node, { fromTr, fromOp });
     }
     function enterScrim(node: HTMLElement) {
@@ -213,57 +209,40 @@
     }
 
     // 收起：先讀取並凍結目前即時位置／外觀再通知外層，再由延遲評估的 sheetOut / scrimOut 從該狀態收起
-    function close(v = 0, dragged = false) {
+    function close() {
         flushDrag();
         stop();
-        readHeight();
-        const curY = sheet ? readY(sheet) : pull;
         const curTr = sheet ? readTr(sheet) : "none";
         const curSheetOp = sheet ? readOp(sheet) : 1;
-        const curOp = scrim ? readOp(scrim) : Math.max(0, 1 - curY / height);
+        const curOp = scrim ? readOp(scrim) : 1;
+        if (sheet) pull = readY(sheet);
         cancelSheetMotion(sheet);
         cancelSheetMotion(scrim);
-        if (sheet) sheet.style.transition = "";
-        if (scrim) scrim.style.transition = "";
-        closeVel = v;
-        closeDragged = dragged;
-        if (dragged) {
-            if (sheet) sheet.style.opacity = "";
-            paint(curY, curOp);
-        } else {
-            pull = curY;
-            if (sheet) {
-                sheet.style.transform = curTr === "none" ? "" : curTr;
-                sheet.style.opacity = String(curSheetOp);
-            }
-            if (scrim) scrim.style.opacity = curOp < 1 ? String(curOp) : "";
+        if (sheet) {
+            sheet.style.transition = "";
+            sheet.style.transform = curTr === "none" ? "" : curTr;
+            sheet.style.opacity = String(curSheetOp);
+        }
+        if (scrim) {
+            scrim.style.transition = "";
+            scrim.style.opacity = curOp < 1 ? String(curOp) : "";
         }
         onclose();
         // 外層沒有關閉（例如內容有錯，要留在編輯）：回到打開的位置
         void tick().then(() => {
             if (leaving || !sheet) return;
-            closeVel = 0;
-            closeDragged = grabbed = false;
+            grabbed = false;
             sheet.style.opacity = "";
             go(0, 0);
         });
     }
+    // 退場開始時由 sheetOut 呼叫，比 close 的 tick 早。outrostart 事件比較晚，用它來判斷時，close 會以為外層沒有關閉，取消退場動畫
     function readSheetOut() {
-        const to = readHeight();
-        const from = sheet ? readY(sheet) : pull;
-        const tr = sheet ? readTr(sheet) : "none";
-        const op = sheet ? readOp(sheet) : 1;
-        const v = closeVel;
-        const dragged = closeDragged;
-        closeVel = 0;
-        closeDragged = false;
-        return { from, to, v, dragged, tr, op };
+        leaving = true;
+        return { tr: sheet ? readTr(sheet) : "none", op: sheet ? readOp(sheet) : 1 };
     }
     function readScrimOut() {
-        return {
-            op: scrim ? readOp(scrim) : Math.max(0, 1 - pull / height),
-            ms: closeDragged ? SHEET_IN_MS : SHEET_OUT_MS,
-        };
+        return scrim ? readOp(scrim) : 1;
     }
 
     $effect(() => () => {
@@ -295,7 +274,7 @@
     }
     function release(v: number) {
         const dragged = pull - dragStartPull;
-        if ((pull > 100 && dragged > 20) || v > 800) close(Math.max(0, v), true);
+        if ((pull > 100 && dragged > 20) || v > 800) close();
         else go(0, v);
     }
 
@@ -395,7 +374,7 @@
 <div
     class="scrim"
     bind:this={scrim}
-    onclick={() => close(0)}
+    onclick={close}
     in:enterScrim|global
     out:scrimOut|global={readScrimOut}
     onintroend={settleScrim}
@@ -408,7 +387,6 @@
     in:enterSheet|global
     out:sheetOut|global={readSheetOut}
     onintroend={settleOpen}
-    onoutrostart={() => (leaving = true)}
 >
     <div class="handle" aria-hidden="true" bind:this={handle} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><span></span></div>
     <div class="body" bind:this={body}>{@render children()}</div>
