@@ -251,6 +251,49 @@
         cancelSheetMotion(scrim);
     });
 
+    // 打開手機鍵盤時面板的高度不變，下半部會被鍵盤蓋住。內容的底部多留被蓋住的高度，
+    // 再把正在輸入的欄位捲到看得到的地方；瀏覽器已經自己捲好時不動
+    const TYPING = "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=button], [type=range])";
+    const FIELD_GAP = 24;
+    $effect(() => {
+        const vv = window.visualViewport;
+        const el = body;
+        if (!vv || !el) return;
+        let frame = 0;
+        let timer = 0;
+        const reveal = () => {
+            frame = 0;
+            if (vv.scale > 1.01) return;
+            const bottom = vv.offsetTop + vv.height;
+            const covered = Math.max(0, Math.round(window.innerHeight - bottom));
+            el.style.setProperty("--covered", `${covered}px`);
+            const field = document.activeElement;
+            // 手指正在拉面板時不捲
+            if (!covered || y0 !== null || bodyPulling || !field?.matches(TYPING) || !el.contains(field)) return;
+            const r = field.getBoundingClientRect();
+            const top = Math.max(el.getBoundingClientRect().top, vv.offsetTop) + FIELD_GAP;
+            const low = r.bottom + FIELD_GAP - bottom;
+            const by = r.top < top ? r.top - top : low > 0 ? Math.min(low, r.top - top) : 0;
+            if (Math.abs(by) > 1) el.scrollBy({ top: by, behavior: reducedMotion() ? "instant" : "smooth" });
+        };
+        const plan = () => {
+            if (!frame) frame = requestAnimationFrame(reveal);
+        };
+        // 鍵盤已經打開時換欄位，畫面的大小不變，所以等瀏覽器自己捲完再檢查
+        const onfocus = () => {
+            clearTimeout(timer);
+            timer = window.setTimeout(plan, 300);
+        };
+        vv.addEventListener("resize", plan);
+        el.addEventListener("focusin", onfocus);
+        return () => {
+            vv.removeEventListener("resize", plan);
+            el.removeEventListener("focusin", onfocus);
+            cancelAnimationFrame(frame);
+            clearTimeout(timer);
+        };
+    });
+
     // 把手：一按就可以拉（觸控統一交給原生 TouchEvent；非觸控滑鼠用 PointerEvent）
     let y0: number | null = null;
     function down(e: PointerEvent) {
@@ -441,6 +484,8 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom));
+        /* 被手機鍵盤蓋住的高度，由上面的程式更新 */
+        --covered: 0px;
+        padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom) + var(--covered));
     }
 </style>
