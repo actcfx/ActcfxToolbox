@@ -938,7 +938,7 @@
                         <div class="mapdaychips" aria-label="地圖顯示">
                             <Segmented
                                 tone="chip"
-                                width="{Math.min(340, 56 * (days.length + 1))}px"
+                                width="{56 * (days.length + 1)}px"
                                 options={[
                                     { label: "全部", on: mapDay === -1, pick: () => { mapDay = -1; mapFocus = null; } },
                                     ...days.map((d, di) => ({
@@ -1459,6 +1459,7 @@
         pointer-events: auto;
     }
     .mapdaychips {
+        max-width: 100%;
         border-radius: var(--radius-s);
         box-shadow: 0 2px 8px rgba(var(--shadow-rgb), 0.15);
     }
