@@ -492,7 +492,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{"to":"成田機場第 2 航廈","mode":"大眾運輸"}",
     },
     {
-      "item": "{"mode":"edit","dayIndex":0,"name":"入住 淺草站前飯店","autoStart":"14:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}]}",
+      "item": "{"mode":"edit","dayIndex":0,"name":"入住 淺草站前飯店","autoStart":"14:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/1 15:00 起"},{"k":"退房","v":"3/3 11:00 前"},{"k":"地址","v":"東京都台東區淺草 1 丁目"},{"k":"訂單","v":"Trip.com・2 晚・32,000 日圓"}],"notes":[{"kind":"remind","text":"退房後可以寄放行李到 15:00"}],"stayKind":"checkin"}",
       "travel": "{"from":"成田機場第 2 航廈","to":"淺草站前飯店","mode":"大眾運輸","minutes":"60","depart":"13:00","steps":[{"mode":"步行","minutes":"5","link":{"kind":"transfer"}},{"mode":"電車","depart":"13:05","arrive":"13:55","line":"成田 Sky Access 線","trainType":"Access 特急","trainNo":"1304K","from":"成田機場第 2 航廈","to":"淺草","nextTrains":[{"depart":"13:20","arrive":"14:10","trainType":"Access 特急","trainNo":"1306K"}],"link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 1 小時・13:00 出發","originPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929},"destPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963}}",
       "travelDetail": "{"from":"成田機場第 2 航廈","to":"淺草站前飯店","mode":"大眾運輸","duration":"1 小時","autoText":"大眾運輸 1 小時・13:00 出發","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.772%2C140.3929&destination=35.7113%2C139.7963&travelmode=transit","steps":[{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"},{"mode":"電車","iconName":"tram","title":"成田 Sky Access 線 Access 特急 1304K","route":"成田機場第 2 航廈 → 淺草","timeSpan":"13:05–13:55","duration":"50 分","nextTrains":[{"span":"13:20–14:10","label":"Access 特急 1306K"}]},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["walk","步行・5 分"],["tram","成田 Sky Access 線 Access 特急 1304K・成田機場第 2 航廈 → 淺草・13:05–13:55・50 分・下班車 13:20–14:10 Access 特急 1306K"],["walk","步行・5 分"]]}",
     },
@@ -546,7 +546,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{}",
     },
     {
-      "item": "{"mode":"edit","dayIndex":2,"name":"入住 新宿東口飯店","autoStart":"11:45","start":"15:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}]}",
+      "item": "{"mode":"edit","dayIndex":2,"name":"入住 新宿東口飯店","autoStart":"11:45","start":"15:00","hold":"10","duration":"15","info":[{"k":"入住","v":"3/3 15:00 起"},{"k":"退房","v":"3/5 10:00 前"},{"k":"地址","v":"東京都新宿區新宿 3 丁目"},{"k":"訂單","v":"Agoda・2 晚・36,000 日圓"}],"stayKind":"checkin"}",
       "travel": "{"from":"淺草站前飯店","to":"新宿東口飯店","mode":"大眾運輸","minutes":"30","autoText":"大眾運輸 30 分","originPoint":{"name":"淺草站前飯店","address":"東京都台東區淺草 1 丁目","lat":35.7113,"lng":139.7963},"destPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034}}",
       "travelDetail": "{"from":"淺草站前飯店","to":"新宿東口飯店","mode":"大眾運輸","duration":"30 分","autoText":"大眾運輸 30 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.7113%2C139.7963&destination=35.6922%2C139.7034&travelmode=transit"}",
     },

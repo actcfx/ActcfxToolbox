@@ -2,7 +2,6 @@
     import { GlassSurface, IconButton } from "@toolbox/shared/ui";
     import { fadeZoom } from "@toolbox/shared/ui/motion";
     import { ic } from "@toolbox/shared/icons";
-    import type { ItemForm } from "../../design/itemForm.svelte";
 
     // 行程詳情的圖示按鈕（維持原本 IconButton 圓角矩形 --radius-s）：放在地圖下方 ItemDetail 頂端（檢視時 .closebar、編輯時 .editbar），地圖上的「導航」（MapView 的 nav）在編輯期間維持顯示
     //   檢視時是「編輯」和「關閉詳細資訊」；編輯時換成「取消」和「儲存／加入」（主色黃）。內容有錯時也可以按「儲存」，游標會移到有錯的欄位
@@ -16,7 +15,7 @@
         oncancel,
         onclose,
     }: {
-        form?: ItemForm | null;
+        form?: { isCreate?: boolean } | null;
         saveLabel?: string;
         glass?: boolean;
         onedit?: () => void;

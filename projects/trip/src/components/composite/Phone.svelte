@@ -163,15 +163,15 @@
     });
     const {
         openCreate, openTransitCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
-    const stayDraft = $derived(edit.stayDraft);
+    const stayForm = $derived(edit.stayForm);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
     // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
-    const editBlocked = $derived(!!edit.form?.dirty && !edit.form.valid);
+    const editBlocked = $derived(!!(edit.form ?? stayForm)?.dirty && !(edit.form ?? stayForm)!.valid);
     const standaloneForm = $derived(edit.form && editing?.kind !== "item" ? edit.form : null);
     const standaloneTitle = $derived(
         editing?.kind === "create"
@@ -185,7 +185,7 @@
                   : "",
     );
     function leaveThen(fn: () => void) {
-        if (!edit.form?.hasPendingLookup()) {
+        if (!(edit.form ?? stayForm)?.hasPendingLookup()) {
             if (edit.leave()) fn();
             return;
         }
@@ -300,14 +300,14 @@
     }
     const last = $derived(days.length - 1);
     function handleUndo() {
-        if (ro || edit.form) return;
+        if (ro || edit.form || stayForm) return;
         edit.close();
         travelSheet = null;
         swipe.key = "";
         undo();
     }
     function handleRedo() {
-        if (ro || edit.form) return;
+        if (ro || edit.form || stayForm) return;
         edit.close();
         travelSheet = null;
         swipe.key = "";
@@ -377,7 +377,7 @@
     const sheetOpen = $derived(
         !!activeModal ||
             (isPoolEdit && tab === "pool") ||
-            ((!!sel || !!travelDetail || !!editDraft || !!stayDraft || !!travelDraft) && tab === "trip"),
+            ((!!sel || !!travelDetail || !!editDraft || !!stayForm || !!travelDraft) && tab === "trip"),
     );
     let sheetBehind = $state(false);
     $effect(() => {
@@ -760,8 +760,8 @@
             title={trip.title}
             syncStatus={curSync}
             readonly={ro}
-            canUndo={canUndo() && !edit.form}
-            canRedo={canRedo() && !edit.form}
+            canUndo={canUndo() && !edit.form && !stayForm}
+            canRedo={canRedo() && !edit.form && !stayForm}
             onUndo={handleUndo}
             onRedo={handleRedo}
             onBack={() => goHome()}
@@ -1094,10 +1094,10 @@
     {/if}
 
     <!-- 詳細資訊與編輯：同一個底部面板內原地切換。往下拉或點暗處關閉 -->
-    {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || stayDraft || travelDraft) && tab === "trip"))}
+    {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || stayForm || travelDraft) && tab === "trip"))}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
         <BottomSheet
-            label={standaloneTitle || (isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")}
+            label={standaloneTitle || (isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayForm ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")}
             onclose={() =>
                 leaveThen(() => {
                     sheet = "";
@@ -1115,18 +1115,23 @@
                         onAutoCalc={autoCalcTravelEdit}
                     />
                 {/key}
-            {:else if stayDraft}
-                {#key editKey}
-                    <StayEditor
-                        phone
-                        draft={stayDraft}
-                        days={stayDays}
-                        onsave={saveStayCreate}
-                        oncancel={cancelEdit}
-                        onPlaceSearch={searchPlaces}
-                        onPlaceResolve={resolvePlace}
-                    />
-                {/key}
+            {:else if stayForm}
+                <div class="itempage formpage">
+                    <div class="formbar">
+                        <h2>新增飯店</h2>
+                        <DetailTools form={stayForm} saveLabel="加入" onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                    </div>
+                    {#key editKey}
+                        <StayEditor
+                            phone
+                            form={stayForm}
+                            days={stayDays}
+                            onsave={() => void edit.saveForm()}
+                            onPlaceSearch={ro ? undefined : searchPlaces}
+                            onPlaceResolve={ro ? undefined : resolvePlace}
+                        />
+                    {/key}
+                </div>
             {:else if standaloneForm}
                 <div class="itempage formpage">
                     <div class="formbar">
@@ -1182,8 +1187,8 @@
                             onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)}
                             onsave={() => void edit.saveForm()}
                             oncancel={cancelEdit}
-                            ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
-                            ondelete={deleteFromEdit}
+                            ontoPool={edit.form?.isTransit || edit.form?.isHotel || edit.form?.isStayItem ? undefined : moveBackToPool}
+                            ondelete={edit.form?.isHotel ? undefined : deleteFromEdit}
                             onPlaceSearch={ro ? undefined : searchPlaces}
                             onPlaceResolve={ro ? undefined : resolvePlace}
                         />

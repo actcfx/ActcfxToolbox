@@ -89,6 +89,7 @@ export interface ItemEditorDraft {
     arriveDate?: string;
     arriveTime?: string;
     checkout?: boolean;
+    stayKind?: "checkin" | "checkout";
 }
 
 export interface ResolvedPlaceData {
@@ -422,6 +423,7 @@ export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detai
         backups: parts.backups,
         info: parts.info,
         notes: parts.notes,
+        ...(it.stayKind ? { stayKind: it.stayKind } : {}),
     };
 }
 

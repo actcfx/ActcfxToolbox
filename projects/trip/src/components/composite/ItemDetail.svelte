@@ -30,7 +30,7 @@
     // 行程詳情：檢視和編輯是同一頁
     //   檢視：標籤、名稱、時間和有內容的區塊，都不能直接修改；電腦且非唯讀時，景點池的卡片可以拖進子行程、備案（data-part）
     //   編輯（有 form）：每一段文字原地變成欄位，另外出現等候時間、日期等欄位、空的區塊、「移回景點池」和「刪除行程」
-    //   「編輯、取消、儲存、關閉」放在地圖下方的內容頂端（DetailTools，既有行程才顯示）；班機、飯店、入住和退房按「編輯」會打開自己的表單
+    //   「編輯、取消、儲存、關閉」放在地圖下方的內容頂端（DetailTools，既有行程才顯示）；所有時間軸項目（含交通班次、飯店、入住與退房）皆在原地編輯
     let {
         sel: selProp = null,
         form: target = null,
@@ -150,7 +150,7 @@
     type PartSection = { key: "subs" | "backups"; what: string; kind: "sub" | "backup"; empty: string; slot?: NonNullable<Slot> };
     const sections = $derived.by(() => {
         const list: (PartSection | { key: "info" | "notes"; what: string })[] = [];
-        if (sel.places && !form?.isPool && !form?.isTransit) {
+        if (sel.places && !form?.isPool && !form?.isTransit && !form?.isHotel && !form?.isStayItem) {
             if (form || canDrop || shown.subs.length) list.push({ key: "subs", what: "子行程", kind: "sub", empty: "從景點池拖地點或美食到這裡", slot: slotOf("sub") });
             if (form || canDrop || shown.backups.length) list.push({ key: "backups", what: "備案", kind: "backup", empty: "從景點池拖備案到這裡", slot: slotOf("backup") });
         }
@@ -403,6 +403,47 @@
                         {/if}
                     </div>
                 {/if}
+            {:else if f.isHotel}
+                <div class="cell">
+                    <span class="lbl" data-keep="label-name">飯店名稱</span>
+                    {@render field("name", f)}
+                </div>
+                {#if f.isHotelAm}
+                    <div class="cell">
+                        <span class="lbl" data-keep="label-start">{f.checkout ? "退房時間" : "出發時間"}</span>
+                        <div data-keep="start" data-text><ItemField form={f} name="hotelStart" {phone} /></div>
+                    </div>
+                {:else}
+                    <div class="cell" data-keep="hotel-pm-time">
+                        <span class="lbl">抵達時間</span>
+                        <TextField
+                            {phone}
+                            keep
+                            value={f.autoStart ? `${clockText(f.autoStart)}（依最後行程自動計算）` : "依最後行程自動計算"}
+                            label="飯店抵達時間"
+                            disabled
+                        />
+                    </div>
+                {/if}
+            {:else if f.isStayItem}
+                <div class="cell">
+                    <span class="lbl" data-keep="label-name">飯店名稱</span>
+                    {@render field("name", f)}
+                </div>
+                <div class="cells">
+                    {#each TIMES as [name, label] (name)}
+                        <div class="cell">
+                            <span class="lbl" data-keep={"label-" + name}>{label}</span>
+                            {@render field(name, f)}
+                        </div>
+                    {/each}
+                </div>
+                {#if days.length > 1}
+                    <div class="cell" data-keep="stay-day">
+                        <span class="lbl">日期</span>
+                        <ItemField form={f} name="day" {days} {phone} />
+                    </div>
+                {/if}
             {:else}
                 <div class="cells two">
                     {@render field("category", f)}
@@ -545,10 +586,10 @@
         </section>
     {/each}
 
-    {#if form && ((ontoPool && !form.isTransit) || ondelete)}
-        <div class="footer" class:end={!ontoPool || form.isTransit} data-keep="footer">
-            {#if ontoPool && !form.isTransit}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
-            {#if ondelete}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={ondelete} />{/if}
+    {#if form && ((ontoPool && !form.isTransit && !form.isHotel && !form.isStayItem) || (ondelete && !form.isHotel))}
+        <div class="footer" class:end={!ontoPool || form.isTransit || form.isHotel || form.isStayItem} data-keep="footer">
+            {#if ontoPool && !form.isTransit && !form.isHotel && !form.isStayItem}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
+            {#if ondelete && !form.isHotel}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={ondelete} />{/if}
         </div>
     {/if}
 </div>

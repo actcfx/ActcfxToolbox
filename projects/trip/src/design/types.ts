@@ -87,6 +87,8 @@ export interface Item {
     legs?: Leg[];
     warn?: string;
     anchor?: Anchor;
+    // 入住或退房項目
+    stayKind?: "checkin" | "checkout";
     // 交通班次（班機、新幹線、電車、船、其他）
     transit?: Transit;
     departName?: string;

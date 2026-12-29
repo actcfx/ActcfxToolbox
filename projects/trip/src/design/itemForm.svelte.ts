@@ -32,9 +32,9 @@ export type PartName = "subs" | "backups" | "info" | "notes";
 type Wrong = { _id: number; _stay?: string; _time?: string };
 type Keyed<T> = T & Wrong;
 
-/** 可以在詳細頁原地編輯的行程：一般行程與交通班次。飯店、入住和退房有自己的表單 */
+/** 可以在詳細頁原地編輯的行程：所有時間軸項目（一般行程、交通班次、飯店、入住和退房） */
 export const editsInPlace = (d: ItemEditorDraft | null): d is ItemEditorDraft =>
-    d?.mode === "transit" || (d?.mode === "edit" && !/^(入住|退房) /.test(d.name));
+    d?.mode === "transit" || d?.mode === "edit" || d?.mode === "hotel-am" || d?.mode === "hotel-pm";
 
 /** 使用 ItemForm + ItemDetail 的模式：現有一般行程、交通班次、新增行程／交通班次，以及景點池新增與編輯 */
 export const usesItemForm = (d: ItemEditorDraft | null): d is ItemEditorDraft =>
@@ -81,6 +81,8 @@ export function isFormResultApplied(before: ItemEditorResult, mine: ItemEditorRe
 export class ItemForm {
     readonly mode: ItemEditorMode;
     readonly autoStart: string;
+    readonly checkout: boolean;
+    readonly stayKind: "checkin" | "checkout" | undefined;
     readonly #dates: string[];
     readonly #timezone: string;
     dayIndex = $state(0);
@@ -147,6 +149,11 @@ export class ItemForm {
         return sub ? "subs:" + sub._id : backup ? "backups:" + backup._id : "";
     });
     readonly nameInvalid = $derived.by(() => !this.name.trim() && this.attention > 0);
+    readonly hotelStartMissing = $derived(this.isHotelAm && !this.start.trim());
+    readonly hotelStartInvalid = $derived(
+        this.isHotelAm &&
+            (this.start.trim() ? parseTimeMin(this.start) === null || !normalizeTime(this.start, 23).valid : this.attention > 0),
+    );
     readonly transitFromMissing = $derived.by(() =>
         !this.isTransit
             ? false
@@ -220,6 +227,9 @@ export class ItemForm {
     );
     readonly valid = $derived.by(() => {
         if (this.isPool) return !!this.name.trim() && this.#minutesOk;
+        if (this.isHotelAm) return !!this.name.trim() && !this.hotelStartMissing && !this.hotelStartInvalid;
+        if (this.isHotelPm) return !!this.name.trim();
+        if (this.isStayItem) return !!this.name.trim() && timeOk(this.start) && timeOk(this.end) && !this.endInvalid && this.#minutesOk;
         if (this.isTransit) {
             const isFlight = this.transitMode === "flight";
             const fromOk = isFlight ? isValidIataInput(this.#transitFrom) : true;
@@ -248,6 +258,18 @@ export class ItemForm {
 
     get isPool(): boolean {
         return this.mode === "pool-create" || this.mode === "pool-edit";
+    }
+    get isHotelAm(): boolean {
+        return this.mode === "hotel-am";
+    }
+    get isHotelPm(): boolean {
+        return this.mode === "hotel-pm";
+    }
+    get isHotel(): boolean {
+        return this.isHotelAm || this.isHotelPm;
+    }
+    get isStayItem(): boolean {
+        return this.mode === "edit" && !!this.stayKind;
     }
     get isTransit(): boolean {
         return this.mode === "transit" || this.mode === "transit-create";
@@ -291,6 +313,8 @@ export class ItemForm {
     constructor(d: ItemEditorDraft, dates: string[] = [], timezone = "Asia/Tokyo") {
         this.mode = d.mode;
         this.autoStart = d.autoStart;
+        this.checkout = !!d.checkout;
+        this.stayKind = d.stayKind ?? (/^入住 /.test(d.name) ? "checkin" : /^退房 /.test(d.name) ? "checkout" : undefined);
         this.#dates = dates;
         this.#timezone = timezone;
         this.dayIndex = d.dayIndex;
@@ -336,6 +360,8 @@ export class ItemForm {
     /** 有修改；輸入錯誤的分鐘數不會出現在 result，也算有修改，離開時才會留在編輯 */
     get dirty(): boolean {
         if (this.isPool) return !this.#minutesOk || !same(this.result(), this.#before);
+        if (this.isHotel) return !same(this.result(), this.#before);
+        if (this.isStayItem) return !this.#minutesOk || !same(this.result(), this.#before);
         if (this.isTransit) {
             const iataErr = this.transitMode === "flight" && (!isValidIataInput(this.#transitFrom) || !isValidIataInput(this.#transitTo));
             return !this.#minutesOk || iataErr || !same(this.result(), this.#before);
@@ -387,7 +413,7 @@ export class ItemForm {
     applyPlace(cand: ResolvedPlaceData): void {
         this.#name = cand.name;
         this.place = cand;
-        if (!this.isTransit && cand.category && !this.category) {
+        if (!this.isTransit && !this.isHotel && !this.isStayItem && cand.category && !this.category) {
             const zh = CAT_TO_ZH[cand.category];
             if (zh === "景點" || zh === "美食" || zh === "購物" || zh === "其他") {
                 this.category = zh;
@@ -434,7 +460,15 @@ export class ItemForm {
         if (part === "subs") this.subs.push({ time: "", name: "", stay: 0, note: "", category: "", meet: "", via: "", _id });
         else if (part === "backups") this.backups.push({ name: "", note: "", _id });
         else if (part === "info") {
-            const key = this.isTransit ? (this.info.some((f) => f.k === "訂單") ? "其他" : "訂單") : "營業時間";
+            const key = this.isTransit
+                ? this.info.some((f) => f.k === "訂單")
+                    ? "其他"
+                    : "訂單"
+                : this.isHotel || this.isStayItem
+                  ? this.info.some((f) => f.k === "地址")
+                      ? "訂單"
+                      : "地址"
+                  : "營業時間";
             this.info.push({ k: key, v: "", _id });
         } else this.notes.push({ kind: "info", text: "", _id });
         return _id;
@@ -529,6 +563,41 @@ export class ItemForm {
     }
 
     result(): ItemEditorResult {
+        if (this.isHotel) {
+            return {
+                dayIndex: this.dayIndex,
+                name: this.name.trim(),
+                ...(this.place ? { place: { ...this.place } } : {}),
+                start: this.isHotelAm ? this.start : "",
+                booked: false,
+                end: "",
+                category: "",
+                priority: "",
+                subs: [],
+                backups: [],
+                info: plain(this.info).filter((x) => x.v.trim()),
+                notes: plain(this.notes).filter((x) => x.text.trim()),
+            };
+        }
+        if (this.isStayItem) {
+            return {
+                dayIndex: this.dayIndex,
+                name: this.name.trim(),
+                ...(this.place ? { place: { ...this.place } } : {}),
+                start: this.start,
+                booked: false,
+                hold: undefined,
+                end: this.effEnd,
+                duration: this.end ? undefined : posInt(this.duration),
+                queue: undefined,
+                category: "",
+                priority: "",
+                subs: [],
+                backups: [],
+                info: plain(this.info).filter((x) => x.v.trim()),
+                notes: plain(this.notes).filter((x) => x.text.trim()),
+            };
+        }
         if (this.isTransit) {
             const meta = TRANSIT_META[this.transitMode];
             const hasDep = transitHasDepart({ show: this.transitShow });

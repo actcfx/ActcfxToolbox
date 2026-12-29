@@ -1,21 +1,24 @@
 <script lang="ts">
-    import { Button, ChoiceChip, IconButton, ListRow, SelectField, TextField, type SelectOption } from "@toolbox/shared/ui";
+    import { tick, untrack } from "svelte";
+    import { Button, ChoiceChip, IconButton, ListRow, SelectField, TextField } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import { normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
-    import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
+    import DetailTools from "./DetailTools.svelte";
+    import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { stayWarnings } from "../../lib/stays";
-    import { remindTag, tipTag } from "../../design/tags";
-    import type { NoteKind } from "../../design/itemPatch";
-    import { focusInvalid } from "../../design/ui/focusInvalid";
+    import { INFO_OPTIONS, NOTE_OPTIONS } from "../../design/partOptions";
+    import { createPlaceLookup } from "../../design/placeLookup.svelte";
+    import { StayForm } from "../../design/stayForm.svelte";
     import {
         stayDateOptions,
         type StayDayOption,
         type StayEditorDraft,
         type StayEditorResult,
     } from "../../design/stayPatch";
+    import { focusInvalid } from "../../design/ui/focusInvalid";
 
-    // 飯店住宿編輯與新增表單：支援 Google Places 搜尋與地圖網址解析、入住／退房日期與時間、寄放行李、資訊與備註編輯。
+    // 飯店住宿編輯與新增表單：支援外部傳入 StayForm（獨立於 .formbar 下）或 draft（嵌入 StaySheet／元件列表，自帶 sticky .head 與 DetailTools）。
     let {
+        form: formProp,
         draft,
         days,
         phone = false,
@@ -25,360 +28,213 @@
         onPlaceSearch,
         onPlaceResolve,
     }: {
-        draft: StayEditorDraft;
+        form?: StayForm;
+        draft?: StayEditorDraft;
         days: StayDayOption[];
         phone?: boolean;
-        onsave: (res: StayEditorResult) => void;
-        oncancel: () => void;
+        onsave?: (res: StayEditorResult) => void;
+        oncancel?: () => void;
         ondelete?: () => void;
         onPlaceSearch?: (query: string) => Promise<PlaceCandidate[] | PlaceSearchResponse>;
         onPlaceResolve?: (input: { url?: string; placeId?: string }) => Promise<PlaceCandidate | null>;
     } = $props();
 
-    let name = $state(draft.name);
-    let checkInDate = $state(draft.checkInDate);
-    let checkInTime = $state(draft.checkInTime);
-    let checkOutDate = $state(draft.checkOutDate);
-    let checkOutTime = $state(draft.checkOutTime);
-    let plannedCheckIn = $state(draft.plannedCheckIn);
-    let plannedCheckOut = $state(draft.plannedCheckOut);
-    let luggageBefore = $state(draft.luggageBefore);
-    let luggageAfter = $state(draft.luggageAfter);
-    let triedSave = $state(false);
+    const embedded = untrack(() => !formProp);
+    const internalForm = untrack(() => (formProp ? null : draft ? new StayForm(draft) : null));
+    const f = $derived(formProp ?? internalForm!);
     let root: HTMLDivElement | undefined = $state();
 
-    let rowUid = 0;
-    type InfoRow = { _id: number; k: string; v: string };
-    type NoteRow = { _id: number; kind: NoteKind; text: string };
-    let infoItems = $state<InfoRow[]>(draft.info.map((f) => ({ ...f, _id: ++rowUid })));
-    let noteItems = $state<NoteRow[]>(draft.notes.map((n) => ({ ...n, _id: ++rowUid })));
+    const hasLookup = $derived(!!(onPlaceSearch || onPlaceResolve));
+    const lookup = createPlaceLookup({
+        onApply: (cand) => f.applyPlace(cand),
+        onClearPlace: () => {
+            f.place = undefined;
+        },
+        getValue: () => f.name,
+        enabled: () => hasLookup,
+        onSearch: untrack(() => onPlaceSearch) ? (query) => onPlaceSearch!(query) : undefined,
+        onResolve: untrack(() => onPlaceResolve) ? (input) => onPlaceResolve!(input) : undefined,
+    });
 
-    let resolvedPlace = $state<PlaceCandidate | null>(null);
-    let suggestions = $state<PlaceCandidate[]>([]);
-    let placeBusy = $state(false);
-    let placeHint = $state("");
-    let placeHintTone = $state<"muted" | "error">("muted");
-    let searchDisabled = $state(false);
-    let searchTimer = 0;
-    let placeReqSeq = 0;
+    $effect(() => {
+        if (!hasLookup) return;
+        const targetForm = f;
+        targetForm.setPendingLookup(
+            {
+                has: () => lookup.hasPending,
+                wait: () => lookup.waitPending(),
+            },
+            "name",
+        );
+        return () => targetForm.setPendingLookup(null, "name");
+    });
+    $effect(() => () => lookup.destroy());
 
-    $effect(() => () => clearTimeout(searchTimer));
+    // 離開或送出時內容有錯：游標移到第一個有錯的欄位
+    $effect(() => {
+        if (!f.attention) return;
+        untrack(() => {
+            void focusInvalid(root);
+        });
+    });
 
-    const dateOpts = $derived(stayDateOptions(days, checkInDate, checkOutDate));
-    const datesValid = $derived(!!checkInDate && !!checkOutDate && checkOutDate > checkInDate);
-    const checkInTimeValid = $derived(!checkInTime || (parseTimeMin(checkInTime) !== null && normalizeTime(checkInTime).valid));
-    const checkOutTimeValid = $derived(!checkOutTime || (parseTimeMin(checkOutTime) !== null && normalizeTime(checkOutTime).valid));
-    const plannedInValid = $derived(!plannedCheckIn || (parseTimeMin(plannedCheckIn) !== null && normalizeTime(plannedCheckIn).valid));
-    const plannedOutValid = $derived(!plannedCheckOut || (parseTimeMin(plannedCheckOut) !== null && normalizeTime(plannedCheckOut).valid));
-    const nameInvalid = $derived(triedSave && !name.trim());
-    const timesValid = $derived(checkInTimeValid && checkOutTimeValid && plannedInValid && plannedOutValid);
-    const canSave = $derived(!!name.trim() && datesValid && timesValid);
-
+    const dateOpts = $derived(stayDateOptions(days, f.checkInDate, f.checkOutDate));
     const warnings = $derived(
         stayWarnings({
-            id: draft.stayId || "preview",
-            place: draft.placeId || "preview",
-            checkIn: { date: checkInDate, time: checkInTime || "15:00" },
-            checkOut: { date: checkOutDate, time: checkOutTime || "11:00" },
-            ...(plannedCheckIn ? { plannedCheckIn } : {}),
-            ...(plannedCheckOut ? { plannedCheckOut } : {}),
+            id: f.stayId || "preview",
+            place: f.placeId || "preview",
+            checkIn: { date: f.checkInDate, time: f.checkInTime || "15:00" },
+            checkOut: { date: f.checkOutDate, time: f.checkOutTime || "11:00" },
+            ...(f.plannedCheckIn ? { plannedCheckIn: f.plannedCheckIn } : {}),
+            ...(f.plannedCheckOut ? { plannedCheckOut: f.plannedCheckOut } : {}),
         }),
     );
 
-    const noteKindOptions: SelectOption[] = [
-        { value: "info", label: tipTag.info[0], bg: tipTag.info[1] },
-        { value: "pitfall", label: tipTag.pitfall[0], bg: tipTag.pitfall[1] },
-        { value: "food", label: tipTag.food[0], bg: tipTag.food[1] },
-        { value: "remind", label: "提醒", bg: remindTag },
-    ];
-    const baseInfoKeys = ["地址", "訂單", "電話", "入住", "退房", "交通", "營業時間", "其他"];
-    const infoOptionsFor = (cur: string): SelectOption[] => {
-        const keys = cur && !baseInfoKeys.includes(cur) ? [cur, ...baseInfoKeys] : baseInfoKeys;
-        return keys.map((k) => ({ value: k, label: k }));
-    };
-
-    function handleCheckInDateChange(nextIn: string) {
-        checkInDate = nextIn;
-        if (checkOutDate <= nextIn) {
-            const nextOpt = dateOpts.checkOut.find((o) => o.value > nextIn);
-            if (nextOpt) checkOutDate = nextOpt.value;
-        }
-    }
-
-    function upsertInfoRow(k: string, v: string) {
-        if (!v) return;
-        const idx = infoItems.findIndex((f) => f.k === k);
-        if (idx >= 0) {
-            infoItems = infoItems.map((f, i) => (i === idx ? { ...f, v } : f));
-        } else {
-            infoItems = [...infoItems, { _id: ++rowUid, k, v }];
-        }
-    }
-
-    function applyResolvedPlace(cand: PlaceCandidate) {
-        resolvedPlace = cand;
-        name = cand.name;
-        if (cand.address) upsertInfoRow("地址", cand.address);
-        if (cand.openHours) upsertInfoRow("營業時間", cand.openHours);
-    }
-
     function handleNameInput(v: string) {
-        clearTimeout(searchTimer);
-        if (resolvedPlace && v.trim() !== resolvedPlace.name) {
-            resolvedPlace = null;
-        }
-        suggestions = [];
+        if (f.place && v.trim() !== f.place.name.trim()) f.place = undefined;
+        lookup.handleInput(v);
+    }
 
-        const q = v.trim();
-        if (!q) {
-            placeBusy = false;
-            placeHint = "";
-            placeHintTone = "muted";
+    async function add(part: "info" | "notes") {
+        const key = `${part}:${f.add(part)}`;
+        await tick();
+        root?.querySelector<HTMLElement>(`[data-edit-part="${key}"] textarea`)?.focus();
+    }
+
+    async function finishSubmit() {
+        if (!f.valid) {
+            f.attention++;
             return;
         }
-        if (isGoogleMapsUrl(q)) {
-            if (!onPlaceResolve) return;
-            const seq = ++placeReqSeq;
-            placeBusy = true;
-            placeHintTone = "muted";
-            placeHint = "正在解析 Google 地圖連結…";
-            searchTimer = window.setTimeout(() => {
-                onPlaceResolve({ url: q })
-                    .then((cand) => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        if (cand) {
-                            applyResolvedPlace(cand);
-                            placeHintTone = "muted";
-                            placeHint = "已從 Google 地圖帶入地點資訊";
-                        } else {
-                            placeHintTone = "error";
-                            placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                        }
-                    })
-                    .catch(() => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        placeHintTone = "error";
-                        placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                    });
-            }, 180);
-            return;
-        }
-
-        placeBusy = false;
-        placeHint = "";
-        placeHintTone = "muted";
-        if (q.length < 2 || !onPlaceSearch || searchDisabled) return;
-        const seq = ++placeReqSeq;
-        searchTimer = window.setTimeout(() => {
-            if (seq !== placeReqSeq || name.trim() !== q) return;
-            placeHintTone = "muted";
-            placeHint = "正在搜尋 Google 地圖…";
-            onPlaceSearch(q)
-                .then((raw) => {
-                    if (seq !== placeReqSeq || name.trim() !== q) return;
-                    const res: PlaceSearchResponse = Array.isArray(raw) ? { status: "ok", places: raw } : raw;
-                    if (res.status === "disabled") {
-                        searchDisabled = true;
-                        suggestions = [];
-                        placeHint = "";
-                        placeHintTone = "muted";
-                        return;
-                    }
-                    if (res.status === "error") {
-                        suggestions = [];
-                        placeHintTone = "error";
-                        placeHint = res.message || "搜尋失敗，請稍後再試或直接手動輸入";
-                        return;
-                    }
-                    if (res.places.length > 0) {
-                        suggestions = res.places;
-                        placeHint = "";
-                        placeHintTone = "muted";
-                    } else {
-                        suggestions = [];
-                        placeHintTone = "muted";
-                        placeHint = "Google 地圖查無相符地點，可直接手動輸入";
-                    }
-                })
-                .catch(() => {
-                    if (seq !== placeReqSeq) return;
-                    suggestions = [];
-                    placeHintTone = "error";
-                    placeHint = "搜尋失敗，請稍後再試或直接手動輸入";
-                });
-        }, 350);
-    }
-
-    async function pickSuggestion(cand: PlaceCandidate) {
-        suggestions = [];
-        applyResolvedPlace(cand);
-        placeHintTone = "muted";
-        if (!onPlaceResolve) {
-            placeHint = "已從 Google 地圖帶入地點資訊";
-            return;
-        }
-        const seq = ++placeReqSeq;
-        placeBusy = true;
-        placeHint = "正在帶入詳細資訊…";
-        try {
-            const full = await onPlaceResolve({ placeId: cand.googlePlaceId });
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            if (full) applyResolvedPlace(full);
-            placeHint = "已從 Google 地圖帶入地點資訊";
-        } catch {
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            placeHint = "已套用基本地點資訊";
-        }
-    }
-
-    function addInfo() {
-        const defaultKey = infoItems.some((f) => f.k === "地址") ? "訂單" : "地址";
-        infoItems = [...infoItems, { _id: ++rowUid, k: defaultKey, v: "" }];
-    }
-    function removeInfo(id: number) {
-        infoItems = infoItems.filter((f) => f._id !== id);
-    }
-    function addNote() {
-        noteItems = [...noteItems, { _id: ++rowUid, kind: "info", text: "" }];
-    }
-    function removeNote(id: number) {
-        noteItems = noteItems.filter((n) => n._id !== id);
+        onsave?.(f.result());
     }
 
     function submit() {
-        triedSave = true;
-        if (!canSave) return void focusInvalid(root);
-        onsave({
-            name: name.trim(),
-            checkInDate,
-            checkInTime: checkInTime.trim() || "15:00",
-            checkOutDate,
-            checkOutTime: checkOutTime.trim() || "11:00",
-            plannedCheckIn: plannedCheckIn.trim(),
-            plannedCheckOut: plannedCheckOut.trim(),
-            luggageBefore,
-            luggageAfter,
-            info: infoItems.map(({ k, v }) => ({ k, v })),
-            notes: noteItems.map(({ kind, text }) => ({ kind, text })),
-            ...(resolvedPlace ? { place: resolvedPlace } : {}),
-        });
+        if (!embedded) {
+            onsave?.(f.result());
+            return;
+        }
+        if (!f.hasPendingLookup()) {
+            void finishSubmit();
+            return;
+        }
+        void f.waitPendingLookup().then(() => finishSubmit());
+    }
+
+    function onkeydown(e: KeyboardEvent) {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) submit();
     }
 </script>
 
-<div class="editor" class:phone bind:this={root}>
-    <div class="head">
-        <div class="headtitle">
-            <h2>{draft.mode === "create" ? "新增飯店" : "編輯飯店"}</h2>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="detail editing stayform" class:phone class:embedded bind:this={root} {onkeydown}>
+    {#if embedded}
+        <div class="head">
+            <h2>{f.isCreate ? "新增飯店" : "編輯飯店"}</h2>
+            <DetailTools form={f} onsave={submit} {oncancel} />
         </div>
-        <div class="headacts">
-            <Button variant="plain" size={phone ? "md" : "sm"} label="取消" onclick={oncancel} />
-            <Button
-                variant="primary"
-                size={phone ? "md" : "sm"}
-                label={draft.mode === "create" ? "加入" : "儲存"}
-                disabled={!canSave && timesValid}
-                onclick={submit}
+    {/if}
+
+    <div class="cell">
+        <span class="lbl">飯店名稱</span>
+        <div class="namewrap">
+            <TextField
+                {phone}
+                keep
+                wrap
+                bind:value={f.name}
+                label="飯店名稱"
+                placeholder="輸入飯店名稱或貼上 Google 地圖網址"
+                invalid={f.nameInvalid}
+                hint={f.nameInvalid ? "請輸入飯店名稱" : ""}
+                oninput={handleNameInput}
             />
+            {#if lookup.hint}
+                <p class="placehint" class:err={lookup.hintTone === "error"} role={lookup.hintTone === "error" ? "alert" : "status"}>{lookup.hint}</p>
+            {/if}
+            {#if lookup.suggestions.length > 0 && !lookup.busy}
+                <div class="suglist nest" role="listbox" aria-label="地點搜尋建議" tabindex="-1">
+                    {#each lookup.suggestions as s (s.googlePlaceId)}
+                        <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void lookup.pickSuggestion(s)} />
+                    {/each}
+                </div>
+            {/if}
         </div>
     </div>
 
     <section>
-        <h3>飯店名稱</h3>
-        <TextField
-            {phone}
-            wrap
-            bind:value={name}
-            label="飯店名稱"
-            placeholder="輸入飯店名稱或貼上 Google 地圖網址"
-            invalid={nameInvalid}
-            clearable
-            oninput={handleNameInput}
-        />
-        {#if placeHint}
-            <p class="placehint" class:err={placeHintTone === "error"} role={placeHintTone === "error" ? "alert" : "status"}>{placeHint}</p>
-        {/if}
-        {#if suggestions.length > 0 && !placeBusy}
-            <div class="suglist" role="listbox" aria-label="地點搜尋建議">
-                {#each suggestions as s (s.googlePlaceId)}
-                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
-                {/each}
-            </div>
-        {/if}
-    </section>
-
-    <section>
         <h3>入住與退房</h3>
-        <div class="row2">
-            <div class="col">
+        <div class="cells two">
+            <div class="cell">
                 <span class="lbl">入住日期</span>
                 <SelectField
                     {phone}
-                    value={checkInDate}
+                    value={f.checkInDate}
                     options={dateOpts.checkIn}
                     label="入住日期"
-                    onchange={handleCheckInDateChange}
+                    onchange={(v) => f.setCheckInDate(v, dateOpts.checkOut)}
                 />
             </div>
-            <div class="col">
+            <div class="cell">
                 <span class="lbl">入住時間</span>
                 <TextField
                     {phone}
-                    bind:value={checkInTime}
+                    keep
+                    bind:value={f.checkInTime}
                     type="time"
                     placeholder="15:00"
-                    invalid={!checkInTimeValid}
+                    invalid={!f.checkInTimeValid}
                     label="入住時間"
                 />
             </div>
         </div>
-        <div class="row2">
-            <div class="col">
+        <div class="cells two">
+            <div class="cell">
                 <span class="lbl">退房日期</span>
                 <SelectField
                     {phone}
-                    bind:value={checkOutDate}
+                    bind:value={f.checkOutDate}
                     options={dateOpts.checkOut}
                     label="退房日期"
                 />
             </div>
-            <div class="col">
+            <div class="cell">
                 <span class="lbl">退房時間</span>
                 <TextField
                     {phone}
-                    bind:value={checkOutTime}
+                    keep
+                    bind:value={f.checkOutTime}
                     type="time"
                     placeholder="11:00"
-                    invalid={!checkOutTimeValid}
+                    invalid={!f.checkOutTimeValid}
                     label="退房時間"
                 />
             </div>
         </div>
-        <div class="row2">
-            <div class="col">
+        <div class="cells two">
+            <div class="cell">
                 <span class="lbl">預計入住時間</span>
                 <TextField
                     {phone}
-                    bind:value={plannedCheckIn}
+                    keep
+                    bind:value={f.plannedCheckIn}
                     type="time"
                     clearable
-                    placeholder={checkInTime || "15:00"}
-                    invalid={!plannedInValid}
+                    placeholder={f.checkInTime || "15:00"}
+                    invalid={!f.plannedInValid}
                     label="預計入住時間"
                 />
             </div>
-            <div class="col">
+            <div class="cell">
                 <span class="lbl">預計退房時間</span>
                 <TextField
                     {phone}
-                    bind:value={plannedCheckOut}
+                    keep
+                    bind:value={f.plannedCheckOut}
                     type="time"
                     clearable
-                    placeholder={checkOutTime || "11:00"}
-                    invalid={!plannedOutValid}
+                    placeholder={f.checkOutTime || "11:00"}
+                    invalid={!f.plannedOutValid}
                     label="預計退房時間"
                 />
             </div>
@@ -397,15 +253,17 @@
                 label="入住前可寄放"
                 tone="accent"
                 size={phone ? "md" : "sm"}
-                on={luggageBefore}
-                onclick={() => (luggageBefore = !luggageBefore)}
+                touch
+                on={f.luggageBefore}
+                onclick={() => (f.luggageBefore = !f.luggageBefore)}
             />
             <ChoiceChip
                 label="退房後可寄放"
                 tone="accent"
                 size={phone ? "md" : "sm"}
-                on={luggageAfter}
-                onclick={() => (luggageAfter = !luggageAfter)}
+                touch
+                on={f.luggageAfter}
+                onclick={() => (f.luggageAfter = !f.luggageAfter)}
             />
         </div>
     </section>
@@ -413,61 +271,56 @@
     <section>
         <div class="sechead">
             <h3>資訊</h3>
-            <Button variant="soft" size="sm" label="＋ 新增" onclick={addInfo} />
+            <Button variant="soft" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => add("info")} />
         </div>
-        {#each infoItems as f (f._id)}
-            <div class="editrow top">
-                <div class="kind-info">
-                    <SelectField {phone} bind:value={f.k} options={infoOptionsFor(f.k)} label="資訊項目" />
-                </div>
-                <div class="grow">
-                    <TextField {phone} wrap bind:value={f.v} label="資訊內容" placeholder="輸入內容" clearable />
-                </div>
-                <div class="delwrap">
-                    <IconButton icon={ic.trash} label="刪除資訊" size={phone ? "md" : "sm"} onclick={() => removeInfo(f._id)} />
-                </div>
+        {#each f.info as x (x._id)}
+            <div class="line" data-edit-part={"info:" + x._id}>
+                <SelectField {phone} short bind:value={x.k} options={INFO_OPTIONS(x.k)} label="資訊項目" />
+                <div class="fill"><TextField {phone} keep textSize="body" wrap bind:value={x.v} label="資訊內容" placeholder="內容" /></div>
+                <span class="del"><IconButton icon={ic.trash} label="刪除資訊" size={phone ? "md" : "sm"} onclick={() => f.remove("info", x._id)} /></span>
             </div>
         {/each}
     </section>
 
     <section>
         <div class="sechead">
-            <h3>備註與注意事項</h3>
-            <Button variant="soft" size="sm" label="＋ 新增" onclick={addNote} />
+            <h3>注意事項</h3>
+            <Button variant="soft" size={phone ? "md" : "sm"} label="＋ 新增" onclick={() => add("notes")} />
         </div>
-        {#each noteItems as n (n._id)}
-            <div class="editrow top">
-                <div class="kind-note">
-                    <SelectField {phone} bind:value={n.kind} options={noteKindOptions} label="備註標籤" />
-                </div>
-                <div class="grow">
-                    <TextField {phone} bind:value={n.text} autogrow label="備註內容" placeholder="輸入備註、踩雷提醒或注意事項" />
-                </div>
-                <div class="delwrap">
-                    <IconButton icon={ic.trash} label="刪除備註" size={phone ? "md" : "sm"} onclick={() => removeNote(n._id)} />
-                </div>
+        {#each f.notes as x (x._id)}
+            <div class="line" data-edit-part={"notes:" + x._id}>
+                <SelectField {phone} short bind:value={x.kind} options={NOTE_OPTIONS} label="注意事項類別" />
+                <div class="fill"><TextField {phone} keep textSize="body" wrap bind:value={x.text} label="注意事項內容" placeholder="內容" /></div>
+                <span class="del"><IconButton icon={ic.trash} label="刪除注意事項" size={phone ? "md" : "sm"} onclick={() => f.remove("notes", x._id)} /></span>
             </div>
         {/each}
     </section>
 
-    {#if draft.mode === "edit" && ondelete}
+    {#if !f.isCreate && ondelete}
         <div class="footer end">
-            <Button variant="soft" tone="warn" size={phone ? "lg" : "md"} icon={ic.trash} label="刪除飯店" onclick={ondelete} />
+            <Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除飯店" onclick={ondelete} />
         </div>
     {/if}
 </div>
 
 <style>
-    .editor {
+    .detail :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
+    .detail {
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
         color: var(--ink);
-        font-size: var(--text-s);
-        line-height: var(--line-s);
+        font-size: var(--text-m);
+        line-height: var(--line-m);
+        --gap: var(--space-2);
+        --box: var(--control-m);
     }
-    /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
-    .editor :global(.tf) {
+    .phone {
+        --box: var(--control-l);
+    }
+    .embedded :global(.tf) {
         scroll-margin-top: calc(var(--control-l) + var(--space-8));
     }
     .head {
@@ -488,25 +341,16 @@
         line-height: var(--line-h3);
         font-weight: var(--bold);
     }
-    .phone h2 {
-        font-size: var(--text-h3);
-    }
-    .headtitle {
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-        min-width: 0;
-    }
-    .headacts {
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-        flex: none;
-    }
     section {
         display: flex;
         flex-direction: column;
-        gap: var(--space-2);
+        gap: var(--gap);
+    }
+    .sechead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: var(--control-s);
     }
     h3 {
         margin: 0;
@@ -514,81 +358,29 @@
         font-weight: var(--regular);
         color: var(--ink2);
     }
-    .lbl {
-        font-size: var(--text-xs);
-        color: var(--ink2);
+    .cells {
+        display: grid;
+        gap: var(--gap);
     }
-    .col {
+    .two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cell {
         display: flex;
         flex-direction: column;
         gap: var(--space-1);
         min-width: 0;
     }
-    .row2 {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-2);
-    }
-    .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-    }
-    .warnline {
-        margin: 0;
+    .lbl {
         font-size: var(--text-xs);
-        color: var(--warn);
+        line-height: var(--line-xs);
+        color: var(--ink2);
     }
-    .footer {
-        padding-top: var(--space-1);
+    .namewrap {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
+        flex-direction: column;
         gap: var(--space-2);
-    }
-    .footer.end {
-        justify-content: flex-end;
-    }
-    .sechead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-    }
-    .editrow {
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-    }
-    .editrow.top {
-        align-items: flex-start;
-    }
-    .kind-info {
-        width: 108px;
-        flex: none;
-    }
-    .phone .kind-info {
-        width: 120px;
-    }
-    .kind-note {
-        width: 88px;
-        flex: none;
-    }
-    .phone .kind-note {
-        width: 96px;
-    }
-    .grow {
-        flex: 1;
         min-width: 0;
-    }
-    .delwrap {
-        flex: none;
-        height: var(--control-m);
-        display: flex;
-        align-items: center;
-    }
-    .phone .delwrap {
-        height: var(--control-l);
     }
     .placehint {
         margin: 0;
@@ -602,9 +394,44 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        padding: var(--space-1);
-        border-radius: var(--radius-m);
         background: var(--card);
         box-shadow: var(--pop-shadow);
+    }
+    .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+    .warnline {
+        margin: 0;
+        font-size: var(--text-xs);
+        color: var(--warn);
+    }
+    .line {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--gap);
+    }
+    .fill {
+        flex: 1;
+        min-width: 0;
+    }
+    .del {
+        flex: none;
+        width: var(--control-s);
+        height: var(--box);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .phone .del {
+        width: var(--box);
+    }
+    .footer {
+        display: flex;
+        justify-content: space-between;
+    }
+    .footer.end {
+        justify-content: flex-end;
     }
 </style>

@@ -28,7 +28,7 @@ const baseDraft = (patch: Partial<ItemEditorDraft> = {}): ItemEditorDraft => ({
 });
 
 describe("ItemForm", () => {
-    it("edits transit items in place and uses ItemForm for transit and transit-create modes", () => {
+    it("edits all timeline items including hotels and stay items in place", () => {
         expect(editsInPlace(baseDraft())).toBe(true);
         expect(editsInPlace(null)).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "create" }))).toBe(false);
@@ -36,9 +36,10 @@ describe("ItemForm", () => {
         expect(editsInPlace(baseDraft({ mode: "pool-create" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "pool-edit" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "transit" }))).toBe(true);
-        expect(editsInPlace(baseDraft({ mode: "hotel-am" }))).toBe(false);
-        expect(editsInPlace(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
-        expect(editsInPlace(baseDraft({ name: "退房 淺草飯店" }))).toBe(false);
+        expect(editsInPlace(baseDraft({ mode: "hotel-am" }))).toBe(true);
+        expect(editsInPlace(baseDraft({ mode: "hotel-pm" }))).toBe(true);
+        expect(editsInPlace(baseDraft({ name: "入住 淺草飯店" }))).toBe(true);
+        expect(editsInPlace(baseDraft({ name: "退房 淺草飯店" }))).toBe(true);
 
         expect(usesItemForm(baseDraft())).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "create" }))).toBe(true);
@@ -46,9 +47,138 @@ describe("ItemForm", () => {
         expect(usesItemForm(baseDraft({ mode: "pool-create" }))).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "pool-edit" }))).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "transit" }))).toBe(true);
-        expect(usesItemForm(baseDraft({ mode: "hotel-am" }))).toBe(false);
-        expect(usesItemForm(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
+        expect(usesItemForm(baseDraft({ mode: "hotel-am" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "hotel-pm" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ name: "入住 淺草飯店" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ name: "退房 淺草飯店" }))).toBe(true);
         expect(usesItemForm(null)).toBe(false);
+    });
+
+    it("handles hotel-am, hotel-pm, and stay item rules in ItemForm", () => {
+        const am = new ItemForm(
+            baseDraft({
+                mode: "hotel-am",
+                name: "淺草站前飯店",
+                start: "09:00",
+                autoStart: "09:00",
+                checkout: true,
+                category: "",
+                priority: "",
+                subs: [],
+                backups: [],
+                info: [],
+                notes: [],
+            }),
+        );
+        expect(am.isHotel).toBe(true);
+        expect(am.isHotelAm).toBe(true);
+        expect(am.isHotelPm).toBe(false);
+        expect(am.isStayItem).toBe(false);
+        expect(am.checkout).toBe(true);
+        expect(am.dirty).toBe(false);
+        expect(am.valid).toBe(true);
+
+        // Clearing start marks invalid/missing and flags attention only after submit/leave
+        am.start = "";
+        expect(am.hotelStartMissing).toBe(true);
+        expect(am.hotelStartInvalid).toBe(false);
+        expect(am.valid).toBe(false);
+        expect(am.dirty).toBe(true);
+        am.attention++;
+        expect(am.hotelStartInvalid).toBe(true);
+
+        // Hotel morning start enforces maxHour 23
+        am.start = "25:00";
+        expect(am.hotelStartInvalid).toBe(true);
+        expect(am.valid).toBe(false);
+        am.start = "08:30";
+        expect(am.hotelStartInvalid).toBe(false);
+        expect(am.valid).toBe(true);
+
+        // applyPlace does not overwrite category for hotels, and info defaults to 地址 then 訂單
+        am.applyPlace({ googlePlaceId: "gp-h", name: "淺草新飯店", category: "food", address: "東京都台東區" });
+        expect(am.category).toBe("");
+        const hInfo1 = am.add("info");
+        const hInfo2 = am.add("info");
+        expect(am.info.find((x) => x._id === hInfo1)?.k).toBe("訂單");
+        expect(am.info.find((x) => x._id === hInfo2)?.k).toBe("訂單");
+        expect(am.result()).toMatchObject({
+            name: "淺草新飯店",
+            start: "08:30",
+            booked: false,
+            end: "",
+            category: "",
+            priority: "",
+            subs: [],
+            backups: [],
+        });
+
+        // hotel-pm always clears start and depends only on name
+        const pm = new ItemForm(
+            baseDraft({
+                mode: "hotel-pm",
+                name: "新宿東口飯店",
+                autoStart: "21:30",
+                start: "",
+                category: "",
+                priority: "",
+                info: [],
+                notes: [],
+            }),
+        );
+        expect(pm.isHotelPm).toBe(true);
+        expect(pm.isHotelAm).toBe(false);
+        expect(pm.dirty).toBe(false);
+        expect(pm.valid).toBe(true);
+        const pmInfo1 = pm.add("info");
+        expect(pm.info.find((x) => x._id === pmInfo1)?.k).toBe("地址");
+        pm.applyPlace({ googlePlaceId: "gp-pm", name: "新宿新飯店", category: "sight" });
+        expect(pm.category).toBe("");
+        expect(pm.result().start).toBe("");
+
+        // stay item via stayKind or name prefix clears booked/hold/queue/category/priority/subs/backups
+        const stay = new ItemForm(
+            baseDraft({
+                mode: "edit",
+                stayKind: "checkin",
+                name: "入住 淺草站前飯店",
+                start: "15:00",
+                booked: true,
+                hold: "15",
+                duration: "15",
+                queue: "20",
+                category: "",
+                priority: "",
+                info: [],
+                notes: [],
+            }),
+        );
+        expect(stay.isStayItem).toBe(true);
+        expect(stay.stayKind).toBe("checkin");
+        expect(stay.dirty).toBe(false);
+        expect(stay.valid).toBe(true);
+        stay.applyPlace({ googlePlaceId: "gp-st", name: "淺草飯店", category: "sight" });
+        expect(stay.category).toBe("");
+        const sInfo1 = stay.add("info");
+        expect(stay.info.find((x) => x._id === sInfo1)?.k).toBe("地址");
+        const sInfo2 = stay.add("info");
+        expect(stay.info.find((x) => x._id === sInfo2)?.k).toBe("訂單");
+        expect(stay.result()).toMatchObject({
+            booked: false,
+            hold: undefined,
+            queue: undefined,
+            category: "",
+            priority: "",
+            subs: [],
+            backups: [],
+        });
+        // Fallback detection from name prefix
+        const stayPrefix = new ItemForm(baseDraft({ name: "退房 新宿飯店", stayKind: undefined }));
+        expect(stayPrefix.isStayItem).toBe(true);
+        expect(stayPrefix.stayKind).toBe("checkout");
+        // Ignore hidden sub-item errors
+        stay.setStay(stay.subs[0], "bad");
+        expect(stay.valid).toBe(true);
     });
 
     it("handles create and pool nameInvalid, queue undefined vs 0, and pool minute checks", () => {

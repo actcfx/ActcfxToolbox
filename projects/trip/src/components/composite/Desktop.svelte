@@ -283,13 +283,13 @@
         noticeTimer = setTimeout(() => (notice = ""), 5000);
     }
     function handleUndo() {
-        if (ro || edit.form) return;
+        if (ro || edit.form || stayForm) return;
         edit.close();
         travelSel = null;
         undo();
     }
     function handleRedo() {
-        if (ro || edit.form) return;
+        if (ro || edit.form || stayForm) return;
         edit.close();
         travelSel = null;
         redo();
@@ -326,15 +326,15 @@
     });
     const {
         openCreate, openTransitCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
-        saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
+        saveEdit, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
     const editDraft = $derived(edit.draft);
-    const stayDraft = $derived(edit.stayDraft);
+    const stayForm = $derived(edit.stayForm);
     const travelDraft = $derived(edit.travelDraft);
     const editKey = $derived(edit.key);
     // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
-    const editBlocked = $derived(!!edit.form?.dirty && !edit.form.valid);
+    const editBlocked = $derived(!!(edit.form ?? stayForm)?.dirty && !(edit.form ?? stayForm)!.valid);
     const standaloneForm = $derived(edit.form && editing?.kind !== "item" ? edit.form : null);
     const standaloneTitle = $derived(
         editing?.kind === "create"
@@ -348,7 +348,7 @@
                   : "",
     );
     function leaveThen(fn: () => void) {
-        if (!edit.form?.hasPendingLookup()) {
+        if (!(edit.form ?? stayForm)?.hasPendingLookup()) {
             if (edit.leave()) fn();
             return;
         }
@@ -614,8 +614,8 @@
         members={barMembers}
         syncStatus={curSync}
         readonly={ro}
-        canUndo={canUndo() && !edit.form}
-        canRedo={canRedo() && !edit.form}
+        canUndo={canUndo() && !edit.form && !stayForm}
+        canRedo={canRedo() && !edit.form && !stayForm}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onBack={() => goHome()}
@@ -726,16 +726,19 @@
                                             <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                                         {/key}
                                     </div>
-                                {:else if stayDraft}
-                                    <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
+                                {:else if stayForm}
+                                    <div class="formbar">
+                                        <h2>新增飯店</h2>
+                                        <DetailTools form={stayForm} saveLabel="加入" onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                                    </div>
+                                    <div class="detailscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <StayEditor
-                                                draft={stayDraft}
+                                                form={stayForm}
                                                 days={stayDays}
-                                                onsave={saveStayCreate}
-                                                oncancel={cancelEdit}
-                                                onPlaceSearch={searchPlaces}
-                                                onPlaceResolve={resolvePlace}
+                                                onsave={() => void edit.saveForm()}
+                                                onPlaceSearch={ro ? undefined : searchPlaces}
+                                                onPlaceResolve={ro ? undefined : resolvePlace}
                                             />
                                         {/key}
                                     </div>
@@ -793,8 +796,8 @@
                                                 onsave={() => void edit.saveForm()}
                                                 oncancel={cancelEdit}
                                                 onclose={() => leaveThen(() => (item = ""))}
-                                                ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
-                                                ondelete={deleteFromEdit}
+                                                ontoPool={edit.form?.isTransit || edit.form?.isHotel || edit.form?.isStayItem ? undefined : moveBackToPool}
+                                                ondelete={edit.form?.isHotel ? undefined : deleteFromEdit}
                                                 onPlaceSearch={ro ? undefined : searchPlaces}
                                                 onPlaceResolve={ro ? undefined : resolvePlace}
                                             />
@@ -804,7 +807,7 @@
                                     <MapView dataset={dayMapData} pins={pinsFull} route={routeFull} onSelect={selectMapStop} />
                                 {/if}
                             </div>
-                        {:else if sel || travelDetail || editDraft || stayDraft || travelDraft}
+                        {:else if sel || travelDetail || editDraft || stayForm || travelDraft}
                             <!-- 畫面太窄，地圖收起來了：詳細資訊與編輯改為右側浮窗（和總覽一樣） -->
                             {@render popover()}
                         {/if}
@@ -858,7 +861,7 @@
                                         {/each}
                                     </div>
                                 </div>
-                                {#if sel || travelDetail || editDraft || stayDraft || travelDraft}{@render popover()}{/if}
+                                {#if sel || travelDetail || editDraft || stayForm || travelDraft}{@render popover()}{/if}
                             </div>
                         {:else}
                             <div class="ovmap">
@@ -1063,7 +1066,7 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayForm ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
@@ -1071,16 +1074,19 @@
                     <TravelEditor draft={travelDraft} onsave={saveTravelEdit} oncancel={cancelEdit} onAutoCalc={autoCalcTravelEdit} />
                 {/key}
             </div>
-        {:else if stayDraft}
-            <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
+        {:else if stayForm}
+            <div class="formbar">
+                <h2>新增飯店</h2>
+                <DetailTools form={stayForm} saveLabel="加入" onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+            </div>
+            <div class="detailscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <StayEditor
-                        draft={stayDraft}
+                        form={stayForm}
                         days={stayDays}
-                        onsave={saveStayCreate}
-                        oncancel={cancelEdit}
-                        onPlaceSearch={searchPlaces}
-                        onPlaceResolve={resolvePlace}
+                        onsave={() => void edit.saveForm()}
+                        onPlaceSearch={ro ? undefined : searchPlaces}
+                        onPlaceResolve={ro ? undefined : resolvePlace}
                     />
                 {/key}
             </div>
@@ -1138,8 +1144,8 @@
                         onsave={() => void edit.saveForm()}
                         oncancel={cancelEdit}
                         onclose={() => leaveThen(() => (item = ""))}
-                        ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
-                        ondelete={deleteFromEdit}
+                        ontoPool={edit.form?.isTransit || edit.form?.isHotel || edit.form?.isStayItem ? undefined : moveBackToPool}
+                        ondelete={edit.form?.isHotel ? undefined : deleteFromEdit}
                         onPlaceSearch={ro ? undefined : searchPlaces}
                         onPlaceResolve={ro ? undefined : resolvePlace}
                     />
