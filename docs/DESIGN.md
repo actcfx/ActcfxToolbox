@@ -102,7 +102,7 @@
 | 標籤高度 | 16px（小）、20px（一般） |
 | 頂欄高度 | 56px（電腦）、60px（手機，`--topbar-phone`）。電腦的圖示按鈕和有文字的按鈕是 36px，離左右邊緣 8px；`NavBar` 是 40px 的圓角底軌（圓角 12px、留白 4px、離頂欄上下邊緣 8px），內層分頁 32px（圓角 8px、左右留白 12px），滑過選中的分頁時底色會變深。圖示按鈕之間 4px，有文字的按鈕和前面的按鈕距離 8px。手機的圖示按鈕也離上下和左右邊緣 8px。手機的 `actions` 有自訂的操作時，離螢幕右邊 16px。 |
 | 手機分頁列 | 高 64px（`--tabbar-height`），離底部 12px（`--tabbar-gap`）。`--tabbar-clear` 是它總共佔用的高度，含 iPhone 的 Home 指示條。捲動內容底部的留白是 `calc(var(--tabbar-clear) + var(--space-10))`。 |
-| 捲軸 | 滑塊 6px，外圍共 10px，顏色用 `--sep`。圓角區塊裡會捲動的元素加上 `.inset-scroll`（[tokens.css](../packages/shared/tokens.css)）和 `use:scrollHide`（[scrollbar.ts](../packages/shared/ui/scrollbar.ts)）。平常隱藏，捲動中或滑鼠靠近捲軸時才出現，停止 0.8 秒後淡出。滑過滑塊時變深，抓住時更深。捲軸兩端留 12px，不排到圓角外面；圓角是 16px 時把 `--scroll-inset` 設成 `16px`。內容仍然捲到區塊的邊緣。 |
+| 捲軸 | 滑塊 6px，外圍共 10px，顏色用 `--sep`。圓角區塊裡會捲動的元素加上 `.inset-scroll`（[tokens.css](../packages/shared/tokens.css)）和 `use:scrollHide`（[scrollbar.ts](../packages/shared/ui/scrollbar.ts)）。平常隱藏，捲動中或滑鼠靠近捲軸時才出現，停止 0.8 秒後淡出。滑過滑塊時變深，抓住時更深。捲軸兩端留 12px，不排到圓角外面；圓角是 16px 時把 `--scroll-inset` 設成 `16px`。內容仍然捲到區塊的邊緣。使用滑鼠時，捲軸固定佔用右邊的 10px，沒有超出高度時也保留。這個寬度算在右邊的留白裡面，所以左右的留白看起來相等，寬度也不會跳動。容器左右的 padding 要大於 10px，右邊寫成 `calc(var(--space-5) - var(--scroll-w))`；元件不用自己設定 `overflow-y`。觸控裝置使用系統的捲軸，不佔寬度，`--scroll-w` 是 0。 |
 | 最小觸控範圍 | 電腦 32×32px，手機 44×44px。看起來比較小的控制項，用透明的外圍補足（手機的按鈕往外多 8px，見 `tokens.css`；分頁列的分頁往上下多 4px，見 `NavBar`）。 |
 
 **例外**（都不是排版用的間距）：

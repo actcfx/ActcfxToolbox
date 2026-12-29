@@ -716,7 +716,7 @@
                                         {/key}
                                     </div>
                                 {:else if stayDraft}
-                                    <div class="detailscroll editorscroll">
+                                    <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <StayEditor
                                                 draft={stayDraft}
@@ -1045,7 +1045,7 @@
                 {/key}
             </div>
         {:else if stayDraft}
-            <div class="detailscroll editorscroll">
+            <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <StayEditor
                         draft={stayDraft}
@@ -1191,8 +1191,7 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-2);
-        padding: var(--space-3);
-        overflow-y: auto;
+        padding: var(--space-3) calc(var(--space-3) - var(--scroll-w)) var(--space-3) var(--space-3);
     }
     /* 兩組篩選的距離要明顯大於同一組換行的距離（4px），換行後才看得出是兩組 */
     .poolfilters {
@@ -1309,8 +1308,7 @@
         isolation: isolate;
         flex: 1;
         min-height: 0;
-        overflow: auto;
-        padding: var(--space-2) var(--space-6) var(--space-6);
+        padding: var(--space-2) calc(var(--space-6) - var(--scroll-w)) var(--space-6) var(--space-6);
     }
     .col {
         position: relative;
@@ -1350,9 +1348,8 @@
     .detailscroll {
         flex: 1;
         min-height: 0;
-        overflow-y: auto;
         box-sizing: border-box;
-        padding: var(--space-4) var(--space-4) var(--space-6);
+        padding: var(--space-4) calc(var(--space-4) - var(--scroll-w)) var(--space-6) var(--space-4);
         border-top: 1px solid var(--sep);
     }
     .detailscroll.editorscroll {
@@ -1433,10 +1430,9 @@
     .moneypanel {
         /* 內容從旁邊滑進來時，不出現水平捲軸 */
         overflow-x: hidden;
-        overflow-y: auto;
         border-radius: var(--radius-m);
         background: var(--panel);
-        padding: var(--space-5);
+        padding: var(--space-5) calc(var(--space-5) - var(--scroll-w)) var(--space-5) var(--space-5);
         box-sizing: border-box;
     }
     .placeholder p {
@@ -1450,8 +1446,7 @@
         align-items: flex-start;
         justify-content: center;
         overflow-x: hidden;
-        overflow-y: auto;
-        padding: var(--space-8) var(--space-6);
+        padding: var(--space-8) calc(var(--space-6) - var(--scroll-w)) var(--space-8) var(--space-6);
     }
     .morebox {
         width: 100%;
