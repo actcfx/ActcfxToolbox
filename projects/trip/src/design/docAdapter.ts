@@ -1416,6 +1416,7 @@ export function docToDesignView(
                 ...(travelMeta ? { travelMeta } : {}),
                 ...(legs ? { legs } : {}),
                 ...(warn ? { warn } : {}),
+                ...(rawItem.kind ? { stayKind: rawItem.kind } : {}),
                 ...(tr ? { transit: tr } : {}),
                 ...(tr && isDep ? { departName: depName, departTime: departTimeVal || time } : {}),
                 ...(tr && isArr ? { arriveName: arrName, arriveTime: arriveTimeVal || (tr.show === "arrive" ? time : "") } : {}),

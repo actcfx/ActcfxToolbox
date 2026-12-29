@@ -33,19 +33,30 @@ const offline = require('./lib/offline.cjs');
         });
         report('desktop: card time-to-name gap is widened (>= 13.5px)', rowGap !== null && rowGap >= 13.5, `gap=${rowGap}`);
 
-        // 編輯早上飯店出發時間（09:00 → 09:30），後續彈性行程一起延後
+        // 編輯早上飯店出發時間（09:00 → 09:30），後續彈性行程一起延後（原地編輯）
         const amEdit = dp.locator('.col .block').first().locator('[aria-label="編輯行程"]');
         await amEdit.click({ force: true });
+        await dp.locator('.pane .detail.editing').waitFor();
         await dp.waitForTimeout(200);
-        report('desktop: hotel editor opens', (await dp.locator('.pane .editor h2').innerText()) === '出發飯店');
-        await dp.locator('.editor input[aria-label="出發時間"]').click();
+        const hotelEditText = (await dp.locator('.pane .detail.editing').innerText()).replace(/\s+/g, ' ');
+        report(
+            'desktop: hotel-am edits in place with 飯店名稱 and 出發時間',
+            hotelEditText.includes('飯店名稱') && hotelEditText.includes('出發時間') && (await dp.locator('.pane .detail.editing input[aria-label="出發時間"]').count()) === 1,
+            hotelEditText,
+        );
+        await dp.locator('.pane .detail.editing input[aria-label="出發時間"]').click();
+        await dp.keyboard.press('Control+a');
         await dp.keyboard.type('930');
-        await dp.locator('.editor button', { hasText: '儲存' }).click();
+        await dp.locator('.pane .detail.editing .editbar button[aria-label="儲存"]').click();
         await dp.waitForTimeout(300);
 
         const uenoStart1 = (await dp.locator('.col [data-drag-id="ueno"] .time').first().innerText()).trim();
         const amTime = (await dp.locator('.col .block').first().locator('.time').first().innerText()).trim();
         report('desktop: hotel departure 09:30 shifts ueno to 09:50', amTime === '09:30' && uenoStart1 === '09:50', JSON.stringify({ amTime, uenoStart1 }));
+
+        // 原地編輯儲存後留在檢視模式；關閉詳細面板後再由列上按鈕編輯 ueno
+        await dp.locator('.pane .detail .closebar button[aria-label="關閉詳細資訊"]').click();
+        await dp.waitForTimeout(250);
 
         // 編輯一般行程開始時間：非數字提示、163 → 16:03、不合理結束時間紅字與「？」分、823 → 08:23
         await dp.locator('.col [data-drag-id="ueno"] [aria-label="編輯行程"]').click({ force: true });

@@ -10,6 +10,7 @@ import {
     applyDeleteStayInDoc,
     applyUpdateStayInDoc,
 } from "../src/design/stayOps";
+import { StayForm } from "../src/design/stayForm.svelte";
 import {
     stayDateOptions,
     stayEmptyDraft,
@@ -160,6 +161,65 @@ describe("flight and stay helpers", () => {
 
         expect(stayNightCount("2027-04-01", "2027-04-03")).toBe(2);
         expect(stayNightCount("2027-04-02", "2027-04-02")).toBe(0);
+    });
+
+    it("StayForm manages validation, dirty state, place lookup, info/notes, and check-in date adjustment", () => {
+        const days = [
+            { n: "D1", label: "4/1（四）", date: "2027-04-01" },
+            { n: "D2", label: "4/2（五）", date: "2027-04-02" },
+            { n: "D3", label: "4/3（六）", date: "2027-04-03" },
+        ];
+        const opts = stayDateOptions(days, "2027-04-01", "2027-04-02");
+        const f = new StayForm(stayEmptyDraft(days, 0));
+        expect(f.isCreate).toBe(true);
+        expect(f.dirty).toBe(false);
+        expect(f.valid).toBe(false);
+        expect(f.nameInvalid).toBe(false);
+        expect(f.datesValid).toBe(true);
+        expect(f.timesValid).toBe(true);
+
+        // Blank info row does not trigger dirty
+        const infoId1 = f.add("info");
+        expect(f.info.find((x) => x._id === infoId1)?.k).toBe("地址");
+        expect(f.dirty).toBe(false);
+
+        f.attention++;
+        expect(f.nameInvalid).toBe(true);
+        f.applyPlace({ googlePlaceId: "gp-stay", name: "河原町飯店", address: "京都市中京區", openHours: "24h" });
+        expect(f.nameInvalid).toBe(false);
+        expect(f.dirty).toBe(true);
+        expect(f.valid).toBe(true);
+        expect(f.info.find((x) => x.k === "地址")?.v).toBe("京都市中京區");
+        const infoId2 = f.add("info");
+        expect(f.info.find((x) => x._id === infoId2)?.k).toBe("訂單");
+        const noteId = f.add("notes");
+        f.notes.find((x) => x._id === noteId)!.text = "可寄放行李";
+        f.remove("info", infoId2);
+
+        // Moving check-in past check-out advances check-out
+        f.setCheckInDate("2027-04-02", opts.checkOut);
+        expect(f.checkInDate).toBe("2027-04-02");
+        expect(f.checkOutDate).toBe("2027-04-03");
+
+        // Invalid time blocks save
+        f.checkInTime = "29:99";
+        expect(f.checkInTimeValid).toBe(false);
+        expect(f.timesValid).toBe(false);
+        expect(f.valid).toBe(false);
+        f.checkInTime = "15:00";
+        expect(f.valid).toBe(true);
+
+        // Editing name clears resolved place
+        f.name = "自訂飯店名";
+        expect(f.place).toBeUndefined();
+        expect(f.result()).toMatchObject({
+            name: "自訂飯店名",
+            checkInDate: "2027-04-02",
+            checkOutDate: "2027-04-03",
+            checkInTime: "15:00",
+            checkOutTime: "11:00",
+            notes: [{ kind: "info", text: "可寄放行李" }],
+        });
     });
 });
 

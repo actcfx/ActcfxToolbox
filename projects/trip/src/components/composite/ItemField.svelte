@@ -18,6 +18,7 @@
         | "arriveDate"
         | "arriveTime"
         | "start"
+        | "hotelStart"
         | "end"
         | "duration"
         | "queue"
@@ -344,10 +345,18 @@
         label={meta.arriveTimeLabel}
     />
 {:else if name === "name"}
-    {@const what = form.isPool ? "地點" : "行程"}
+    {@const isHotelField = form.isHotel || form.isStayItem}
+    {@const what = form.isPool ? "地點" : isHotelField ? "飯店名稱" : "行程"}
+    {@const fieldLabel = isHotelField ? "飯店名稱" : "行程名稱"}
+    {@const placeholder = hasLookup
+        ? isHotelField
+            ? "輸入飯店名稱或貼上 Google 地圖網址"
+            : `輸入${what}名稱或貼上 Google 地圖網址`
+        : what}
+    {@const nameHint = form.nameInvalid ? (isHotelField ? "請輸入飯店名稱" : `請輸入${what}`) : ""}
     {#if hasLookup}
         <div class="namewrap">
-            <TextField {phone} keep wrap bind:value={form.name} label="行程名稱" placeholder={`輸入${what}名稱或貼上 Google 地圖網址`} invalid={form.nameInvalid} hint={form.nameInvalid ? `請輸入${what}` : ""} oninput={handleNameInput} />
+            <TextField {phone} keep wrap bind:value={form.name} label={fieldLabel} {placeholder} invalid={form.nameInvalid} hint={nameHint} oninput={handleNameInput} />
             {#if lookup.hint}
                 <p class="placehint" class:err={lookup.hintTone === "error"} role={lookup.hintTone === "error" ? "alert" : "status"}>{lookup.hint}</p>
             {/if}
@@ -360,8 +369,22 @@
             {/if}
         </div>
     {:else}
-        <TextField {phone} keep wrap bind:value={form.name} label="行程名稱" placeholder={what} invalid={form.nameInvalid} hint={form.nameInvalid ? `請輸入${what}` : ""} oninput={handleNameInput} />
+        <TextField {phone} keep wrap bind:value={form.name} label={fieldLabel} {placeholder} invalid={form.nameInvalid} hint={nameHint} oninput={handleNameInput} />
     {/if}
+{:else if name === "hotelStart"}
+    <TextField
+        {phone}
+        keep
+        type="time"
+        maxHour={23}
+        clearable={false}
+        bind:value={form.start}
+        placeholder="HH:MM"
+        tone="accent"
+        invalid={form.hotelStartInvalid}
+        hint={form.hotelStartInvalid && !form.start ? "請輸入時間" : ""}
+        label={form.checkout ? "退房時間" : "出發時間"}
+    />
 {:else if name === "start"}
     <TextField {...time} bind:value={form.start} placeholder={fieldTime(form.autoStart) || "HH:MM"} tone={form.start ? "accent" : "default"} label="開始時間" />
 {:else if name === "end"}

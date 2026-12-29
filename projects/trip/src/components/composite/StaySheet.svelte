@@ -210,7 +210,7 @@
                                 <span class="warnmsg">確定刪除「{stayName(st)}」及對應的入住項目？</span>
                                 <div class="confirmbtns">
                                     <Button size="sm" variant="soft" label="取消" onclick={() => (confirmId = "")} />
-                                    <Button size="sm" variant="soft" tone="warn" label="確定刪除" onclick={() => handleConfirmDelete(st.id)} />
+                                    <Button size="sm" variant="soft" tone="warn" label="刪除飯店" onclick={() => handleConfirmDelete(st.id)} />
                                 </div>
                             </div>
                         {/if}

@@ -82,11 +82,11 @@ describe.each([
         expect([edit.target, panel.item]).toEqual([null, "ueno"]);
         expect(order.shownDays()[1].items.find((x) => x.id === "ueno")?.name).toBe("上野恩賜公園");
 
-        // 獨立表單（如飯店）：returnDetail = false 取消時仍清空 panel.item
+        // hotel-am 與一般行程相同都在原地編輯：取消後留在詳細頁
         edit.openEdit(1, "hotel-am", false);
-        expect(edit.form).toBeNull();
+        expect(edit.form?.isHotelAm).toBe(true);
         edit.cancelEdit();
-        expect([edit.target, edit.draft, panel.item]).toEqual([null, null, ""]);
+        expect([edit.target, edit.draft, edit.form, panel.item]).toEqual([null, null, null, "hotel-am"]);
     });
 
     it("從資訊新增、編輯和刪除子行程與備案：只改那一個，之後回到資訊", () => {
@@ -152,16 +152,98 @@ describe.each([
         expect(order.shownDays()[0].items.find((x) => x.id === "skytree")?.name).toBe("晴空塔改名");
     });
 
-    it("新增行程和修改飯店", () => {
+    it("新增行程和原地修改飯店與入住項目", () => {
         edit.openCreate(2);
         const before = ids(2).length;
         edit.saveEdit(res({ dayIndex: 3 }));
         expect(ids(2)).toHaveLength(before);
         expect(panel).toMatchObject({ day: 3, item: "" });
         edit.openEdit(1, "hotel-am", true);
-        edit.saveEdit(res({ dayIndex: 1, name: "新飯店", start: "08:15" }));
+        expect(edit.form?.isHotelAm).toBe(true);
+        edit.form!.name = "新飯店";
+        edit.form!.start = "08:15";
+        edit.saveForm();
         expect(order.shownDays()[1].start?.name).toBe("新飯店");
+        expect(order.shownDays()[1].start?.time).toBe("08:15");
         expect(panel).toMatchObject({ day: 1, item: "hotel-am" });
+
+        // hotel-pm 原地編輯與取消／儲存
+        edit.openEdit(0, "hotel-pm", false);
+        expect(edit.form?.isHotelPm).toBe(true);
+        edit.form!.name = "新回程飯店";
+        edit.saveForm();
+        expect(order.shownDays()[0].back?.name).toBe("新回程飯店");
+        expect(panel).toMatchObject({ day: 0, item: "hotel-pm" });
+
+        // 入住項目原地編輯
+        edit.openEdit(0, "in1", false);
+        expect(edit.form?.isStayItem).toBe(true);
+        edit.form!.duration = "25";
+        edit.saveForm();
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === "in1")?.duration).toBe(25);
+        expect(panel).toMatchObject({ day: 0, item: "in1" });
+    });
+
+    it("hotel-am / hotel-pm 暫存復原與遠端刪除偵測", async () => {
+        const key = () => `trip:pending-edit:${order.activeEntry()!.localId}`;
+        edit.openEdit(1, "hotel-am", true);
+        const before = edit.form!.beforeSnapshot();
+        const next = { ...before, start: "08:45" };
+        edit.close();
+        localStorage.setItem(
+            key(),
+            JSON.stringify({ tripKey: order.activeEntry()!.localId, kind: "item", di: 1, id: "hotel-am", before, res: next }),
+        );
+        const off = edit.connect();
+        expect(order.shownDays()[1].start?.time).toBe("08:45");
+        expect(localStorage.getItem(key())).toBeNull();
+
+        // 若遠端沒有 hotel-pm（用第 4 天，最後一天沒有 back），checkActive 不會誤留在編輯
+        edit.openEdit(0, "hotel-pm", true);
+        expect(edit.form?.isHotelPm).toBe(true);
+        edit.checkActive();
+        expect(edit.target).not.toBeNull();
+        off();
+    });
+
+    it("新增飯店 StayForm：空白離開不建立、有錯攔截、有改自動儲存不覆寫導航、明確加入跳到入住日", () => {
+        const stayCount = () => order.rawTripDoc()!.stays.length;
+        const initCount = stayCount();
+
+        // 空白離開不建立
+        edit.openStayCreate(1);
+        expect(edit.stayForm?.isCreate).toBe(true);
+        expect(edit.stayForm?.dirty).toBe(false);
+        expect(edit.leave()).toBe(true);
+        expect(stayCount()).toBe(initCount);
+
+        // 改了行李沒填名稱，離開攔截並設 attention
+        edit.openStayCreate(1);
+        edit.stayForm!.luggageBefore = true;
+        expect(edit.leave()).toBe(false);
+        expect(edit.stayForm?.attention).toBe(1);
+        expect(edit.stayForm?.nameInvalid).toBe(true);
+
+        // 填合法內容後離開會自動建立，且不覆寫導航目標
+        edit.stayForm!.name = "自動儲存飯店";
+        edit.stayForm!.checkInDate = "2027-03-02";
+        edit.stayForm!.checkOutDate = "2027-03-03";
+        panel.day = 0;
+        panel.item = "sensoji";
+        expect(edit.leave()).toBe(true);
+        expect(stayCount()).toBe(initCount + 1);
+        expect(panel).toMatchObject({ day: 0, item: "sensoji" });
+        order.undo();
+        expect(stayCount()).toBe(initCount);
+
+        // 明確按「加入」儲存跳到入住日並清空 panel.item
+        edit.openStayCreate(0);
+        edit.stayForm!.name = "明確加入飯店";
+        edit.stayForm!.checkInDate = "2027-03-03";
+        edit.stayForm!.checkOutDate = "2027-03-04";
+        edit.saveForm();
+        expect(stayCount()).toBe(initCount + 1);
+        expect(panel).toMatchObject({ day: 2, item: "" });
     });
 
     it("刪除行程和放回景點池", () => {
