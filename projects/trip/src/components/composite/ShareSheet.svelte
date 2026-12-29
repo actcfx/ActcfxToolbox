@@ -50,7 +50,7 @@
     const STATUS_INFO: Record<SyncStatus, { title: string; desc: string }> = {
         local: {
             title: "僅儲存在這台裝置",
-            desc: "目前的修改都保存在這台裝置的離線儲存空間；開啟共用後才會同步至雲端。",
+            desc: "目前的修改都保存在這台裝置的離線儲存空間；開啟共用後才會同步至雲端。瀏覽器可能會清除這些資料，開啟共用後可以從連結找回。",
         },
         connecting: {
             title: "連線同步中",

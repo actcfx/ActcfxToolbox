@@ -36,6 +36,7 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
     import { clock, clockText, toggleClock } from "../../design/clock.svelte";
+    import { clearOffline, clearRow, measureOffline, offline, offlineRow, toggleOffline } from "../../design/offline.svelte";
     import { shared } from "../../design/shared.svelte";
     import {
         activeEntry,
@@ -223,6 +224,12 @@
     let verTaps = 0;
     let verTimer: ReturnType<typeof setTimeout> | undefined;
     $effect(() => () => clearTimeout(verTimer));
+
+    // 打開「更多」頁和重新下載完成後，計算離線檔案的大小
+    $effect(() => {
+        if (tab === "more" && offline.mode === "on" && offline.clearing !== "busy") void measureOffline();
+    });
+
     function tapVersion() {
         if (devUnlocked) return;
         clearTimeout(verTimer);
@@ -1022,6 +1029,20 @@
                             </span>
                             <span class="mchint">{clock.hours} 小時制</span>
                         </button>
+                        <button type="button" class="morecard" disabled={offlineRow().disabled} onclick={toggleOffline}>
+                            <span class="mcmain">
+                                <strong>離線使用</strong>
+                                <span>{offlineRow().note}</span>
+                            </span>
+                            <span class="mchint">{offlineRow().hint}</span>
+                        </button>
+                        <button type="button" class="morecard" disabled={clearRow().disabled} onclick={clearOffline}>
+                            <span class="mcmain">
+                                <strong>清除快取</strong>
+                                <span>{clearRow().note}</span>
+                            </span>
+                            <span class="mchint">{clearRow().hint}</span>
+                        </button>
                         {#if onTheme}
                             <button type="button" class="morecard" onclick={(e) => onTheme(e)}>
                                 <span class="mcmain">
@@ -1564,6 +1585,10 @@
     }
     .morecard:active {
         background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint-press));
+    }
+    .morecard:disabled {
+        opacity: 0.35;
+        pointer-events: none;
     }
     .mcmain {
         display: flex;

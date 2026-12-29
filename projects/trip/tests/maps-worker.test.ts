@@ -257,6 +257,10 @@ describe("worker/maps Places normalization & client helper", () => {
             }),
         );
         expect(await getMapsConfig()).toEqual({ routes: false, places: false });
+
+        // 恢復網路後會再查詢一次
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({ routes: true, places: true })));
+        expect(await getMapsConfig()).toEqual({ routes: true, places: true });
     });
 
     it("accepts address-only waypoints in /trip/api/route and rejects empty or 1-char addresses", async () => {

@@ -13,6 +13,8 @@ export interface TripEntry {
 }
 
 const KEY = "trip-list";
+// 這台裝置已經有旅程內容時，確認 key 的權限最多等這麼久
+const ROLE_WAIT_MS = 4000;
 
 function apiBase(): string {
     const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
@@ -107,15 +109,17 @@ export async function entryFromKey(key: string): Promise<TripEntry | undefined> 
     const [id, secret] = parts;
     if (parts.length !== 2 || !id || !secret) return undefined;
     const old = findEntryByTripId(id);
+    const saved = old && (old.key === key || old.viewKey === key || old.role === "edit") ? old : undefined;
     let role: "edit" | "view";
     try {
-        const r = await fetch(`${apiBase()}/room/${id}?k=${encodeURIComponent(secret)}`);
+        // 這台裝置已經有這份旅程時，網路太慢或伺服器錯誤都先打開存下來的內容
+        const r = await fetch(`${apiBase()}/room/${id}?k=${encodeURIComponent(secret)}`, saved ? { signal: AbortSignal.timeout(ROLE_WAIT_MS) } : undefined);
+        if (saved && r.status >= 500) return saved;
         if (!r.ok) return undefined;
         role = ((await r.json()) as { role: "edit" | "view" }).role;
     } catch {
         // 離線重載已開過的共用行程時，保留既有本機項目讓畫面讀取 IndexedDB 快取
-        if (old && (old.key === key || old.viewKey === key || old.role === "edit")) return old;
-        return undefined;
+        return saved;
     }
     if (old && old.role === "edit" && role === "view") {
         const kept: TripEntry = { ...old, viewKey: old.viewKey ?? key, updated: Date.now() };

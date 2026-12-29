@@ -33,6 +33,7 @@
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
     import { clock, clockText, toggleClock } from "../../design/clock.svelte";
+    import { clearOffline, clearRow, measureOffline, offline, offlineRow, toggleOffline } from "../../design/offline.svelte";
     import { shared } from "../../design/shared.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
     import {
@@ -215,6 +216,12 @@
     let verTaps = 0;
     let verTimer: ReturnType<typeof setTimeout> | undefined;
     $effect(() => () => clearTimeout(verTimer));
+
+    // 打開「更多」頁和重新下載完成後，計算離線檔案的大小
+    $effect(() => {
+        if (tab === "more" && offline.mode === "on" && offline.clearing !== "busy") void measureOffline();
+    });
+
     function tapVersion() {
         if (devUnlocked) return;
         clearTimeout(verTimer);
@@ -911,6 +918,20 @@
                         </span>
                         <span class="mchint">{clock.hours} 小時制</span>
                     </button>
+                    <button type="button" class="morecard" disabled={offlineRow().disabled} onclick={toggleOffline}>
+                        <span class="mcmain">
+                            <strong>離線使用</strong>
+                            <span>{offlineRow().note}</span>
+                        </span>
+                        <span class="mchint">{offlineRow().hint}</span>
+                    </button>
+                    <button type="button" class="morecard" disabled={clearRow().disabled} onclick={clearOffline}>
+                        <span class="mcmain">
+                            <strong>清除快取</strong>
+                            <span>{clearRow().note}</span>
+                        </span>
+                        <span class="mchint">{clearRow().hint}</span>
+                    </button>
                     <button type="button" class="morecard" onclick={onTheme}>
                         <span class="mcmain">
                             <strong>切換深淺主題</strong>
@@ -1140,7 +1161,7 @@
         position: relative;
         height: 100dvh;
         box-sizing: border-box;
-        padding: var(--space-3);
+        padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-3) var(--space-3);
         /* 頂欄一列，頁面一列。換分頁時新舊兩頁疊在同一格，舊頁的大小才不會被新頁擠小 */
         display: grid;
         grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
@@ -1495,6 +1516,10 @@
     }
     .morecard:active {
         background: color-mix(in srgb, var(--card), var(--tint-ink) var(--tint-press));
+    }
+    .morecard:disabled {
+        opacity: 0.35;
+        pointer-events: none;
     }
     .mcmain {
         display: flex;

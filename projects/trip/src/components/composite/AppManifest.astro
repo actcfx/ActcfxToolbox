@@ -1,0 +1,7 @@
+---
+// 把 PageMeta 的入口網站 manifest 換成旅攜歸自己的（public/manifest.webmanifest），加入主畫面時才會是獨立的 App。
+const HUB = 'href="/site.webmanifest"';
+const html = await Astro.slots.render("default");
+if (!html.includes(HUB)) throw new Error("PageMeta 沒有輸出入口網站的 manifest");
+---
+<Fragment set:html={html.replace(HUB, `href="${import.meta.env.BASE_URL}manifest.webmanifest"`)} />

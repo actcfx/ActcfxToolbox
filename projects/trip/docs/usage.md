@@ -77,4 +77,20 @@
     - 密鑰只在建立時回傳一次，伺服器只存 SHA-256。90 天沒有使用的授權會失效。
     - 每個行程用可編輯和唯讀的 key 各可以建立 20 個授權。名稱最多 100 個字元，網域最多 255 個字元。看不見的字元會從名稱去掉，去掉後是空白的名稱不接受。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，唯讀 key 的測試是 `projects/trip/tests/e2e/view-key-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 離線使用：Service Worker（`/trip/sw.js`，範圍 `/trip/`）把網頁程式存在這台裝置，打開過一次以後，沒有網路也能打開和修改旅程，恢復網路後自動同步。程式在 [offline/](../offline/)：`sw.js` 是 Service Worker 的範本，`integration.mjs` 在建置時填入檔案清單和版本，`stop.js` 用在緊急停用。頁面上的狀態和設定在 [offline.svelte.ts](../src/design/offline.svelte.ts)。
+    - 儲存的檔案：`/trip/` 的 HTML，以及它用到的 `/trip/_astro/` 檔案（JS、CSS 和字體，約 4 MB，介面的圖示包含在 JS 裡）。頁面載入完成後才開始下載。
+    - 不處理的請求：`/trip/api/*`、`/trip/connect/`、`/trip/` 以外的頁面、其他網域，以及不是 GET 的請求。快取裡沒有旅程的內容和 key。離線時不能用 Google 地圖、搜尋地點、計算交通時間和更新匯率。
+    - 版本：由檔案的內容計算，寫在 HTML 的 `<meta name="trip-build">`。每個版本有自己的快取 `trip-app:<版本>`，全部的檔案都下載完成才啟用，所以不同版本的檔案不會混用。任何一個檔案失敗時，繼續使用原本的版本。
+    - 更新：HTML 一律先向網路拿，3 秒沒有回應、斷線或伺服器錯誤（5xx）時才用存下來的，所以部署後下一次打開就是新版。檔名有 hash 的檔案先用存下來的。每次打開時檢查 `sw.js`，新版本在背景下載，內容沒有改變的字體直接從舊版本複製。舊版本的頁面都關閉後，才刪除舊版本的快取。
+    - 「更多」頁的「離線使用」預設打開，設定存在這台裝置的 localStorage（`trip-offline`，關閉時是 `0`）。關閉時解除註冊並刪除快取。
+    - 「更多」頁的「清除快取」重新下載最新版，全部下載完成後才換掉存下來的檔案，所以下載失敗時不會失去離線版本。沒有網路時不能按。它不會重新整理頁面，也不會刪除旅程、草稿和設定。右邊的大小是解壓縮後的大小。
+    - 開發伺服器和不是 https 的網址（localhost 除外）不使用 Service Worker，兩個設定顯示「無法使用」。要在本機測試時，執行 `npm run build && npx wrangler dev`。
+    - 緊急停用：
+        1. Cloudflare 後台 → Worker → Settings → Build → Build variables and secrets，加上 `TRIP_OFFLINE`，值是 `off`。正式網站和測試網站要分開設定。
+        2. 重新建置最新的 commit（重試最近一次的建置，或 push 一個 commit）。這時 `/trip/sw.js` 會換成 `stop.js`。
+        3. 用 `curl -s https://<網域>/trip/sw.js | head -2` 確認內容是緊急停用用的 Service Worker。
+        4. 已經安裝的裝置連上網路並打開旅攜歸時，會解除註冊並刪除快取；如果那一次仍然顯示舊版，再打開一次就會恢復。旅程不受影響。
+        5. 問題修正後，刪除 `TRIP_OFFLINE` 並重新部署，裝置會自動重新安裝。
+    - 不要直接刪除 `sw.js` 或這個功能的程式：找不到 `sw.js` 時，瀏覽器會繼續使用已經安裝的 Service Worker。要移除功能時，先部署緊急停用的版本。
+    - 主畫面的 App：manifest 是 [manifest.webmanifest](../public/manifest.webmanifest)，由 [AppManifest.astro](../src/components/composite/AppManifest.astro) 換掉入口網站的。裡面不寫 `start_url`，瀏覽器會使用加入主畫面時的網址，所以在共用的旅程頁（`#/k/`）加入時，會直接打開那份旅程。iOS 的主畫面 App 和 Safari 分開儲存資料，只存在 Safari 的旅程（`#/t/`）在 App 裡看不到，要先開啟共用。第一次打開時要有網路。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。離線使用的測試是 `projects/trip/tests/e2e/service-worker.cjs`，使用建置後的檔案，並自己開伺服器模擬斷線和部署新版（用法在檔案開頭）。其他畫面測試使用開發伺服器，所以不會受到 Service Worker 影響；用建置後的網站執行時，要在 `newContext` 加上 `serviceWorkers: "block"`，否則 Playwright 可能攔截不到請求。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，唯讀 key 的測試是 `projects/trip/tests/e2e/view-key-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

@@ -72,7 +72,11 @@ export function getMapsConfig(): Promise<MapsConfig> {
                     ...(data.jpTransit ? { jpTransit: true } : {}),
                 };
             })
-            .catch(() => ({ routes: false, places: false }));
+            .catch(() => {
+                // 沒有網路時先當作沒有設定，下一次再查詢
+                configPromise = null;
+                return { routes: false, places: false };
+            });
     }
     return configPromise;
 }
