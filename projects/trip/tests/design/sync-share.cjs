@@ -104,6 +104,26 @@ const openTrip = require('./lib/open.cjs');
             { id: 'grant-cursor', client: 'Cursor', host: 'cursor.sh', created: Date.now() - 86400000 * 2, used: null, role: 'view', perm: 'read' },
         ];
         const editGrantAuthChecks = [];
+        let snapshotListMode = 'ok';
+        let snapshotDocMode = 'ok';
+        let snapshotCount = 1;
+        let revokeGrantMode = 'ok';
+        const makeSnapshots = (count) =>
+            Array.from({ length: count }, (_, i) => {
+                const id = count - i;
+                return {
+                    id,
+                    at: Date.now() - 600000 - i * 60000,
+                    size: snapBin.byteLength,
+                    summary: id === 1 ? '華：初始行程' : `華：快照 #${id}`,
+                };
+            });
+        const fulfillMode = (route, mode) => {
+            if (mode === 'abort') return route.abort('internetdisconnected');
+            if (mode === '403') return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'forbidden' }) });
+            if (mode === '429') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'rate limited' }) });
+            return null;
+        };
         await dCtx.route('**/trip/api/**', async (route) => {
             const req = route.request();
             const url = new URL(req.url());
@@ -137,19 +157,25 @@ const openTrip = require('./lib/open.cjs');
                 const targetId = decodeURIComponent(url.pathname.slice('/trip/api/room/tripdemo1234/grants/'.length));
                 editGrantAuthChecks.push({ method: 'DELETE', targetId, okHeader, noQueryKey });
                 if (!okHeader || !noQueryKey) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'invalid key' }) });
+                const mockErr = fulfillMode(route, revokeGrantMode);
+                if (mockErr) return mockErr;
                 const idx = editGrants.findIndex((g) => g.id === targetId);
                 if (idx < 0) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'not found' }) });
                 editGrants.splice(idx, 1);
                 return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
             }
             if (url.pathname === '/trip/api/room/tripdemo1234/snapshots') {
+                const mockErr = fulfillMode(route, snapshotListMode);
+                if (mockErr) return mockErr;
                 return route.fulfill({
                     status: 200,
                     contentType: 'application/json',
-                    body: JSON.stringify([{ id: 1, at: Date.now() - 600000, size: snapBin.byteLength, summary: '華：初始行程' }]),
+                    body: JSON.stringify(makeSnapshots(snapshotCount)),
                 });
             }
-            if (url.pathname === '/trip/api/room/tripdemo1234/snapshots/1') {
+            if (/^\/trip\/api\/room\/tripdemo1234\/snapshots\/\d+$/.test(url.pathname)) {
+                const mockErr = fulfillMode(route, snapshotDocMode);
+                if (mockErr) return mockErr;
                 return route.fulfill({
                     status: 200,
                     contentType: 'application/octet-stream',
@@ -284,7 +310,7 @@ const openTrip = require('./lib/open.cjs');
         const diffText = await dp.locator('[role="dialog"] .diffbox').innerText();
         await dp.locator('[role="dialog"] button', { hasText: '還原這個版本' }).click();
         await dp.waitForTimeout(150);
-        await dp.locator('[role="dialog"] button', { hasText: '確定還原' }).click();
+        await dp.locator('[role="dialog"] button', { hasText: '還原快照' }).click();
         await dp.waitForTimeout(400);
         const restoreNotice = (await dp.locator('[role="dialog"] .history').innerText()).includes('已還原至快照 #1');
         await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
@@ -299,7 +325,302 @@ const openTrip = require('./lib/open.cjs');
             editedStay && diffText.includes('淺草寺') && restoreNotice && restoredStay && undoneRestoreStay,
             JSON.stringify({ editedStay, diffHasSensoji: diffText.includes('淺草寺'), restoreNotice, restoredStay, undoneRestoreStay }),
         );
+
+        // 3b. 錯誤訊息驗證：快照清單、差異預覽、還原快照、首次讀取失敗空狀態、30 份快照捲動位置，以及開發者選項撤銷授權
+        const waitErrText = async (page, sel, expected) => {
+            try {
+                await page.waitForFunction(
+                    ([s, exp]) => [...document.querySelectorAll(s)].some((el) => (el.textContent || '').trim() === exp),
+                    [sel, expected],
+                    { timeout: 3000 },
+                );
+                return expected;
+            } catch {
+                return ((await page.locator(sel).first().textContent().catch(() => '')) || '').trim();
+            }
+        };
+        const inScrollView = async (errLocator) =>
+            errLocator.first().evaluate((el) => {
+                const rect = el.getBoundingClientRect();
+                let sc = el.parentElement;
+                while (sc && sc !== document.documentElement) {
+                    const oy = getComputedStyle(sc).overflowY;
+                    if (oy === 'auto' || oy === 'scroll') break;
+                    sc = sc.parentElement;
+                }
+                const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+                const visTop = Math.max(0, box.top);
+                const visBottom = Math.min(window.innerHeight, box.bottom);
+                return {
+                    ok: rect.height > 0 && rect.top >= visTop - 0.5 && rect.bottom <= visBottom + 0.5,
+                    rect: { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) },
+                    vis: { top: Math.round(visTop), bottom: Math.round(visBottom), innerHeight: window.innerHeight },
+                };
+            });
+        const toolbarAboveScrollView = async (toolbarLocator) =>
+            toolbarLocator.evaluate((el) => {
+                const rect = el.getBoundingClientRect();
+                let sc = el.parentElement;
+                while (sc && sc !== document.documentElement) {
+                    const oy = getComputedStyle(sc).overflowY;
+                    if (oy === 'auto' || oy === 'scroll') break;
+                    sc = sc.parentElement;
+                }
+                const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+                return { above: rect.bottom <= box.top + 0.5, toolbarBottom: Math.round(rect.bottom), scrollTop: Math.round(box.top) };
+            });
+
+        await dp.locator('header.top button', { hasText: '共用' }).click();
+        await dp.waitForTimeout(200);
+        await dp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).waitFor({ timeout: 3000 });
+
+        const listCases = [
+            ['403', '目前連結沒有檢視快照的權限，請改用可編輯連結開啟。'],
+            ['429', '請求過於頻繁，請稍候一分鐘再重新整理。'],
+            ['abort', '目前離線，連上網路後請重新整理。'],
+        ];
+        const listResults = {};
+        for (const [mode, expected] of listCases) {
+            snapshotListMode = mode;
+            await dp.locator('[role="dialog"] .history .toolbar button', { hasText: '重新整理' }).click();
+            listResults[mode] = await waitErrText(dp, '[role="dialog"] .history > .err', expected);
+        }
+        snapshotListMode = 'ok';
+        await dp.locator('[role="dialog"] .history .toolbar button', { hasText: '重新整理' }).click();
+        await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).waitFor({ timeout: 3000 });
+        report(
+            'desktop: HistorySheet list errors explain cause and next step for 403, 429, offline',
+            listCases.every(([mode, expected]) => listResults[mode] === expected),
+            JSON.stringify(listResults),
+        );
+
+        const diffCases = [
+            ['403', '目前連結沒有讀取快照的權限，請改用可編輯連結開啟。'],
+            ['429', '請求過於頻繁，請稍候一分鐘再試。'],
+            ['abort', '目前離線，連上網路後再點選快照檢視差異。'],
+        ];
+        const diffResults = {};
+        let diffTopClear = true;
+        for (const [mode, expected] of diffCases) {
+            snapshotDocMode = mode;
+            await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
+            diffResults[mode] = await waitErrText(dp, '[role="dialog"] .snapcard.selected .diffbox .err', expected);
+            if ((await dp.locator('[role="dialog"] .history > .err').count()) !== 0) diffTopClear = false;
+            // 收合快照，讓下一輪重新觸發讀取
+            await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
+        }
+        report(
+            'desktop: HistorySheet diff errors show inside .diffbox (not top) for 403, 429, offline',
+            diffTopClear && diffCases.every(([mode, expected]) => diffResults[mode] === expected),
+            JSON.stringify({ diffResults, diffTopClear }),
+        );
+
+        snapshotDocMode = 'ok';
+        await dp.locator('[role="dialog"] .snapbtn', { hasText: '#1' }).click();
+        await dp.locator('[role="dialog"] .diffbox button', { hasText: '還原這個版本' }).waitFor({ timeout: 3000 });
+        await dp.locator('[role="dialog"] .diffbox button', { hasText: '還原這個版本' }).click();
+        await dp.locator('[role="dialog"] button', { hasText: '還原快照' }).waitFor({ timeout: 3000 });
+
+        const restoreCases = [
+            ['403', '目前連結沒有還原快照的權限，請改用可編輯連結開啟。'],
+            ['429', '請求過於頻繁，請稍候一分鐘再試。'],
+            ['abort', '目前離線，連上網路後再還原快照。'],
+        ];
+        const restoreResults = {};
+        let restoreTopClear = true;
+        for (const [mode, expected] of restoreCases) {
+            snapshotDocMode = mode;
+            await dp.locator('[role="dialog"] button', { hasText: '還原快照' }).click();
+            restoreResults[mode] = await waitErrText(dp, '[role="dialog"] .snapcard.selected .diffbox .err', expected);
+            if ((await dp.locator('[role="dialog"] .history > .err').count()) !== 0) restoreTopClear = false;
+        }
+        snapshotDocMode = 'ok';
+        report(
+            'desktop: HistorySheet restore errors show inside .diffbox (not top) for 403, 429, offline',
+            restoreTopClear && restoreCases.every(([mode, expected]) => restoreResults[mode] === expected),
+            JSON.stringify({ restoreResults, restoreTopClear }),
+        );
+
+        // 首次讀取清單即失敗：不可同時顯示「目前還沒有伺服器快照」
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.locator('[role="dialog"]').waitFor({ state: 'detached', timeout: 3000 });
+        snapshotListMode = '403';
+        await dp.locator('header.top button', { hasText: '共用' }).click();
+        await dp.waitForTimeout(200);
+        await dp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        const firstErr = await waitErrText(dp, '[role="dialog"] .history > .err', '目前連結沒有檢視快照的權限，請改用可編輯連結開啟。');
+        const firstText = await dp.locator('[role="dialog"] .history').innerText();
+        const firstEmptyCount = await dp.locator('[role="dialog"] .history .emptycard').count();
+        report(
+            'desktop: HistorySheet initial list failure hides empty-snapshots card',
+            firstErr === '目前連結沒有檢視快照的權限，請改用可編輯連結開啟。' && !firstText.includes('目前還沒有伺服器快照') && firstEmptyCount === 0,
+            JSON.stringify({ firstErr, hasEmptyCopy: firstText.includes('目前還沒有伺服器快照'), firstEmptyCount }),
+        );
+        snapshotListMode = 'ok';
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.locator('[role="dialog"]').waitFor({ state: 'detached', timeout: 3000 });
+
+        // 電腦版 30 個快照：捲到第 25 個（#6）時，差異與還原錯誤訊息都在可視範圍內
+        snapshotCount = 30;
+        snapshotDocMode = 'ok';
+        await dp.locator('header.top button', { hasText: '共用' }).click();
+        await dp.waitForTimeout(200);
+        await dp.locator('[role="dialog"] button', { hasText: '查看快照歷史與還原' }).click();
+        await dp.waitForFunction(() => document.querySelectorAll('[role="dialog"] .snapcard').length === 30, null, { timeout: 3000 });
+        const dCard25 = dp.locator('[role="dialog"] .snapcard').nth(24);
+        await dCard25.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await dp.waitForTimeout(100);
+        const dToolbarOut = await toolbarAboveScrollView(dp.locator('[role="dialog"] .history .toolbar'));
+
+        snapshotDocMode = '429';
+        await dCard25.locator('.snapbtn').click();
+        const dDiffErr = await waitErrText(dp, '[role="dialog"] .snapcard.selected .diffbox .err', '請求過於頻繁，請稍候一分鐘再試。');
+        const dDiffTopClear = (await dp.locator('[role="dialog"] .history > .err').count()) === 0;
+        const dDiffVis = await inScrollView(dp.locator('[role="dialog"] .snapcard.selected .diffbox .err'));
+
+        await dCard25.locator('.snapbtn').click();
+        snapshotDocMode = 'ok';
+        await dCard25.locator('.snapbtn').click();
+        await dCard25.locator('.diffbox button', { hasText: '還原這個版本' }).waitFor({ timeout: 3000 });
+        await dCard25.locator('.diffbox button', { hasText: '還原這個版本' }).click();
+        await dCard25.locator('.diffbox button', { hasText: '還原快照' }).waitFor({ timeout: 3000 });
+        snapshotDocMode = 'abort';
+        await dCard25.locator('.diffbox button', { hasText: '還原快照' }).click();
+        const dRestoreErr = await waitErrText(dp, '[role="dialog"] .snapcard.selected .diffbox .err', '目前離線，連上網路後再還原快照。');
+        const dRestoreTopClear = (await dp.locator('[role="dialog"] .history > .err').count()) === 0;
+        const dRestoreVis = await inScrollView(dp.locator('[role="dialog"] .snapcard.selected .diffbox .err'));
+        report(
+            'desktop: 30 snapshots keeps diff (429) and restore (offline) errors visible inside scroll view at #25',
+            dToolbarOut.above &&
+                dDiffErr === '請求過於頻繁，請稍候一分鐘再試。' &&
+                dDiffTopClear &&
+                dDiffVis.ok &&
+                dRestoreErr === '目前離線，連上網路後再還原快照。' &&
+                dRestoreTopClear &&
+                dRestoreVis.ok,
+            JSON.stringify({ dToolbarOut, dDiffErr, dDiffTopClear, dDiffVis, dRestoreErr, dRestoreTopClear, dRestoreVis }),
+        );
+        snapshotDocMode = 'ok';
+        snapshotCount = 1;
+
+        await dp.locator('[role="dialog"] button[aria-label="關閉"]').click();
+        await dp.waitForTimeout(250);
+        await dp.locator('header.top button', { hasText: '更多' }).click();
+        await dp.waitForTimeout(250);
+        await dp.locator('.morecard', { hasText: '開發者選項' }).click();
+        const cursorRowErr = dp.locator('[role="dialog"] .devsheet .grantlist .lr', { hasText: 'Cursor' });
+        await cursorRowErr.waitFor({ timeout: 3000 });
+        await cursorRowErr.locator('button', { hasText: '撤銷' }).click();
+        await cursorRowErr.locator('button', { hasText: '撤銷授權' }).waitFor({ timeout: 3000 });
+
+        const revokeCases = [
+            ['403', '目前連結沒有撤銷這筆授權的權限，請改用可編輯連結開啟。'],
+            ['429', '請求過於頻繁，請稍候一分鐘再試。'],
+            ['abort', '目前離線，連上網路後再撤銷授權。'],
+        ];
+        const revokeResults = {};
+        for (const [mode, expected] of revokeCases) {
+            revokeGrantMode = mode;
+            await cursorRowErr.locator('button', { hasText: '撤銷授權' }).click();
+            revokeResults[mode] = await waitErrText(dp, '[role="dialog"] .devsheet .grantask .err', expected);
+        }
+        revokeGrantMode = 'ok';
+        const cursorStillListed = (await cursorRowErr.count()) === 1;
+        report(
+            'desktop: DeveloperSheet revoke errors explain cause and next step for 403, 429, offline and keep grant row',
+            revokeCases.every(([mode, expected]) => revokeResults[mode] === expected) && cursorStillListed,
+            JSON.stringify({ revokeResults, cursorStillListed }),
+        );
         await dCtx.close();
+
+        // 3c. 手機版 30 個快照：捲到第 25 個（#6）時，差異與還原錯誤訊息都在 .sheet 可視範圍內
+        const editPhoneCtx = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+        const pep = await editPhoneCtx.newPage();
+        pep.on('pageerror', (e) => errs.push('phone-edit: ' + e.message));
+        let phoneDocMode = 'ok';
+        await editPhoneCtx.route('**/trip/api/**', async (route) => {
+            const url = new URL(route.request().url());
+            if (url.pathname === '/trip/api/room/tripdemo1234') {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'edit' }) });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234/state') {
+                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
+            }
+            if (url.pathname === '/trip/api/room/tripdemo1234/snapshots') {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(makeSnapshots(30)) });
+            }
+            if (/^\/trip\/api\/room\/tripdemo1234\/snapshots\/\d+$/.test(url.pathname)) {
+                const mockErr = fulfillMode(route, phoneDocMode);
+                if (mockErr) return mockErr;
+                return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: snapBin });
+            }
+            return route.fulfill({ status: 404, body: 'not found' });
+        });
+        await pep.goto(baseUrl + 'trip.schema.json');
+        await pep.evaluate(async (arr) => {
+            await new Promise((resolve, reject) => {
+                const req = indexedDB.open('trip:tripdemo1234', 1);
+                req.onupgradeneeded = () => {
+                    req.result.createObjectStore('updates', { autoIncrement: true });
+                    req.result.createObjectStore('custom');
+                };
+                req.onsuccess = () => {
+                    const db = req.result;
+                    const tx = db.transaction('updates', 'readwrite');
+                    tx.objectStore('updates').add(new Uint8Array(arr));
+                    tx.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    tx.onerror = () => reject(tx.error);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }, Array.from(snapBin));
+        await pep.goto(baseUrl + '?layout=phone#/k/tripdemo1234.editsecret1234567890');
+        await pep.waitForTimeout(800);
+        await pep.locator('nav.tabbar button[aria-label="更多"]').click();
+        await pep.locator('.morecard', { hasText: '變更紀錄與快照還原' }).waitFor({ timeout: 3000 });
+        await pep.locator('.morecard', { hasText: '變更紀錄與快照還原' }).click();
+        await pep.waitForFunction(() => document.querySelectorAll('.sheet .snapcard').length === 30, null, { timeout: 3000 });
+        // 等待 BottomSheet 進場動畫結束（400ms × 1.5 = 600ms），避免捲動位置在動畫結束時偏移
+        await pep.waitForTimeout(700);
+
+        const pCard25 = pep.locator('.sheet .snapcard').nth(24);
+        await pCard25.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await pep.waitForTimeout(100);
+        const pToolbarOut = await toolbarAboveScrollView(pep.locator('.sheet .history .toolbar'));
+
+        phoneDocMode = '429';
+        await pCard25.locator('.snapbtn').click();
+        const pDiffErr = await waitErrText(pep, '.sheet .snapcard.selected .diffbox .err', '請求過於頻繁，請稍候一分鐘再試。');
+        const pDiffTopClear = (await pep.locator('.sheet .history > .err').count()) === 0;
+        const pDiffVis = await inScrollView(pep.locator('.sheet .snapcard.selected .diffbox .err'));
+
+        await pCard25.locator('.snapbtn').click();
+        phoneDocMode = 'ok';
+        await pCard25.locator('.snapbtn').click();
+        await pCard25.locator('.diffbox button', { hasText: '還原這個版本' }).waitFor({ timeout: 3000 });
+        await pCard25.locator('.diffbox button', { hasText: '還原這個版本' }).click();
+        await pCard25.locator('.diffbox button', { hasText: '還原快照' }).waitFor({ timeout: 3000 });
+        phoneDocMode = 'abort';
+        await pCard25.locator('.diffbox button', { hasText: '還原快照' }).click();
+        const pRestoreErr = await waitErrText(pep, '.sheet .snapcard.selected .diffbox .err', '目前離線，連上網路後再還原快照。');
+        const pRestoreTopClear = (await pep.locator('.sheet .history > .err').count()) === 0;
+        const pRestoreVis = await inScrollView(pep.locator('.sheet .snapcard.selected .diffbox .err'));
+        report(
+            'phone: 30 snapshots keeps diff (429) and restore (offline) errors visible inside .sheet scroll view at #25',
+            pToolbarOut.above &&
+                pDiffErr === '請求過於頻繁，請稍候一分鐘再試。' &&
+                pDiffTopClear &&
+                pDiffVis.ok &&
+                pRestoreErr === '目前離線，連上網路後再還原快照。' &&
+                pRestoreTopClear &&
+                pRestoreVis.ok,
+            JSON.stringify({ pToolbarOut, pDiffErr, pDiffTopClear, pDiffVis, pRestoreErr, pRestoreTopClear, pRestoreVis }),
+        );
+        await editPhoneCtx.close();
 
         // 4. 唯讀模式（桌面版 + 手機版）
         const roCtx = await browser.newContext({ viewport: { width: 1500, height: 960 } });
