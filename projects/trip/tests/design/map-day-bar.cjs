@@ -55,10 +55,49 @@ const offline = require('./lib/offline.cjs');
     // 字沒有超出自己的那一段，也沒有換行
     const readable = (s) => s.cells.every((c) => c.word <= c.w && c.words === 1);
     const partial = (v) => v > 0.2 && v < 0.85;
-    const settle = () => p.waitForTimeout(700);
+    const settle = (sel, timeoutMs = 5000) => p.evaluate(async ([sel, timeoutMs]) => {
+        const raf = () => new Promise((done) => requestAnimationFrame(done));
+        const read = () => {
+            const seg = document.querySelector(`${sel} .seg`);
+            const row = document.querySelector(`${sel} .scroll .row`);
+            const pill = seg?.querySelector('span[aria-hidden]')?.getBoundingClientRect();
+            return {
+                scroll: row?.scrollLeft ?? 0,
+                left: pill?.left ?? NaN,
+                top: pill?.top ?? NaN,
+                width: pill?.width ?? NaN,
+            };
+        };
+        // 先等兩個 frame，讓 Svelte $effect、焦點移動與 glide 過渡都已經開始
+        await raf();
+        await raf();
+        const deadline = performance.now() + timeoutMs;
+        let prev = read();
+        let stable = 0;
+        while (performance.now() < deadline) {
+            await new Promise((done) => setTimeout(done, 50));
+            await raf();
+            const cur = read();
+            const diff = Math.max(
+                Math.abs(cur.scroll - prev.scroll),
+                Math.abs(cur.left - prev.left),
+                Math.abs(cur.top - prev.top),
+                Math.abs(cur.width - prev.width),
+            );
+            // pill 座標若為 NaN，diff 會是 NaN，不會誤判為穩定
+            if (diff < 0.05) {
+                stable++;
+                if (stable >= 4) return;
+            } else {
+                stable = 0;
+            }
+            prev = cur;
+        }
+        throw new Error(`settle timed out for ${sel}: scrollLeft=${prev.scroll}, pill=${JSON.stringify({ left: prev.left, top: prev.top, width: prev.width })}`);
+    }, [sel, timeoutMs]);
     const pick = async (sel, label) => {
         await p.locator(`${sel} button`).filter({ hasText: new RegExp(`^${label}$`) }).evaluate((el) => el.click());
-        await settle();
+        await settle(sel);
     };
     const openMap = async (layout) => {
         await openTrip(p, `${url}?layout=${layout}`);
@@ -70,7 +109,7 @@ const offline = require('./lib/offline.cjs');
             await p.locator('.seg button').filter({ hasText: /^地圖$/ }).first().evaluate((el) => el.click());
         }
         await p.locator(`${layout === 'phone' ? PHONE : DESK} .seg`).waitFor();
-        await settle();
+        await settle(layout === 'phone' ? PHONE : DESK);
     };
     // 用匯入 YAML 把旅程加長：多出來的日子沒有行程
     let yaml = '';
@@ -100,7 +139,7 @@ const offline = require('./lib/offline.cjs');
             await p.waitForTimeout(16);
         }
         await touch('touchEnd');
-        await settle();
+        await settle(PHONE);
     };
 
     try {
@@ -151,12 +190,12 @@ const offline = require('./lib/offline.cjs');
         await pick(PHONE, 'D15');
         // 切換到其他分頁再回來：直接顯示選中的日期，不播動畫
         await p.locator('nav.tabbar button[aria-label="分帳"]').dispatchEvent('click');
-        await settle();
+        await p.locator(PHONE).waitFor({ state: 'detached', timeout: 5000 });
         await p.locator('nav.tabbar button[aria-label="地圖"]').dispatchEvent('click');
         await p.locator(`${PHONE} .seg.scroll`).waitFor();
         const first = await bar(PHONE);
         report('opening the map again shows the selected day right away', on(first).t === 'D15' && on(first).seen > 0.99 && first.pill < 1, { seen: on(first).seen, pill: first.pill });
-        await settle();
+        await settle(PHONE);
 
         // 已經看得到的日期：不捲動
         const still = await bar(PHONE);
@@ -173,7 +212,7 @@ const offline = require('./lib/offline.cjs');
             const mid = [...document.querySelectorAll(`${sel} button`)].find((el) => el.getBoundingClientRect().left > row.left + row.width / 2 - 30);
             mid.click();
         }, PHONE);
-        await settle();
+        await settle(PHONE);
         const caught = await bar(PHONE);
         report('changing the day during the scroll keeps the new day visible', on(caught).seen > 0.99 && caught.pill < 1, on(caught).t);
 
@@ -201,7 +240,7 @@ const offline = require('./lib/offline.cjs');
         const cut = [];
         for (let i = 0; i <= 30; i++) {
             if (i) await p.keyboard.press('Tab');
-            await p.waitForTimeout(450);
+            await settle(PHONE);
             const r = await p.evaluate((sel) => {
                 const box = document.querySelector(`${sel} .seg`).getBoundingClientRect();
                 const el = document.activeElement;
@@ -240,7 +279,7 @@ const offline = require('./lib/offline.cjs');
             // 點露出一部分的日期：選到它並捲進來
             const half = start.cells.filter((c) => c.seen > 0.01).at(-1);
             await p.touchscreen.tap(box.x + box.width - 8, y);
-            await settle();
+            await settle(PHONE);
             const tapped = await bar(PHONE);
             report('touch: tapping the partly visible day selects it and scrolls it in', on(tapped).t === half.t && on(tapped).seen > 0.99, on(tapped));
         }

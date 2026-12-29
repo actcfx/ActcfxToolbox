@@ -373,6 +373,39 @@ describe("AI 批次寫入與保護規則", () => {
         expect(readDoc(y).settlement.paid).toHaveLength(doc.settlement.paid.length);
     });
 
+    it("manage_expenses_and_members 更換已有匯率的結算幣別時同步換算匯率與帳目，缺匯率時拋出 400 且不更動文件", () => {
+        const y = makeDoc();
+        run(y, {
+            command: {
+                kind: "manage_expenses_and_members",
+                settlement: { currency: "JPY" },
+            },
+        });
+        const converted = readDoc(y);
+        expect(converted.settlement.currency).toBe("JPY");
+        expect("JPY" in converted.trip.rates).toBe(false);
+        expect(converted.trip.rates.TWD).toBeCloseTo(1 / 0.21, 10);
+        expect(converted.trip.rates.USD).toBeCloseTo(32.1 / 0.21, 10);
+        expect(converted.expenses.find((e) => e.id === "e5")?.settledAmount).toBeUndefined();
+        expect(converted.expenses.find((e) => e.id === "e6")?.rate).toBeCloseTo(32.5 / 0.21, 10);
+
+        const before = JSON.stringify(readDoc(y));
+        try {
+            run(y, {
+                command: {
+                    kind: "manage_expenses_and_members",
+                    settlement: { currency: "EUR" },
+                },
+            });
+            throw new Error("should have thrown");
+        } catch (e) {
+            expect(e).toBeInstanceOf(MutateError);
+            expect((e as MutateError).status).toBe(400);
+            expect((e as MutateError).code).toBe("bad_request");
+        }
+        expect(JSON.stringify(readDoc(y))).toBe(before);
+    });
+
     it("格式驗證失敗或找不到 id 時在試跑階段攔截，不會更動原本文件", () => {
         const y = makeDoc();
         const before = JSON.stringify(readDoc(y));
