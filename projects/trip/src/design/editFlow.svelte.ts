@@ -12,12 +12,12 @@ import {
     createPoolPlace,
     createStay,
     draftForCreate,
-    draftForFlightCreate,
     draftForItem,
     draftForPart,
     draftForPoolCreate,
     draftForPoolEdit,
     draftForStayCreate,
+    draftForTransitCreate,
     draftForTravel,
     isReadOnly,
     keepItem,
@@ -39,9 +39,9 @@ import type { TravelEditorResult, TravelMode } from "./travelPatch";
 
 export type EditTarget =
     | { kind: "create"; di: number; form: ItemForm }
-    | { kind: "flight-create"; di: number }
+    | { kind: "transit-create"; di: number; form: ItemForm }
     | { kind: "stay-create"; di: number }
-    // form：一般行程、新增行程與景點池使用 ItemForm + ItemDetail；飯店、班機、入住和退房用自己的表單，沒有 form
+    // form：一般行程、交通班次、新增行程／交通班次與景點池使用 ItemForm + ItemDetail；飯店、入住和退房用自己的表單，沒有 form
     | { kind: "item"; di: number; id: string; returnDetail: boolean; form: ItemForm | null }
     // 從資訊直接編輯一個子行程或備案；index 是 null 時是新增
     | { kind: "part"; di: number; id: string; part: PartKind; index: number | null }
@@ -50,9 +50,9 @@ export type EditTarget =
     | { kind: "pool-edit"; id: string; form: ItemForm }
     | null;
 
-type FormEditTarget = Extract<EditTarget, { kind: "item" | "create" | "pool-create" | "pool-edit" }>;
+type FormEditTarget = Extract<EditTarget, { kind: "item" | "create" | "transit-create" | "pool-create" | "pool-edit" }>;
 const isFormTarget = (t: EditTarget): t is FormEditTarget =>
-    t?.kind === "item" || t?.kind === "create" || t?.kind === "pool-create" || t?.kind === "pool-edit";
+    t?.kind === "item" || t?.kind === "create" || t?.kind === "transit-create" || t?.kind === "pool-create" || t?.kind === "pool-edit";
 
 /** 元件自己的面板狀態：用 getter 和 setter 連到元件的 $state */
 export interface EditPanel {
@@ -105,8 +105,8 @@ export function createEditFlow(panel: EditPanel) {
         switch (target?.kind) {
             case "create":
                 return draftForCreate(target.di);
-            case "flight-create":
-                return draftForFlightCreate(target.di);
+            case "transit-create":
+                return draftForTransitCreate(target.di);
             case "item":
                 return draftForItem(target.di, target.id);
             case "part":
@@ -126,7 +126,7 @@ export function createEditFlow(panel: EditPanel) {
         switch (target?.kind) {
             case "create":
                 return "create:" + target.di;
-            case "flight-create":
+            case "transit-create":
             case "stay-create":
                 return target.kind + ":" + target.di;
             case "item":
@@ -153,16 +153,20 @@ export function createEditFlow(panel: EditPanel) {
         if (!cur || !form) return -1;
         if (cur.kind === "item") {
             const { id } = cur;
-            // 其他裝置可能已經把它移到別天，或刪除了
-            const di = shownDays().findIndex((d) => d.items.some((x) => x.id === id));
+            // 其他裝置可能已經把它移到別天，或刪除了；跨日交通班次在原始天數尋找
+            const rawDoc = rawTripDoc();
+            const rawOwnerDi = rawDoc ? rawDoc.days.findIndex((d) => d.items.some((x) => x.id === id)) : -1;
+            const di = rawOwnerDi >= 0 ? rawOwnerDi : shownDays().findIndex((d) => d.items.some((x) => x.id === id));
             const now = di < 0 ? null : draftForItem(di, id);
             if (!now || !form.dirty) return di;
-            const base = new ItemForm(now).result();
+            const dates = rawDoc?.days.map((d) => d.date) ?? [];
+            const tz = rawDoc?.trip.timezone || "Asia/Tokyo";
+            const base = new ItemForm(now, dates, tz).result();
             const res = form.changes(base);
             updateItem(di, id, res, base);
             return res.dayIndex;
         }
-        if (cur.kind === "create") {
+        if (cur.kind === "create" || cur.kind === "transit-create") {
             if (!form.dirty || !form.valid) return -1;
             const res = form.result();
             createItem(res);
@@ -287,7 +291,7 @@ export function createEditFlow(panel: EditPanel) {
         const di = persist();
         clearStash();
         target = null;
-        if (cur.kind === "create") {
+        if (cur.kind === "create" || cur.kind === "transit-create") {
             if (di >= 0) panel.day = di;
             panel.item = "";
             return;
@@ -326,7 +330,10 @@ export function createEditFlow(panel: EditPanel) {
             return;
         }
         if (cur.kind === "item") {
-            const exists = shownDays().some((d) => d.items.some((x) => x.id === cur.id));
+            const rawDoc = rawTripDoc();
+            const exists = rawDoc
+                ? rawDoc.days.some((d) => d.items.some((x) => x.id === cur.id))
+                : shownDays().some((d) => d.items.some((x) => x.id === cur.id));
             if (!exists) {
                 untrack(() => {
                     const name = form.name.trim() || "行程";
@@ -371,7 +378,7 @@ export function createEditFlow(panel: EditPanel) {
         };
     }
 
-    function openNew(kind: "flight-create" | "stay-create", di: number): void {
+    function openNew(kind: "stay-create", di: number): void {
         if (isReadOnly() || !leave()) return;
         panel.beforeOpen();
         panel.day = di;
@@ -443,7 +450,17 @@ export function createEditFlow(panel: EditPanel) {
             panel.travel = null;
             target = { kind: "create", di, form: new ItemForm(draftForCreate(di)) };
         },
-        openFlightCreate: (di: number) => openNew("flight-create", di),
+        openTransitCreate(di: number): void {
+            if (isReadOnly() || !leave()) return;
+            panel.beforeOpen();
+            panel.day = di;
+            panel.item = "";
+            panel.travel = null;
+            const rawDoc = rawTripDoc();
+            const dates = rawDoc?.days.map((d) => d.date) ?? [];
+            const tz = rawDoc?.trip.timezone || "Asia/Tokyo";
+            target = { kind: "transit-create", di, form: new ItemForm(draftForTransitCreate(di), dates, tz) };
+        },
         openStayCreate: (di: number) => openNew("stay-create", di),
         openEdit(di: number, id: string, returnDetail: boolean): void {
             if (isReadOnly() || !leave()) return;
@@ -451,7 +468,10 @@ export function createEditFlow(panel: EditPanel) {
             panel.day = di;
             panel.travel = null;
             const d = draftForItem(di, id);
-            const form = editsInPlace(d) ? new ItemForm(d) : null;
+            const rawDoc = rawTripDoc();
+            const dates = rawDoc?.days.map((d) => d.date) ?? [];
+            const tz = rawDoc?.trip.timezone || "Asia/Tokyo";
+            const form = editsInPlace(d) ? new ItemForm(d, dates, tz) : null;
             // 原地編輯時一定要打開那個行程的詳細頁
             panel.item = returnDetail || panel.selectWhileEditing || form ? id : "";
             target = { kind: "item", di, id, returnDetail, form };
@@ -502,7 +522,7 @@ export function createEditFlow(panel: EditPanel) {
                 updatePoolPlace(cur.id, res);
                 return;
             }
-            if (cur.kind === "create" || cur.kind === "flight-create") {
+            if (cur.kind === "create" || cur.kind === "transit-create") {
                 createItem(res);
                 panel.day = res.dayIndex;
                 panel.item = "";

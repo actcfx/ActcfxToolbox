@@ -11,6 +11,8 @@
     import TripCard from "./TripCard.svelte";
     import { catTag, priorityTag, remindTag, tipTag } from "../../design/tags";
     import { durText, type Row, type RowKind } from "../../design/timeline";
+    import { cleanTransit } from "../../lib/transit";
+    import type { TransitMode, TransitShow } from "../../lib/schema";
     import { exclusiveField } from "../../design/ui/exclusiveField";
     import { focusInvalid } from "../../design/ui/focusInvalid";
     import {
@@ -66,7 +68,8 @@
     let note = $state(draft.note || "");
     let meet = $state(draft.meet || "");
     let via = $state(draft.via || "");
-    let flight = $state<"arrive" | "depart" | undefined>(draft.flight);
+    let transitMode = $state<TransitMode>(draft.transitMode ?? "flight");
+    let transitShow = $state<TransitShow>(draft.transitShow ?? "arrive");
     let triedSave = $state(false);
 
     let rowUid = 0;
@@ -90,7 +93,7 @@
     let rootEl: HTMLDivElement | undefined = $state();
     let savedScroll = 0;
 
-    const isFlight = $derived(draft.mode === "flight" || draft.mode === "flight-create");
+    const isFlight = $derived(draft.mode === "transit" || draft.mode === "transit-create");
     const isHotelAm = $derived(draft.mode === "hotel-am");
     const isHotelPm = $derived(draft.mode === "hotel-pm");
     const isRegular = $derived(draft.mode === "create" || draft.mode === "edit");
@@ -100,7 +103,7 @@
     const isChild = $derived(isSub || isBackup);
     const isCreate = $derived(
         draft.mode === "create" ||
-            draft.mode === "flight-create" ||
+            draft.mode === "transit-create" ||
             draft.mode === "sub-create" ||
             draft.mode === "backup-create" ||
             draft.mode === "pool-create",
@@ -119,7 +122,7 @@
     const flightTimeValid = $derived(!isFlight || (parseTimeMin(start) !== null && normalizeTime(start, MAX_HOUR).valid));
     const hotelTimeValid = $derived(!isHotelAm || (parseTimeMin(start) !== null && normalizeTime(start).valid));
     const nameInvalid = $derived(triedSave && !name.trim());
-    const minutesValid = $derived(shownMinutes({ mode: draft.mode, flight, start, booked, duration, queue, lead, hold, clearMin }).every(minutesOk));
+    const minutesValid = $derived(shownMinutes({ mode: draft.mode, transitMode, transitShow, start, booked, duration, queue, lead, hold, clearMin }).every(minutesOk));
     // 每個欄位的內容都正確；名稱空白另外檢查
     const fieldsValid = $derived(startValid && endValid && flightTimeValid && hotelTimeValid && minutesValid);
     const canSave = $derived(!!name.trim() && fieldsValid);
@@ -127,8 +130,8 @@
     const heading = $derived(
         draft.mode === "create"
             ? "新增行程"
-            : draft.mode === "flight-create"
-              ? "新增班機"
+            : draft.mode === "transit-create"
+              ? "新增交通班次"
               : draft.mode === "pool-create"
                 ? "新增地點"
                 : draft.mode === "pool-edit"
@@ -141,8 +144,8 @@
                         ? "新增備案"
                         : draft.mode === "backup-edit"
                           ? "編輯備案"
-                          : draft.mode === "flight"
-                            ? "編輯班機"
+                          : draft.mode === "transit"
+                            ? "編輯交通班次"
                             : draft.mode === "hotel-am"
                               ? draft.checkout
                                   ? "退房飯店"
@@ -394,7 +397,18 @@
             note: isChild ? note.trim() : undefined,
             meet: isSub ? meet.trim() : undefined,
             via: isSub ? via.trim() : undefined,
-            flight,
+            ...(isFlight
+                ? {
+                      transit: cleanTransit({
+                          mode: transitMode,
+                          show: transitShow,
+                          from: transitShow === "depart" || transitShow === "both" ? draft.transitFrom : undefined,
+                          to: transitShow === "arrive" || transitShow === "both" ? draft.transitTo : undefined,
+                          departTime: transitShow === "depart" || transitShow === "both" ? start : undefined,
+                          arriveTime: transitShow === "arrive" || transitShow === "both" ? start : draft.arriveTime,
+                      }),
+                  }
+                : {}),
             ...(lookup.resolvedPlace && !isChild ? { place: lookup.resolvedPlace } : {}),
         });
     }
@@ -760,29 +774,29 @@
                 options={[
                     {
                         label: "降落",
-                        on: flight === "arrive",
+                        on: transitShow === "arrive",
                         pick: () => {
-                            if (draft.mode === "flight-create" && flight !== "arrive" && start === "18:00") {
+                            if (draft.mode === "transit-create" && transitShow !== "arrive" && start === "18:00") {
                                 start = "12:00";
                             }
-                            flight = "arrive";
+                            transitShow = "arrive";
                         },
                     },
                     {
                         label: "起飛",
-                        on: flight === "depart",
+                        on: transitShow === "depart",
                         pick: () => {
-                            if (draft.mode === "flight-create" && flight !== "depart" && start === "12:00") {
+                            if (draft.mode === "transit-create" && transitShow !== "depart" && start === "12:00") {
                                 start = "18:00";
                             }
-                            flight = "depart";
+                            transitShow = "depart";
                         },
                     },
                 ]}
             />
             <div class="row2">
                 <div class="col">
-                    <span class="lbl">{flight === "arrive" ? "降落時間" : "起飛時間"}</span>
+                    <span class="lbl">{transitShow === "arrive" ? "降落時間" : "起飛時間"}</span>
                     <TextField
                         {phone}
                         bind:value={start}
@@ -790,10 +804,10 @@
                         maxHour={MAX_HOUR}
                         tone="accent"
                         invalid={!flightTimeValid}
-                        label={flight === "arrive" ? "降落時間" : "起飛時間"}
+                        label={transitShow === "arrive" ? "降落時間" : "起飛時間"}
                     />
                 </div>
-                {#if flight === "arrive"}
+                {#if transitShow === "arrive"}
                     <div class="col">
                         <span class="lbl">入關時間</span>
                         <TextField {phone} bind:value={clearMin} type="number" min={0} unit="分" align="right" placeholder="60" label="入關時間" />

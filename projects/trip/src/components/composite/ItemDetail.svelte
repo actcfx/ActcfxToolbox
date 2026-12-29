@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick, untrack } from "svelte";
-    import { Button, ChoiceChip, Icon, IconButton, SelectField, Tag, TextField } from "@toolbox/shared/ui";
+    import { Button, ChoiceChip, Icon, IconButton, Segmented, SelectField, Tag, TextField } from "@toolbox/shared/ui";
     import { settle } from "@toolbox/shared/ui/motion";
     import { calcDurationMin } from "@toolbox/shared/ui/timeInput";
     import DetailTools from "./DetailTools.svelte";
@@ -8,6 +8,15 @@
     import PartFields from "./PartFields.svelte";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
+    import {
+        shortMonthDay,
+        TRANSIT_META,
+        transitCodeText,
+        transitHasArrive,
+        transitHasDepart,
+        transitRouteParts,
+        transitSeatText,
+    } from "../../lib/transit";
     import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { clockText } from "../../design/clock.svelte";
     import type { ItemForm, PartName } from "../../design/itemForm.svelte";
@@ -40,7 +49,7 @@
         sel?: Sel | null;
         // 正在編輯的內容（editFlow 的 form）；null 是檢視
         form?: ItemForm | null;
-        days?: { n: string; label: string }[];
+        days?: { n: string; label: string; date?: string }[];
         phone?: boolean;
         // 電腦版且非唯讀、不在編輯時：允許從景點池拖入子行程與備案
         droppable?: boolean;
@@ -75,7 +84,7 @@
             end: "",
             fixed: false,
             tags: [],
-            places: !form?.isPool,
+            places: !form?.isPool && !form?.isTransit,
             subs: [],
             backups: [],
             info: [],
@@ -110,6 +119,13 @@
     const shown = $derived(form ? form.cards(sel) : sel);
     const rows = $derived(detailRows(shown));
     const stay = $derived(sel.places && sel.start && sel.end ? calcDurationMin(sel.start, sel.end) : null);
+    const transitMeta = $derived(sel.transit ? TRANSIT_META[sel.transit.mode] : null);
+    const transitHead = $derived.by(() => {
+        if (!sel.transit) return "";
+        return [transitCodeText(sel.transit), transitSeatText(sel.transit)].filter(Boolean).join(" · ");
+    });
+    const transitRoute = $derived(sel.transit ? transitRouteParts(sel.transit) : { fromLabel: "", toLabel: "" });
+    const hasTransitMeta = $derived(!!(transitHead || transitRoute.fromLabel || transitRoute.toLabel));
     // 檢視時的標籤和編輯時的欄位是同一個東西，切換時才會一起移動
     const tagKey = (label: string) => (catTag[label] ? "category" : priorityTag[label] ? "priority" : "booked");
 
@@ -134,7 +150,7 @@
     type PartSection = { key: "subs" | "backups"; what: string; kind: "sub" | "backup"; empty: string; slot?: NonNullable<Slot> };
     const sections = $derived.by(() => {
         const list: (PartSection | { key: "info" | "notes"; what: string })[] = [];
-        if (sel.places && !form?.isPool) {
+        if (sel.places && !form?.isPool && !form?.isTransit) {
             if (form || canDrop || shown.subs.length) list.push({ key: "subs", what: "子行程", kind: "sub", empty: "從景點池拖地點或美食到這裡", slot: slotOf("sub") });
             if (form || canDrop || shown.backups.length) list.push({ key: "backups", what: "備案", kind: "backup", empty: "從景點池拖備案到這裡", slot: slotOf("backup") });
         }
@@ -184,7 +200,7 @@
         while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
         const selector = isEdit
             ? ":scope > .title > .cells, :scope > .title > .cell, :scope > section > .sechead, :scope > section > .cards, :scope > section > .line, :scope > .footer"
-            : ":scope > .title > .range > span, :scope > section > .sechead, :scope > section > .cards, :scope > section > .list, :scope > section > .drop, :scope > .footer";
+            : ":scope > .title > .flightmeta, :scope > .title > .range > span, :scope > section > .sechead, :scope > section > .cards, :scope > section > .list, :scope > section > .drop, :scope > .footer";
         const checkUnder = () => {
             const tools = bar.querySelector<HTMLElement>(".tools");
             if (!tools) {
@@ -236,6 +252,11 @@
     <div data-keep={name} data-text><ItemField {form} {name} {days} {phone} onPlaceSearch={name === "name" ? onPlaceSearch : undefined} onPlaceResolve={name === "name" ? onPlaceResolve : undefined} /></div>
 {/snippet}
 
+{#snippet transitField(name: FieldName, form: ItemForm)}
+    {@const lookupEnabled = name === "transitFrom" || name === "transitTo"}
+    <ItemField {form} {name} {days} {phone} onPlaceSearch={lookupEnabled ? onPlaceSearch : undefined} onPlaceResolve={lookupEnabled ? onPlaceResolve : undefined} onchangeMode={name === "transitMode" ? (next) => change(() => form.setTransitMode(next)) : undefined} />
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
     class="detail"
@@ -259,46 +280,171 @@
     <div class="title">
         {#if form}
             {@const f = form}
-            <div class="cells two">
-                {@render field("category", f)}
-                {@render field("priority", f)}
-            </div>
-            <div class="cell">
-                <span class="lbl" data-keep="label-name">{f.isPool ? "地點" : "行程"}</span>
-                {@render field("name", f)}
-            </div>
-            {#if f.isPool}
-                <div class="cells two">
-                    <div class="cell">
-                        <span class="lbl">停留時間</span>
-                        {@render field("duration", f)}
-                    </div>
-                    <div class="cell">
-                        <span class="lbl">等候時間</span>
-                        {@render field("queue", f)}
-                    </div>
+            {#if f.isTransit}
+                {@const tMeta = TRANSIT_META[f.transitMode]}
+                <div class="cell" data-keep="transit-mode">
+                    <span class="lbl">運具</span>
+                    {@render transitField("transitMode", f)}
                 </div>
-            {:else}
-                <div class="cells">
-                    {#each TIMES as [name, label] (name)}
+                <div class="cell" data-keep="transit-show">
+                    <Segmented
+                        tone="chip"
+                        size={phone ? "md" : "sm"}
+                        options={[
+                            { label: "出發", on: f.transitShow === "depart", pick: () => change(() => f.setTransitShow("depart")) },
+                            { label: "抵達", on: f.transitShow === "arrive", pick: () => change(() => f.setTransitShow("arrive")) },
+                            { label: "都顯示", on: f.transitShow === "both", pick: () => change(() => f.setTransitShow("both")) },
+                        ]}
+                    />
+                </div>
+                {#if tMeta.hasRailFields}
+                    <div class="tgroup" data-keep="transit-rail">
                         <div class="cell">
-                            <span class="lbl" data-keep={"label-" + name}>{label}</span>
-                            {@render field(name, f)}
+                            <span class="lbl">{tMeta.lineLabel ?? "路線"}</span>
+                            {@render transitField("transitLine", f)}
                         </div>
-                    {/each}
-                </div>
-                <div class="cells two" data-keep="more">
-                    {#each MORE as [name, label] (name)}
-                        <div class="cell"><span class="lbl">{label}</span><ItemField form={f} {name} {days} {phone} /></div>
-                    {/each}
-                    <!-- 預約：和編輯交通的「直通運轉」相同，按了才在同一列出現保留時間，占滿按鈕右邊的寬度；按鈕對齊輸入框 -->
-                    {#if sel.places}
-                        <div class="bookrow">
-                            <div class="book" data-keep="book"><ChoiceChip label="預約" tone="accent" size={phone ? "md" : "sm"} touch on={booked} onclick={() => f.setBooked(!booked)} /></div>
-                            {#if holdOpen}<div class="cell hold" data-keep="hold"><span class="lbl">保留時間</span><ItemField form={f} name="hold" {phone} /></div>{/if}
+                        <div class="cells two">
+                            <div class="cell">
+                                <span class="lbl">{tMeta.typeLabel ?? "車種"}</span>
+                                {@render transitField("transitTrainType", f)}
+                            </div>
+                            <div class="cell">
+                                <span class="lbl">{tMeta.numberLabel}</span>
+                                {@render transitField("transitNo", f)}
+                            </div>
                         </div>
-                    {/if}
+                        <div class="cells two">
+                            <div class="cell">
+                                <span class="lbl">車廂</span>
+                                {@render transitField("transitCar", f)}
+                            </div>
+                            <div class="cell">
+                                <span class="lbl">座位</span>
+                                {@render transitField("transitSeat", f)}
+                            </div>
+                        </div>
+                    </div>
+                {:else}
+                    <div class="cells two" data-keep="transit-simple">
+                        <div class="cell">
+                            <span class="lbl">{tMeta.numberLabel}</span>
+                            {@render transitField("transitNo", f)}
+                        </div>
+                        <div class="cell">
+                            <span class="lbl">座位</span>
+                            {@render transitField("transitSeat", f)}
+                        </div>
+                    </div>
+                {/if}
+                <div class="cells airport" data-keep="transit-from">
+                    <div class="cell">
+                        <span class="lbl">{tMeta.fromLabel}</span>
+                        {@render transitField("transitFrom", f)}
+                    </div>
+                    <div class="cell">
+                        <span class="lbl">{tMeta.fromSubLabel}</span>
+                        {@render transitField("transitFromTerminal", f)}
+                    </div>
                 </div>
+                <div class="cells airport" data-keep="transit-to">
+                    <div class="cell">
+                        <span class="lbl">{tMeta.toLabel}</span>
+                        {@render transitField("transitTo", f)}
+                    </div>
+                    <div class="cell">
+                        <span class="lbl">{tMeta.toSubLabel}</span>
+                        {@render transitField("transitToTerminal", f)}
+                    </div>
+                </div>
+                {#if transitHasDepart({ show: f.transitShow })}
+                    <div class="tgroup" data-keep="transit-depart">
+                        {#if days.length > 1}
+                            <div class="cell">
+                                <span class="lbl">出發日期</span>
+                                {@render transitField("departDate", f)}
+                            </div>
+                        {/if}
+                        <div class="cells two">
+                            <div class="cell">
+                                <span class="lbl">{tMeta.departTimeLabel}</span>
+                                {@render transitField("departTime", f)}
+                            </div>
+                            <div class="cell">
+                                <span class="lbl">{tMeta.leadLabel}</span>
+                                {@render transitField("lead", f)}
+                            </div>
+                        </div>
+                    </div>
+                {/if}
+                {#if transitHasArrive({ show: f.transitShow })}
+                    <div class="tgroup" data-keep="transit-arrive">
+                        {#if days.length > 1 || f.transitShow === "both"}
+                            <div class="cell">
+                                <span class="lbl">抵達日期</span>
+                                {@render transitField("arriveDate", f)}
+                            </div>
+                        {/if}
+                        {#if tMeta.hasClear}
+                            <div class="cells two">
+                                <div class="cell">
+                                    <span class="lbl">{tMeta.arriveTimeLabel}</span>
+                                    {@render transitField("arriveTime", f)}
+                                </div>
+                                <div class="cell">
+                                    <span class="lbl">{tMeta.clearLabel ?? "抵達後緩衝"}</span>
+                                    {@render transitField("clearMin", f)}
+                                </div>
+                            </div>
+                        {:else}
+                            <div class="cell">
+                                <span class="lbl">{tMeta.arriveTimeLabel}</span>
+                                {@render transitField("arriveTime", f)}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
+            {:else}
+                <div class="cells two">
+                    {@render field("category", f)}
+                    {@render field("priority", f)}
+                </div>
+                <div class="cell">
+                    <span class="lbl" data-keep="label-name">{f.isPool ? "地點" : "行程"}</span>
+                    {@render field("name", f)}
+                </div>
+                {#if f.isPool}
+                    <div class="cells two">
+                        <div class="cell">
+                            <span class="lbl">停留時間</span>
+                            {@render field("duration", f)}
+                        </div>
+                        <div class="cell">
+                            <span class="lbl">等候時間</span>
+                            {@render field("queue", f)}
+                        </div>
+                    </div>
+                {:else}
+                    <div class="cells">
+                        {#each TIMES as [name, label] (name)}
+                            <div class="cell">
+                                <span class="lbl" data-keep={"label-" + name}>{label}</span>
+                                {@render field(name, f)}
+                            </div>
+                        {/each}
+                    </div>
+                    <div class="cells two" data-keep="more">
+                        {#each MORE as [name, label] (name)}
+                            <div class="cell"><span class="lbl">{label}</span><ItemField form={f} {name} {days} {phone} /></div>
+                        {/each}
+                        <!-- 預約：和編輯交通的「直通運轉」相同，按了才在同一列出現保留時間，占滿按鈕右邊的寬度；按鈕對齊輸入框 -->
+                        {#if sel.places}
+                            <div class="bookrow">
+                                <div class="book" data-keep="book"><ChoiceChip label="預約" tone="accent" size={phone ? "md" : "sm"} touch on={booked} onclick={() => f.setBooked(!booked)} /></div>
+                                {#if holdOpen}<div class="cell hold" data-keep="hold"><span class="lbl">保留時間</span><ItemField form={f} name="hold" {phone} /></div>{/if}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
             {/if}
         {:else}
             {#if sel.tags.length}
@@ -307,12 +453,35 @@
                 </div>
             {/if}
             <h2 data-keep="name" data-text>{sel.name}</h2>
-            {#if sel.start}
+            {#if hasTransitMeta}
+                <div class="flightmeta" data-keep="flight-meta" data-text>
+                    {#if transitHead}<span class="endpoint">{transitHead}</span>{/if}
+                    {#if transitHead && (transitRoute.fromLabel || transitRoute.toLabel)}<span class="sep" aria-hidden="true">·</span>{/if}
+                    {#if transitRoute.fromLabel && transitRoute.toLabel}
+                        <span class="endpoint">{transitRoute.fromLabel}</span><span class="arrow" aria-hidden="true">→</span><span class="endpoint">{transitRoute.toLabel}</span>
+                    {:else if transitRoute.fromLabel}
+                        <span class="endpoint">{transitRoute.fromLabel} 出發</span>
+                    {:else if transitRoute.toLabel}
+                        <span class="endpoint">前往 {transitRoute.toLabel}</span>
+                    {/if}
+                </div>
+            {/if}
+            {#if sel.transit?.show === "both" && sel.departTime && sel.arriveTime}
+                {@const isCrossDay = !!(sel.transit.departDate && sel.transit.arriveDate && sel.transit.departDate !== sel.transit.arriveDate)}
+                <div class="range">
+                    <span data-keep="start" data-text><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{#if isCrossDay}{shortMonthDay(sel.transit.departDate)}{" "}{/if}{clockText(sel.departTime)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}</span>
+                    <span data-keep="dash" data-after>→</span>
+                    <span data-keep="end" data-text>{#if isCrossDay}{shortMonthDay(sel.transit.arriveDate)}{" "}{/if}{clockText(sel.arriveTime)}</span>
+                    {#if sel.transitDurationMin && sel.transitDurationMin > 0 && transitMeta}<span class="stay" data-keep="duration" data-text><span class="what">{transitMeta.durationWord}</span>{durText(sel.transitDurationMin)}</span>{/if}
+                    {#if !isCrossDay && sel.crossDayNote}<span class="stay" data-keep="cross-day" data-text>{sel.crossDayNote}</span>{/if}
+                </div>
+            {:else if sel.start}
                 <div class="range">
                     <span data-keep="start" data-text><span class:fixed={sel.fixed} class:old={!!sel.delayed}>{clockText(sel.start)}</span>{#if sel.delayed}<span class="late">{clockText(sel.delayed)}</span>{/if}</span>
                     {#if sel.end}<span data-keep="dash" data-after>–</span><span data-keep="end" data-text>{clockText(sel.end)}</span>{/if}
                     {#if stay}<span class="stay" data-keep="duration" data-text><span class="what">停留</span>{durText(stay)}</span>{/if}
                     {#if sel.hold}<span class="stay" data-keep="hold-text" data-text><span class="what">保留</span>{sel.hold}<span class="unit">分</span></span>{/if}
+                    {#if sel.crossDayNote}<span class="stay" data-keep="cross-day" data-text>{sel.crossDayNote}</span>{/if}
                 </div>
             {/if}
         {/if}
@@ -376,9 +545,9 @@
         </section>
     {/each}
 
-    {#if form && (ontoPool || ondelete)}
-        <div class="footer" class:end={!ontoPool} data-keep="footer">
-            {#if ontoPool}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
+    {#if form && ((ontoPool && !form.isTransit) || ondelete)}
+        <div class="footer" class:end={!ontoPool || form.isTransit} data-keep="footer">
+            {#if ontoPool && !form.isTransit}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
             {#if ondelete}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={ondelete} />{/if}
         </div>
     {/if}
@@ -534,6 +703,23 @@
         font-size: var(--text-h2);
         line-height: var(--line-h2);
     }
+    .flightmeta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-1);
+        font-size: var(--text-s);
+        line-height: var(--line-s);
+        color: var(--ink2);
+    }
+    .endpoint {
+        white-space: nowrap;
+        text-box: trim-both cap alphabetic;
+    }
+    .flightmeta .sep,
+    .flightmeta .arrow {
+        color: var(--ink2);
+    }
     /* 時間：橫線兩邊的距離相同，停留時間再遠一點 */
     .range {
         display: flex;
@@ -586,6 +772,12 @@
         gap: var(--space-1);
         min-width: 0;
     }
+    .tgroup {
+        display: flex;
+        flex-direction: column;
+        gap: var(--gap);
+        min-width: 0;
+    }
     /* 預約自己一列：保留時間占滿按鈕右邊的寬度；預留保留時間的高度並垂直置中，切換時下方不跳動 */
     .bookrow {
         grid-column: 1 / -1;
@@ -605,6 +797,10 @@
     /* 分類和優先度、等候時間和日期：各占一半 */
     .two {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* 機場代碼／名稱和航廈／月台：右邊固定寬度，左邊留夠空間避免提示文字換行 */
+    .airport {
+        grid-template-columns: minmax(0, 1fr) 104px;
     }
     .lbl {
         font-size: var(--text-xs);

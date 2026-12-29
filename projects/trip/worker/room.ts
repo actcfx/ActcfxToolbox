@@ -8,7 +8,8 @@
 import { YServer } from "y-partyserver";
 import type { Connection, ConnectionContext } from "partyserver";
 import * as Y from "yjs";
-import { readDoc } from "../src/lib/ops";
+import { AUTO_ORIGIN, readDoc } from "../src/lib/ops";
+import { writeMigrateLegacyFlights } from "../src/lib/migrateTransit";
 import { toIcs } from "../src/lib/ics";
 import { readJson } from "./body";
 import { encodeCurrentTrip } from "./grant-state";
@@ -88,7 +89,13 @@ export class TripRoom extends YServer<Env> {
     async onLoad() {
         if (!this.#open()) return;
         const row = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>("SELECT data FROM doc WHERE id = 1").toArray()[0];
-        if (row?.data) Y.applyUpdate(this.document, new Uint8Array(row.data));
+        if (row?.data) {
+            Y.applyUpdate(this.document, new Uint8Array(row.data));
+            if (writeMigrateLegacyFlights(this.document, AUTO_ORIGIN)) {
+                const migrated = Y.encodeStateAsUpdate(this.document);
+                this.ctx.storage.sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", migrated, Date.now());
+            }
+        }
     }
 
     async onSave() {

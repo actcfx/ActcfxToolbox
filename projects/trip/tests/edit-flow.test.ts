@@ -5,6 +5,7 @@ import TravelEditor from "../src/components/composite/TravelEditor.svelte";
 import { schemaTravelToDesign } from "../src/design/docAdapter";
 import type { ItemEditorResult } from "../src/design/itemPatch";
 import { travelToDraft } from "../src/design/travelPatch";
+import { buildDay } from "../src/design/timeline";
 import type { Travel } from "../src/lib/schema";
 
 let order: typeof import("../src/design/order.svelte");
@@ -318,6 +319,90 @@ describe.each([
         edit.openPoolEdit(existingPoolId);
         edit.close();
         expect(edit.target).toBeNull();
+    });
+
+    it("交通班次原地編輯與新增：取消／儲存回到檢視、單步復原、空白離開不建立、跨日投影與錯誤攔截", () => {
+        // In-place transit edit: cancel returns to view mode
+        edit.openEdit(0, "nrt", false);
+        expect(edit.form?.isTransit).toBe(true);
+        expect(panel.item).toBe("nrt");
+        edit.cancelEdit();
+        expect([edit.target, edit.form, panel.item]).toEqual([null, null, "nrt"]);
+
+        // Valid transit edit saves in 1 undo step and returns to view mode
+        edit.openEdit(0, "nrt", true);
+        edit.form!.transitNo = "JX802";
+        edit.form!.transitTo = "HND";
+        edit.form!.transitToTerminal = "T3";
+        edit.saveForm();
+        expect([edit.target, panel.item]).toEqual([null, "nrt"]);
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === "nrt")?.transit).toMatchObject({
+            mode: "flight",
+            show: "arrive",
+            number: "JX802",
+            from: "TPE",
+            fromTerminal: "T1",
+            to: "HND",
+            toTerminal: "T3",
+        });
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === "nrt")?.place).toBeUndefined();
+        order.undo();
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === "nrt")?.place).toBe("p_nrt");
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === "nrt")?.transit?.to).toBe("NRT");
+
+        // transit-create: blank leave does not create; save blocks invalid; valid save inserts transit without title/place
+        const beforeCount = ids(0).length;
+        edit.openTransitCreate(0);
+        expect(edit.form?.mode).toBe("transit-create");
+        expect(edit.leave()).toBe(true);
+        expect(ids(0)).toHaveLength(beforeCount);
+
+        edit.openTransitCreate(0);
+        edit.saveForm();
+        expect(edit.target).not.toBeNull();
+        expect(edit.form?.attention).toBe(1);
+        expect(edit.form?.transitToInvalid).toBe(true);
+
+        edit.form!.transitNo = "JL098";
+        edit.form!.transitFrom = "TSA";
+        edit.form!.transitFromTerminal = "T1";
+        edit.form!.transitTo = "HND";
+        edit.form!.transitToTerminal = "T3";
+        edit.saveForm();
+        expect(ids(0)).toHaveLength(beforeCount + 1);
+        expect(panel.item).toBe("");
+        const created = order.rawTripDoc()!.days[0].items.find((x) => x.transit?.number === "JL098");
+        expect(created).toMatchObject({
+            transit: { mode: "flight", show: "arrive", number: "JL098", from: "TSA", fromTerminal: "T1", to: "HND", toTerminal: "T3" },
+        });
+        expect(created?.title).toBeUndefined();
+        expect(created?.place).toBeUndefined();
+
+        // Cross-day both projection: D1 23:30 -> D2 03:45 appears on D2 and can be edited from D2
+        edit.openTransitCreate(0);
+        edit.form!.setTransitShow("both");
+        edit.form!.transitNo = "MM860";
+        edit.form!.transitFrom = "TPE";
+        edit.form!.transitTo = "HND";
+        edit.form!.departDate = "2027-03-01";
+        edit.form!.departTime = "23:30";
+        edit.form!.arriveDate = "2027-03-02";
+        edit.form!.arriveTime = "03:45";
+        edit.saveForm();
+        const mm = order.shownDays()[1].items.find((x) => x.transit?.number === "MM860");
+        expect(mm).toMatchObject({ projected: true, ownerDay: 0, crossDayNote: "3/1 23:30 起飛" });
+        // 03:45 跨日抵達投影列早於 D2 09:00 飯店出發列，應排在 D2 最前面且飯店列沒有多餘飛行連接
+        const d2Blocks = buildDay(order.shownDays()[1], () => () => {}, { late: {}, toggleLate: () => {} }, false).blocks;
+        expect(d2Blocks[0].rows[0]).toMatchObject({ id: mm!.id, time: "03:45", projected: true });
+        expect(d2Blocks[0].ids.every((id) => id === mm!.id)).toBe(true);
+        expect(d2Blocks[0].travel).toMatchObject({ transitLeg: true, text: "3 小時 15 分" });
+        expect(d2Blocks[1].ids).toEqual(["hotel-am"]);
+        expect(d2Blocks[1].travel?.text).toBe("");
+        expect(d2Blocks[1].travel?.transitLeg).toBeUndefined();
+        edit.openEdit(1, mm!.id, true);
+        edit.form!.transitSeat = "14C";
+        edit.saveForm();
+        expect(order.rawTripDoc()!.days[0].items.find((x) => x.id === mm!.id)?.transit?.seat).toBe("14C");
     });
 });
 

@@ -107,6 +107,7 @@
     import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
     import { createEditFlow } from "../../design/editFlow.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
+    import { TRANSIT_META } from "../../lib/transit";
     import { buildDay, detailOf, lateAfterDelay, pinsOf, slotted, statsOf, type Block } from "../../design/timeline";
 
     let { onTheme }: { onTheme?: (e?: MouseEvent) => void } = $props();
@@ -160,7 +161,7 @@
         onNotice: (message) => showNotice(message),
     });
     const {
-        openCreate, openFlightCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
+        openCreate, openTransitCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
         saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
@@ -174,11 +175,13 @@
     const standaloneTitle = $derived(
         editing?.kind === "create"
             ? "新增行程"
-            : editing?.kind === "pool-create"
-              ? "新增地點"
-              : editing?.kind === "pool-edit"
-                ? "編輯地點"
-                : "",
+            : editing?.kind === "transit-create"
+              ? TRANSIT_META[standaloneForm?.transitMode ?? "flight"].createTitle
+              : editing?.kind === "pool-create"
+                ? "新增地點"
+                : editing?.kind === "pool-edit"
+                  ? "編輯地點"
+                  : "",
     );
     function leaveThen(fn: () => void) {
         if (!edit.form?.hasPendingLookup()) {
@@ -265,20 +268,20 @@
     const delayInfo = $derived.by(() => {
         const info = delayAt && delayDraft(delayAt.di, delayAt.id);
         if (!delayAt || !info) return null;
-        const { flight, ...rest } = info;
+        const { transit, ...rest } = info;
         const key = days[delayAt.di].n + ":" + delayAt.id;
-        // 彈窗的時間和卡片用同一個狀態（late）；班機一律直接顯示新的時間，還沒有延誤時先當成會套用
-        const free = !flight && info.minutes > 0;
+        // 彈窗的時間和卡片用同一個狀態（late）；交通班次一律直接顯示新的時間，還沒有延誤時先當成會套用
+        const free = !transit && info.minutes > 0;
         return { ...rest, applied: !free || !!late[key], ontoggle: free ? () => dayState.toggleLate(key) : undefined };
     });
     function saveDelay(minutes: number) {
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
-        const flight = !!delayDraft(di, id)?.flight;
+        const transit = !!delayDraft(di, id)?.transit;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, transit });
     }
     let notice = $state("");
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -829,7 +832,7 @@
                                                     <AddMenuButton
                                                         phone
                                                         onAddItem={() => openCreate(di)}
-                                                        onAddFlight={() => openFlightCreate(di)}
+                                                        onAddTransit={() => openTransitCreate(di)}
                                                         onAddStay={() => openStayCreate(di)}
                                                     />
                                                 {/if}
@@ -862,7 +865,7 @@
                                             <AddMenuButton
                                                 phone
                                                 onAddItem={() => openCreate(safeDay)}
-                                                onAddFlight={() => openFlightCreate(safeDay)}
+                                                onAddTransit={() => openTransitCreate(safeDay)}
                                                 onAddStay={() => openStayCreate(safeDay)}
                                             />
                                         {/if}
@@ -1073,7 +1076,7 @@
     {#if !activeModal && ((isPoolEdit && tab === "pool") || ((sel || travelDetail || editDraft || stayDraft || travelDraft) && tab === "trip"))}
         <!-- 底部面板（手機）：ui/phone/BottomSheet -->
         <BottomSheet
-            label={standaloneTitle || (isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")}
+            label={standaloneTitle || (isPoolEdit ? (editing?.kind === "pool-create" ? "新增地點" : "編輯地點") : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")}
             onclose={() =>
                 leaveThen(() => {
                     sheet = "";
@@ -1113,7 +1116,7 @@
                         <ItemDetail
                             phone
                             form={standaloneForm}
-                            days={days.map((d) => ({ n: d.n, label: d.label }))}
+                            days={stayDays}
                             onsave={() => void edit.saveForm()}
                             ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
                             onPlaceSearch={ro ? undefined : searchPlaces}
@@ -1154,11 +1157,11 @@
                             {sel}
                             phone
                             form={edit.form}
-                            days={days.map((d) => ({ n: d.n, label: d.label }))}
+                            days={stayDays}
                             onedit={ro ? undefined : () => openEdit(safeDay, sheet, true)}
                             onsave={() => void edit.saveForm()}
                             oncancel={cancelEdit}
-                            ontoPool={moveBackToPool}
+                            ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
                             ondelete={deleteFromEdit}
                             onPlaceSearch={ro ? undefined : searchPlaces}
                             onPlaceResolve={ro ? undefined : resolvePlace}

@@ -4,7 +4,7 @@ import { TripDoc } from "../src/lib/schema";
 import { LOCAL_ORIGIN, readDoc } from "../src/lib/ops";
 import { importPlain, indexIn, list, rootMap } from "../src/lib/ydoc";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
-import { flightEmptyDraft } from "../src/design/itemPatch";
+import { transitEmptyDraft } from "../src/design/itemPatch";
 import {
     applyCreateStayInDoc,
     applyDeleteStayInDoc,
@@ -49,7 +49,7 @@ function makeBlankThreeDayDoc(): Y.Doc {
                     {
                         id: "dep-fl",
                         title: "關西機場第 1 航廈",
-                        flight: "depart",
+                        transit: { mode: "flight", show: "depart", from: "KIX", fromTerminal: "T1", departDate: "2027-04-01", departTime: "18:00" },
                         start: "18:00",
                         duration: 0,
                         leadTime: 150,
@@ -67,23 +67,31 @@ function makeBlankThreeDayDoc(): Y.Doc {
 }
 
 describe("flight and stay helpers", () => {
-    it("creates expected flightEmptyDraft defaults for arrive and depart", () => {
-        const arr = flightEmptyDraft(0, "arrive");
-        expect(arr.mode).toBe("flight-create");
+    it("creates expected transitEmptyDraft defaults for arrive, depart, and both", () => {
+        const arr = transitEmptyDraft(0, "flight", "2027-04-01", "arrive");
+        expect(arr.mode).toBe("transit-create");
         expect(arr.dayIndex).toBe(0);
-        expect(arr.flight).toBe("arrive");
+        expect(arr.transitMode).toBe("flight");
+        expect(arr.transitShow).toBe("arrive");
         expect(arr.start).toBe("12:00");
         expect(arr.booked).toBe(true);
         expect(arr.clearName).toBe("入關");
         expect(arr.clearMin).toBe("60");
         expect(arr.lead).toBe("150");
 
-        const dep = flightEmptyDraft(2, "depart");
-        expect(dep.mode).toBe("flight-create");
+        const dep = transitEmptyDraft(2, "flight", "2027-04-03", "depart");
+        expect(dep.mode).toBe("transit-create");
         expect(dep.dayIndex).toBe(2);
-        expect(dep.flight).toBe("depart");
+        expect(dep.transitShow).toBe("depart");
         expect(dep.start).toBe("18:00");
         expect(dep.booked).toBe(false);
+
+        const rail = transitEmptyDraft(1, "shinkansen", "2027-04-02", "both");
+        expect(rail.transitMode).toBe("shinkansen");
+        expect(rail.transitShow).toBe("both");
+        expect(rail.departTime).toBe("10:00");
+        expect(rail.arriveTime).toBe("12:00");
+        expect(rail.lead).toBe("15");
     });
 
     it("computes stayEmptyDraft, stayToDraft, stayDateOptions, and stayNightCount", () => {
@@ -185,7 +193,7 @@ describe("stayOps pure Yjs mutations", () => {
         });
 
         // 入住項目排在起飛班機之前，且不會建立重複的 kind: "checkout" 項目
-        expect(doc.days[0].items.map((x) => x.kind ?? x.flight)).toEqual(["checkin", "depart"]);
+        expect(doc.days[0].items.map((x) => x.kind ?? x.transit?.show)).toEqual(["checkin", "depart"]);
         const allCheckouts = doc.days.flatMap((d) => d.items.filter((x) => x.kind === "checkout"));
         expect(allCheckouts).toHaveLength(0);
 

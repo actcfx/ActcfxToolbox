@@ -3,6 +3,8 @@
 
 import { ic } from "@toolbox/shared/icons";
 import type { IconName } from "@toolbox/shared/icons";
+import { TRANSIT_META, transitSummaryMeta } from "../lib/transit";
+import type { Transit } from "../lib/schema";
 import { bookedTag, catTag, priorityTag, remindTag, tipTag } from "./tags";
 import type { Day, Detail, Item, TravelInfo, TravelMode } from "./types";
 
@@ -32,8 +34,12 @@ export interface Row {
     // 有編輯和刪除（電腦滑過、手機往左滑）；editOnly 只能編輯（飯店在住宿裡改）
     actions?: boolean;
     editOnly?: boolean;
-    // 可以輸入延誤：班機和時間不固定的行程（固定時間的行程不會因為延誤改變時間）
+    // 可以輸入延誤：交通班次和時間不固定的行程（固定時間的行程不會因為延誤改變時間）
     delayable?: boolean;
+    // 跨日抵達或同日雙卡的抵達投影列：不可拖曳
+    projected?: boolean;
+    // 交通班次雙卡的連接列（點擊打開班次詳細資訊，非一般地面交通）
+    transitLeg?: boolean;
     // 彈性時間：空出來的分鐘數；被延後吃光時畫掉，後面接「沒有了」
     gap?: number;
     strike?: boolean;
@@ -65,7 +71,7 @@ export interface Row {
 
 export interface Block {
     place: string;
-    travel: { text: string; icon: string; legs: { icon: string; text: string }[]; pinned: boolean; kept: string; loading?: boolean } | null;
+    travel: { text: string; icon: string; legs: { icon: string; text: string }[]; pinned: boolean; kept: string; loading?: boolean; transitLeg?: boolean } | null;
     rows: Row[];
     ids: string[];
     op: number;
@@ -90,9 +96,9 @@ export interface DayState {
 }
 
 // 儲存延誤後的 late：新加的延誤直接套用，修改已有的延誤時維持目前的顯示方式（applied），清除時還原。
-// 班機的新時間不能切換；同一個 key 是到機場那一列的顯示方式，要維持使用者選的，所以不修改
-export const lateAfterDelay = (late: DayState["late"], key: string, saved: { minutes: number; applied: boolean; flight: boolean }): DayState["late"] =>
-    saved.flight ? late : { ...late, [key]: saved.minutes > 0 && saved.applied };
+// 交通班次的新時間不能切換；同一個 key 是提前抵達那一列的顯示方式，要維持使用者選的，所以不修改
+export const lateAfterDelay = (late: DayState["late"], key: string, saved: { minutes: number; applied: boolean; transit: boolean }): DayState["late"] =>
+    saved.transit ? late : { ...late, [key]: saved.minutes > 0 && saved.applied };
 
 const modeIcon: Record<TravelMode, IconName> = {
     大眾運輸: "tram",
@@ -154,35 +160,139 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     const waitRow = (id: string, place: string, time: string, label: string, travel?: TravelInfo, legs?: Item["legs"]): Row => ({
         id, kind: "wait", place, travel, legs, time, end: "", name: label, fixed: false, icon: ic.wait, meta: [], onPick: pick(id), op: 1,
     });
-    // 班機列：和飯店列一樣，飛機圖示；起飛、降落是預約時間；可以編輯和刪除
+    // 交通班次列：和飯店列一樣，依運具顯示圖示；出發／抵達是預約時間；可以編輯和刪除（投影列不可拖曳）
     // 延誤時用延後的樣式：原定的時間畫掉，下面是延誤後的時間
-    const flightRow = (it: Item, label: string): Row => ({
-        ...hotelRow(it.name, it.time, label, it.id), icon: ic.plane, fixed: true, editOnly: false, delayable: true,
-        ...(it.delayMin ? { meta: [label, "延誤 " + durText(it.delayMin)], delayed: true, newTime: addMin(it.time, it.delayMin) } : {}),
-    });
+    const transitRow = (it: Item, name: string, time: string, label: string, projected: boolean): Row => {
+        const meta = TRANSIT_META[it.transit!.mode];
+        const rowMeta = [
+            label,
+            ...(it.crossDayNote ? [it.crossDayNote] : []),
+            ...transitSummaryMeta(it.transit),
+            ...(it.delayMin ? ["延誤 " + durText(it.delayMin)] : []),
+        ];
+        return {
+            ...hotelRow(name, time, label, it.id),
+            icon: ic[meta.icon],
+            fixed: true,
+            editOnly: false,
+            delayable: true,
+            projected,
+            meta: rowMeta,
+            ...(it.delayMin ? { delayed: true, newTime: addMin(time, it.delayMin) } : {}),
+        };
+    };
 
     // 早上離開飯店：最後一天、或當晚住另一間飯店時是退房（後面接「辦理退房 15 分」），其他天是出發
-    if (day.start) {
+    // 跨日抵達且抵達時間早於或等於出發時間的投影列，排在飯店出發列前面
+    const emitHotelAm = () => {
+        if (!day.start) return;
         const checkout = lastDay || !day.back || day.back.name !== day.start.name;
         extra.push({ id: "hotel-am", name: day.start.name, time: day.start.time, end: "", fixed: false });
         rows.push(hotelRow(day.start.name, day.start.time, checkout ? "退房" : "出發", "hotel-am"));
         if (checkout) rows.push(waitRow("hotel-am", day.start.name, addMin(day.start.time, 15), "辦理退房 15 分"));
+    };
+    let splitBeforeHotel = 0;
+    if (day.start) {
+        const startMin = toMin(day.start.time);
+        while (splitBeforeHotel < day.items.length) {
+            const cur = day.items[splitBeforeHotel];
+            const arrTime = cur.arriveTime || cur.time;
+            if (cur.projected && cur.transit && arrTime && toMin(arrTime) <= startMin) splitBeforeHotel++;
+            else break;
+        }
+        if (splitBeforeHotel === 0) emitHotelAm();
     }
 
     day.items.forEach((it, idx) => {
-        if (it.flight === "depart") {
-            const leadMin = it.leadMin ?? 0;
-            if (leadMin > 0) {
-                rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, (it.delayMin ?? 0) - leadMin), "提前 " + durText(leadMin) + "到機場", it.travel, it.legs), warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
-                rows.push(flightRow(it, "起飛"));
-            } else {
-                rows.push({ ...flightRow(it, "起飛"), travel: it.travel, legs: it.legs, warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
+        if (it.transit) {
+            const tr = it.transit;
+            const meta = TRANSIT_META[tr.mode];
+            const ground = {
+                travel: it.travel,
+                legs: it.legs,
+                warn: it.warn,
+                travelPinned: !!it.travelPinned,
+                travelKept: it.travelKept || "",
+                travelLoading: !!it.travelLoading,
+                timeLoading: !!it.timeLoading,
+            };
+            const clearRow = (arrPlace: string, arrTime: string) =>
+                it.clear
+                    ? {
+                          ...waitRow(it.id, arrPlace, addMin(arrTime, (it.delayMin ?? 0) + it.clear.minutes), clearText(it.clear)),
+                          icon: ic[meta.clearIcon ?? "wait"],
+                      }
+                    : null;
+
+            if (it.projected) {
+                const arrName = it.arriveName || it.name;
+                const arrTime = it.arriveTime || it.time;
+                rows.push({
+                    ...transitRow(it, arrName, arrTime, meta.arriveAction, true),
+                    travel: { mode: meta.travelMode, minutes: it.transitDurationMin ?? 0 },
+                    transitLeg: true,
+                });
+                const cr = clearRow(arrName, arrTime);
+                if (cr) rows.push(cr);
+                if (splitBeforeHotel > 0 && idx === splitBeforeHotel - 1) emitHotelAm();
+                return;
             }
-            return;
-        }
-        if (it.flight === "arrive") {
-            rows.push({ ...flightRow(it, "降落"), travel: it.travel, legs: it.legs, warn: it.warn, travelPinned: !!it.travelPinned, travelKept: it.travelKept || "", travelLoading: !!it.travelLoading, timeLoading: !!it.timeLoading });
-            if (it.clear) rows.push({ ...waitRow(it.id, it.place || it.name, addMin(it.time, (it.delayMin ?? 0) + it.clear.minutes), clearText(it.clear)), icon: ic.passport });
+
+            if (tr.show === "both" && !it.crossDayNote) {
+                const depName = it.departName || it.name;
+                const arrName = it.arriveName || it.name;
+                const depTime = it.departTime || it.time;
+                const arrTime = it.arriveTime || depTime;
+                const leadMin = it.leadMin ?? 0;
+                if (leadMin > 0) {
+                    rows.push({
+                        ...waitRow(it.id, depName, addMin(depTime, (it.delayMin ?? 0) - leadMin), "提前 " + durText(leadMin) + meta.leadText, it.travel, it.legs),
+                        warn: it.warn,
+                        travelPinned: !!it.travelPinned,
+                        travelKept: it.travelKept || "",
+                        travelLoading: !!it.travelLoading,
+                        timeLoading: !!it.timeLoading,
+                    });
+                    rows.push(transitRow(it, depName, depTime, meta.departAction, false));
+                } else {
+                    rows.push({ ...transitRow(it, depName, depTime, meta.departAction, false), ...ground });
+                }
+                rows.push({
+                    ...transitRow(it, arrName, arrTime, meta.arriveAction, true),
+                    travel: { mode: meta.travelMode, minutes: it.transitDurationMin ?? 0 },
+                    transitLeg: true,
+                });
+                const cr = clearRow(arrName, arrTime);
+                if (cr) rows.push(cr);
+                return;
+            }
+
+            if (tr.show === "depart" || (tr.show === "both" && it.crossDayNote)) {
+                const depName = it.departName || it.name;
+                const depTime = it.departTime || it.time;
+                const leadMin = it.leadMin ?? 0;
+                if (leadMin > 0) {
+                    rows.push({
+                        ...waitRow(it.id, depName, addMin(depTime, (it.delayMin ?? 0) - leadMin), "提前 " + durText(leadMin) + meta.leadText, it.travel, it.legs),
+                        warn: it.warn,
+                        travelPinned: !!it.travelPinned,
+                        travelKept: it.travelKept || "",
+                        travelLoading: !!it.travelLoading,
+                        timeLoading: !!it.timeLoading,
+                    });
+                    rows.push(transitRow(it, depName, depTime, meta.departAction, false));
+                } else {
+                    rows.push({ ...transitRow(it, depName, depTime, meta.departAction, false), ...ground });
+                }
+                return;
+            }
+
+            // show === "arrive"
+            const arrName = it.arriveName || it.name;
+            const arrTime = it.arriveTime || it.time;
+            rows.push({ ...transitRow(it, arrName, arrTime, meta.arriveAction, false), ...ground });
+            const cr = clearRow(arrName, arrTime);
+            if (cr) rows.push(cr);
             return;
         }
         const place = it.place || placeOf(it.name);
@@ -325,21 +435,21 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
         if (r.time) prevEnd = r.delayed ? r.newEnd || r.newTime || "" : r.end || r.time;
     }
 
-// 同一行程的列（例如排隊、提前到、附屬行程）合併成一張卡片；不同行程即使同一地點也不合併，中間畫不帶時間的虛線
+    // 同一行程的列（例如排隊、提前到、附屬行程）合併成一張卡片；交通班次雙卡的抵達卡（transitLeg）獨立成一張卡片
     const blocks: Block[] = [];
     for (const r of rows) {
         const last = blocks[blocks.length - 1];
-        if (last && !r.travel && !r.travelLoading && last.ids[last.ids.length - 1] === r.id) {
+        if (last && !r.travel && !r.travelLoading && !r.transitLeg && last.ids[last.ids.length - 1] === r.id) {
             last.rows.push(r);
             last.ids.push(r.id);
             continue;
         }
-        const icon = r.travel ? ic[modeIcon[r.travel.mode]] : "";
-        const legs = r.legs ? r.legs.map(([k, text]) => ({ icon: ic[k], text })) : r.travel ? [{ icon, text: travelText(r.travel) }] : [];
+        const icon = r.transitLeg && r.icon ? r.icon : r.travel ? ic[modeIcon[r.travel.mode]] : "";
+        const legs = r.transitLeg ? [] : r.legs ? r.legs.map(([k, text]) => ({ icon: ic[k], text })) : r.travel ? [{ icon, text: travelText(r.travel) }] : [];
         const travel = r.travelLoading
             ? { text: "", icon: "", legs: [], pinned: false, kept: "", loading: true }
             : r.travel
-              ? { text: travelTime(r.travel), icon, legs, pinned: !!r.travelPinned, kept: r.travelKept || "" }
+              ? { text: travelTime(r.travel), icon, legs, pinned: !!r.travelPinned, kept: r.travelKept || "", ...(r.transitLeg ? { transitLeg: true } : {}) }
               : blocks.length > 0
                 ? { text: "", icon: "", legs: [], pinned: false, kept: "" }
                 : null;
@@ -348,14 +458,14 @@ export function buildDay(day: Day, pick: (id: string) => () => void, state: DayS
     return { rows, blocks, extra };
 }
 
-// 一張卡片（Block）裡可以拖的行程 id（照順序）：每一組（連續、同一個 id 的列）的主行程，飯店不能拖、班機可以（和 TimelineBlock 一樣）
+// 一張卡片（Block）裡可以拖的行程 id（照順序）：每一組（連續、同一個 id 的列）的主行程，飯店與抵達投影列不能拖、交通出發／單段可以
 export function dragIdsOf(b: Block): string[] {
     const out: string[] = [];
     let prev = "";
     for (const r of b.rows) {
         if (r.id === prev) continue;
         prev = r.id;
-        const main = b.rows.find((x) => x.id === r.id && x.actions);
+        const main = b.rows.find((x) => x.id === r.id && x.actions && !x.projected);
         if (main && (main.kind !== "anchor" || main.fixed)) out.push(main.id);
     }
     return out;
@@ -380,7 +490,7 @@ export function slotted(blocks: Block[], slot: { index: number; height: number; 
         if (used.has(key)) key += ":" + i;
         used.add(key);
         const ids = dragIdsOf(b);
-        return { key, block: b, hidden: !!hide && ids.length > 0 && ids.every((id) => id === hide) };
+        return { key, block: b, hidden: !!hide && (ids.length > 0 ? ids.every((id) => id === hide) : b.ids.includes(hide)) };
     });
     if (!slot) return views;
     let n = 0;
@@ -423,7 +533,7 @@ export function applySelection(blocks: Block[], isOn: (b: Block) => boolean, sel
         return {
             ...b,
             op: on ? 1 : 0.45,
-            travelOp: on && selId ? 0.45 : 1,
+            travelOp: on && selId && !b.travel?.transitLeg ? 0.45 : 1,
             travelSel: false,
             travelLocked: false,
             selId,
@@ -460,8 +570,13 @@ export interface Sel {
     name: string;
     start: string;
     end: string;
-    // 班機延誤後的時間（沒有延誤時沒有這個欄位）
+    // 交通班次延誤後的時間（沒有延誤時沒有這個欄位）
     delayed?: string;
+    transit?: Transit;
+    departTime?: string;
+    arriveTime?: string;
+    transitDurationMin?: number;
+    crossDayNote?: string;
     fixed: boolean;
     // 預約的保留時間（分鐘）；沒有預約、沒有設定或是 0 時沒有這個欄位
     hold?: number;
@@ -491,7 +606,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
     let flightShift = 0;
     let lateShift = 0;
     for (const x of day.items) {
-        if (x.flight === "arrive") {
+        if (x.projected || x.transit?.show === "arrive") {
             flightShift = x.delayMin && x.delayMin > 0 ? x.delayMin : 0;
             lateShift = 0;
             if (x.id === it.id) {
@@ -500,7 +615,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
             }
             continue;
         }
-        if (x.fixed || x.pinned || x.flight) {
+        if (x.fixed || x.pinned || x.transit) {
             flightShift = 0;
             lateShift = 0;
             if (x.id === it.id) break;
@@ -511,7 +626,7 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
         }
         if (x.id === it.id) break;
     }
-    const subShift = "detail" in it && !it.fixed && !it.pinned && !it.flight ? flightShift + lateShift : 0;
+    const subShift = "detail" in it && !it.fixed && !it.pinned && !it.transit ? flightShift + lateShift : 0;
     // 有時間的子行程依時間排，沒有時間的放在最後
     const all = det.subs.map((x, at) => ({ x, at }));
     const subs = [...all.filter(({ x }) => x[0]).sort((a, b) => a.x[0].localeCompare(b.x[0])), ...all.filter(({ x }) => !x[0])];
@@ -521,6 +636,11 @@ export function detailOf(day: Day, extra: ReturnType<typeof buildDay>["extra"], 
         start: it.time,
         end: it.end,
         ...("delayMin" in it && it.delayMin ? { delayed: addMin(it.time, it.delayMin) } : {}),
+        ...("transit" in it && it.transit ? { transit: it.transit } : {}),
+        ...("departTime" in it && it.departTime ? { departTime: it.departTime } : {}),
+        ...("arriveTime" in it && it.arriveTime ? { arriveTime: it.arriveTime } : {}),
+        ...("transitDurationMin" in it && it.transitDurationMin !== undefined ? { transitDurationMin: it.transitDurationMin } : {}),
+        ...("crossDayNote" in it && it.crossDayNote ? { crossDayNote: it.crossDayNote } : {}),
         fixed: it.fixed || !!("pinned" in it && it.pinned),
         ...(it.fixed && "hold" in it && it.hold ? { hold: it.hold } : {}),
         tags: [...catStr.split("・").filter((l) => catTag[l] || priorityTag[l]).map(tagOf), ...(booked(it) ? [{ label: "預約", bg: bookedTag }] : [])],

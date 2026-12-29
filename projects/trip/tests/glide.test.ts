@@ -164,6 +164,53 @@ describe("glide on a scaled screen", () => {
         select(16.6 / 1.5);
         expect(pill.style.transform).toBe(`translate3d(${17 / 1.5}px, 0px, 0)`);
     });
+
+    it("unscales coordinates and size inside a CSS-scaled container such as BottomSheet", () => {
+        vi.stubGlobal("devicePixelRatio", 1);
+        const scale = 0.97;
+        const pill = fakeElement();
+        const selected = {
+            ...fakeElement(0),
+            getBoundingClientRect: () => ({
+                left: 16 + 121 * scale,
+                top: 100 + 4 * scale,
+                width: 115 * scale,
+                height: 36 * scale,
+            }),
+        };
+        const dataset: Record<string, string> = {};
+        const node = {
+            ...fakeElement(16),
+            clientWidth: 358,
+            clientHeight: 44,
+            dataset,
+            offsetWidth: 358,
+            prepend: (e: Fake) => (e.parentElement = node),
+            querySelector: () => selected,
+            querySelectorAll: () => [],
+            contains: () => true,
+            getBoundingClientRect: () => ({
+                left: 16,
+                top: 100,
+                width: 358 * scale,
+                height: 44 * scale,
+            }),
+        };
+        vi.stubGlobal("document", { createElement: () => pill });
+        vi.stubGlobal("getComputedStyle", () => ({
+            position: "relative",
+            borderRadius: "8px",
+            borderLeftWidth: "0px",
+            borderRightWidth: "0px",
+            borderTopWidth: "0px",
+            borderBottomWidth: "0px",
+            getPropertyValue: () => "",
+        }));
+        glide(node as unknown as HTMLElement);
+        expect(pill.style.transform).toBe("translate3d(121px, 4px, 0)");
+        expect(pill.style.width).toBe("115px");
+        expect(pill.style.height).toBe("36px");
+    });
 });
 
 describe("glide without mask", () => {

@@ -219,11 +219,11 @@ describe("行程狀態：移動、新增、刪除", () => {
         order.setDelay(0, "nrt", 40);
         const src = rawItem(0, "nrt")!;
         const copy = rawItem(0, order.duplicateItem(0, "nrt")!)!;
-        expect([copy.flight, copy.start, copy.booked]).toEqual(["arrive", src.start, src.booked]);
+        expect([copy.transit?.show, copy.start, copy.booked]).toEqual(["arrive", src.start, src.booked]);
         expect(copy).not.toHaveProperty("delay");
         const last = order.shownDays().length - 1;
-        const dep = order.createItem(result({ dayIndex: last, name: "羽田機場", start: "15:30", flight: "depart", lead: 120 }));
-        expect(rawItem(last, order.duplicateItem(last, dep)!)).toMatchObject({ flight: "depart", start: "15:30", leadTime: 120 });
+        const dep = order.createItem(result({ dayIndex: last, name: "羽田機場", start: "15:30", transit: { mode: "flight", show: "depart", from: "HND", departTime: "15:30" }, lead: 120 }));
+        expect(rawItem(last, order.duplicateItem(last, dep)!)).toMatchObject({ transit: { mode: "flight", show: "depart", from: "HND" }, start: "15:30", leadTime: 120 });
         // 降落的時間和時區
         const { end, endTimezone } = rawItem(last, "flight")!;
         expect([end, endTimezone]).toEqual(["14:30", "Asia/Taipei"]);
@@ -256,7 +256,7 @@ describe("行程狀態：移動、新增、刪除", () => {
 
     it("新增行程排在離境航班之前", () => {
         const last = order.shownDays().length - 1;
-        const depart = order.shownDays()[last].items.findIndex((x) => x.flight === "depart");
+        const depart = order.shownDays()[last].items.findIndex((x) => x.transit?.show === "depart");
         expect(depart).toBeGreaterThanOrEqual(0);
         const id = order.createItem(result({ dayIndex: last, name: "買伴手禮", duration: 30 }));
         expect(dayIds(last).indexOf(id)).toBe(depart);
@@ -294,13 +294,13 @@ describe("行程狀態：移動、新增、刪除", () => {
     });
 
     it("延誤彈窗分得出班機和一般行程，沒有延誤時也一樣", () => {
-        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 0, flight: true });
-        expect(order.delayDraft(4, "flight")).toMatchObject({ minutes: 0, flight: true });
-        expect(order.delayDraft(1, "ueno")).toMatchObject({ flight: false });
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 0, transit: true });
+        expect(order.delayDraft(4, "flight")).toMatchObject({ minutes: 0, transit: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ transit: false });
         order.setDelay(0, "nrt", 40);
         order.setDelay(1, "ueno", 45);
-        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 40, flight: true });
-        expect(order.delayDraft(1, "ueno")).toMatchObject({ minutes: 45, flight: false });
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 40, transit: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ minutes: 45, transit: false });
     });
 
     it("修改早上和晚上的飯店", () => {
@@ -624,7 +624,7 @@ describe("行程狀態：班機和交通", () => {
         });
         const save = () => {
             const d = order.draftForItem(0, "nrt")!;
-            order.updateItem(0, "nrt", result({ name: d.name, start: d.start, flight: "arrive", clearName: d.clearName, clearMin: Number(d.clearMin), info: d.info, notes: d.notes }));
+            order.updateItem(0, "nrt", result({ name: d.name, start: d.start, transit: { mode: "flight", show: "arrive", number: "JX800", from: "TPE", fromTerminal: "T1", to: "NRT", toTerminal: "T2", arriveDate: "2027-03-01", arriveTime: "12:00" }, clearName: d.clearName, clearMin: Number(d.clearMin), info: d.info, notes: d.notes }));
         };
         save();
         await settle();

@@ -125,10 +125,10 @@ describe("wait helpers", () => {
         const airport = { queue: 20, leadTime: 150 };
         expect(beforeMinutes({ kind: "checkin", queue: 10, leadTime: 15 }, undefined, airport)).toBe(0);
         expect(beforeMinutes({ kind: "checkout", queue: 10, leadTime: 15 }, undefined, airport)).toBe(0);
-        expect(beforeMinutes({ flight: "arrive", queue: 10, leadTime: 15 }, undefined, airport)).toBe(0);
-        expect(beforeMinutes({ flight: "depart" }, undefined, airport)).toBe(150);
-        expect(beforeMinutes({ flight: "depart", leadTime: 90, queue: 20 }, undefined, airport)).toBe(90);
-        expect(beforeMinutes({ flight: "depart" }, { leadTime: 120 }, airport)).toBe(120);
+        expect(beforeMinutes({ transit: { mode: "flight", show: "arrive" }, queue: 10, leadTime: 15 }, undefined, airport)).toBe(0);
+        expect(beforeMinutes({ transit: { mode: "flight", show: "depart" } }, undefined, airport)).toBe(150);
+        expect(beforeMinutes({ transit: { mode: "flight", show: "depart" }, leadTime: 90, queue: 20 }, undefined, airport)).toBe(90);
+        expect(beforeMinutes({ transit: { mode: "flight", show: "depart" } }, { leadTime: 120 }, airport)).toBe(120);
         expect(beforeMinutes({}, undefined, airport)).toBe(20);
         expect(beforeMinutes({ queue: 5, leadTime: 10 }, { queue: 30, leadTime: 20 }, airport)).toBe(15);
     });
@@ -195,7 +195,7 @@ describe("schedule, .ics, and alerts", () => {
                         { id: "prep", title: "出發準備", duration: 60 },
                         { id: "fixed_wait", title: "預約活動", start: "10:30", booked: true, duration: 30, queue: 10, leadTime: 15 },
                         { id: "flex_wait", title: "彈性排隊", duration: 30, queue: 10, leadTime: 15 },
-                        { id: "dep", place: "p_nrt", flight: "depart", start: "15:00" },
+                        { id: "dep", place: "p_nrt", transit: { mode: "flight", show: "depart" }, start: "15:00" },
                     ],
                 },
             ],
@@ -234,7 +234,7 @@ describe("MCP views, mutations, and YAML round-trip", () => {
                     startTime: "09:00",
                     items: [
                         { id: "legacy_it", title: "舊行程", queue: 15, leadTime: 10 },
-                        { id: "dep", place: "p_nrt", flight: "depart", start: "15:00" },
+                        { id: "dep", place: "p_nrt", transit: { mode: "flight", show: "depart" }, start: "15:00" },
                     ],
                 },
             ],
@@ -377,7 +377,7 @@ describe("order.svelte.ts saving, undo, copy freeze, and flights", () => {
         const o = await openSample();
         const last = o.shownDays().length - 1;
         const dep = o.draftForItem(last, "flight")!;
-        o.updateItem(last, "flight", editorResult({ dayIndex: last, name: dep.name, start: dep.start, flight: "depart", lead: 180, info: dep.info, notes: dep.notes }));
+        o.updateItem(last, "flight", editorResult({ dayIndex: last, name: dep.name, start: dep.start, transit: { mode: "flight", show: "depart", from: "NRT", fromTerminal: "T2", to: "TPE", toTerminal: "T1", departDate: "2027-03-05", departTime: "11:00", arriveTime: "14:30" }, lead: 180, info: dep.info, notes: dep.notes }));
         const saved = o.rawTripDoc()!.days[last].items.find((x) => x.id === "flight")!;
         expect(saved.leadTime).toBe(180);
         expect(saved).not.toHaveProperty("queue");
@@ -467,7 +467,7 @@ describe("Airport Rule D8", () => {
                 {
                     date: "2027-03-01",
                     startTime: "09:00",
-                    items: [{ id: "dep", place: "p_nrt", flight: "depart", start: "15:00" }],
+                    items: [{ id: "dep", place: "p_nrt", transit: { mode: "flight", show: "depart" }, start: "15:00" }],
                 },
             ],
         });

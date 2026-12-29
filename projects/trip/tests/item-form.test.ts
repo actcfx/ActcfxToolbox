@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditPanel } from "../src/design/editFlow.svelte";
-import { editsInPlace, ItemForm, usesItemForm } from "../src/design/itemForm.svelte";
-import { emptyDraft, itemToDraft, poolEmptyDraft, poolEntryToDraft, type ItemEditorDraft, type ItemEditorResult } from "../src/design/itemPatch";
+import { editsInPlace, ItemForm, mergeFormResult, usesItemForm } from "../src/design/itemForm.svelte";
+import {
+    emptyDraft,
+    itemToDraft,
+    patchToItemUpdate,
+    poolEmptyDraft,
+    poolEntryToDraft,
+    transitEmptyDraft,
+    type ItemEditorDraft,
+    type ItemEditorResult,
+} from "../src/design/itemPatch";
 import { indexIn, list, patchYMap, rootMap } from "../src/lib/ydoc";
 
 const baseDraft = (patch: Partial<ItemEditorDraft> = {}): ItemEditorDraft => ({
@@ -19,22 +28,24 @@ const baseDraft = (patch: Partial<ItemEditorDraft> = {}): ItemEditorDraft => ({
 });
 
 describe("ItemForm", () => {
-    it("only edits regular items in place while usesItemForm includes create and pool modes", () => {
+    it("edits transit items in place and uses ItemForm for transit and transit-create modes", () => {
         expect(editsInPlace(baseDraft())).toBe(true);
         expect(editsInPlace(null)).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "create" }))).toBe(false);
+        expect(editsInPlace(baseDraft({ mode: "transit-create" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "pool-create" }))).toBe(false);
         expect(editsInPlace(baseDraft({ mode: "pool-edit" }))).toBe(false);
-        expect(editsInPlace(baseDraft({ mode: "flight" }))).toBe(false);
+        expect(editsInPlace(baseDraft({ mode: "transit" }))).toBe(true);
         expect(editsInPlace(baseDraft({ mode: "hotel-am" }))).toBe(false);
         expect(editsInPlace(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
         expect(editsInPlace(baseDraft({ name: "退房 淺草飯店" }))).toBe(false);
 
         expect(usesItemForm(baseDraft())).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "create" }))).toBe(true);
+        expect(usesItemForm(baseDraft({ mode: "transit-create" }))).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "pool-create" }))).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "pool-edit" }))).toBe(true);
-        expect(usesItemForm(baseDraft({ mode: "flight" }))).toBe(false);
+        expect(usesItemForm(baseDraft({ mode: "transit" }))).toBe(true);
         expect(usesItemForm(baseDraft({ mode: "hotel-am" }))).toBe(false);
         expect(usesItemForm(baseDraft({ name: "入住 淺草飯店" }))).toBe(false);
         expect(usesItemForm(null)).toBe(false);
@@ -47,10 +58,11 @@ describe("ItemForm", () => {
         expect(createForm.dirty).toBe(false);
         expect(createForm.valid).toBe(false);
         expect(createForm.nameInvalid).toBe(false);
-        // Dirtying another field without filling name turns nameInvalid true
+        // Dirtying another field without filling name keeps nameInvalid false until confirm/leave
         createForm.duration = "90";
         expect(createForm.dirty).toBe(true);
-        expect(createForm.nameInvalid).toBe(true);
+        expect(createForm.nameInvalid).toBe(false);
+        expect(createForm.valid).toBe(false);
         createForm.duration = "60";
         expect(createForm.dirty).toBe(false);
         expect(createForm.nameInvalid).toBe(false);
@@ -87,8 +99,10 @@ describe("ItemForm", () => {
         poolEdit.setStay({ _id: 0, stay: 5 }, "bad");
         expect(poolEdit.valid).toBe(true);
         poolEdit.name = "   ";
-        expect(poolEdit.nameInvalid).toBe(true);
+        expect(poolEdit.nameInvalid).toBe(false);
         expect(poolEdit.valid).toBe(false);
+        poolEdit.attention++;
+        expect(poolEdit.nameInvalid).toBe(true);
     });
 
     it("tracks dirty, valid, setStay, setTime, badPart, and beforeSnapshot", () => {
@@ -226,11 +240,195 @@ describe("ItemForm", () => {
         });
     });
 
-    it("omits cleared clearName and clearMin from result", () => {
+    it("omits transit-only fields from non-transit result", () => {
         const it = itemToDraft({ id: "x", time: "10:00", end: "11:00", name: "測試", fixed: false, stayMin: 60 }, 0, "10:00");
         const form = new ItemForm(it);
-        expect(form.result()).not.toHaveProperty("clearName");
-        expect(form.result()).not.toHaveProperty("clearMin");
+        const res = form.result();
+        expect(res).not.toHaveProperty("transit");
+        expect(res).not.toHaveProperty("fromPlaceData");
+        expect(res).not.toHaveProperty("toPlaceData");
+        expect(res).not.toHaveProperty("lead");
+        expect(res).not.toHaveProperty("clearName");
+        expect(res).not.toHaveProperty("clearMin");
+    });
+
+    it("validates transit fields across flight/shinkansen, 3 show modes, IATA codes, negative duration, and linked merges", () => {
+        const dates = ["2027-03-01", "2027-03-02"];
+        const create = new ItemForm(transitEmptyDraft(0, "flight", dates[0], "arrive"), dates, "Asia/Tokyo");
+        expect(create.isTransit).toBe(true);
+        expect(create.isCreate).toBe(true);
+        expect(create.dirty).toBe(false);
+        expect(create.valid).toBe(false);
+        expect(create.transitToInvalid).toBe(false);
+
+        create.transitNo = "jx 802";
+        expect(create.dirty).toBe(true);
+        expect(create.transitToInvalid).toBe(false);
+        expect(create.valid).toBe(false);
+        create.attention++;
+        expect(create.transitToInvalid).toBe(true);
+
+        create.transitTo = "12";
+        expect(create.transitToInvalid).toBe(true);
+        expect(create.valid).toBe(false);
+
+        create.transitFrom = "tpe";
+        create.transitFromTerminal = "T1";
+        create.transitTo = "hnd";
+        create.transitToTerminal = "T3";
+        create.transitSeat = "12A";
+        expect(create.transitFromInvalid).toBe(false);
+        expect(create.transitToInvalid).toBe(false);
+        expect(create.valid).toBe(true);
+        expect(create.result()).toMatchObject({
+            name: "羽田機場第 3 航廈",
+            transit: {
+                mode: "flight",
+                show: "arrive",
+                number: "JX802",
+                seat: "12A",
+                from: "TPE",
+                fromTerminal: "T1",
+                to: "HND",
+                toTerminal: "T3",
+                arriveDate: "2027-03-01",
+                arriveTime: "12:00",
+            },
+            booked: true,
+            clearMin: 60,
+            lead: undefined,
+        });
+
+        // Invalid clearMin blocks save, switching to depart restores it and swaps 12:00 -> 18:00
+        create.clearMin = "-5";
+        expect(create.valid).toBe(false);
+        create.setTransitShow("depart");
+        expect(create.departTime).toBe("18:00");
+        expect(create.clearMin).toBe("60");
+        expect(create.valid).toBe(true);
+        create.lead = "bad";
+        expect(create.valid).toBe(false);
+        create.setTransitShow("arrive");
+        expect(create.arriveTime).toBe("12:00");
+        expect(create.lead).toBe("150");
+        expect(create.valid).toBe(true);
+
+        // Switching to both validates negative duration
+        create.setTransitShow("both");
+        create.departDate = "2027-03-01";
+        create.departTime = "23:30";
+        create.arriveDate = "2027-03-01";
+        create.arriveTime = "03:45";
+        expect(create.arriveTimeNegative).toBe(true);
+        expect(create.arriveTimeInvalid).toBe(true);
+        expect(create.valid).toBe(false);
+        create.arriveDate = "2027-03-02";
+        expect(create.arriveTimeNegative).toBe(false);
+        expect(create.valid).toBe(true);
+
+        // Switching to shinkansen accepts free-text stations and rail fields
+        const rail = new ItemForm(transitEmptyDraft(0, "shinkansen", dates[0], "both"), dates, "Asia/Tokyo");
+        rail.transitLine = "東海道新幹線";
+        rail.transitTrainType = "のぞみ";
+        rail.transitNo = "25";
+        rail.transitCar = "7";
+        rail.transitSeat = "12E";
+        rail.transitFrom = "東京站";
+        rail.transitTo = "京都站";
+        rail.departTime = "09:00";
+        rail.arriveTime = "11:15";
+        expect(rail.valid).toBe(true);
+        expect(rail.result().transit).toMatchObject({
+            mode: "shinkansen",
+            show: "both",
+            line: "東海道新幹線",
+            trainType: "のぞみ",
+            number: "25",
+            car: "7",
+            seat: "12E",
+            from: "東京站",
+            to: "京都站",
+        });
+
+        // Transit info rows default to 訂單 then 其他; applyPlace does not overwrite category
+        const infoId1 = create.add("info");
+        const infoId2 = create.add("info");
+        expect(create.info.find((x) => x._id === infoId1)?.k).toBe("訂單");
+        expect(create.info.find((x) => x._id === infoId2)?.k).toBe("其他");
+        create.category = "";
+        create.applyPlace({ googlePlaceId: "gp-hnd", name: "羽田機場", category: "food" });
+        expect(create.category).toBe("");
+
+        // Legacy transit with name fallback and no airport codes remains valid
+        const legacy = new ItemForm(
+            itemToDraft(
+                { id: "old", time: "09:30", end: "", name: "地方小機場", fixed: true, transit: { mode: "flight", show: "depart", departTime: "09:30" }, leadTime: 120 },
+                0,
+                "",
+            ),
+        );
+        expect(legacy.valid).toBe(true);
+        expect(legacy.transitFromInvalid).toBe(false);
+        expect(patchToItemUpdate(null, create.result(), "").name).toBe("桃園機場第 1 航廈 → 羽田機場第 3 航廈");
+
+        // Linked group [transit, fromPlaceData, toPlaceData, lead, clearName, clearMin] merges atomically
+        const edit = new ItemForm(
+            itemToDraft(
+                {
+                    id: "nrt",
+                    time: "12:00",
+                    end: "",
+                    name: "成田機場第 2 航廈",
+                    fixed: true,
+                    transit: { mode: "flight", show: "arrive", number: "JX800", from: "TPE", fromTerminal: "T1", to: "NRT", toTerminal: "T2", arriveTime: "12:00" },
+                    clear: { name: "入關", minutes: 60 },
+                },
+                0,
+                "",
+            ),
+        );
+        const before = edit.beforeSnapshot();
+        const remote: ItemEditorResult = {
+            ...before,
+            transit: { mode: "flight", show: "arrive", number: "JX888", from: "TPE", fromTerminal: "T1", to: "NRT", toTerminal: "T1", arriveTime: "12:30" },
+            clearMin: 45,
+            start: "12:30",
+        };
+        edit.info.push({ _id: 99, k: "訂單", v: "ABC123" });
+        expect(mergeFormResult(before, edit.result(), remote)).toMatchObject({
+            transit: { number: "JX888", toTerminal: "T1" },
+            clearMin: 45,
+            start: "12:30",
+            info: [{ k: "訂單", v: "ABC123" }],
+        });
+        edit.transitNo = "JX802";
+        expect(mergeFormResult(before, edit.result(), remote)).toMatchObject({
+            transit: { number: "JX802", toTerminal: "T2" },
+            clearMin: 60,
+            start: "12:30",
+        });
+
+        // Switching an existing arrive-only flight to both leaves empty departTime unflagged until confirm/leave
+        const switchForm = new ItemForm(
+            itemToDraft(
+                {
+                    id: "nrt",
+                    time: "12:00",
+                    end: "",
+                    name: "成田機場第 2 航廈",
+                    fixed: true,
+                    transit: { mode: "flight", show: "arrive", number: "JX800", from: "TPE", fromTerminal: "T1", to: "NRT", toTerminal: "T2", arriveTime: "12:00" },
+                    clear: { name: "入關", minutes: 60 },
+                },
+                0,
+                "",
+            ),
+        );
+        switchForm.setTransitShow("both");
+        expect(switchForm.departTimeInvalid).toBe(false);
+        expect(switchForm.valid).toBe(false);
+        switchForm.attention++;
+        expect(switchForm.departTimeInvalid).toBe(true);
     });
 });
 
@@ -657,5 +855,61 @@ describe("updateItem partial base updates and editFlow edge cases", () => {
         offMerge();
 
         off();
+    });
+
+    it("clears stale airport place reference when transit airport or local terminal changes and duplicates transit", () => {
+        expect(rawItem(0, "nrt").place).toBe("p_nrt");
+        const copyId = order.duplicateItem(0, "nrt")!;
+        expect(rawItem(0, copyId).transit).toEqual({
+            mode: "flight",
+            show: "arrive",
+            number: "JX800",
+            from: "TPE",
+            fromTerminal: "T1",
+            to: "NRT",
+            toTerminal: "T2",
+            arriveDate: "2027-03-01",
+            arriveTime: "12:00",
+        });
+
+        // Changing transitNo clears place because transitLocChanged only fires on endpoint/terminal/show/placeData changes
+        const f1 = new ItemForm(order.draftForItem(0, "nrt")!);
+        const b1 = f1.result();
+        f1.transitNo = "JX802";
+        order.updateItem(0, "nrt", f1.changes(b1), b1);
+        expect(rawItem(0, "nrt").place).toBe("p_nrt");
+        expect(rawItem(0, "nrt").transit).toMatchObject({
+            number: "JX802",
+            from: "TPE",
+            fromTerminal: "T1",
+            to: "NRT",
+            toTerminal: "T2",
+        });
+
+        // Changing local terminal (toTerminal on arrive flight) clears stale place reference and updates display name
+        const fTerm = new ItemForm(order.draftForItem(0, "nrt")!);
+        const bTerm = fTerm.result();
+        fTerm.transitToTerminal = "T3";
+        order.updateItem(0, "nrt", fTerm.changes(bTerm), bTerm);
+        expect(rawItem(0, "nrt").place).toBeUndefined();
+        expect(rawItem(0, "nrt").title).toBeUndefined();
+        expect(order.shownDays()[0].items.find((x) => x.id === "nrt")?.name).toBe("成田機場第 3 航廈");
+        order.undo();
+        expect(rawItem(0, "nrt").place).toBe("p_nrt");
+
+        // Changing local airport clears stale place reference and title
+        const f2 = new ItemForm(order.draftForItem(0, "nrt")!);
+        const b2 = f2.result();
+        f2.transitTo = "HND";
+        f2.transitToTerminal = "T3";
+        order.updateItem(0, "nrt", f2.changes(b2), b2);
+        expect(rawItem(0, "nrt").place).toBeUndefined();
+        expect(rawItem(0, "nrt").title).toBeUndefined();
+        expect(order.shownDays()[0].items.find((x) => x.id === "nrt")?.name).toBe("羽田機場第 3 航廈");
+
+        // Single undo restores previous airport and place
+        order.undo();
+        expect(rawItem(0, "nrt").place).toBe("p_nrt");
+        expect(rawItem(0, "nrt").transit?.to).toBe("NRT");
     });
 });

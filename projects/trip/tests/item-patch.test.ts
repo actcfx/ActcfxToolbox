@@ -143,7 +143,7 @@ describe("itemPatch", () => {
 
         const flight: Item = {
             id: "nrt",
-            flight: "arrive",
+            transit: { mode: "flight", show: "arrive", to: "NRT", toTerminal: "T2", arriveTime: "12:00" },
             time: "12:00",
             end: "",
             name: "成田機場第 2 航廈",
@@ -152,7 +152,9 @@ describe("itemPatch", () => {
             fixed: true,
         };
         const dFlight = itemToDraft(flight, 0, "12:00");
-        expect(dFlight.mode).toBe("flight");
+        expect(dFlight.mode).toBe("transit");
+        expect(dFlight.transitMode).toBe("flight");
+        expect(dFlight.transitShow).toBe("arrive");
         expect(dFlight.start).toBe("12:00");
         expect(dFlight.clearName).toBe("入關");
         expect(dFlight.clearMin).toBe("60");
@@ -168,11 +170,11 @@ describe("itemPatch", () => {
                 lead: 120,
                 category: "",
                 priority: "",
-                flight: "depart",
+                transit: { mode: "flight", show: "depart", from: "HND", departTime: "14:00" },
             },
             "14:00",
         );
-        expect(pFlight.flight).toBe("depart");
+        expect(pFlight.transit).toMatchObject({ mode: "flight", show: "depart", from: "HND", departTime: "14:00" });
         expect(pFlight.fixed).toBe(false);
         expect(pFlight.pinned).toBe(true);
         expect(pFlight.leadMin).toBe(120);
