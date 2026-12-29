@@ -1,7 +1,7 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { Button, Segmented } from "@toolbox/shared/ui";
-    import type { SnapshotMeta, SyncStatus } from "../../lib/store.svelte";
+    import { formatSnapshotError, type SnapshotMeta, type SyncStatus } from "../../lib/store.svelte";
     import type { DiffLine } from "../../lib/yaml";
     import type { LogEntry } from "../../lib/ydoc";
 
@@ -39,7 +39,9 @@
     let selectedId = $state<number | null>(null);
     let loadingDiff = $state(false);
     let preview = $state<DiffLine[] | null>(null);
-    let previewErr = $state("");
+    let listErr = $state("");
+    let itemErr = $state("");
+    let listLoaded = $state(false);
     let confirmId = $state<number | null>(null);
     let restoring = $state(false);
     let notice = $state("");
@@ -48,11 +50,12 @@
     async function refreshSnapshots() {
         if (!shared) return;
         loadingList = true;
-        previewErr = "";
+        listErr = "";
         try {
             snapshots = await onLoadSnapshots();
-        } catch {
-            previewErr = "讀取快照清單失敗";
+            listLoaded = true;
+        } catch (e) {
+            listErr = formatSnapshotError("list", e);
         } finally {
             loadingList = false;
         }
@@ -63,17 +66,23 @@
             loadedOnce = true;
             void refreshSnapshots();
         }
-        if (!shared) loadedOnce = false;
+        if (!shared) {
+            loadedOnce = false;
+            listLoaded = false;
+        }
     });
 
     async function handleSaveNow() {
         if (saving || readonly) return;
         saving = true;
         notice = "";
+        listErr = "";
         try {
             const ok = await onSaveSnapshot();
-            notice = ok ? "已建立最新快照" : "目前離線或連線未就緒，無法立即建立快照";
             if (ok) await refreshSnapshots();
+            else listErr = "目前離線或同步尚未完成，連線恢復後再建立快照。";
+        } catch {
+            listErr = "建立快照失敗，請檢查連線後再試。";
         } finally {
             saving = false;
         }
@@ -84,19 +93,20 @@
             selectedId = null;
             preview = null;
             confirmId = null;
+            itemErr = "";
             return;
         }
         selectedId = id;
         confirmId = null;
         preview = null;
-        previewErr = "";
+        itemErr = "";
         loadingDiff = true;
         try {
             const res = await onPreviewDiff(id);
-            if (!res) previewErr = "無法讀取這個快照的內容";
+            if (!res) itemErr = "找不到這份快照，請重新整理清單。";
             else preview = res.diff;
-        } catch {
-            previewErr = "載入快照差異失敗";
+        } catch (e) {
+            itemErr = formatSnapshotError("diff", e);
         } finally {
             loadingDiff = false;
         }
@@ -106,6 +116,7 @@
         if (restoring || readonly) return;
         restoring = true;
         notice = "";
+        itemErr = "";
         try {
             const ok = await onRestore(id);
             confirmId = null;
@@ -114,8 +125,10 @@
                 preview = [];
                 await refreshSnapshots();
             } else {
-                previewErr = "還原快照失敗";
+                itemErr = "無法還原快照，請重新整理清單後再試。";
             }
+        } catch (e) {
+            itemErr = formatSnapshotError("restore", e);
         } finally {
             restoring = false;
         }
@@ -164,9 +177,9 @@
                     {/if}
                 </div>
                 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-                {#if previewErr}<p class="err" role="alert">{previewErr}</p>{/if}
+                {#if listErr}<p class="err" role="alert">{listErr}</p>{/if}
 
-                {#if snapshots.length === 0 && !loadingList}
+                {#if listLoaded && !listErr && snapshots.length === 0 && !loadingList}
                     <div class="emptycard">
                         <p>目前還沒有伺服器快照。每次編輯後約 2 秒會自動儲存並建立第一份快照。</p>
                     </div>
@@ -202,12 +215,22 @@
                                             {/if}
                                         {/if}
 
+                                        {#if itemErr}<p class="err" role="alert">{itemErr}</p>{/if}
+
                                         {#if confirmId === s.id}
                                             <div class="confirmrestore">
                                                 <span class="muted">還原前會先為目前版本保存一份安全快照，確定要套用這個版本嗎？</span>
                                                 <div class="confirmbtns">
-                                                    <Button size="sm" variant="soft" label="取消" onclick={() => (confirmId = null)} />
-                                                    <Button size="sm" variant="primary" label={restoring ? "還原中…" : "確定還原"} disabled={restoring} onclick={() => handleRestore(s.id)} />
+                                                    <Button
+                                                        size="sm"
+                                                        variant="soft"
+                                                        label="取消"
+                                                        onclick={() => {
+                                                            confirmId = null;
+                                                            itemErr = "";
+                                                        }}
+                                                    />
+                                                    <Button size="sm" variant="primary" label={restoring ? "還原中…" : "還原快照"} disabled={restoring} onclick={() => handleRestore(s.id)} />
                                                 </div>
                                             </div>
                                         {:else}

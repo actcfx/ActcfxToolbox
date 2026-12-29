@@ -36,6 +36,84 @@ export interface GrantInfo {
     perm?: "read" | "write";
 }
 
+export type TripRequestErrorKind = "offline" | "forbidden" | "rate_limited" | "not_found" | "server";
+
+export class TripRequestError extends Error {
+    readonly kind: TripRequestErrorKind;
+    readonly status?: number;
+
+    constructor(kind: TripRequestErrorKind, message: string, status?: number) {
+        super(message);
+        this.name = "TripRequestError";
+        this.kind = kind;
+        this.status = status;
+    }
+}
+
+export function classifyRequestError(err: unknown): { kind: TripRequestErrorKind; status?: number } {
+    if (err instanceof TripRequestError) {
+        return { kind: err.kind, ...(err.status !== undefined ? { status: err.status } : {}) };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return { kind: "offline" };
+    }
+    return { kind: "server" };
+}
+
+export function formatSnapshotError(action: "list" | "diff" | "restore", err: unknown): string {
+    const { kind, status } = classifyRequestError(err);
+    if (action === "list") {
+        if (kind === "offline") return "目前離線，連上網路後請重新整理。";
+        if (kind === "forbidden") return "目前連結沒有檢視快照的權限，請改用可編輯連結開啟。";
+        if (kind === "rate_limited") return "請求過於頻繁，請稍候一分鐘再重新整理。";
+        return status !== undefined ? `無法讀取快照清單（錯誤碼 ${status}），請稍後重新整理。` : "無法讀取快照清單，請稍後重新整理。";
+    }
+    if (action === "diff") {
+        if (kind === "offline") return "目前離線，連上網路後再點選快照檢視差異。";
+        if (kind === "forbidden") return "目前連結沒有讀取快照的權限，請改用可編輯連結開啟。";
+        if (kind === "rate_limited") return "請求過於頻繁，請稍候一分鐘再試。";
+        if (kind === "not_found") return "找不到這份快照（可能已被較新快照取代），請重新整理清單。";
+        return status !== undefined ? `無法讀取快照差異（錯誤碼 ${status}），請稍後再試。` : "無法讀取快照差異，請稍後再試。";
+    }
+    if (kind === "offline") return "目前離線，連上網路後再還原快照。";
+    if (kind === "forbidden") return "目前連結沒有還原快照的權限，請改用可編輯連結開啟。";
+    if (kind === "rate_limited") return "請求過於頻繁，請稍候一分鐘再試。";
+    if (kind === "not_found") return "找不到這份快照（可能已被較新快照取代），請重新整理清單後再選擇。";
+    return status !== undefined ? `還原快照失敗（錯誤碼 ${status}），請稍後再試。` : "還原快照失敗，請稍後再試。";
+}
+
+export function formatGrantError(action: "list" | "revoke", err: unknown): string {
+    const { kind, status } = classifyRequestError(err);
+    if (action === "list") {
+        if (kind === "offline") return "目前離線，連上網路後請點「重試」。";
+        if (kind === "forbidden") return "目前連結沒有檢視授權清單的權限，請確認連結是否有效。";
+        if (kind === "rate_limited") return "請求過於頻繁，請稍候一分鐘再重試。";
+        return status !== undefined ? `無法讀取授權清單（錯誤碼 ${status}），請稍後重試。` : "無法讀取授權清單，請稍後重試。";
+    }
+    if (kind === "offline") return "目前離線，連上網路後再撤銷授權。";
+    if (kind === "forbidden") return "目前連結沒有撤銷這筆授權的權限，請改用可編輯連結開啟。";
+    if (kind === "rate_limited") return "請求過於頻繁，請稍候一分鐘再試。";
+    if (kind === "not_found") return "找不到這筆授權（可能已在其他裝置撤銷），重新開啟面板即可更新清單。";
+    if (status !== undefined) return `撤銷授權失敗（錯誤碼 ${status}），請稍後再試。`;
+    return err instanceof Error && err.message ? err.message : "撤銷授權失敗，請稍後再試。";
+}
+
+async function fetchChecked(input: string, init?: RequestInit): Promise<Response> {
+    let r: Response;
+    try {
+        r = await fetch(input, init);
+    } catch {
+        throw new TripRequestError("offline", "無法連線");
+    }
+    if (!r.ok) {
+        if (r.status === 401 || r.status === 403) throw new TripRequestError("forbidden", "沒有權限", r.status);
+        if (r.status === 429) throw new TripRequestError("rate_limited", "請求過於頻繁", r.status);
+        if (r.status === 404) throw new TripRequestError("not_found", "找不到資源", r.status);
+        throw new TripRequestError("server", `讀取失敗（${r.status}）`, r.status);
+    }
+    return r;
+}
+
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];
 
 // WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
@@ -647,37 +725,35 @@ export class TripStore {
     async grants(): Promise<GrantInfo[]> {
         if (!this.entry.key) return [];
         const [id, secret] = this.entry.key.split(".");
-        const r = await fetch(`${API}/room/${id}/grants`, {
+        const r = await fetchChecked(`${API}/room/${id}/grants`, {
             headers: { "x-trip-key": secret },
             cache: "no-store",
         });
-        if (!r.ok) throw new Error(`讀取失敗（${r.status}）`);
         return (await r.json()) as GrantInfo[];
     }
 
     async revokeGrant(grantId: string): Promise<boolean> {
         if (!this.entry.key) return false;
         const [id, secret] = this.entry.key.split(".");
-        const r = await fetch(`${API}/room/${id}/grants/${encodeURIComponent(grantId)}`, {
+        await fetchChecked(`${API}/room/${id}/grants/${encodeURIComponent(grantId)}`, {
             method: "DELETE",
             headers: { "x-trip-key": secret },
             cache: "no-store",
         });
-        return r.ok;
+        return true;
     }
 
     async snapshots(): Promise<SnapshotMeta[]> {
         if (!this.entry.key) return [];
         const [id, secret] = this.entry.key.split(".");
-        const r = await fetch(`${API}/room/${id}/snapshots?k=${encodeURIComponent(secret)}`);
-        return r.ok ? r.json() : [];
+        const r = await fetchChecked(`${API}/room/${id}/snapshots?k=${encodeURIComponent(secret)}`);
+        return (await r.json()) as SnapshotMeta[];
     }
 
     async snapshotDoc(snapshotId: number): Promise<TripDoc | undefined> {
         if (!this.entry.key) return undefined;
         const [id, secret] = this.entry.key.split(".");
-        const r = await fetch(`${API}/room/${id}/snapshots/${snapshotId}?k=${encodeURIComponent(secret)}`);
-        if (!r.ok) return undefined;
+        const r = await fetchChecked(`${API}/room/${id}/snapshots/${snapshotId}?k=${encodeURIComponent(secret)}`);
         const d = new Y.Doc();
         Y.applyUpdate(d, new Uint8Array(await r.arrayBuffer()));
         return readDoc(d);
@@ -713,7 +789,8 @@ export class TripStore {
 
     /** 還原至指定快照（還原前會嘗試先保存目前版本，寫入使用 LOCAL_ORIGIN 支援單步復原） */
     async restoreSnapshot(snapshotId: number): Promise<boolean> {
-        if (this.readonly || !this.entry.key) return false;
+        if (this.readonly) throw new TripRequestError("forbidden", "沒有權限", 403);
+        if (!this.entry.key) return false;
         const snap = await this.snapshotDoc(snapshotId);
         if (!snap) return false;
         await this.saveSnapshotNow(1500);

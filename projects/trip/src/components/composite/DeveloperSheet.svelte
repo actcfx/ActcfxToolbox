@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Button, Icon, ListRow } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
-    import type { GrantInfo } from "../../lib/store.svelte";
+    import { formatGrantError, type GrantInfo } from "../../lib/store.svelte";
 
     // 開發者選項面板（從「更多」打開）：顯示開發者使用警告、已連接的 AI 應用程式清單（撤銷授權），以及唯讀的 MCP 端點。
     let {
@@ -45,7 +45,7 @@
             grantsLoaded = true;
         } catch (e) {
             if (seq !== grantsSeq) return;
-            grantsErr = e instanceof Error ? e.message : "讀取授權清單失敗";
+            grantsErr = formatGrantError("list", e);
         } finally {
             if (seq === grantsSeq) loadingGrants = false;
         }
@@ -81,10 +81,10 @@
                 confirmGrantId = "";
                 revokeErr = "";
             } else {
-                revokeErr = "撤銷失敗，請稍後再試";
+                revokeErr = "撤銷授權失敗，請稍後再試。";
             }
-        } catch {
-            revokeErr = "撤銷失敗，請稍後再試";
+        } catch (e) {
+            revokeErr = formatGrantError("revoke", e);
         } finally {
             revokingId = "";
         }

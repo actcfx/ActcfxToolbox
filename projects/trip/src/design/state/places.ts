@@ -28,18 +28,30 @@ export async function searchPlaces(query: string): Promise<PlaceSearchResponse> 
     const cfg = await getMapsConfig();
     session.routesApiAvailable = cfg.routes;
     session.placesApiAvailable = cfg.places;
+    if (cfg.offline) {
+        return { status: "error", places: [], message: "目前離線，無法搜尋地點；請檢查網路後再試，或直接手動輸入。" };
+    }
     if (!cfg.places) return { status: "disabled", places: [] };
+    const wasShared = store.shared;
     try {
         const key = await ensureRoom();
-        if (!key) return { status: "error", places: [], message: "搜尋失敗，請稍後再試或直接手動輸入" };
+        if (!key) {
+            return { status: "error", places: [], message: "尚未開啟雲端共用，無法搜尋地點；請先開啟共用，或直接手動輸入。" };
+        }
         const withCoord = store.data.places.find((p) => p.lat !== undefined && p.lng !== undefined);
         return await searchPlacesWithStatus(
             key,
             query,
             withCoord ? { lat: withCoord.lat, lng: withCoord.lng } : undefined,
         );
-    } catch {
-        return { status: "error", places: [], message: "搜尋失敗，請稍後再試或直接手動輸入" };
+    } catch (err) {
+        if ((typeof navigator !== "undefined" && navigator.onLine === false) || err instanceof TypeError) {
+            return { status: "error", places: [], message: "網路連線異常，無法搜尋地點；請檢查網路後再試，或直接手動輸入。" };
+        }
+        if (!wasShared) {
+            return { status: "error", places: [], message: "無法開啟雲端共用，所以不能搜尋地點，請稍後再試或直接手動輸入。" };
+        }
+        return { status: "error", places: [], message: "搜尋地點失敗，請稍後再試或直接手動輸入。" };
     }
 }
 
