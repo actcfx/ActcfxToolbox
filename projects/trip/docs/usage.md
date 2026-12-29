@@ -20,6 +20,12 @@
 - 每個修改都是一個 Yjs transaction，並寫一筆變更紀錄。行程和景點池的修改在 `src/design/state/`；成員、花費、匯率和 YAML 匯入使用 `src/lib/ops.ts`。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。快照有以前刪除的內容，所以只有可編輯 key 可以讀取。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。唯讀連結一律用 HTTP 讀取內容，WebSocket 只用來通知行程有修改，每次連上時都會重新讀取一次。在伺服器建立的行程最多等 IndexedDB 2 秒，打不開或太慢時會直接連線，較晚讀到的內容再合併進來；只存在這台裝置的行程會等到 IndexedDB 讀完才顯示。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見[使用說明](../../../docs/USAGE.md#cloudflare-部署設定一次性)的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
+- 共用的 key 和連結：key 是 `<tripId>.<secret>`，分成可編輯和唯讀兩種，伺服器只存 SHA-256。唯讀 key 由伺服器從可編輯 key 計算（HMAC-SHA-256，[key.ts](../worker/key.ts) 的 `viewSecretOf`），所以拿同一個可編輯連結的裝置都有同一個唯讀連結，也不能從唯讀 key 反推可編輯 key。
+    - `POST /trip/api/trips` 建立行程，回傳可編輯和唯讀的 key。
+    - `POST /trip/api/room/<id>/view-key` 取得唯讀 key，每次都相同，回傳 `{ "view": "<tripId>.<secret>" }`。header 是 `x-trip-key: <可編輯的 secret>`，不接受網址裡的 key。唯讀 key、錯誤的 key 和 AI 的授權都會得到 403。
+    - 打開共用面板或「匯入與匯出」時，可以編輯的裝置會自動取得唯讀 key。取得以後，關閉旅程以前不會再送出請求。取得以前，「匯入與匯出」不顯示「複製訂閱網址」。
+    - 建立行程時的唯讀 key 和計算出來的不同時，兩個都有效，畫面只顯示計算出來的。
+    - 行事曆訂閱網址是 `/trip/api/cal/<key>.ics`。畫面上的網址只放唯讀 key，因為拿到網址的人也會拿到裡面的 key。伺服器也接受放了可編輯 key 的網址，但是不要把這種網址交給別人。
 - MCP（讓 AI 應用程式讀取與修改行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../worker/mcp.ts)（時間表整理在 [view.ts](../worker/view.ts)，寫入驗證與保護規則在 [mutate.ts](../worker/mutate.ts)），使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用）：
     - 讀取工具（4 個）：`list_trips`（可以存取的行程：id、名稱、日期與 `access` 讀寫權限）、`get_trip`（整個行程的摘要或完整 YAML，附 `rev`）、`get_day`（一天的細節，附 `rev`）、`get_pool`（景點池，附 `rev`）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
     - 寫入工具（9 個，只有連線中至少一個行程有修改權限時才會註冊）：`add_to_pool`、`add_items`、`update_items`、`move_items`、`delete_items`、`update_trip`、`manage_places`、`manage_stays_and_bookings`、`manage_expenses_and_members`。所有寫入都支援批次、選填 `rev` 樂觀鎖定（衝突回傳 `409` 與最新 `rev`）與 `summary`；`TripRoom` 會在暫存文件試跑驗證成功後才建立寫入前快照（`AI 修改前備份`）、以單一 Yjs transaction 寫入一筆合併變更紀錄（作者標註 `<應用程式名稱>（AI）` 或 `本機 MCP（AI）`），並立刻寫入 SQLite `doc` 資料表。
@@ -71,4 +77,4 @@
     - 密鑰只在建立時回傳一次，伺服器只存 SHA-256。90 天沒有使用的授權會失效。
     - 每個行程用可編輯和唯讀的 key 各可以建立 20 個授權。名稱最多 100 個字元，網域最多 255 個字元。看不見的字元會從名稱去掉，去掉後是空白的名稱不接受。
 - 匯率：「更新匯率」由 Worker 向 open.er-api.com（ExchangeRate-API 的免費版）取得，快取 12 小時。歐洲央行的匯率沒有新台幣，所以沒有使用。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，唯讀 key 的測試是 `projects/trip/tests/e2e/view-key-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。測試時可以在網址加上 `?now=2027-03-01T15:45`，用行程時區的這個時間模擬旅途中。

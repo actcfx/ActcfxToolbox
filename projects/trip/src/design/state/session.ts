@@ -221,6 +221,10 @@ export async function startShare(): Promise<void> {
     await ensureRoom();
 }
 
+export async function loadViewKey(): Promise<void> {
+    await session.store?.loadViewKey();
+}
+
 export async function switchTrip(localId: string): Promise<void> {
     const target = findEntry(localId);
     if (!target) return;

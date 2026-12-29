@@ -87,6 +87,7 @@
     const who = $derived(me?.startsWith("name:") ? me.slice(5) : (doc.members.find((m) => m.id === me)?.name ?? (nickname || "訪客")));
     const share = {
         onStartShare: async () => void (shared = true),
+        onLoadViewKey: async () => {},
         onSelectMember: (id: string | undefined) => void (me = id),
         onSetNickname: (name: string) => {
             nickname = name;

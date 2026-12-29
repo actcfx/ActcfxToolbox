@@ -40,6 +40,8 @@ const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f"
 // WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
 const STATE_FALLBACK_MS = 3000;
 const STATE_RETRY_MS = 10000;
+// 取得唯讀 key 最多等這麼久
+const VIEW_KEY_TIMEOUT_MS = 10000;
 // 雲端的旅程最多等本機快取這麼久
 const CACHE_WAIT_MS = 2000;
 // 用 HTTP 讀到的內容套進文件時的 origin（不是本機修改，不進復原紀錄）
@@ -107,6 +109,7 @@ export class TripStore {
     #failures = 0;
     #listeners: (() => void)[] = [];
     #sharePromise: Promise<string> | null = null;
+    #viewKeyPromise: Promise<void> | null = null;
     #snapshotWaiters = new Set<() => void>();
     #lastItem?: string;
     #destroyed = false;
@@ -595,16 +598,46 @@ export class TripStore {
         this.connect();
     }
 
-    /** 唯讀連結看到的使用者不會有 viewKey；可編輯的人可以看到兩個連結 */
+    /**
+     * 向伺服器取得唯讀 key，讓拿同一個可編輯連結的裝置都有同一個唯讀連結。
+     * 同時呼叫會共用同一個請求，成功後不再送出。伺服器才能計算：http 的網頁沒有 crypto.subtle。
+     */
+    loadViewKey(): Promise<void> {
+        if (this.readonly || !this.entry.key) return Promise.resolve();
+        this.#viewKeyPromise ??= this.#fetchViewKey(this.entry.key).catch((e) => {
+            this.#viewKeyPromise = null;
+            throw e;
+        });
+        return this.#viewKeyPromise;
+    }
+
+    async #fetchViewKey(key: string): Promise<void> {
+        const [id, secret] = key.split(".");
+        const r = await fetch(`${API}/room/${id}/view-key`, {
+            method: "POST",
+            headers: { "x-trip-key": secret },
+            signal: AbortSignal.timeout(VIEW_KEY_TIMEOUT_MS),
+        }).catch(() => {
+            throw new Error("無法連線，請稍後再試");
+        });
+        if (!r.ok) throw new Error(`讀取失敗（${r.status}）`);
+        const { view } = (await r.json()) as { view: string };
+        if (this.#destroyed || view === this.entry.viewKey) return;
+        this.entry = { ...this.entry, viewKey: view };
+        saveEntry(this.entry);
+    }
+
+    /** 用可編輯連結打開的裝置，還沒有取得 viewKey 時沒有唯讀連結和行事曆網址。行事曆網址會交給別人，所以只放唯讀的 key */
     links() {
         // 用目前這一頁的網址，共用連結才會打開同一個 App
         const base = typeof location !== "undefined" ? `${location.origin}${location.pathname}` : "";
         const calOrigin = typeof location !== "undefined" ? location.origin : "";
         const e = this.entry;
+        const viewKey = e.viewKey ?? (e.role === "view" ? e.key : undefined);
         return {
             edit: e.role === "edit" && e.key ? `${base}#/k/${e.key}` : undefined,
-            view: e.viewKey ? `${base}#/k/${e.viewKey}` : e.role === "view" && e.key ? `${base}#/k/${e.key}` : undefined,
-            calendar: e.viewKey || e.key ? `${calOrigin}${API}/cal/${e.viewKey ?? e.key}.ics` : undefined,
+            view: viewKey ? `${base}#/k/${viewKey}` : undefined,
+            calendar: viewKey ? `${calOrigin}${API}/cal/${viewKey}.ics` : undefined,
             mcp: e.key ? `${calOrigin}${API}/mcp` : undefined,
         };
     }

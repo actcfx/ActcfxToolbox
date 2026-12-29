@@ -50,7 +50,9 @@ import { importPlain, toPlain } from "../src/lib/ydoc";
 import { sampleTrip } from "../src/lib/sample";
 import { handleTrip } from "../worker/index";
 import { docRev } from "../worker/mutate";
-import { TripRoom } from "../worker/room";
+import { TripStore } from "../src/lib/store.svelte";
+import { viewSecretOf } from "../worker/key";
+import { sha256, TripRoom } from "../worker/room";
 
 interface FakeSocket {
     readyState: number;
@@ -102,6 +104,7 @@ function open(id: string): TripRoom {
                 sockets.find((entry) => entry.ws === ws)?.tags ?? [],
         };
         room = new TripRoom(ctx as unknown as DurableObjectState, {} as Env);
+        (room as unknown as { name: string }).name = id;
         live.set(id, room);
     }
     return room;
@@ -494,6 +497,91 @@ describe("不存在的行程", () => {
         live.clear();
         expect(await (await as(t.id, t.edit, "/grants")).json()).toEqual([]);
         expect(tables(stores.get(t.id)!)).toEqual(["doc", "grants", "meta", "snapshots"]);
+    });
+});
+
+describe("全部裝置共用的唯讀 key", () => {
+    const ask = (id: string, headers: Record<string, string>, query = "") => send(`/room/${id}/view-key${query}`, { method: "POST", headers });
+    const viewOf = async (id: string, edit: string) => ((await (await ask(id, { "x-trip-key": edit })).json()) as { view: string }).view;
+    const meta = (id: string) => stores.get(id)!.prepare("SELECT k, v FROM meta WHERE k <> 'created' ORDER BY k").all();
+    /** 換成隨機的唯讀 key，和 key 不是計算出來的行程一樣 */
+    async function oldTrip() {
+        const t = await newTrip();
+        const view = "randomviewsecret2345";
+        stores.get(t.id)!.prepare("UPDATE meta SET v = ? WHERE k = 'view'").run(await sha256(view));
+        return { ...t, view };
+    }
+
+    it("計算方式固定，改變時已經傳出去的連結會和畫面不同", async () => {
+        expect(await viewSecretOf("abcdefghij12", "editsecret1234567890")).toBe("cfsuvzvcega343ahxd97");
+        expect(await viewSecretOf("abcdefghij13", "editsecret1234567890")).not.toBe("cfsuvzvcega343ahxd97");
+        expect(await viewSecretOf("abcdefghij12", "editsecret1234567891")).not.toBe("cfsuvzvcega343ahxd97");
+    });
+
+    it("新的行程一開始就用這個 key，取得時不寫入資料", async () => {
+        const t = await newTrip();
+        const before = meta(t.id);
+        expect(await viewOf(t.id, t.edit)).toBe(`${t.id}.${t.view}`);
+        expect(before.map((r) => r.k)).toEqual(["edit", "view"]);
+        expect(meta(t.id)).toEqual(before);
+    });
+
+    it("舊的行程每次都得到同一個 key，原本的唯讀 key 仍然有效，權限相同", async () => {
+        const t = await oldTrip();
+        importPlain(open(t.id).document, sampleTrip());
+        const derived = await viewSecretOf(t.id, t.edit);
+        expect((await as(t.id, derived, "/auth")).status).toBe(403);
+        const all = await Promise.all(Array.from({ length: 10 }, () => viewOf(t.id, t.edit)));
+        live.clear();
+        importPlain(open(t.id).document, sampleTrip());
+        all.push(await viewOf(t.id, t.edit));
+        expect(new Set(all)).toEqual(new Set([`${t.id}.${derived}`]));
+        expect(meta(t.id)).toEqual([
+            { k: "edit", v: await sha256(t.edit) },
+            { k: "sharedView", v: await sha256(derived) },
+            { k: "view", v: await sha256(t.view) },
+        ]);
+        for (const key of [t.view, derived]) {
+            expect(await (await as(t.id, key, "/auth")).json()).toEqual({ role: "view" });
+            for (const path of ["/state", "/info", "/ics", "/yaml"]) expect([path, (await as(t.id, key, path)).status]).toEqual([path, 200]);
+            expect((await as(t.id, key, "/snapshots")).status).toBe(403);
+            expect((await as(t.id, key, "/mutate", { method: "POST", body: "{}" })).status).toBe(403);
+            expect((await send(`/room/${t.id}/watch?k=${key}`, { headers: { Upgrade: "websocket" } })).status).toBe(101);
+            expect((await send(`/room/${t.id}?k=${key}`, { headers: { Upgrade: "websocket" } })).status).toBe(403);
+        }
+        expect((await as((await newTrip()).id, derived, "/auth")).status).toBe(403);
+    });
+
+    it("只有 header 裡的可編輯 key 可以取得", async () => {
+        const t = await oldTrip();
+        const { secret } = (await (await as(t.id, t.edit, "/grants", { method: "POST", body: JSON.stringify({ client: "AI", host: "a.com", perm: "write" }) })).json()) as { secret: string };
+        const derived = await viewSecretOf(t.id, t.edit);
+        const refused = async (headers: Record<string, string>, query = "", id = t.id) => {
+            const r = await ask(id, headers, query);
+            expect([headers, query, r.status]).toEqual([headers, query, 403]);
+            expect(await r.text()).not.toContain(derived);
+        };
+        for (const headers of [{}, { "x-trip-key": t.view }, { "x-trip-key": "x".repeat(20) }, { "x-trip-key": secret }, { "x-trip-grant": secret }, { authorization: `Bearer ${t.id}.${t.edit}` }] as Record<string, string>[]) await refused(headers);
+        await refused({}, `?k=${t.edit}`);
+        await refused({ "x-trip-key": t.edit }, "", (await newTrip()).id);
+        await refused({ "x-trip-key": t.edit }, "", "unknownid123");
+        expect(tables(stores.get("unknownid123")!)).toEqual([]);
+        expect(meta(t.id).map((r) => r.k)).toEqual(["edit", "view"]);
+        await viewOf(t.id, t.edit);
+        await refused({ "x-trip-key": derived });
+    });
+
+    it("建立共用的裝置和用可編輯連結打開的裝置，得到同一個唯讀連結", async () => {
+        const t = await oldTrip();
+        vi.stubGlobal("location", { origin: "https://example.com", pathname: "/trip/" });
+        vi.stubGlobal("fetch", (url: string, init?: RequestInit) => send(url.replace(/^\/api/, ""), init));
+        const entry = { title: "", updated: 0, key: `${t.id}.${t.edit}`, role: "edit" as const };
+        const creator = new TripStore({ ...entry, localId: "local_a", viewKey: `${t.id}.${t.view}` });
+        const guest = new TripStore({ ...entry, localId: t.id });
+        expect(creator.links().view).not.toBe(guest.links().view);
+        await Promise.all([creator.loadViewKey(), guest.loadViewKey()]);
+        expect(creator.links()).toEqual(guest.links());
+        expect(guest.links().view).toBe(`https://example.com/trip/#/k/${t.id}.${await viewSecretOf(t.id, t.edit)}`);
     });
 });
 

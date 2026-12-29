@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import { Button, Segmented, Tag, TextField } from "@toolbox/shared/ui";
     import { aiPrompt } from "../../lib/ai";
     import { toIcs } from "../../lib/ics";
@@ -12,6 +13,7 @@
         doc,
         tripId,
         calendarUrl,
+        onLoadViewKey,
         readonly,
         onImport,
     }: {
@@ -19,6 +21,7 @@
         doc: TripDoc;
         tripId?: string;
         calendarUrl?: string;
+        onLoadViewKey?: () => Promise<void>;
         readonly: boolean;
         onImport: (next: TripDoc) => Promise<boolean>;
     } = $props();
@@ -34,6 +37,9 @@
     let parsedDoc = $state<TripDoc | null>(null);
     let importing = $state(false);
     let importMsg = $state("");
+
+    // 行事曆網址需要唯讀 key；取得以前（或失敗時）不顯示「複製訂閱網址」
+    onMount(() => void onLoadViewKey?.().catch(() => {}));
 
     const yamlText = $derived(toYaml(doc));
     const safeFileBase = $derived((doc.trip.title || "trip").replace(/[\\/:*?"<>|]+/g, "_").trim() || "trip");

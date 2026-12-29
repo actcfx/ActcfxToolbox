@@ -1,7 +1,8 @@
 // 每份行程是一個 Durable Object（名稱是 tripId），資料存在它自己的 SQLite：
 // - doc：目前的 Yjs 狀態
 // - snapshots：定時快照與 AI 修改前備份（變更歷史，可以預覽和還原）
-// - meta：可編輯 key 和唯讀 key 的 SHA-256
+// - meta：可編輯 key（edit）和唯讀 key 的 SHA-256。唯讀 key 從可編輯 key 計算（見 key.ts 的 viewSecretOf）；
+//   view 是建立行程時的唯讀 key，和計算出來的不同時，計算出來的另外存在 sharedView，兩個都有效
 // - grants：給 AI 應用程式的授權，只存密鑰的 SHA-256（見 grants.ts）
 // WebSocket 同步用 y-partyserver（僅限可編輯 key）；唯讀通知用獨立的 /watch WebSocket（只送出 "changed"，不接觸完整 Y.Doc）。
 import { YServer } from "y-partyserver";
@@ -12,6 +13,7 @@ import { toIcs } from "../src/lib/ics";
 import { readJson } from "./body";
 import { encodeCurrentTrip } from "./grant-state";
 import { GrantTable, newSecret, readClient } from "./grants";
+import { viewSecretOf } from "./key";
 import { applyTripMutation, docRev, dryRunMutation, MutateError, MutateRequest } from "./mutate";
 import { dayDetail } from "./view";
 
@@ -73,8 +75,12 @@ export class TripRoom extends YServer<Env> {
         if (!secret) return undefined;
         const h = await sha256(secret);
         if (h === this.#meta("edit")) return "edit";
-        if (h === this.#meta("view")) return "view";
+        if (this.#isViewHash(h)) return "view";
         return undefined;
+    }
+
+    #isViewHash(hash: string): boolean {
+        return hash === this.#meta("view") || hash === this.#meta("sharedView");
     }
 
     // ── Yjs 持久化 ──
@@ -228,6 +234,8 @@ export class TripRoom extends YServer<Env> {
 
         if (path === "/grants" || path.startsWith("/grants/")) return this.#onGrants(request, path);
 
+        if (path === "/view-key" && request.method === "POST") return this.#onViewKey(request);
+
         const role = await this.role(url.searchParams.get("k") ?? request.headers.get("x-trip-key"));
         if (!role) return denied();
 
@@ -368,6 +376,19 @@ export class TripRoom extends YServer<Env> {
             warnings,
             days,
         });
+    }
+
+    /** 取得唯讀 key，每次都相同。只有可編輯的 key 可以使用，而且只能放在 header，不接受網址裡的 key */
+    async #onViewKey(request: Request): Promise<Response> {
+        const edit = request.headers.get("x-trip-key");
+        const role = await this.role(edit);
+        if (!edit || !role) return denied();
+        if (role !== "edit") return needEditKey();
+        const view = await viewSecretOf(this.name, edit);
+        const hash = await sha256(view);
+        // 檢查和寫入之間沒有 await，所以同時的請求只會寫入一次
+        if (!this.#isViewHash(hash)) this.ctx.storage.sql.exec("INSERT INTO meta (k, v) VALUES ('sharedView', ?)", hash);
+        return Response.json({ view: `${this.name}.${view}` }, { headers: { "cache-control": "no-store" } });
     }
 
     /** 建立、列出和撤銷 AI 的授權。key 只能放在 header，不接受網址裡的 key */
