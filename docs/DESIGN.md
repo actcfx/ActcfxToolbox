@@ -182,7 +182,7 @@
 
 以[入口網站的工具列表](../src/components/composite/HomeGrid.svelte)為例，同一個分類名稱出現在兩個位置，操作也不同。
 
-- **列表上方**用 [FilterGroup](../packages/shared/components/composite/FilterGroup.svelte)。選取分類會改變可見的工具，控制項要顯示選取狀態。
+- **列表上方**用 [FilterGroup](../packages/shared/components/composite/FilterGroup.svelte)。選取分類會改變可見的工具，控制項要顯示選取狀態。選取的標籤在文字右邊顯示 x，表示再點一次就會取消。看得到的 x 約是字級的三分之二，標籤會因此變寬；「全部」不能取消，所以不顯示 x。
 - **卡片內**用 [Tag](../packages/shared/components/base/Tag.svelte)。標籤只說明工具的分類。點選標籤所在區域會開啟工具，和點選卡片其他區域的結果相同。
 
 標籤有不同種類時，每一種用一組 FilterGroup，例如景點池的「分類」和「優先度」。畫面上不顯示每一組的名稱，`label` 只給螢幕報讀軟體使用。同一組選多個時，符合其中一個就顯示；不同組要同時符合。每一組最後都有「無」，代表沒有這種標籤的地點。

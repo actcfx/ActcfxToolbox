@@ -7,9 +7,14 @@
 </script>
 
 <script lang="ts">
+    import Icon from "../base/Icon.svelte";
+    import { ic } from "../../icons";
+
     // 獨立的篩選按鈕組：專用於不切換頁面的條件篩選（不沿用 ChoiceChip 樣式，也不使用 glide 滑塊）。
     // 無框圓膠囊設計：未選為低對比中性淡底、「全部」選中為低彩度淡黃底、其他選項選中改以該標籤顏色（bg）填滿；預設支援複選（multiple = true）。
     // 以 selected = [] 表示「全部」；點選「全部」可一次清除已選條件，取消最後一個或全選所有條件時都會自動回到「全部」。
+    // 選取的選項在文字右邊顯示 x，看得到的部分約是字級的三分之二，表示再點一次就會取消；「全部」不能取消，所以沒有 x。x 只是提示，整個標籤仍然是一個按鈕。
+    // 選取的標籤會變寬，讓 x 和文字、邊緣保持距離。
     let {
         selected = $bindable<string[]>([]),
         options,
@@ -72,11 +77,13 @@
             type="button"
             class="fbtn"
             class:on
+            class:clearable={on}
             style:--fbtn-bg={o.bg ?? allBg}
             aria-pressed={on}
             onclick={() => toggle(o.value)}
         >
             <span class="w" data-text={o.label}><span class="t">{o.label}</span></span>
+            {#if on}<span class="x"><Icon d={ic.close} stroke={1.2} style="width: 1em; height: 1em" /></span>{/if}
         </button>
     {/each}
 </div>
@@ -131,6 +138,17 @@
         padding: 0 var(--space-3);
         gap: var(--space-1);
         font-size: var(--text-s);
+    }
+    /* 有 x 的選項：左右各留 8px，文字和 x 之間是 .fbtn 的 gap */
+    .fbtn.clearable {
+        padding: 0 var(--space-2);
+    }
+    /* 寬度是看得到的 x。圖示的框和字級相同（1em），四周有留白，所以比這裡大，超出的部分左右相等 */
+    .x {
+        width: 0.68em;
+        display: grid;
+        grid-template-columns: 100%;
+        justify-items: center;
     }
     @media (hover: hover) {
         .fbtn:hover {
