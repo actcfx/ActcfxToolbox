@@ -591,7 +591,6 @@ export function reorder(node: HTMLElement, opts: Opts) {
         const wasNone = none;
         none = false;
         forced = false;
-        if (!ext && !docked) current.transfer?.end?.();
         const id = dragId;
         const into = ext;
         dbg(`drop ${dragId} at ${target} into ${docked ? "dock " + docked.key : into ? "day " + (into.dataset.day ?? "?") : wasNone ? "nothing" : "the same list"}`);
@@ -628,12 +627,26 @@ export function reorder(node: HTMLElement, opts: Opts) {
             if (g) landAfterJump(g, newId, phone());
         } else if (wasPristine) {
             // 拖起來後沒有移到別的位置就放開：放回原位（拿掉的預覽已經結束，行程回來了）
+            current.transfer?.end?.();
             clearSlot(node);
             settle(() => landInto(g, id, phone()));
         } else if (wasNone) {
-            // 沒有可以放的地方：浮起來的卡片回到原本的位置（原本的列表看得到時），不然淡出
+            // 沒有可以放的地方：原本的列表看得到時，將原本的卡片與浮起卡片同步歸位，避免背景先跳回原位而內容分開移動；看不到時淡出
+            current.transfer?.end?.();
             clearSlot(node);
-            if (g) returnHome(g, !visible(node));
+            if (visible(node)) {
+                settle(() => {
+                    if (!g) return;
+                    const key = CSS.escape(id);
+                    const hasDest = [...document.querySelectorAll<HTMLElement>(`[data-drag-id="${key}"], [data-land-id="${key}"]`)].some(
+                        (el) => !el.closest(".off, .leaving, .block.hidden"),
+                    );
+                    if (hasDest) landInto(g, id, phone());
+                    else returnHome(g, true);
+                });
+            } else if (g) {
+                returnHome(g, true);
+            }
         } else if (into) {
             // 拖到別的列表：加進去；放的位置和新的卡片在同一次更新換掉，浮起來的卡片滑進新的那一張
             const newId = current.transfer?.drop(id, target, into) || id;
@@ -642,6 +655,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
             settle(() => landInto(g, newId, phone()));
         } else {
             // 同一個列表：換位置（電腦拿掉預覽時，列表裡沒有被拖的卡片（from 是 -1）：一定要移，放回原位也一樣）
+            current.transfer?.end?.();
             const from = ids.indexOf(id);
             if (from === -1 || target !== from) current.onMove(id, target);
             clearSlot(node);
