@@ -22,6 +22,7 @@ import { dateRange, localDate, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
 import { foldClear, writeFold } from "./clear";
+import { migrateLegacyFlights } from "./migrateTransit";
 import { categoryOf } from "./tagOf";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
@@ -34,7 +35,7 @@ type Patch<T> = { [K in keyof T]?: T[K] | null };
 
 /** 讀出目前的行程（補上預設值）。資料有錯時盡量讀出能用的部分。 */
 export function readDoc(doc: Y.Doc): TripDoc {
-    const raw = toPlain(doc) as Record<string, unknown>;
+    const raw = migrateLegacyFlights(toPlain(doc)) as Record<string, unknown>;
     const r = TripDoc.safeParse(raw);
     if (r.success) return foldClear(r.data);
     const today = localDate();
@@ -245,6 +246,19 @@ export function removePlace(doc: Y.Doc, who: string, id: string) {
                 if (it.get("place") === id) {
                     it.delete("place");
                     if (!it.get("title")) it.set("title", name);
+                }
+                const tr = it.get("transit");
+                if (tr instanceof Y.Map) {
+                    if (tr.get("fromPlace") === id) tr.delete("fromPlace");
+                    if (tr.get("toPlace") === id) tr.delete("toPlace");
+                } else if (tr && typeof tr === "object") {
+                    const obj = tr as Record<string, unknown>;
+                    if (obj.fromPlace === id || obj.toPlace === id) {
+                        const next = { ...obj };
+                        if (next.fromPlace === id) delete next.fromPlace;
+                        if (next.toPlace === id) delete next.toPlace;
+                        it.set("transit", next);
+                    }
                 }
                 for (const parts of [it.get("subs"), it.get("backups")]) {
                     if (!(parts instanceof Y.Array)) continue;

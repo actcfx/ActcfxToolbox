@@ -1,27 +1,29 @@
 <script lang="ts">
     import { Button, Icon } from "@toolbox/shared/ui";
+    import { fadeZoom } from "@toolbox/shared/ui/motion";
     import { ic } from "@toolbox/shared/icons";
 
-    // 「＋ 加入行程」下拉選單按鈕：點擊後展開「行程」、「班機」、「飯店」三個新增選項，支援鍵盤操作與空間不足時自動往上展開。
+    // 「＋ 加入行程」下拉選單按鈕：點擊後展開「行程」、「交通班次」、「飯店」三個新增選項，支援鍵盤操作與空間不足時自動往上展開。
     let {
         phone = false,
         onAddItem,
-        onAddFlight,
+        onAddTransit,
         onAddStay,
     }: {
         phone?: boolean;
         onAddItem: () => void;
-        onAddFlight: () => void;
+        onAddTransit: () => void;
         onAddStay: () => void;
     } = $props();
 
     const items = $derived([
-        { id: "item", label: "行程", icon: ic.pin, action: onAddItem },
-        { id: "flight", label: "班機", icon: ic.plane, action: onAddFlight },
-        { id: "stay", label: "飯店", icon: ic.bed, action: onAddStay },
+        { id: "item", label: "行程", icon: ic.pin, shift: true, action: onAddItem },
+        { id: "transit", label: "交通班次", icon: ic.route, shift: false, action: onAddTransit },
+        { id: "stay", label: "飯店", icon: ic.bed, shift: false, action: onAddStay },
     ]);
 
     let open = $state(false);
+    let openUp = $state(false);
     let rootEl: HTMLDivElement | undefined = $state();
     let menuEl: HTMLDivElement | undefined = $state();
     let menuTop = $state("");
@@ -44,6 +46,7 @@
         const spaceBelow = vh - rect.bottom - margin;
         const spaceAbove = rect.top - margin;
         const wantUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+        openUp = wantUp;
 
         menuLeft = `${left}px`;
         if (wantUp) {
@@ -143,25 +146,27 @@
 </script>
 
 <div class="addmenu" bind:this={rootEl}>
-    <Button size={phone ? "md" : "sm"} label="＋ 加入行程" onclick={toggle} />
+    <Button size={phone ? "md" : "sm"} label="＋ 加入行程" {open} onclick={toggle} />
 </div>
 
 {#if open}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div
-        class="menu"
+        class="menu nest"
         class:phone
+        class:up={openUp}
         role="menu"
         aria-label="新增項目"
         style:left={menuLeft}
         style:top={menuTop || undefined}
         style:bottom={menuBottom || undefined}
+        transition:fadeZoom={{ from: 0.97, to: 0.99 }}
         use:portal
         onkeydown={onMenuKeydown}
     >
         {#each items as it (it.id)}
             <button type="button" role="menuitem" class="menuitem" onclick={() => choose(it.action)}>
-                <span class="ico"><Icon d={it.icon} size={phone ? 18 : 16} /></span>
+                <span class="ico"><Icon d={it.icon} size={phone ? 18 : 16} shift={it.shift} /></span>
                 <span>{it.label}</span>
             </button>
         {/each}
@@ -177,14 +182,19 @@
         position: fixed;
         z-index: 40;
         min-width: 136px;
-        padding: var(--space-1);
-        border-radius: var(--radius-m);
-        background: var(--panel);
+        background: var(--fill);
         box-shadow: var(--pop-shadow);
+        transform-origin: top;
         display: flex;
         flex-direction: column;
-        gap: var(--space-row);
+        gap: var(--space-1);
         box-sizing: border-box;
+    }
+    .menu.phone {
+        background: var(--chip-on);
+    }
+    .menu.up {
+        transform-origin: bottom;
     }
     .menuitem {
         display: flex;
@@ -193,7 +203,7 @@
         height: var(--control-m);
         padding: 0 var(--space-3);
         border: 0;
-        border-radius: var(--radius-s);
+        border-radius: var(--radius-inner);
         background: transparent;
         color: var(--ink);
         font-size: var(--text-s);
@@ -210,16 +220,15 @@
     }
     @media (hover: hover) {
         .menuitem:hover {
-            background: var(--sub);
+            background: color-mix(in srgb, var(--tint-ink) var(--tint-hover), transparent);
         }
     }
     .menuitem:active {
-        background: var(--sub-press);
+        background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
     }
     .menuitem:focus-visible {
-        outline: 2px solid var(--accent-text);
+        outline: 2px solid currentColor;
         outline-offset: -2px;
-        background: var(--sub);
     }
     .ico {
         display: inline-flex;

@@ -21,6 +21,15 @@ import { calcDurationMin, parseTimeMin, rollPastMidnight } from "@toolbox/shared
 import { clearOf, type ItemEditorResult } from "./itemPatch";
 import { buildTravelLegs, calcStepsTotalMinutes, rollStepTimes, type TravelEditorResult } from "./travelPatch";
 import { lastTravelMode, modeTravelKey, travelKey, type TravelModes } from "./travel";
+import {
+    cleanTransit,
+    shortMonthDay,
+    TRANSIT_META,
+    transitDisplayName,
+    transitDurationMin,
+    transitHasArrive,
+    transitHasDepart,
+} from "../lib/transit";
 import { categoryOf, priorityOf } from "../lib/tagOf";
 import { beforeMinutes, waitOf, waitPatch } from "../lib/wait";
 
@@ -386,7 +395,17 @@ export function designSampleDoc(): TripDoc {
                     {
                         id: "nrt",
                         place: "p_nrt",
-                        flight: "arrive",
+                        transit: {
+                            mode: "flight",
+                            show: "arrive",
+                            number: "JX800",
+                            from: "TPE",
+                            fromTerminal: "T1",
+                            to: "NRT",
+                            toTerminal: "T2",
+                            arriveDate: "2027-03-01",
+                            arriveTime: "12:00",
+                        },
                         start: "12:00",
                         booked: true,
                         duration: 0,
@@ -689,8 +708,18 @@ export function designSampleDoc(): TripDoc {
                     {
                         id: "flight",
                         place: "p_nrt",
-                        title: "成田機場第 2 航廈",
-                        flight: "depart",
+                        transit: {
+                            mode: "flight",
+                            show: "depart",
+                            number: "JX801",
+                            from: "NRT",
+                            fromTerminal: "T2",
+                            to: "TPE",
+                            toTerminal: "T1",
+                            departDate: "2027-03-05",
+                            departTime: "11:00",
+                            arriveTime: "14:30",
+                        },
                         start: "11:00",
                         end: "14:30",
                         endTimezone: "Asia/Taipei",
@@ -947,6 +976,11 @@ export function schemaTravelToDesign(
 }
 
 function resolvePlaceName(it: SchemaItem, placeById: Map<string, SchemaPlace>): string {
+    if (it.transit) {
+        const pName = it.place ? placeById.get(it.place)?.name : undefined;
+        const tn = transitDisplayName(it.transit, pName || it.title);
+        if (tn) return tn;
+    }
     if (it.place && placeById.has(it.place)) return placeById.get(it.place)!.name;
     return (it.title || "").replace(/^(入住|退房) /, "") || it.id;
 }
@@ -955,6 +989,7 @@ function resolveDisplayName(it: SchemaItem, placeById: Map<string, SchemaPlace>)
     const pName = it.place ? placeById.get(it.place)?.name : undefined;
     if (it.kind === "checkin") return `入住 ${it.title || pName || ""}`.trim();
     if (it.kind === "checkout") return `退房 ${it.title || pName || ""}`.trim();
+    if (it.transit) return transitDisplayName(it.transit, it.title || pName) || "（未命名）";
     return it.title || pName || "（未命名）";
 }
 
@@ -998,10 +1033,22 @@ function resolveBackTarget(doc: TripDoc, day: SchemaDay, di: number, placeById: 
 }
 
 /** 行程真正結束的時間（包括結束後的附屬行程）；沒有結束時間時用開始時間 */
-export const endOfViewItem = (it: { end?: string; time?: string; clear?: Item["clear"]; delayMin?: number }): string => {
-    const start = it.time && it.delayMin ? addMin(it.time, it.delayMin) : it.time;
-    const end = it.end || start || "";
-    return it.clear && end ? addMin(end, it.clear.minutes) : end;
+export const endOfViewItem = (it: {
+    end?: string;
+    time?: string;
+    arriveTime?: string;
+    transit?: Item["transit"];
+    projected?: boolean;
+    crossDayNote?: string;
+    clear?: Item["clear"];
+    delayMin?: number;
+}): string => {
+    const base =
+        it.transit?.show === "both" && !it.projected && !it.crossDayNote && it.arriveTime
+            ? it.arriveTime
+            : it.end || it.time || "";
+    const shifted = base && it.delayMin ? addMin(base, it.delayMin) : base;
+    return it.clear && shifted ? addMin(shifted, it.clear.minutes) : shifted;
 };
 
 export interface PendingEdge {
@@ -1013,6 +1060,7 @@ export interface PendingEdge {
     fromPlaceId?: string;
     toPlaceId?: string;
     fromItemId?: string;
+    fromDayIndex?: number;
     toItemId?: string;
     mode?: SchemaTravelMode;
     departTime?: string;
@@ -1072,6 +1120,20 @@ export function docToDesignView(
 
     const pendingEdges: PendingEdge[] = [];
 
+    // Pass 1：蒐集跨日「出發與抵達都顯示」班次的抵達投影
+    const projectedByDay = new Map<number, { ownerDay: number; rawItem: SchemaItem }[]>();
+    doc.days.forEach((d, depDi) => {
+        for (const rawItem of d.items) {
+            const tr = rawItem.transit;
+            if (!tr || tr.show !== "both" || !tr.arriveDate || tr.arriveDate === d.date) continue;
+            const arrDi = doc.days.findIndex((x) => x.date === tr.arriveDate);
+            if (arrDi < 0 || arrDi === depDi) continue;
+            const list = projectedByDay.get(arrDi) ?? [];
+            list.push({ ownerDay: depDi, rawItem });
+            projectedByDay.set(arrDi, list);
+        }
+    });
+
     const days: Day[] = doc.days.map((d, di) => {
         const dayN = `D${di + 1}`;
         const effStart = resolveDayStart(doc, d, di, placeById);
@@ -1084,29 +1146,112 @@ export function docToDesignView(
         let prevPlace = effStart?.name ?? "";
         let prevPlaceId = effStart?.placeId ?? "";
         let prevId = "";
+        let prevDayIndex: number | undefined = undefined;
         let dirtyTime = false;
 
-        const outItems: Item[] = d.items.map((rawItem, idx) => {
+        const projectedItems: Item[] = (projectedByDay.get(di) ?? []).map(({ ownerDay, rawItem }) => {
+            const tr = rawItem.transit!;
+            const meta = TRANSIT_META[tr.mode];
+            const ownerDayDoc = doc.days[ownerDay];
+            const arrPlace = tr.toPlace ? placeById.get(tr.toPlace) : undefined;
+            const fallbackPlace = arrPlace ?? (rawItem.place ? placeById.get(rawItem.place) : undefined);
+            const arrName = transitDisplayName(tr, rawItem.title || arrPlace?.name, "arrive") || "（未命名）";
+            const depName = transitDisplayName(tr, rawItem.title, "depart") || "";
+            const arrTime = tr.arriveTime || rawItem.end || "00:00";
+            const depTime = tr.departTime || rawItem.start || "";
+            const depDateStr = tr.departDate || ownerDayDoc.date;
+            const crossDayNote = [shortMonthDay(depDateStr), depTime, meta.departAction].filter(Boolean).join(" ");
+            const transitDur = transitDurationMin(
+                tr,
+                ownerDayDoc.date,
+                ownerDayDoc.timezone || doc.trip.timezone,
+                rawItem.start,
+                rawItem.end,
+            );
+            const clear = meta.hasClear ? clearOf(rawItem.clear?.name || meta.clearName, rawItem.clear?.minutes) : undefined;
+            const originItem = rawItem.origin ? itemById.get(rawItem.origin) : undefined;
+            const originPlace = originItem?.place ? placeById.get(originItem.place) : undefined;
+            const detail = buildItemDetail(rawItem, fallbackPlace, originItem, originPlace, "交通");
+            const uiItem: Item = {
+                id: rawItem.id,
+                time: arrTime,
+                end: "",
+                name: arrName,
+                place: arrName,
+                fixed: true,
+                transit: tr,
+                projected: true,
+                ownerDay,
+                departName: depName,
+                arriveName: arrName,
+                departTime: depTime,
+                arriveTime: arrTime,
+                ...(transitDur !== undefined && transitDur >= 0 ? { transitDurationMin: transitDur } : {}),
+                crossDayNote,
+                ...(tr.fromPlace ? { fromPlaceId: tr.fromPlace } : {}),
+                ...(tr.toPlace ? { toPlaceId: tr.toPlace } : {}),
+                ...(rawItem.delay ? { delayMin: rawItem.delay } : {}),
+                ...(clear ? { clear } : {}),
+                cat: "交通",
+                detail,
+            };
+            const nextCursor = endOfViewItem(uiItem);
+            if (nextCursor) prevEnd = nextCursor;
+            prevPlace = arrName;
+            prevPlaceId = tr.toPlace ?? "";
+            prevId = rawItem.id;
+            prevDayIndex = ownerDay;
+            return uiItem;
+        });
+
+        const ownItems: Item[] = d.items.map((rawItem) => {
             const place = rawItem.place ? placeById.get(rawItem.place) : undefined;
             const originItem = rawItem.origin ? itemById.get(rawItem.origin) : undefined;
             const originPlace = originItem?.place ? placeById.get(originItem.place) : undefined;
 
-            const name = resolveDisplayName(rawItem, placeById);
-            const placeStr = resolvePlaceName(rawItem, placeById);
-            const isFlight = !!rawItem.flight;
+            const tr = rawItem.transit;
+            const isTransit = !!tr;
             const isStayItem = !!rawItem.kind;
+            const trMeta = tr ? TRANSIT_META[tr.mode] : undefined;
+            const isDep = !!tr && transitHasDepart(tr);
+            const isArr = !!tr && transitHasArrive(tr);
+            const isBoth = tr?.show === "both";
+            const isCrossDay = !!isBoth && !!tr?.arriveDate && tr.arriveDate !== d.date;
+            const sameDayBoth = !!isBoth && !isCrossDay;
+
+            const depPlaceObj = tr?.fromPlace ? placeById.get(tr.fromPlace) : undefined;
+            const arrPlaceObj = tr?.toPlace ? placeById.get(tr.toPlace) : undefined;
+            const depName = tr ? transitDisplayName(tr, rawItem.title || depPlaceObj?.name || (tr.show !== "both" ? place?.name : undefined), "depart") || "（未命名）" : "";
+            const arrName = tr ? transitDisplayName(tr, rawItem.title || arrPlaceObj?.name || (tr.show !== "both" ? place?.name : undefined), "arrive") || "（未命名）" : "";
+            const name = tr
+                ? sameDayBoth
+                    ? transitDisplayName(tr, rawItem.title || place?.name, "both") || "（未命名）"
+                    : isDep
+                      ? depName
+                      : arrName
+                : resolveDisplayName(rawItem, placeById);
+            const placeStr = tr
+                ? isDep
+                    ? depName
+                    : arrName
+                : resolvePlaceName(rawItem, placeById);
+            const toPlaceIdForEdge = tr
+                ? isDep
+                    ? (tr.fromPlace ?? (!isBoth ? rawItem.place : undefined))
+                    : (tr.toPlace ?? rawItem.place)
+                : rawItem.place;
 
             const effCat = categoryOf(rawItem, originItem, place);
             const effPri = priorityOf(rawItem, originItem, place);
-            const catStr = isFlight
+            const catStr = isTransit
                 ? "交通"
                 : isStayItem
                   ? "住宿"
                   : [effCat ? CAT_TO_ZH[effCat] : "", effPri ? PRI_TO_ZH[effPri] : ""].filter(Boolean).join("・");
 
-            const waitMin = isFlight || isStayItem ? 0 : waitOf([rawItem, originItem], place);
-            const leadMin = rawItem.flight === "depart" ? beforeMinutes(rawItem, originItem, place) : 0;
-            const durVal = rawItem.duration !== undefined ? rawItem.duration : (originItem?.duration ?? place?.duration ?? (isStayItem ? 15 : isFlight ? 0 : 60));
+            const waitMin = isTransit || isStayItem ? 0 : waitOf([rawItem, originItem], place);
+            const leadMin = isDep ? beforeMinutes(rawItem, originItem, depPlaceObj ?? place) : 0;
+            const durVal = rawItem.duration !== undefined ? rawItem.duration : (originItem?.duration ?? place?.duration ?? (isStayItem ? 15 : isTransit ? 0 : 60));
 
             // 計算這一段交通：沒有前一地點或同一地點時為空；手動 pinned 維持原樣並在換站時標示提示；自動交通依序讀儲值、快取或非同步查詢
             const st = rawItem.travel;
@@ -1115,7 +1260,6 @@ export function docToDesignView(
                 !!st &&
                 !st.pinned &&
                 (!st.key || st.key === baseKey || (!!baseKey && st.key === modeTravelKey(prevPlace, placeStr, st.mode)));
-            const hasExplicitAutoMode = !!st && !st.pinned && !st.key && !!st.mode;
             const effMode: SchemaTravelMode = st && (st.pinned || stMatchesEdge) ? st.mode : lastTravelMode(travelModes, di, baseKey);
             const edgeKey = baseKey ? modeTravelKey(prevPlace, placeStr, effMode) : "";
             let travel: TravelInfo | undefined;
@@ -1161,8 +1305,9 @@ export function docToDesignView(
                     to: placeStr,
                     key: edgeKey,
                     ...(prevPlaceId ? { fromPlaceId: prevPlaceId } : {}),
-                    ...(rawItem.place ? { toPlaceId: rawItem.place } : {}),
+                    ...(toPlaceIdForEdge ? { toPlaceId: toPlaceIdForEdge } : {}),
                     ...(prevId ? { fromItemId: prevId } : {}),
+                    ...(prevDayIndex !== undefined ? { fromDayIndex: prevDayIndex } : {}),
                     toItemId: rawItem.id,
                     mode: effMode,
                     ...(prevEnd ? { departTime: prevEnd } : {}),
@@ -1178,8 +1323,8 @@ export function docToDesignView(
             }
 
             const trMin = travel?.minutes ?? 0;
-            const fixed = !!rawItem.booked || rawItem.flight === "arrive";
-            const pinned = !fixed && (!!rawItem.start || rawItem.flight === "depart");
+            const fixed = !!rawItem.booked || tr?.show === "arrive";
+            const pinned = !fixed && (!!rawItem.start || isDep);
             const isFixedTime = fixed || pinned;
 
             let time = rawItem.start ?? "";
@@ -1189,14 +1334,24 @@ export function docToDesignView(
             let timeLoading = false;
             let effDur = durVal;
 
-            if (rawItem.flight === "arrive") {
-                time = rawItem.start ?? "12:00";
+            const departTimeVal = tr ? (tr.departTime || rawItem.start || "") : "";
+            const arriveTimeVal = tr ? (tr.arriveTime || rawItem.end || "") : "";
+            const transitDur = isBoth
+                ? transitDurationMin(tr!, d.date, d.timezone || doc.trip.timezone, rawItem.start, rawItem.end)
+                : undefined;
+            const crossDayNote =
+                isCrossDay && tr && trMeta
+                    ? [shortMonthDay(tr.arriveDate), arriveTimeVal, trMeta.arriveAction].filter(Boolean).join(" ")
+                    : undefined;
+
+            if (tr?.show === "arrive") {
+                time = arriveTimeVal || rawItem.start || "12:00";
                 end = "";
                 endPinned = false;
                 dirtyTime = false;
             } else if (isFixedTime) {
-                time = rawItem.start ?? "09:00";
-                if (isFlight) {
+                time = tr ? (departTimeVal || rawItem.start || "09:00") : (rawItem.start ?? "09:00");
+                if (isTransit) {
                     end = "";
                     endPinned = false;
                 } else if (endPinned && end) {
@@ -1207,8 +1362,8 @@ export function docToDesignView(
                 if (travelLoading || dirtyTime) {
                     warn = undefined;
                 } else if (prevEnd) {
-                    // 出發的班機延誤時，到機場的時間跟著延後
-                    const delay = isFlight ? (rawItem.delay ?? 0) : 0;
+                    // 出發的班次延誤時，提前抵達時間跟著延後
+                    const delay = isTransit ? (rawItem.delay ?? 0) : 0;
                     const by = toMin(prevEnd) + trMin + waitMin + leadMin - toMin(time) - delay;
                     if (by > 0) warn = "+" + by;
                 }
@@ -1223,7 +1378,6 @@ export function docToDesignView(
                 if (endPinned && end) {
                     const stay = toMin(end) - toMin(startT);
                     if (stay < 0) {
-                        // 開始時間已超過鎖定的結束時間：結束時間不早於開始時間，避免卡片倒置與後續時間往回跳（同 schedule.ts）
                         end = startT;
                         effDur = 0;
                         warn = "+" + -stay;
@@ -1236,8 +1390,12 @@ export function docToDesignView(
                 }
             }
 
-            const regular = !isFlight && !isStayItem;
-            const clear = clearOf(rawItem.clear?.name, rawItem.clear?.minutes);
+            const regular = !isTransit && !isStayItem;
+            const clear = tr
+                ? isArr && !isCrossDay && trMeta?.hasClear
+                    ? clearOf(rawItem.clear?.name || trMeta.clearName, rawItem.clear?.minutes)
+                    : undefined
+                : clearOf(rawItem.clear?.name, rawItem.clear?.minutes);
             const detail = buildItemDetail(rawItem, place, originItem, originPlace, catStr);
 
             const uiItem: Item = {
@@ -1258,8 +1416,14 @@ export function docToDesignView(
                 ...(travelMeta ? { travelMeta } : {}),
                 ...(legs ? { legs } : {}),
                 ...(warn ? { warn } : {}),
-                ...(rawItem.flight ? { flight: rawItem.flight } : {}),
-                ...(isFlight && rawItem.delay ? { delayMin: rawItem.delay } : {}),
+                ...(tr ? { transit: tr } : {}),
+                ...(tr && isDep ? { departName: depName, departTime: departTimeVal || time } : {}),
+                ...(tr && isArr ? { arriveName: arrName, arriveTime: arriveTimeVal || (tr.show === "arrive" ? time : "") } : {}),
+                ...(transitDur !== undefined && transitDur >= 0 ? { transitDurationMin: transitDur } : {}),
+                ...(crossDayNote ? { crossDayNote } : {}),
+                ...(tr?.fromPlace ? { fromPlaceId: tr.fromPlace } : {}),
+                ...(tr?.toPlace ? { toPlaceId: tr.toPlace } : {}),
+                ...(isTransit && rawItem.delay ? { delayMin: rawItem.delay } : {}),
                 ...(clear ? { clear } : {}),
                 ...(leadMin > 0 ? { leadMin } : {}),
                 ...(catStr ? { cat: catStr } : {}),
@@ -1271,15 +1435,27 @@ export function docToDesignView(
 
             const nextCursor = endOfViewItem(uiItem);
             if (!timeLoading && nextCursor) prevEnd = nextCursor;
-            prevPlace = placeStr;
-            prevPlaceId = rawItem.place ?? "";
+            prevPlace = sameDayBoth ? arrName : placeStr;
+            prevPlaceId = sameDayBoth
+                ? (tr?.toPlace ?? "")
+                : isDep && tr
+                  ? (tr.fromPlace ?? (!isBoth ? rawItem.place ?? "" : ""))
+                  : isArr && tr
+                    ? (tr.toPlace ?? rawItem.place ?? "")
+                    : (rawItem.place ?? "");
             prevId = rawItem.id;
+            prevDayIndex = di;
             return uiItem;
         });
 
+        const outItems: Item[] = [...projectedItems, ...ownItems];
+
         // 計算這天晚上回飯店的交通與時間摘要
         const last = outItems[outItems.length - 1];
-        const rawLastItem = d.items[d.items.length - 1];
+        const rawLastItem = ownItems.length
+            ? d.items[d.items.length - 1]
+            : projectedByDay.get(di)?.at(-1)?.rawItem;
+        const lastFromDayIndex = ownItems.length ? di : projectedByDay.get(di)?.at(-1)?.ownerDay;
         const lastEnd = last ? endOfViewItem(last) : "";
         let backObj: Day["back"];
         let backLoading = false;
@@ -1288,16 +1464,15 @@ export function docToDesignView(
 
         if (backName) {
             const bt = d.back?.travel;
-            const baseBackKey = last && last.place && last.place !== backName ? travelKey(last.place, backName) : "";
+            const lastPlaceStr = last?.transit && transitHasArrive(last.transit) && !last.crossDayNote ? (last.arriveName || last.place) : last?.place;
+            const baseBackKey = last && lastPlaceStr && lastPlaceStr !== backName ? travelKey(lastPlaceStr, backName) : "";
             const btMatchesEdge =
                 !!bt &&
                 !bt.pinned &&
-                (!bt.key || bt.key === baseBackKey || (!!baseBackKey && bt.key === modeTravelKey(last!.place!, backName, bt.mode)));
-            const hasExplicitBackMode = !!bt && !bt.pinned && !bt.key && !!bt.mode;
+                (!bt.key || bt.key === baseBackKey || (!!baseBackKey && bt.key === modeTravelKey(lastPlaceStr!, backName, bt.mode)));
             const backMode: SchemaTravelMode = bt && (bt.pinned || btMatchesEdge) ? bt.mode : lastTravelMode(travelModes, di, baseBackKey);
             const modeLabel = TRAVEL_MODE_TO_ZH[backMode];
-            const backEdge = baseBackKey ? modeTravelKey(last!.place!, backName, backMode) : "";
-            void hasExplicitBackMode;
+            const backEdge = baseBackKey ? modeTravelKey(lastPlaceStr!, backName, backMode) : "";
 
             if (bt?.pinned) {
                 const fmt = schemaTravelToDesign(bt);
@@ -1343,15 +1518,23 @@ export function docToDesignView(
                         if (lastEnd) backArrive = lastEnd;
                     }
                 } else {
+                    const lastFromPlaceId = last?.transit
+                        ? last.transit.show === "both" && !last.crossDayNote
+                            ? last.toPlaceId
+                            : last.projected || last.transit.show === "arrive"
+                              ? (last.toPlaceId ?? rawLastItem?.place)
+                              : (last.fromPlaceId ?? rawLastItem?.place)
+                        : rawLastItem?.place;
                     pendingEdges.push({
                         di,
                         id: "hotel-pm",
-                        from: last!.place!,
+                        from: lastPlaceStr!,
                         to: backName,
                         key: backEdge,
-                        ...(rawLastItem?.place ? { fromPlaceId: rawLastItem.place } : {}),
+                        ...(lastFromPlaceId ? { fromPlaceId: lastFromPlaceId } : {}),
                         ...(backTarget?.placeId ? { toPlaceId: backTarget.placeId } : {}),
                         ...(rawLastItem?.id ? { fromItemId: rawLastItem.id } : {}),
+                        ...(lastFromDayIndex !== undefined ? { fromDayIndex: lastFromDayIndex } : {}),
                         mode: backMode,
                         ...(lastEnd ? { departTime: lastEnd } : {}),
                     });
@@ -1519,24 +1702,33 @@ export function itemResultToDocPatch(
     const cleanName = res.name.trim();
     const parts = editorPartsToSchema(res, existing ?? {});
 
-    if (res.flight) {
-        const start = parseTimeMin(res.start) !== null ? res.start : existing?.start || "12:00";
+    if (res.transit) {
+        const tr = cleanTransit(res.transit)!;
+        const meta = TRANSIT_META[tr.mode];
+        const hasDep = transitHasDepart(tr);
+        const hasArr = transitHasArrive(tr);
+        const start = hasDep
+            ? tr.departTime || (parseTimeMin(res.start) !== null ? res.start : existing?.start || "18:00")
+            : tr.arriveTime || (parseTimeMin(res.start) !== null ? res.start : existing?.start || "12:00");
+        const end = tr.show === "both" ? tr.arriveTime || null : tr.show === "depart" ? tr.arriveTime || null : null;
+        const hasLocalName = tr.show === "depart" ? !!tr.from : tr.show === "arrive" ? !!tr.to : !!(tr.from || tr.to);
         return {
-            title: cleanName || resolvedPlaceName,
-            flight: res.flight,
+            title: hasLocalName ? null : cleanName || resolvedPlaceName || null,
+            transit: tr,
             start,
-            end: null,
+            end,
             endPinned: null,
-            booked: res.flight === "arrive" ? true : null,
+            endTimezone: tr.show === "both" ? null : existing?.endTimezone ?? null,
+            booked: tr.show === "arrive" ? true : null,
             hold: null,
             // 延誤在另外的彈窗輸入（setDelay），編輯時保留
-            ...(existing?.flight === res.flight ? {} : { delay: null }),
+            ...(existing?.transit ? {} : { delay: null }),
             duration: 0,
             queue: null,
-            leadTime: res.flight === "depart" ? (res.lead && res.lead > 0 ? Math.round(res.lead) : 0) : 0,
+            leadTime: hasDep ? (res.lead && res.lead > 0 ? Math.round(res.lead) : 0) : 0,
             clear:
-                res.flight === "arrive" && res.clearMin && res.clearMin > 0
-                    ? { name: (res.clearName || "入關").trim() || "入關", minutes: Math.round(res.clearMin) }
+                hasArr && meta.hasClear && res.clearMin && res.clearMin > 0
+                    ? { name: (res.clearName || meta.clearName || "入關").trim() || meta.clearName || "入關", minutes: Math.round(res.clearMin) }
                     : null,
             category: "transport",
             priority: null,
@@ -1578,7 +1770,7 @@ export function itemResultToDocPatch(
         booked: booked ? true : null,
         hold,
         // 延誤在另外的彈窗輸入（setDelay），編輯時保留；改成固定時間後用不到，就清掉
-        ...(!existing?.flight && !hasStart && !hasEnd ? {} : { delay: null }),
+        ...(!existing?.transit && !hasStart && !hasEnd ? {} : { delay: null }),
         duration,
         ...waitFields,
         category,
@@ -1654,8 +1846,8 @@ export function itemToPoolEntryData(it: SchemaItem, placeById: Map<string, Schem
         ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
         ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
         ...(it.duration !== undefined ? { duration: it.duration } : {}),
-        ...(!it.flight && it.queue !== undefined ? { queue: it.queue } : {}),
-        ...(!it.flight && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
+        ...(!it.transit && it.queue !== undefined ? { queue: it.queue } : {}),
+        ...(!it.transit && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
         ...(it.info ? { info: it.info } : {}),
         ...(tips ? { tips } : {}),
         ...(it.notes ? { notes: it.notes } : {}),

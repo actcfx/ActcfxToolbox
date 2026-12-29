@@ -5,6 +5,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import YProvider from "y-partyserver/provider";
 import type { TripDoc } from "./schema";
 import { AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "./ops";
+import { writeMigrateLegacyFlights } from "./migrateTransit";
 import { createUndoManager } from "./undo";
 import { importPlain, isEmpty, logArray, rootMap, toPlain, type LogEntry } from "./ydoc";
 import { resolveWho, saveEntry, type TripEntry } from "./trips";
@@ -148,6 +149,7 @@ export class TripStore {
         if (this.entry.key) await this.#openCloudCache();
         else if (typeof indexedDB !== "undefined") await this.#createCache().whenSynced;
         if (this.#destroyed) return;
+        if (!this.readonly && !isEmpty(this.doc)) writeMigrateLegacyFlights(this.doc, AUTO_ORIGIN);
         this.refresh();
         if (this.entry.key) this.connect();
         else this.synced = true;

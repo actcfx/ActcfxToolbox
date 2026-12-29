@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { designSampleDoc } from "../src/design/docAdapter";
-import { readDoc } from "../src/lib/ops";
+import { readDoc, removePlace } from "../src/lib/ops";
 import { importPlain, logArray } from "../src/lib/ydoc";
 import { applyTripMutation, docRev, dryRunMutation, MutateError, MutateRequest } from "../worker/mutate";
 
@@ -125,8 +125,8 @@ describe("AI 批次寫入與保護規則", () => {
         const y = makeDoc();
         const doc = readDoc(y);
         const flightDay = doc.days[4];
-        const flight = flightDay.items.find((i) => i.flight === "depart")!;
-        const booked = doc.days.flatMap((d) => d.items.map((it) => ({ date: d.date, it }))).find((x) => x.it.booked && !x.it.flight)!;
+        const flight = flightDay.items.find((i) => i.transit?.show === "depart")!;
+        const booked = doc.days.flatMap((d) => d.items.map((it) => ({ date: d.date, it }))).find((x) => x.it.booked && !x.it.transit)!;
 
         // 修改備註不需 force
         run(y, {
@@ -174,6 +174,77 @@ describe("AI 批次寫入與保護規則", () => {
         });
         expect(forced.warnings.some((w) => w.includes("force"))).toBe(true);
         expect(readDoc(y).days[4].items.find((i) => i.id === flight.id)?.delay).toBe(20);
+
+        // transit 也受保護：未帶 force 阻擋，帶 force 才放行
+        expect(() =>
+            run(y, {
+                command: {
+                    kind: "update_items",
+                    items: [{ id: flight.id, patch: { transit: { mode: "flight", show: "depart", number: "JX805", from: "NRT", fromTerminal: "T2", to: "TPE", toTerminal: "T1" } } }],
+                },
+            }),
+        ).toThrowError(MutateError);
+        const forcedInfo = run(y, {
+            force: true,
+            command: {
+                kind: "update_items",
+                items: [{ id: flight.id, patch: { transit: { mode: "flight", show: "depart", number: "JX805", from: "NRT", fromTerminal: "T2", to: "TPE", toTerminal: "T1" } } }],
+            },
+        });
+        expect(forcedInfo.warnings.some((w) => w.includes("force"))).toBe(true);
+        expect(readDoc(y).days[4].items.find((i) => i.id === flight.id)?.transit?.number).toBe("JX805");
+
+        // add_items 支援只帶 transit（省略 title / placeId / place），也支援鐵道欄位與 fromPlace / toPlace
+        const flAdd = run(y, {
+            command: {
+                kind: "add_items",
+                items: [{ day: "D1", transit: { mode: "flight", show: "arrive", number: "JL098", from: "TSA", fromTerminal: "T1", to: "HND", toTerminal: "T3" }, start: "13:00" }],
+            },
+        });
+        const flId = flAdd.created.items![0];
+        const createdFl = readDoc(y).days[0].items.find((i) => i.id === flId)!;
+        expect(createdFl.transit).toEqual({ mode: "flight", show: "arrive", number: "JL098", from: "TSA", fromTerminal: "T1", to: "HND", toTerminal: "T3" });
+        expect(createdFl.title).toBeUndefined();
+        expect(createdFl.place).toBeUndefined();
+
+        // 驗證 fromPlace / toPlace 必須存在於 places，且 removePlace 會清除參考
+        expect(() =>
+            run(y, {
+                command: {
+                    kind: "add_items",
+                    items: [{ day: "D2", transit: { mode: "shinkansen", show: "both", line: "東海道新幹線", from: "東京站", to: "京都站", fromPlace: "missing_p" } }],
+                },
+            }),
+        ).toThrowError(MutateError);
+
+        const railAdd = run(y, {
+            command: {
+                kind: "add_items",
+                items: [{ day: "D2", transit: { mode: "shinkansen", show: "both", line: "東海道新幹線", trainType: "のぞみ", number: "25", car: "7", seat: "12E", from: "東京站", to: "京都站", fromPlace: "p_ueno", toPlace: "p_ameyoko" } }],
+            },
+        });
+        const railId = railAdd.created.items![0];
+        expect(readDoc(y).days[1].items.find((i) => i.id === railId)?.transit).toMatchObject({
+            mode: "shinkansen",
+            car: "7",
+            seat: "12E",
+            fromPlace: "p_ueno",
+            toPlace: "p_ameyoko",
+        });
+
+        // removePlace 清除 transit.fromPlace / toPlace 參考
+        removePlace(y, "tester", "p_ueno");
+        expect(readDoc(y).days[1].items.find((i) => i.id === railId)?.transit?.fromPlace).toBeUndefined();
+        expect(readDoc(y).days[1].items.find((i) => i.id === railId)?.transit?.toPlace).toBe("p_ameyoko");
+
+        // 沒有 title/place 的班機被保護擋下時，訊息顯示轉換後的機場名稱
+        try {
+            run(y, { command: { kind: "delete_items", items: [{ id: flId }] } });
+            throw new Error("should have thrown");
+        } catch (e) {
+            expect(e).toBeInstanceOf(MutateError);
+            expect((e as MutateError).message).toContain("羽田機場第 3 航廈");
+        }
     });
 
     it("一般刪除直接執行並記錄刪除項目供提醒；住宿自動項目與被住宿使用的地點受保護", () => {

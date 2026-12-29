@@ -34,7 +34,7 @@
     let toolsGlassDemo = $state(true);
     const toolsSampleForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"]));
     let delayShown = $state(true);
-    type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "flight" | "hotel";
+    type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "transit" | "hotel";
     let editorDemo = $state<EditorDemoKind>("edit");
     let editorSavedNote = $state("");
     const demoEditorDraft = $derived.by(() =>
@@ -46,7 +46,7 @@
                 ? subToDraft(detailToDraftParts(details["skytree"]).subs[0])
                 : editorDemo === "backup"
                   ? backupToDraft(detailToDraftParts(details["sensoji"]).backups[0])
-                  : editorDemo === "flight"
+                  : editorDemo === "transit"
                     ? itemToDraft(days[0].items[0], 0, "12:00", placeInfo["成田機場第 2 航廈"])
                     : hotelToDraft("hotel-am", 1, days[1].start!.name, days[1].start!.time, false, placeInfo["淺草站前飯店"]),
     );
@@ -329,7 +329,7 @@
                     <h4 class="catalog-h4">電腦版：單日</h4>
                     <div class="panel">
                         <DayHeading n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
-                            <AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} />
+                            <AddMenuButton onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} />
                         </DayHeading>
                     </div>
                 </Spec>
@@ -345,7 +345,7 @@
                     <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
                     <div class="phone frame short headphone">
                         <DayHeading phone n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
-                            <AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} />
+                            <AddMenuButton phone onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} />
                         </DayHeading>
                     </div>
                 </Spec>
@@ -572,10 +572,10 @@
         <section class="card wide" data-comp="AddMenuButton">
             <h3 class="catalog-h3">加入行程選單 AddMenuButton</h3>
             <p class="catalog-file"><code>projects/trip/src/components/composite/AddMenuButton.svelte</code></p>
-            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、班機或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
+            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、交通班次或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
             <div class="grid two">
-                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></Spec>
-                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></div></Spec>
+                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} /></Spec>
+                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} /></div></Spec>
             </div>
         </section>
 
@@ -589,7 +589,7 @@
                     ["create", "新增行程"],
                     ["sub", "子行程"],
                     ["backup", "備案"],
-                    ["flight", "班機"],
+                    ["transit", "交通班次"],
                     ["hotel", "飯店出發"],
                 ] as [kind, text] (kind)}
                     <ChoiceChip
@@ -615,7 +615,7 @@
                                 onsave={onDemoEditorSave}
                                 oncancel={() => (editorSavedNote = "已取消編輯")}
                                 ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
-                                ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                                ondelete={editorDemo === "edit" || editorDemo === "transit" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
                             />
                         {/key}
                     </div>
@@ -632,7 +632,7 @@
                                     onsave={onDemoEditorSave}
                                     oncancel={() => (editorSavedNote = "已取消編輯")}
                                     ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
-                                    ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                                    ondelete={editorDemo === "edit" || editorDemo === "transit" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
                                 />
                             {/key}
                         </div>

@@ -2,6 +2,7 @@
 // 時間長度都存成分鐘數，顯示時才轉成文字，不從文字反推數字。
 
 import type { IconName } from "@toolbox/shared/icons";
+import type { Transit } from "../lib/schema";
 import type { tipTag } from "./tags";
 
 export type Leg = [IconName, string];
@@ -86,9 +87,19 @@ export interface Item {
     legs?: Leg[];
     warn?: string;
     anchor?: Anchor;
-    // 班機：arrive 抵達（time 是降落）、depart 出發（time 是起飛）
-    flight?: "arrive" | "depart";
-    // 班機延誤的分鐘數：time 還是原定的時間。抵達：後面的行程從延誤後的時間開始算；出發：到機場的時間跟著延後
+    // 交通班次（班機、新幹線、電車、船、其他）
+    transit?: Transit;
+    departName?: string;
+    arriveName?: string;
+    departTime?: string;
+    arriveTime?: string;
+    transitDurationMin?: number;
+    projected?: boolean;
+    ownerDay?: number;
+    crossDayNote?: string;
+    fromPlaceId?: string;
+    toPlaceId?: string;
+    // 交通班次延誤的分鐘數：time 還是原定的時間。抵達：後面的行程從延誤後的時間開始算；出發：提前抵達時間跟著延後
     delayMin?: number;
     // 所有行程都可以有（不只班機）：
     //   leadMin 要提前幾分鐘到（班機是提前到機場），放在行程前面，顯示開始時間

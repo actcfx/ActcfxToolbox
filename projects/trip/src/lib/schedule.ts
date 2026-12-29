@@ -1,5 +1,6 @@
 // 一天的時間推算：固定時間、彈性項目、交通、等候、提前到機場、營業時間、提早結束的加碼選項。
 // 所有時間都是「這天的當地時間，從 00:00 起算的分鐘數」，可以超過 1440（過午夜）。
+import { transitDisplayName, transitDurationMin, transitHasDepart } from "./transit";
 import type { Day, Item, Place, TravelMode, TripDoc } from "./schema";
 import { DAY_MIN, convertWallTime, parseOpenHours, parseTime } from "./time";
 import { morningStay } from "./stays";
@@ -54,6 +55,7 @@ export function placeMap(doc: Pick<TripDoc, "places">): Map<string, Place> {
 export function itemLabel(item: Item, place?: Place): string {
     if (item.kind === "checkin") return `入住 ${place?.name ?? ""}`.trim();
     if (item.kind === "checkout") return `退房 ${place?.name ?? ""}`.trim();
+    if (item.transit) return transitDisplayName(item.transit, item.title || place?.name) || "（未命名）";
     return item.title || place?.name || "（未命名）";
 }
 
@@ -79,15 +81,15 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
         const fromId = item.travel?.from;
         const from = fromId ? places.get(fromId) : prevPlace;
         const wait = beforeMinutes(item, origin, place);
-        const leadTime = item.flight === "depart" ? wait : 0;
-        const queue = item.flight || item.kind ? 0 : wait;
+        const leadTime = item.transit && transitHasDepart(item.transit) ? wait : 0;
+        const queue = item.transit || item.kind ? 0 : wait;
         const duration = item.duration ?? place?.duration ?? (item.kind ? STAY_ITEM_DURATION : DEFAULT_DURATION);
         const travel = item.travel?.minutes ?? 0;
         const conflicts: Conflict[] = [];
-        const planned = parseTime(item.start);
+        const planned = parseTime(item.start ?? (item.transit ? (transitHasDepart(item.transit) ? item.transit.departTime : item.transit.arriveTime) : undefined));
         const fixed = planned !== undefined;
-        // 延誤：班機的 start 是原定的時間，時間不固定的行程從推算的時間再往後；其他固定時間的行程沒有延誤
-        const delay = item.flight || !fixed ? (item.delay ?? 0) : 0;
+        // 延誤：交通班次的 start 是原定的時間，時間不固定的行程從推算的時間再往後；其他固定時間的行程沒有延誤
+        const delay = item.transit || !fixed ? (item.delay ?? 0) : 0;
         const start = (planned ?? 0) + delay;
 
         if (item.skipped) {
@@ -123,12 +125,16 @@ export function scheduleDay(doc: TripDoc, day: Day, places = placeMap(doc)): Day
         }
 
         let end = begin + duration;
+        const bothTransitDur =
+            item.transit?.show === "both" ? transitDurationMin(item.transit, day.date, tz, item.start, item.end) : undefined;
         const fixedEnd = parseTime(item.end);
-        if (fixedEnd !== undefined) {
+        if (bothTransitDur !== undefined && bothTransitDur >= 0) {
+            end = begin + bothTransitDur;
+        } else if (fixedEnd !== undefined) {
             let e = item.endTimezone ? convertWallTime(day.date, fixedEnd, item.endTimezone, tz) : fixedEnd;
-            if (item.flight) e += delay;
-            // 班機、另一個時區或固定時間的行程可以在隔天結束；時間不固定的行程，結束時間已經過了就當成一開始就結束（過半夜存成 25:30）
-            if (fixed || item.flight || item.endTimezone) while (e < begin) e += DAY_MIN;
+            if (item.transit) e += delay;
+            // 交通班次、另一個時區或固定時間的行程可以在隔天結束；時間不固定的行程，結束時間已經過了就當成一開始就結束（過半夜存成 25:30）
+            if (fixed || item.transit || item.endTimezone) while (e < begin) e += DAY_MIN;
             end = Math.max(begin, e);
         }
         const actualEnd = parseTime(item.actualEnd);

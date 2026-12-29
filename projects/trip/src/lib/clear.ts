@@ -1,5 +1,5 @@
 // 將舊資料中一般行程的 clear（結束後行程）折疊成停留時間（duration）與子行程（subs）。
-// 班機（flight）與住宿自動項目（kind）不折疊；折疊後若時間超過 29:59 或總長超過上限則保留原狀。
+// 交通班次（transit）與住宿自動項目（kind）不折疊；折疊後若時間超過 29:59 或總長超過上限則保留原狀。
 import * as Y from "yjs";
 import type { ClearActivity, Item, Place, SubItem, TripDoc } from "./schema";
 import { parseTime } from "./time";
@@ -85,7 +85,7 @@ function buildLookups(doc: Pick<TripDoc, "places" | "days">): {
 }
 
 function computeItemFold(item: Item, rawById: Map<string, Item>, placeById: Map<string, Place>): FoldPatch | null {
-    if (!item.clear || item.flight || item.kind) return null;
+    if (!item.clear || item.transit || item.kind) return null;
     if (item.clear.minutes <= 0) return { dropClear: true };
 
     const origin = item.origin ? rawById.get(item.origin) : undefined;
@@ -157,7 +157,7 @@ export function foldClear(doc: TripDoc): TripDoc {
             }
 
             let next: Item | null = null;
-            if (it.origin && foldedOrigins.has(it.origin) && !it.flight && !it.kind) {
+            if (it.origin && foldedOrigins.has(it.origin) && !it.transit && !it.kind) {
                 const preOrigin = rawById.get(it.origin);
                 const place = it.place ? placeById.get(it.place) : undefined;
                 if (it.duration === undefined) {
@@ -214,7 +214,7 @@ export function writeFold(doc: Y.Doc, itemMap: Y.Map<unknown>): boolean {
                 if (!(itemsArr instanceof Y.Array)) continue;
                 for (const m of itemsArr) {
                     if (!(m instanceof Y.Map) || m === itemMap) continue;
-                    if (m.get("origin") !== rawItem.id || m.get("flight") || m.get("kind")) continue;
+                    if (m.get("origin") !== rawItem.id || m.get("transit") || m.get("kind")) continue;
                     const copyPatch: Record<string, unknown> = {};
                     if (m.get("duration") === undefined) {
                         const copyPlaceId = m.get("place") as string | undefined;

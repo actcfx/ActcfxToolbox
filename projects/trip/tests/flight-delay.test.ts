@@ -6,8 +6,8 @@ import { buildDay, detailOf, lateAfterDelay } from "../src/design/timeline";
 /** 範例行程加上延誤：第 1 天抵達（12:00 降落）、第 5 天出發（11:00 起飛，提前 150 分到，原本會晚 15 分） */
 function delayed({ arrive = 0, depart = 0 }) {
     const doc = designSampleDoc();
-    if (arrive) doc.days[0].items.find((x) => x.flight === "arrive")!.delay = arrive;
-    if (depart) doc.days[4].items.find((x) => x.flight === "depart")!.delay = depart;
+    if (arrive) doc.days[0].items.find((x) => x.transit?.show === "arrive")!.delay = arrive;
+    if (depart) doc.days[4].items.find((x) => x.transit?.show === "depart")!.delay = depart;
     return docToDesignView(doc);
 }
 const rowsOf = (view: ReturnType<typeof delayed>, di: number) =>
@@ -17,7 +17,7 @@ describe("班機延誤", () => {
     it("抵達的班機：入關和後面的行程都從延誤後的時間開始算", () => {
         const view = delayed({ arrive: 40 });
         const [flight, customs, checkin] = rowsOf(view, 0);
-        expect(flight).toMatchObject({ time: "12:00", newTime: "12:40", delayed: true, meta: ["降落", "延誤 40 分"] });
+        expect(flight).toMatchObject({ time: "12:00", newTime: "12:40", delayed: true, meta: ["降落", "JX800", "TPE → NRT", "延誤 40 分"] });
         expect(customs.time).toBe("13:40");
         expect(checkin.time).toBe("14:40");
         expect([view.days[0].depart, view.days[0].backTime]).toEqual(["12:40", "19:33"]);
@@ -44,13 +44,13 @@ describe("班機延誤", () => {
         for (const [chosen, newTime] of [[{}, undefined], [{ "D5:flight": true }, "08:45"]] as const) {
             let late: Record<string, boolean> = chosen;
             for (const [minutes, time, warn] of [[10, "08:40", "+5"], [12, "08:42", "+3"], [0, "08:30", "+15"]] as const) {
-                late = lateAfterDelay(late, "D5:flight", { minutes, applied: true, flight: true });
+                late = lateAfterDelay(late, "D5:flight", { minutes, applied: true, transit: true });
                 const row = airport(minutes, late);
                 expect([row.time, row.warn, row.newTime]).toEqual([time, warn, newTime]);
             }
         }
         // 一般行程：新加的直接套用，修改時維持目前的顯示方式，清除時還原
-        const save = (minutes: number, applied: boolean) => lateAfterDelay({ "D1:nrt": true }, "D2:ueno", { minutes, applied, flight: false });
+        const save = (minutes: number, applied: boolean) => lateAfterDelay({ "D1:nrt": true }, "D2:ueno", { minutes, applied, transit: false });
         expect(save(20, true)).toEqual({ "D1:nrt": true, "D2:ueno": true });
         expect(save(40, false)["D2:ueno"]).toBe(false);
         expect(save(0, true)["D2:ueno"]).toBe(false);
@@ -59,7 +59,7 @@ describe("班機延誤", () => {
     it("延誤很久時，延誤前就到不了的時間不會標成來不及", () => {
         const doc = designSampleDoc();
         const day = doc.days[4];
-        day.items.find((x) => x.flight === "depart")!.delay = 240;
+        day.items.find((x) => x.transit?.show === "depart")!.delay = 240;
         day.items.unshift({ id: "stroll", title: "散步", duration: 30, delay: 20 });
         const rows = buildDay(docToDesignView(doc).days[4], () => () => {}, { late: {}, toggleLate: () => {} }, true).rows;
         expect(rows.at(-1)).toMatchObject({ newTime: "15:00" });
@@ -75,9 +75,10 @@ describe("班機延誤", () => {
 
     it("編輯表單保留延誤；一般行程改成固定時間、或班機改成一般行程時才清掉", () => {
         const base: ItemEditorResult = { dayIndex: 0, name: "測試", start: "", booked: false, end: "", category: "", priority: "" };
-        const flight = { id: "f", flight: "arrive" as const, start: "12:00", delay: 40 };
+        const transit = { mode: "flight" as const, show: "arrive" as const, to: "NRT" };
+        const flight = { id: "f", transit, start: "12:00", delay: 40 };
         const plain = { id: "p", delay: 20 };
-        expect(itemResultToDocPatch(flight, "測試", { ...base, start: "13:00", flight: "arrive" }, "")).not.toHaveProperty("delay");
+        expect(itemResultToDocPatch(flight, "測試", { ...base, start: "13:00", transit }, "")).not.toHaveProperty("delay");
         expect(itemResultToDocPatch(plain, "測試", base, "09:00")).not.toHaveProperty("delay");
         expect(itemResultToDocPatch(plain, "測試", { ...base, start: "10:00" }, "").delay).toBeNull();
         expect(itemResultToDocPatch(flight, "測試", base, "09:00").delay).toBeNull();
@@ -119,7 +120,7 @@ describe("班機延誤", () => {
 
     it("固定時間主行程及其後的彈性行程不受前序班機延誤影響", () => {
         const doc = designSampleDoc();
-        doc.days[0].items.find((x) => x.flight === "arrive")!.delay = 30;
+        doc.days[0].items.find((x) => x.transit?.show === "arrive")!.delay = 30;
         doc.days[0].items.push({
             id: "dinner",
             title: "預約晚餐",
@@ -155,7 +156,7 @@ describe("班機延誤", () => {
 
         // 抵達班機延誤與手動 +N 同時開啟時相加順延
         const d1Doc = designSampleDoc();
-        d1Doc.days[0].items.find((x) => x.flight === "arrive")!.delay = 30;
+        d1Doc.days[0].items.find((x) => x.transit?.show === "arrive")!.delay = 30;
         d1Doc.days[0].items.find((x) => x.id === "sensoji")!.delay = 15;
         const d1View = docToDesignView(d1Doc);
         expect(detailOf(d1View.days[0], [], "sensoji", undefined, {})!.subs[0].time).toBe("14:53");

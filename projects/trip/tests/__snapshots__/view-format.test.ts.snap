@@ -6,7 +6,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
     "blocks": [
       [
         null,
-        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落","JX800","TPE → NRT"],"actions":true,"delayable":true}",
         "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
       ],
       [
@@ -201,7 +201,7 @@ exports[`範例行程的畫面內容 > 按下「+N」延後之後的行程表和
       [
         "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
         "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","delayed":true,"newTime":"08:45","canDelay":true}",
-        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛","JX801","NRT → TPE"],"actions":true,"delayable":true}",
       ],
     ],
     "extra": [
@@ -263,7 +263,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
     "blocks": [
       [
         null,
-        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落"],"actions":true,"delayable":true}",
+        "{"id":"nrt","kind":"anchor","place":"成田機場第 2 航廈","time":"12:00","name":"成田機場第 2 航廈","fixed":true,"meta":["降落","JX800","TPE → NRT"],"actions":true,"delayable":true}",
         "{"id":"nrt","kind":"wait","place":"成田機場第 2 航廈","time":"13:00","name":"入關 1 小時"}",
       ],
       [
@@ -458,7 +458,7 @@ exports[`範例行程的畫面內容 > 每天的行程表和摘要 1`] = `
       [
         "{"text":"1 小時 30 分","legs":["步行・5 分","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分","步行・5 分"]}",
         "{"id":"flight","kind":"wait","place":"成田機場第 2 航廈","time":"08:30","name":"提前 2 小時 30 分到機場","warn":"+15","lateKey":"D5:flight","canDelay":true}",
-        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛"],"actions":true,"delayable":true}",
+        "{"id":"flight","kind":"anchor","place":"成田機場第 2 航廈","time":"11:00","name":"成田機場第 2 航廈","fixed":true,"meta":["起飛","JX801","NRT → TPE"],"actions":true,"delayable":true}",
       ],
     ],
     "extra": [
@@ -487,7 +487,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{}",
     },
     {
-      "item": "{"mode":"flight","dayIndex":0,"name":"成田機場第 2 航廈","autoStart":"09:00","start":"12:00","hold":"10","clearName":"入關","clearMin":"60","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"flight":"arrive"}",
+      "item": "{"mode":"transit","dayIndex":0,"name":"成田機場第 2 航廈","autoStart":"09:00","start":"12:00","booked":true,"clearName":"入關","clearMin":"60","category":"交通","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"transitMode":"flight","transitShow":"arrive","transitNo":"JX800","transitFrom":"TPE","transitFromTerminal":"T1","transitTo":"NRT","transitToTerminal":"T2","arriveDate":"2027-03-01","arriveTime":"12:00"}",
       "travel": "{"to":"成田機場第 2 航廈","mode":"大眾運輸","destPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929}}",
       "travelDetail": "{"to":"成田機場第 2 航廈","mode":"大眾運輸"}",
     },
@@ -610,7 +610,7 @@ exports[`範例行程的畫面內容 > 行程和交通的編輯表單 1`] = `
       "travelDetail": "{}",
     },
     {
-      "item": "{"mode":"flight","dayIndex":4,"name":"成田機場第 2 航廈","autoStart":"11:15","start":"11:00","hold":"10","lead":"150","clearName":"入關","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"flight":"depart"}",
+      "item": "{"mode":"transit","dayIndex":4,"name":"成田機場第 2 航廈","autoStart":"11:15","start":"11:00","lead":"150","clearName":"入關","category":"交通","info":[{"k":"航班","v":"去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"},{"k":"地址","v":"千葉縣成田市古込 1-1"}],"notes":[{"kind":"remind","text":"國際線起飛前 2 小時 30 分抵達"}],"transitMode":"flight","transitShow":"depart","transitNo":"JX801","transitFrom":"NRT","transitFromTerminal":"T2","transitTo":"TPE","transitToTerminal":"T1","departDate":"2027-03-05","departTime":"11:00","arriveTime":"14:30"}",
       "travel": "{"from":"新宿東口飯店","to":"成田機場第 2 航廈","mode":"大眾運輸","minutes":"90","steps":[{"mode":"步行","minutes":"5","link":{"kind":"transfer"}},{"mode":"電車","depart":"07:05","arrive":"08:25","line":"成田特快 N'EX","trainType":"特急","trainNo":"N'EX 9","from":"新宿","to":"成田機場第 2 航廈","link":{"kind":"transfer"}},{"mode":"步行","minutes":"5","link":{"kind":"transfer"}}],"autoText":"大眾運輸 1 小時 30 分","originPoint":{"name":"新宿東口飯店","address":"東京都新宿區新宿 3 丁目","lat":35.6922,"lng":139.7034},"destPoint":{"name":"成田機場第 2 航廈","address":"千葉縣成田市古込 1-1","lat":35.772,"lng":140.3929}}",
       "travelDetail": "{"from":"新宿東口飯店","to":"成田機場第 2 航廈","mode":"大眾運輸","duration":"1 小時 30 分","autoText":"大眾運輸 1 小時 30 分","mapsUrl":"https://www.google.com/maps/dir/?api=1&origin=35.6922%2C139.7034&destination=35.772%2C140.3929&travelmode=transit","steps":[{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"},{"mode":"電車","iconName":"tram","title":"成田特快 N'EX 特急 N'EX 9","route":"新宿 → 成田機場第 2 航廈","timeSpan":"07:05–08:25","duration":"1 小時 20 分"},{"mode":"步行","iconName":"walk","title":"步行","duration":"5 分"}],"legs":[["walk","步行・5 分"],["tram","成田特快 N'EX 特急 N'EX 9・新宿 → 成田機場第 2 航廈・07:05–08:25・1 小時 20 分"],["walk","步行・5 分"]]}",
     },
@@ -628,7 +628,7 @@ exports[`範例行程的畫面內容 > 行程資訊 1`] = `
   [
     null,
     [
-      "{"name":"成田機場第 2 航廈","start":"12:00","fixed":true,"tags":["預約"],"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
+      "{"name":"成田機場第 2 航廈","start":"12:00","transit":{"mode":"flight","show":"arrive","number":"JX800","from":"TPE","fromTerminal":"T1","to":"NRT","toTerminal":"T2","arriveDate":"2027-03-01","arriveTime":"12:00"},"arriveTime":"12:00","fixed":true,"tags":["預約"],"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
     ],
     [
       "{"name":"入住 淺草站前飯店","start":"14:00","end":"14:15","info":[["入住","3/1 15:00 起"],["退房","3/3 11:00 前"],["地址","東京都台東區淺草 1 丁目"],["訂單","Trip.com・2 晚・32,000 日圓"]],"notes":[["提醒","退房後可以寄放行李到 15:00"]]}",
@@ -722,7 +722,7 @@ exports[`範例行程的畫面內容 > 行程資訊 1`] = `
       "{"name":"新宿東口飯店","start":"07:00","info":[["入住","3/3 15:00 起"],["退房","3/5 10:00 前"],["地址","東京都新宿區新宿 3 丁目"],["訂單","Agoda・2 晚・36,000 日圓"]]}",
     ],
     [
-      "{"name":"成田機場第 2 航廈","start":"11:00","fixed":true,"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
+      "{"name":"成田機場第 2 航廈","start":"11:00","transit":{"mode":"flight","show":"depart","number":"JX801","from":"NRT","fromTerminal":"T2","to":"TPE","toTerminal":"T1","departDate":"2027-03-05","departTime":"11:00","arriveTime":"14:30"},"departTime":"11:00","fixed":true,"info":[["航班","去程 3/1 12:00 抵達・回程 3/5 11:00 起飛"],["地址","千葉縣成田市古込 1-1"]],"notes":[["提醒","國際線起飛前 2 小時 30 分抵達"]]}",
     ],
     null,
   ],

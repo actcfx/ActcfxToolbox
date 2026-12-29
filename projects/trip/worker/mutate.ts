@@ -3,6 +3,7 @@
 import * as Y from "yjs";
 import { z } from "zod";
 import {
+    AUTO_ORIGIN,
     addBooking,
     addExpense,
     addItem,
@@ -37,6 +38,8 @@ import {
     updateStay,
     updateTrip,
 } from "../src/lib/ops";
+import { writeMigrateLegacyFlights } from "../src/lib/migrateTransit";
+import { TRANSIT_META, transitDisplayName } from "../src/lib/transit";
 import {
     BackupItem,
     Booking,
@@ -44,7 +47,6 @@ import {
     Day,
     DayReturn,
     Expense,
-    FlightKind,
     InfoEntry,
     Item,
     Member,
@@ -57,6 +59,7 @@ import {
     SubItem,
     Tip,
     Transfer,
+    Transit,
     Travel,
     TripInfo,
     validate,
@@ -120,7 +123,7 @@ const ItemPatch = z
         booked: optNull(Item.shape.booked),
         hold: optNull(Item.shape.hold),
         delay: optNull(Item.shape.delay),
-        flight: optNull(FlightKind),
+        transit: optNull(Transit),
         window: optNull(Item.shape.window),
         duration: optNull(Item.shape.duration),
         leadTime: optNull(Item.shape.leadTime),
@@ -237,7 +240,7 @@ export const AddItemEntrySchema = z
         booked: Item.shape.booked,
         hold: Item.shape.hold,
         delay: Item.shape.delay,
-        flight: FlightKind.optional(),
+        transit: Transit.optional(),
         window: Item.shape.window,
         duration: Item.shape.duration,
         leadTime: Item.shape.leadTime,
@@ -502,7 +505,7 @@ export interface MutationOutcome {
 }
 
 const STAY_PROTECTED_FIELDS = new Set(["start", "place", "kind", "stay", "title"]);
-const BOOKED_PROTECTED_FIELDS = new Set(["start", "end", "endPinned", "booked", "flight", "delay", "endTimezone", "skipped"]);
+const BOOKED_PROTECTED_FIELDS = new Set(["start", "end", "endPinned", "booked", "transit", "delay", "endTimezone", "skipped"]);
 
 /** 計算目前行程內容的 12 碼 SHA-256 摘要，作為樂觀鎖定版本號（rev） */
 export async function docRev(doc: TripDoc): Promise<string> {
@@ -512,7 +515,8 @@ export async function docRev(doc: TripDoc): Promise<string> {
 
 function itemLabel(doc: TripDoc, it: Item): string {
     const placeName = it.place ? doc.places.find((p) => p.id === it.place)?.name : undefined;
-    const base = it.title || placeName || it.id;
+    const transitName = it.transit ? transitDisplayName(it.transit) : "";
+    const base = it.title || placeName || transitName || it.id;
     return it.kind === "checkin" ? `入住 ${base}` : it.kind === "checkout" ? `退房 ${base}` : base;
 }
 
@@ -547,7 +551,7 @@ function locateItem(doc: TripDoc, id: string, day?: string): { di: number; date:
 }
 
 function isProtectedItem(it: Item): boolean {
-    return Boolean(it.booked || it.flight);
+    return Boolean(it.booked || it.transit);
 }
 
 function isStayAutoItem(it: Item): boolean {
@@ -555,14 +559,14 @@ function isStayAutoItem(it: Item): boolean {
 }
 
 function protectedDesc(doc: TripDoc, date: string, it: Item): string {
-    const kind = it.flight ? "班機" : "已預約";
+    const kind = it.transit ? TRANSIT_META[it.transit.mode].label : "已預約";
     const time = it.start ? ` ${it.start}` : "";
     return `${kind}「${itemLabel(doc, it)}」（id：${it.id}，${date}${time}）`;
 }
 
 function forceWarning(doc: TripDoc, date: string, it: Item, action: string): string {
     const time = it.start ? ` ${it.start}` : "";
-    return `已使用 force ${action}已預約／班機項目「${itemLabel(doc, it)}」（${date}${time}），請提醒使用者核對時間。`;
+    return `已使用 force ${action}已預約／交通班次項目「${itemLabel(doc, it)}」（${date}${time}），請提醒使用者核對時間。`;
 }
 
 function defaultSummary(cmd: MutateCommand): string {
@@ -648,6 +652,7 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
     const affected = new Set<string>();
     const blocked: string[] = [];
 
+    writeMigrateLegacyFlights(doc, AUTO_ORIGIN);
     batchCommit(doc, who, summary, () => {
         const ensurePlace = (placeId?: string, place?: z.infer<typeof PlaceInput>): string | undefined => {
             if (place) {
@@ -691,8 +696,17 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     }
                     const pid = ensurePlace(entry.placeId, entry.place) ?? poolSource?.place;
                     const title = entry.title ?? poolSource?.name;
-                    if (!pid && !title) {
-                        throw new MutateError(400, "bad_request", "新增行程項目至少需要 title、placeId、place 或有效的 fromPoolId。");
+                    if (entry.transit?.fromPlace && !cur.places.some((p) => p.id === entry.transit!.fromPlace)) {
+                        throw new MutateError(400, "not_found", `找不到出發地點：${entry.transit.fromPlace}`);
+                    }
+                    if (entry.transit?.toPlace && !cur.places.some((p) => p.id === entry.transit!.toPlace)) {
+                        throw new MutateError(400, "not_found", `找不到抵達地點：${entry.transit.toPlace}`);
+                    }
+                    const hasTransitInfo = Boolean(
+                        entry.transit && (entry.transit.from || entry.transit.to || entry.transit.number || entry.transit.line),
+                    );
+                    if (!pid && !title && !hasTransitInfo) {
+                        throw new MutateError(400, "bad_request", "新增行程項目至少需要 title、placeId、place、有效的 fromPoolId 或含資訊的 transit。");
                     }
                     cur = readDoc(doc);
                     const pos = insertPosForDay(cur, date, entry.index, entry.afterItemId);
@@ -758,19 +772,26 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     if (typeof patch.place === "string" && !cur.places.some((p) => p.id === patch.place)) {
                         throw new MutateError(400, "not_found", `找不到地點：${patch.place}`);
                     }
+                    const patchTransit = patch.transit as Transit | null | undefined;
+                    if (patchTransit?.fromPlace && !cur.places.some((p) => p.id === patchTransit.fromPlace)) {
+                        throw new MutateError(400, "not_found", `找不到出發地點：${patchTransit.fromPlace}`);
+                    }
+                    if (patchTransit?.toPlace && !cur.places.some((p) => p.id === patchTransit.toPlace)) {
+                        throw new MutateError(400, "not_found", `找不到抵達地點：${patchTransit.toPlace}`);
+                    }
                     if (isProtectedItem(loc.item) && keys.some((k) => BOOKED_PROTECTED_FIELDS.has(k))) {
                         if (!force) blocked.push(protectedDesc(cur, loc.date, loc.item));
                         else warnings.push(forceWarning(cur, loc.date, loc.item, "修改時間或狀態："));
                     }
-                    const isFlight = Boolean(loc.item.flight || patch.flight);
-                    if (!isFlight && !isStayAutoItem(loc.item)) {
+                    const isTransit = Boolean(loc.item.transit || patch.transit);
+                    if (!isTransit && !isStayAutoItem(loc.item)) {
                         if (typeof patch.queue === "number" && patch.leadTime === undefined) {
                             patch.leadTime = 0;
                         } else if (patch.queue === null && patch.leadTime === undefined && loc.item.leadTime !== undefined) {
                             patch.leadTime = null;
                         }
                     }
-                    if (!isFlight && !isStayAutoItem(loc.item) && (patch.category !== undefined || patch.priority !== undefined)) {
+                    if (!isTransit && !isStayAutoItem(loc.item) && (patch.category !== undefined || patch.priority !== undefined)) {
                         const targetPlaceId =
                             patch.place === null ? undefined : typeof patch.place === "string" ? patch.place : loc.item.place;
                         const targetPlace = targetPlaceId ? cur.places.find((p) => p.id === targetPlaceId) : undefined;
@@ -924,8 +945,8 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                                     ...(it.category ? { category: it.category } : it.noCategory ? { noCategory: true } : {}),
                                     ...(it.priority ? { priority: it.priority } : it.noPriority ? { noPriority: true } : {}),
                                     ...(it.duration !== undefined ? { duration: it.duration } : {}),
-                                    ...(!it.flight && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
-                                    ...(!it.flight && it.queue !== undefined ? { queue: it.queue } : {}),
+                                    ...(!it.transit && it.leadTime !== undefined ? { leadTime: it.leadTime } : {}),
+                                    ...(!it.transit && it.queue !== undefined ? { queue: it.queue } : {}),
                                     ...(it.info ? { info: it.info } : {}),
                                     ...(it.tips ? { tips: it.tips } : {}),
                                     ...(it.notes ? { notes: it.notes } : {}),
@@ -1176,7 +1197,7 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
             throw new MutateError(
                 409,
                 "protected",
-                `以下已預約或班機項目預設受保護，尚未修改：${blocked.join("、")}。請先向使用者確認，取得同意後再帶入 force: true 重試。`,
+                `以下已預約或交通班次項目預設受保護，尚未修改：${blocked.join("、")}。請先向使用者確認，取得同意後再帶入 force: true 重試。`,
             );
         }
     });

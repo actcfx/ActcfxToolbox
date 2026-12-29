@@ -67,7 +67,16 @@ export function sampleTrip(): TripDoc {
                 startTime: "11:00",
                 back: { stay: "s1", place: "p_hotel_asakusa", travel: { mode: "transit", minutes: 12 } },
                 items: [
-                    { id: "i_arrive", title: "抵達成田機場", place: "p_nrt", flight: "arrive", start: "12:00", duration: 0, leadTime: 0, clear: { name: "入關", minutes: 60 } },
+                    {
+                        id: "i_arrive",
+                        title: "抵達成田機場",
+                        place: "p_nrt",
+                        transit: { mode: "flight", show: "arrive", to: "NRT", toTerminal: "T2", arriveDate: "2027-03-01", arriveTime: "12:00" },
+                        start: "12:00",
+                        duration: 0,
+                        leadTime: 0,
+                        clear: { name: "入關", minutes: 60 },
+                    },
                     {
                         id: "i_in1",
                         kind: "checkin",
@@ -136,7 +145,16 @@ export function sampleTrip(): TripDoc {
                 date: "2027-03-04",
                 items: [
                     { id: "i_out2", kind: "checkout", stay: "s2", place: "p_hotel_shinjuku", start: "07:00" },
-                    { id: "i_flight", title: "回程班機", place: "p_nrt", flight: "depart", start: "11:00", end: "14:30", endTimezone: "Asia/Taipei", travel: { mode: "transit", minutes: 90 } },
+                    {
+                        id: "i_flight",
+                        title: "回程班機",
+                        place: "p_nrt",
+                        transit: { mode: "flight", show: "depart", from: "NRT", fromTerminal: "T2", departDate: "2027-03-04", departTime: "11:00", arriveTime: "14:30" },
+                        start: "11:00",
+                        end: "14:30",
+                        endTimezone: "Asia/Taipei",
+                        travel: { mode: "transit", minutes: 90 },
+                    },
                 ],
             },
         ],

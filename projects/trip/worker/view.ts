@@ -3,6 +3,7 @@ import { docToDesignView, type DesignView } from "../src/design/docAdapter";
 import { addMin, buildDay } from "../src/design/timeline";
 import type { TravelInfo, TravelMeta } from "../src/design/types";
 import type { Place, Travel, TripDoc } from "../src/lib/schema";
+import { TRANSIT_META, transitHasDepart } from "../src/lib/transit";
 import { categoryOf, priorityOf } from "../src/lib/tagOf";
 import { waitOf } from "../src/lib/wait";
 
@@ -16,20 +17,30 @@ function problemsOf(view: DesignView, di: number): Map<string, string[]> {
         const old = out.get(id) ?? [];
         if (!old.includes(text)) out.set(id, [...old, text]);
     };
-    // 班機本身的延誤：項目的 time 是原定的時間，其他時間已經把延誤算進去
+    // 交通班次本身的延誤：項目的 time 是原定的時間，其他時間已經把延誤算進去
     for (const it of day.items) {
-        if (!it.delayMin) continue;
-        const effect = it.flight === "arrive" ? "降落，後面的行程已經跟著延後" : "起飛，到機場的時間已經跟著延後";
-        add(it.id, `班機延誤 ${it.delayMin} 分鐘，預計 ${addMin(it.time, it.delayMin)} ${effect}`);
+        if (!it.delayMin || !it.transit) continue;
+        const meta = TRANSIT_META[it.transit.mode];
+        const isArr = it.projected || it.transit.show === "arrive";
+        const effect = isArr
+            ? `${meta.arriveAction}，後面的行程已經跟著延後`
+            : `${meta.departAction}，${meta.leadText}的時間已經跟著延後`;
+        add(it.id, `${meta.label}延誤 ${it.delayMin} 分鐘，預計 ${addMin(it.time, it.delayMin)} ${effect}`);
     }
-    // 出發班機的「+N」是比預定到機場的時間晚，不是班機延誤
-    const airportLead = new Map(day.items.filter((it) => it.flight === "depart" && it.warn).map((it) => [it.id, it.leadMin ?? 0]));
+    // 含出發段的交通班次「+N」是比預定提前抵達的時間晚，不是班次延誤
+    const leadMap = new Map(
+        day.items
+            .filter((it) => it.transit && !it.projected && transitHasDepart(it.transit) && it.warn)
+            .map((it) => [it.id, { min: it.leadMin ?? 0, text: TRANSIT_META[it.transit!.mode].leadText }]),
+    );
     for (const r of buildDay(day, () => () => {}, dayStateOff, di === view.days.length - 1).rows) {
+        if (r.projected) continue;
         if (r.missed) add(r.id, `來不及：會晚 ${r.missBy} 分鐘到`);
         else if (r.tight) add(r.id, `勉強：會晚 ${r.missBy} 分鐘到，還在保留時間內`);
-        else if (r.warn && airportLead.has(r.id))
-            add(r.id, `會比預定到機場的時間晚 ${r.warn.replace("+", "")} 分鐘（預定提前 ${airportLead.get(r.id)} 分鐘到）`);
-        else if (r.warn) add(r.id, `可能延後 ${r.warn.replace("+", "")} 分鐘`);
+        else if (r.warn && leadMap.has(r.id)) {
+            const lead = leadMap.get(r.id)!;
+            add(r.id, `會比預定${lead.text}的時間晚 ${r.warn.replace("+", "")} 分鐘（預定提前 ${lead.min} 分鐘到）`);
+        } else if (r.warn) add(r.id, `可能延後 ${r.warn.replace("+", "")} 分鐘`);
         if (r.travelKept) add(r.id, "前一個地點換過，手動設定的交通時間可能不正確");
     }
     return out;
@@ -98,8 +109,10 @@ export function dayDetail(doc: TripDoc, di: number) {
         notes: d.notes,
         ...(v.start ? { startFrom: v.start } : {}),
         depart: v.depart,
-        items: d.items.map((raw, i) => {
-            const it = v.items[i];
+        items: v.items.flatMap((it) => {
+            const ownerDi = it.ownerDay ?? di;
+            const raw = doc.days[ownerDi]?.items.find((x) => x.id === it.id);
+            if (!raw) return [];
             // 複製出來的項目沒有自己的資料時，沿用原本項目的子行程和備案（和畫面一樣）
             const origin = raw.origin ? items.get(raw.origin) : undefined;
             const {
@@ -122,13 +135,15 @@ export function dayDetail(doc: TripDoc, di: number) {
                 ...rest
             } = raw;
             const p: Place | undefined = place ? places.get(place) : undefined;
-            return {
+            return [{
                 id,
                 name: it.name,
                 time: it.time,
                 end: it.end || undefined,
                 timeType: it.fixed ? "booked" : it.pinned ? "fixed" : "flexible",
                 ...(endPinned ? { endFixed: true } : {}),
+                ...(it.projected ? { projected: true, ownerDay: ownerDi } : {}),
+                ...(it.crossDayNote ? { crossDayNote: it.crossDayNote } : {}),
                 category: categoryOf(raw, origin, p),
                 priority: priorityOf(raw, origin, p),
                 duration: it.stayMin,
@@ -140,7 +155,7 @@ export function dayDetail(doc: TripDoc, di: number) {
                 backups: origin?.backups,
                 ...rest,
                 place: p,
-            };
+            }];
         }),
         ...(back
             ? {

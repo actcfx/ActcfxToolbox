@@ -51,7 +51,7 @@ export const days: Day[] = [
         backTime: "18:53",
         back: { name: "淺草站前飯店", mode: "大眾運輸" },
         items: [
-            { id: "nrt", flight: "arrive", time: "12:00", end: "", name: "成田機場第 2 航廈", place: "成田機場第 2 航廈", clear: { name: "入關", minutes: 60 }, fixed: true },
+            { id: "nrt", transit: { mode: "flight", show: "arrive", to: "NRT", toTerminal: "T2", arriveDate: "2027-03-01", arriveTime: "12:00" }, time: "12:00", end: "", name: "成田機場第 2 航廈", place: "成田機場第 2 航廈", clear: { name: "入關", minutes: 60 }, fixed: true },
             {
                 id: "in1",
                 time: "14:00",
@@ -124,7 +124,7 @@ export const days: Day[] = [
         depart: "07:15",
         start: { time: "07:00", name: "新宿東口飯店" },
         items: [
-            { id: "flight", flight: "depart", time: "11:00", end: "", name: "成田機場第 2 航廈", place: "成田機場第 2 航廈", leadMin: 150, fixed: false, travel: { mode: "大眾運輸", minutes: 90 }, warn: "+15" },
+            { id: "flight", transit: { mode: "flight", show: "depart", from: "NRT", fromTerminal: "T2", departDate: "2027-03-04", departTime: "11:00" }, time: "11:00", end: "", name: "成田機場第 2 航廈", place: "成田機場第 2 航廈", leadMin: 150, fixed: false, travel: { mode: "大眾運輸", minutes: 90 }, warn: "+15" },
         ],
     },
 ];

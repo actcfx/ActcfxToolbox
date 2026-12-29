@@ -23,7 +23,7 @@ describe("scheduleDay", () => {
 
     it("applies lead time: a 10:00 flight with 150 min lead and 60 min travel means leaving at 06:30", () => {
         const doc = sampleTrip();
-        doc.days[3].items = [{ id: "f", place: "p_nrt", flight: "depart", start: "10:00", duration: 0, travel: { mode: "transit", minutes: 60 } }];
+        doc.days[3].items = [{ id: "f", place: "p_nrt", transit: { mode: "flight", show: "depart", from: "NRT" }, start: "10:00", duration: 0, travel: { mode: "transit", minutes: 60 } }];
         const s = scheduleDay(doc, day(doc, "2027-03-04"));
         expect(formatTime(s.slots[0].depart)).toBe("06:30");
         expect(formatTime(s.slots[0].arrive)).toBe("07:30");
@@ -33,7 +33,7 @@ describe("scheduleDay", () => {
     it("moves a delayed departing flight and the time to leave", () => {
         const doc = sampleTrip();
         const f = { id: "f", place: "p_nrt", start: "10:00", duration: 0, travel: { mode: "transit" as const, minutes: 60 } };
-        doc.days[3].items = [{ ...f, flight: "depart", delay: 90 }];
+        doc.days[3].items = [{ ...f, transit: { mode: "flight", show: "depart", from: "NRT" }, delay: 90 }];
         const [s] = scheduleDay(doc, day(doc, "2027-03-04")).slots;
         expect([s.depart, s.arrive, s.begin].map((x) => formatTime(x))).toEqual(["08:00", "09:00", "11:30"]);
         // 固定時間的一般行程沒有延誤，殘留的數字不影響時間
@@ -56,7 +56,7 @@ describe("scheduleDay", () => {
         expect(times([{ id: "a", title: "A", duration: 60 }, { id: "b", title: "B", end: "25:30" }])).toEqual([[540, 600], [600, 1530]]);
         expect(times([{ id: "a", title: "A", start: "23:00", end: "01:00" }])).toEqual([[1380, 1500]]);
         // 班機降落在隔天
-        expect(times([{ id: "a", title: "A", flight: "depart", start: "23:00", end: "05:00" }])).toEqual([[1380, 1740]]);
+        expect(times([{ id: "a", title: "A", transit: { mode: "flight", show: "depart", departTime: "23:00", arriveTime: "05:00" }, start: "23:00", end: "05:00" }])).toEqual([[1380, 1740]]);
     });
 
     it("flags a fixed item that cannot be reached in time", () => {

@@ -1,5 +1,6 @@
 // 匯出行事曆（.ics，RFC 5545）。時間一律寫成 UTC，所以任何時區的行事曆都會顯示正確的當地時間。
 // 瀏覽器（下載）和 Worker（訂閱網址）共用這個檔案。
+import { TRANSIT_META, transitAirportCoords, transitSummaryMeta } from "./transit";
 import type { TripDoc } from "./schema";
 import { MODE_LABEL, TIP_LABEL } from "./schema";
 import { tripTimeline } from "./timeline";
@@ -64,6 +65,10 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
             if (s.skipped) continue;
             const desc: string[] = [];
             if (s.travel) desc.push(`交通：${MODE_LABEL[s.item.travel?.mode ?? "transit"]} ${formatDuration(s.travel)}（${formatTime(s.depart, false)} 出發）`);
+            if (s.item.transit) {
+                const line = transitSummaryMeta(s.item.transit).join("・");
+                if (line) desc.push(`${TRANSIT_META[s.item.transit.mode].label}：${line}`);
+            }
             if (s.leadTime) desc.push(`提前 ${formatDuration(s.leadTime)} 抵達`);
             if (s.queue) desc.push(`等候 ${formatDuration(s.queue)}`);
             if (s.item.kind && s.item.stay) {
@@ -83,8 +88,14 @@ export function toIcs(doc: TripDoc, opts: IcsOptions = {}): string {
                 `DTEND:${utc(Math.max(s.endAt, s.beginAt + 60_000))}`,
                 `SUMMARY:${esc(s.label)}`,
             ];
-            if (s.place?.address || s.place?.name) ev.push(`LOCATION:${esc(s.place.address || s.place.name)}`);
-            if (s.place?.lat !== undefined && s.place?.lng !== undefined) ev.push(`GEO:${s.place.lat};${s.place.lng}`);
+            const fallbackAirport = s.item.transit
+                ? transitAirportCoords(s.item.transit, s.item.transit.show === "both" ? "depart" : undefined)
+                : undefined;
+            const loc = s.place?.address || s.place?.name || fallbackAirport?.name;
+            const lat = s.place?.lat ?? fallbackAirport?.lat;
+            const lng = s.place?.lng ?? fallbackAirport?.lng;
+            if (loc) ev.push(`LOCATION:${esc(loc)}`);
+            if (lat !== undefined && lng !== undefined) ev.push(`GEO:${lat};${lng}`);
             if (url) ev.push(`URL:${url}`);
             if (desc.length) ev.push(`DESCRIPTION:${esc(desc.join("\n"))}`);
             // 出發提醒：要移動或要提前抵達、等候的項目

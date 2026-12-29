@@ -1,4 +1,5 @@
 // 地點：搜尋、解析網址、寫入地點資料，以及讀取地址和名稱。
+import { transitDisplayName } from "../../lib/transit";
 import {
     getMapsConfig,
     type PlaceCandidate,
@@ -110,6 +111,11 @@ export function effectiveAddressOf(info?: { k: string; v: string }[], place?: Sc
 
 export function placeNameOfRawItem(it: SchemaItem | undefined, places: Map<string, SchemaPlace>): string {
     if (!it) return "";
+    if (it.transit) {
+        const pName = it.place ? places.get(it.place)?.name : undefined;
+        const tn = transitDisplayName(it.transit, pName || it.title);
+        if (tn) return tn;
+    }
     if (it.place && places.has(it.place)) return places.get(it.place)!.name;
     return (it.title || "").replace(/^(入住|退房) /, "") || it.id;
 }

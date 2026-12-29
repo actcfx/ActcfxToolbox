@@ -18,7 +18,15 @@ describe("表單的分鐘欄位", () => {
         }
         for (const mode of ["pool-create", "pool-edit"] as const) expect(shown(mode)).toEqual(["停留", "等候"]);
         for (const mode of ["sub-create", "sub-edit", "backup-create", "backup-edit"] as const) expect(shown(mode)).toEqual(["停留"]);
-        for (const mode of ["flight", "flight-create"] as const) expect([shown(mode, { flight: "arrive" }), shown(mode, { flight: "depart" })]).toEqual([["結束後"], ["提前"]]);
+        for (const mode of ["transit", "transit-create"] as const) {
+            expect([
+                shown(mode, { transitMode: "flight", transitShow: "arrive" }),
+                shown(mode, { transitMode: "flight", transitShow: "depart" }),
+                shown(mode, { transitMode: "flight", transitShow: "both" }),
+                shown(mode, { transitMode: "shinkansen", transitShow: "both" }),
+                shown(mode, { transitMode: "ferry", transitShow: "both" }),
+            ]).toEqual([["結束後"], ["提前"], ["提前", "結束後"], ["提前"], ["提前", "結束後"]]);
+        }
         for (const mode of ["hotel-am", "hotel-pm"] as const) expect(shown(mode)).toEqual([]);
     });
 

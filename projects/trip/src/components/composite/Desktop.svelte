@@ -109,6 +109,7 @@
     import { scrollHide } from "@toolbox/shared/ui/scrollbar";
     import { reorder, type Slot } from "../../design/ui/reorder";
     import { deleteWithMerge, pageOut, PAGE_SHIFT, popSlide, reflow } from "../../design/ui/motion";
+    import { TRANSIT_META } from "../../lib/transit";
     import { applySelection, buildDay, slotted, detailOf, homesOn, hotelsOf, lateAfterDelay, pinsOf, statsOf, stopsOf, type Pin } from "../../design/timeline";
 
     let { onTheme }: { onTheme: (e?: MouseEvent) => void } = $props();
@@ -246,20 +247,20 @@
     const delayInfo = $derived.by(() => {
         const info = delayAt && delayDraft(delayAt.di, delayAt.id);
         if (!delayAt || !info) return null;
-        const { flight, ...rest } = info;
+        const { transit, ...rest } = info;
         const key = days[delayAt.di].n + ":" + delayAt.id;
-        // 彈窗的時間和卡片用同一個狀態（late）；班機一律直接顯示新的時間，還沒有延誤時先當成會套用
-        const free = !flight && info.minutes > 0;
+        // 彈窗的時間和卡片用同一個狀態（late）；交通班次一律直接顯示新的時間，還沒有延誤時先當成會套用
+        const free = !transit && info.minutes > 0;
         return { ...rest, applied: !free || !!late[key], ontoggle: free ? () => dayState.toggleLate(key) : undefined };
     });
     function saveDelay(minutes: number) {
         if (!delayAt) return;
         const { di, id } = delayAt;
         const applied = delayInfo?.applied ?? true;
-        const flight = !!delayDraft(di, id)?.flight;
+        const transit = !!delayDraft(di, id)?.transit;
         delayAt = null;
         setDelay(di, id, minutes);
-        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, flight });
+        late = lateAfterDelay(late, days[di].n + ":" + id, { minutes, applied, transit });
     }
     // 拖移後的順序（電腦和手機共用，order.svelte.ts 讀取 TripStore）
     // 拖起行程表裡的行程時（dragging.lift），那一天先畫成拿掉它的樣子
@@ -316,7 +317,7 @@
         onNotice: showNotice,
     });
     const {
-        openCreate, openFlightCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
+        openCreate, openTransitCreate, openStayCreate, openEdit, openTravelEdit, openPoolCreate, openPoolEdit,
         saveEdit, saveStayCreate, saveTravelEdit, autoCalcTravelEdit, cancelEdit, deleteFromEdit, moveBackToPool,
     } = edit;
     const editing = $derived(edit.target);
@@ -330,11 +331,13 @@
     const standaloneTitle = $derived(
         editing?.kind === "create"
             ? "新增行程"
-            : editing?.kind === "pool-create"
-              ? "新增地點"
-              : editing?.kind === "pool-edit"
-                ? "編輯地點"
-                : "",
+            : editing?.kind === "transit-create"
+              ? TRANSIT_META[standaloneForm?.transitMode ?? "flight"].createTitle
+              : editing?.kind === "pool-create"
+                ? "新增地點"
+                : editing?.kind === "pool-edit"
+                  ? "編輯地點"
+                  : "",
     );
     function leaveThen(fn: () => void) {
         if (!edit.form?.hasPendingLookup()) {
@@ -390,7 +393,7 @@
     const blocks = $derived(
         applySelection(
             built.blocks,
-            (b) => (travelSel && travelSel.di === safeDay ? b.ids.includes(travelSel.id) : b.ids.includes(item)),
+            (b) => (travelSel && travelSel.di === safeDay ? b.ids.includes(travelSel.id) && !b.travel?.transitLeg : b.ids.includes(item)),
             travelSel ? "" : item,
             travelSel && travelSel.di === safeDay ? travelSel.id : "",
         ),
@@ -420,7 +423,7 @@
                 stats: statsOf(d, late, clockText),
                 blocks: applySelection(
                     b.blocks,
-                    (x) => (travelSel ? travelSel.di === di && x.ids.includes(travelSel.id) : day === di && x.ids.includes(item)),
+                    (x) => (travelSel ? travelSel.di === di && x.ids.includes(travelSel.id) && !x.travel?.transitLeg : day === di && x.ids.includes(item)),
                     travelSel ? "" : item,
                     travelSel ? travelSel.id : "",
                 ),
@@ -675,7 +678,7 @@
                                 {#if !ro}
                                     <AddMenuButton
                                         onAddItem={() => openCreate(safeDay)}
-                                        onAddFlight={() => openFlightCreate(safeDay)}
+                                        onAddTransit={() => openTransitCreate(safeDay)}
                                         onAddStay={() => openStayCreate(safeDay)}
                                     />
                                 {/if}
@@ -737,7 +740,7 @@
                                         {#key editKey}
                                             <ItemDetail
                                                 form={standaloneForm}
-                                                days={days.map((d) => ({ n: d.n, label: d.label }))}
+                                                days={stayDays}
                                                 onsave={() => void edit.saveForm()}
                                                 ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
                                                 onPlaceSearch={ro ? undefined : searchPlaces}
@@ -777,12 +780,12 @@
                                                 {sel}
                                                 form={edit.form}
                                                 droppable={!ro && !edit.form}
-                                                days={days.map((d) => ({ n: d.n, label: d.label }))}
+                                                days={stayDays}
                                                 onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
                                                 onsave={() => void edit.saveForm()}
                                                 oncancel={cancelEdit}
                                                 onclose={() => leaveThen(() => (item = ""))}
-                                                ontoPool={moveBackToPool}
+                                                ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
                                                 ondelete={deleteFromEdit}
                                                 onPlaceSearch={ro ? undefined : searchPlaces}
                                                 onPlaceResolve={ro ? undefined : resolvePlace}
@@ -807,7 +810,7 @@
                                 {#if !ro}
                                     <AddMenuButton
                                         onAddItem={() => openCreate(safeDay)}
-                                        onAddFlight={() => openFlightCreate(safeDay)}
+                                        onAddTransit={() => openTransitCreate(safeDay)}
                                         onAddStay={() => openStayCreate(safeDay)}
                                     />
                                 {/if}
@@ -1036,7 +1039,7 @@
 
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "flight-create" ? "新增班機" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayDraft ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
@@ -1066,7 +1069,7 @@
                 {#key editKey}
                     <ItemDetail
                         form={standaloneForm}
-                        days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        days={stayDays}
                         onsave={() => void edit.saveForm()}
                         ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
                         onPlaceSearch={ro ? undefined : searchPlaces}
@@ -1106,12 +1109,12 @@
                         {sel}
                         form={edit.form}
                         droppable={!ro && !edit.form}
-                        days={days.map((d) => ({ n: d.n, label: d.label }))}
+                        days={stayDays}
                         onedit={ro ? undefined : () => openEdit(safeDay, item, true)}
                         onsave={() => void edit.saveForm()}
                         oncancel={cancelEdit}
                         onclose={() => leaveThen(() => (item = ""))}
-                        ontoPool={moveBackToPool}
+                        ontoPool={edit.form?.isTransit ? undefined : moveBackToPool}
                         ondelete={deleteFromEdit}
                         onPlaceSearch={ro ? undefined : searchPlaces}
                         onPlaceResolve={ro ? undefined : resolvePlace}

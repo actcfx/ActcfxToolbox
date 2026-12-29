@@ -375,7 +375,7 @@ describe("foldClear and writeFold", () => {
 
     it("keeps flight and stay clear untouched and folds MCP update_items before applying patch", () => {
         const doc = baseDoc([
-            { id: "arr", place: "p_nrt", flight: "arrive", start: "12:00", clear: { name: "入關", minutes: 60 } },
+            { id: "arr", place: "p_nrt", transit: { mode: "flight", show: "arrive", to: "NRT" }, start: "12:00", clear: { name: "入關", minutes: 60 } },
             { id: "in1", place: "p_hotel", kind: "checkin", stay: "s1", start: "15:00", clear: { name: "放行李", minutes: 15 } },
             { id: "a", place: "p_a", duration: 60, clear: { name: "買伴手禮", minutes: 10 } },
         ]);
@@ -484,7 +484,7 @@ describe("state helpers with legacy clear", () => {
 
     it("duplicateItem copies clear only for flights, and toPool carries folded duration", async () => {
         const doc = baseDoc([
-            { id: "arr", place: "p_nrt", flight: "arrive", start: "12:00", clear: { name: "入關", minutes: 60 } },
+            { id: "arr", place: "p_nrt", transit: { mode: "flight", show: "arrive", to: "NRT" }, start: "12:00", clear: { name: "入關", minutes: 60 } },
             { id: "over", place: "p_a", end: "29:50", endPinned: true, clear: { name: "超時", minutes: 20 } },
             { id: "reg", place: "p_a", duration: 60, clear: { name: "買伴手禮", minutes: 10 } },
         ]);

@@ -174,7 +174,40 @@ export const BackupItem = z.object({
     note: z.string().optional(),
 });
 
-export const FlightKind = z.enum(["arrive", "depart"]);
+export const TransitMode = z.enum(["flight", "shinkansen", "train", "ferry", "other"]);
+export type TransitMode = z.infer<typeof TransitMode>;
+export const TransitShow = z.enum(["depart", "arrive", "both"]);
+export type TransitShow = z.infer<typeof TransitShow>;
+
+export const Transit = z.object({
+    mode: TransitMode.default("flight").describe("運具種類：flight（班機）、shinkansen（新幹線）、train（電車）、ferry（船）、other（其他）"),
+    show: TransitShow.describe("時間軸顯示方式：depart（只顯示出發）、arrive（只顯示抵達）、both（出發與抵達都顯示）"),
+    line: z.string().min(1).max(60).optional().describe("路線名稱（新幹線、電車）"),
+    trainType: z.string().min(1).max(40).optional().describe("車種（新幹線、電車）"),
+    number: z.string().min(1).max(40).optional().describe("航班號碼、車次、船班或班次名稱"),
+    car: z.string().min(1).max(20).optional().describe("車廂（新幹線、電車）"),
+    seat: z.string().min(1).max(24).optional().describe("座位（全部運具）"),
+    from: z.string().min(1).max(80).optional().describe("出發機場 IATA 代碼（班機為 3 碼大寫英文）或出發站／港口／地點名稱"),
+    fromTerminal: z.string().min(1).max(32).optional().describe("出發航廈、月台、碼頭或乘車處"),
+    fromPlace: ref.optional().describe("出發地點對應的 places id"),
+    to: z.string().min(1).max(80).optional().describe("抵達機場 IATA 代碼（班機為 3 碼大寫英文）或抵達站／港口／地點名稱"),
+    toTerminal: z.string().min(1).max(32).optional().describe("抵達航廈、月台、碼頭或下車處"),
+    toPlace: ref.optional().describe("抵達地點對應的 places id"),
+    departDate: date.optional().describe("出發日期（YYYY-MM-DD）"),
+    departTime: lateTime.optional().describe("出發當地時間（HH:MM）"),
+    arriveDate: date.optional().describe("抵達日期（YYYY-MM-DD）"),
+    arriveTime: lateTime.optional().describe("抵達當地時間（HH:MM）"),
+}).superRefine((v, ctx) => {
+    if (v.mode === "flight") {
+        if (v.from && !/^[A-Z]{3}$/.test(v.from)) {
+            ctx.addIssue({ code: "custom", path: ["from"], message: "機場代碼為三個大寫英文字母，例如 TPE、NRT" });
+        }
+        if (v.to && !/^[A-Z]{3}$/.test(v.to)) {
+            ctx.addIssue({ code: "custom", path: ["to"], message: "機場代碼為三個大寫英文字母，例如 TPE、NRT" });
+        }
+    }
+});
+export type Transit = z.infer<typeof Transit>;
 
 export const ItemKind = z.enum(["checkin", "checkout"]);
 export const Item = z.object({
@@ -189,12 +222,12 @@ export const Item = z.object({
     noCategory: z.boolean().optional().describe("true：明確不要分類（不沿用地點或複製來源的分類）"),
     noPriority: z.boolean().optional().describe("true：明確不要優先度（不沿用地點或複製來源的優先度）"),
     start: lateTime.optional().describe("有填就是固定或手動設定時間；沒填就依前一項推算（彈性）"),
-    end: lateTime.optional().describe("固定的結束時間，例如班機抵達或手動結束時間（搭配 endTimezone）"),
+    end: lateTime.optional().describe("固定的結束時間，例如交通抵達或手動結束時間（搭配 endTimezone）"),
     endPinned: z.boolean().optional().describe("true：結束時間固定，由開始時間往回推算停留長度"),
     booked: z.boolean().optional().describe("true：已預約時間（延遲時依保留時間顯示來不及或勉強）"),
     hold: minutes.optional().describe("已預約項目的保留時間（分鐘），沒寫預設 10"),
-    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；班機是延誤的分鐘數，start 保留原定的時間"),
-    flight: FlightKind.optional(),
+    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；交通班次是延誤的分鐘數，start 保留原定的時間"),
+    transit: Transit.optional().describe("交通班次（班機、新幹線、電車、船或其他），支援只顯示出發、只顯示抵達或兩者都顯示"),
     window: z.object({ earliest: lateTime.optional(), latest: lateTime.optional() }).optional(),
     duration: minutes.optional(),
     leadTime: minutes.optional(),
@@ -316,7 +349,6 @@ export type Reminder = z.infer<typeof Reminder>;
 export type ClearActivity = z.infer<typeof ClearActivity>;
 export type SubItem = z.infer<typeof SubItem>;
 export type BackupItem = z.infer<typeof BackupItem>;
-export type FlightKind = z.infer<typeof FlightKind>;
 export type Item = z.infer<typeof Item>;
 export type DayReturn = z.infer<typeof DayReturn>;
 export type Day = z.infer<typeof Day>;

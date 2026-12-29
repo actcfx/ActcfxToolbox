@@ -46,7 +46,11 @@
     let keptOpen = $state(false);
     const legs = $derived(travel?.legs ?? []);
     const multi = $derived(legs.length > 1);
-    const canOpenTravel = $derived(!pending && !travel?.loading && !!onTravel && !!(travel?.text || travel?.icon));
+    const canOpenTravel = $derived(
+        !pending &&
+            !travel?.loading &&
+            (travel?.transitLeg ? !!block?.rows[0]?.onPick : !!onTravel && !!(travel?.text || travel?.icon)),
+    );
     let reveal = $state(false);
     let prevLoading = false;
     $effect(() => {
@@ -61,7 +65,9 @@
     });
 
     function openTravelDetail() {
-        if (canOpenTravel && block?.ids[0]) onTravel?.(block.ids[0]);
+        if (!canOpenTravel) return;
+        if (travel?.transitLeg) block?.rows[0]?.onPick();
+        else if (block?.ids[0]) onTravel?.(block.ids[0]);
     }
 
     // 連續、同一個 id 的列放成一組；有編輯和刪除的是主列（飯店只能編輯）
@@ -81,8 +87,9 @@
     // 手機往左滑：每一組用共用元件 SwipeRow（ui/phone/SwipeRow.svelte）；往右滑沒有動作時，整張卡片一起移動（橡皮筋）
     let rowsEl: HTMLDivElement | undefined = $state();
     const showAct = (g: { rows: Row[] }) => !block?.selId || g.rows.some((x) => x.id === block?.selId);
-    // 可以拖的：有編輯和刪除的行程（飯店不能拖；班機可以，時間固定）
-    const canDrag = (g: { rows: Row[]; actions: boolean; main?: Row; anchor: boolean }) => !!(g.actions && g.main && (!g.anchor || g.main.fixed));
+    // 可以拖的：有編輯和刪除的行程（飯店與抵達投影列不能拖；交通出發／單段可以，時間固定）
+    const canDrag = (g: { rows: Row[]; actions: boolean; main?: Row; anchor: boolean }) =>
+        !!(g.actions && g.main && !g.main.projected && (!g.anchor || g.main.fixed));
     function paintBand(x: number) {
         if (rowsEl) rowsEl.style.transform = x ? `translate3d(${x}px, 0, 0)` : "";
     }
@@ -107,7 +114,7 @@
                     class:reveal={reveal && !travel.loading}
                     class:pinned={travel.pinned}
                     style:opacity={block.travelOp}
-                    title="查看交通詳細資訊"
+                    title={travel.transitLeg ? "查看班次詳細資訊" : "查看交通詳細資訊"}
                     onclick={openTravelDetail}
                 >
                     {@render travelBody()}
