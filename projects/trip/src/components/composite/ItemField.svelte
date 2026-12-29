@@ -340,7 +340,7 @@
         placeholder="HH:MM"
         tone="accent"
         invalid={form.arriveTimeInvalid}
-        hint={form.arriveTimeNegative ? "不可早於出發時間" : form.arriveTimeInvalid && !form.arriveTime ? "請輸入時間" : ""}
+        hint={form.arriveTimeNegative ? `不可早於${meta.departTimeLabel}` : form.arriveTimeInvalid && !form.arriveTime ? "請輸入時間" : ""}
         label={meta.arriveTimeLabel}
     />
 {:else if name === "name"}
