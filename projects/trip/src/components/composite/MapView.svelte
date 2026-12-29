@@ -50,6 +50,18 @@
         dataset ? dataset.stops.filter((s): s is CoordStop => typeof s.lat === "number" && Number.isFinite(s.lat) && typeof s.lng === "number" && Number.isFinite(s.lng)) : [],
     );
     const useGmap = $derived(!!dataset && hasMapsKey && coordStops.length > 0 && !gmapFailed);
+    const polylinesKey = $derived(
+        dataset
+            ? dataset.polylines
+                  .map((line) => `${line.dayIndex}:${line.points.map((pt) => `${pt.lat.toFixed(6)},${pt.lng.toFixed(6)}`).join(";")}`)
+                  .join("|")
+            : "",
+    );
+    const viewportKey = $derived(coordStops.map((s) => `${s.dayIndex}:${s.id}:${s.lat.toFixed(6)},${s.lng.toFixed(6)}`).join("|"));
+    const selectedStop = $derived(coordStops.find((s) => s.selected));
+    const selectedKey = $derived(
+        selectedStop ? `${selectedStop.dayIndex}:${selectedStop.id}:${selectedStop.lat.toFixed(6)},${selectedStop.lng.toFixed(6)}` : "",
+    );
 
     const pinSizes = $derived(compact ? { normal: 24, selected: 32 } : { normal: 28, selected: 36 });
     const pinSize = (s: MapStop) => (s.selected ? pinSizes.selected : pinSizes.normal);
@@ -166,20 +178,22 @@
         globalThis.google?.maps?.event?.trigger?.(map, "resize");
     });
 
+    // 折線只跟著路線座標變動重畫，切換選取圖釘時不重建
     $effect(() => {
         const handle = sharedHandle;
         const libs = handle?.libs;
         const map = handle?.map;
-        const data = dataset;
-        const stops = coordStops;
-        if (!libs || !map || !data || !useGmap) {
+        const active = useGmap;
+        const key = polylinesKey;
+        if (!libs || !map || !active || !key) {
             clearOverlays();
             return;
         }
         clearOverlays();
         const next: google.maps.Polyline[] = [];
+        const lines = untrack(() => dataset?.polylines ?? []);
 
-        for (const line of data.polylines) {
+        for (const line of lines) {
             if (line.points.length < 2) continue;
             const poly = new libs.Polyline({
                 path: line.points,
@@ -201,25 +215,71 @@
             next.push(poly);
         }
 
-        const bounds = new libs.LatLngBounds();
-        for (const s of stops) {
-            bounds.extend({ lat: s.lat, lng: s.lng });
-        }
         overlays = next;
-
-        globalThis.google?.maps?.event?.trigger?.(map, "resize");
-        const focused = stops.find((s) => s.selected);
-        if (compact && focused) {
-            map.setCenter({ lat: focused.lat, lng: focused.lng });
-            map.setZoom(15);
-        } else if (stops.length === 1) {
-            map.setCenter({ lat: stops[0].lat, lng: stops[0].lng });
-            map.setZoom(15);
-        } else if (stops.length > 1) {
-            map.fitBounds(bounds, compact ? 32 : 56);
-        }
-
         return () => clearOverlays();
+    });
+
+    // 只有換地圖實例、地點集合改變或切換精簡模式時才重新調整範圍；只改選取地點時，只有不在畫面內才平移且不改縮放
+    let fittedHandle: SharedMapHandle | null = null;
+    let fittedKey = "";
+    let fittedCompact: boolean | null = null;
+    let pannedSelection = "";
+
+    $effect(() => {
+        const handle = sharedHandle;
+        const libs = handle?.libs;
+        const map = handle?.map;
+        const active = useGmap;
+        const vKey = viewportKey;
+        const sKey = selectedKey;
+        const isCompact = compact;
+        if (!libs || !map || !active || !vKey) {
+            fittedHandle = null;
+            fittedKey = "";
+            fittedCompact = null;
+            pannedSelection = "";
+            return;
+        }
+        const needFit = handle !== fittedHandle || vKey !== fittedKey || isCompact !== fittedCompact;
+        if (needFit) {
+            fittedHandle = handle;
+            fittedKey = vKey;
+            fittedCompact = isCompact;
+            pannedSelection = sKey;
+            untrack(() => {
+                const stops = coordStops;
+                const focused = selectedStop;
+                globalThis.google?.maps?.event?.trigger?.(map, "resize");
+                if (isCompact && focused) {
+                    map.setCenter({ lat: focused.lat, lng: focused.lng });
+                    map.setZoom(15);
+                } else if (stops.length === 1) {
+                    map.setCenter({ lat: stops[0].lat, lng: stops[0].lng });
+                    map.setZoom(15);
+                } else if (stops.length > 1) {
+                    const bounds = new libs.LatLngBounds();
+                    for (const s of stops) {
+                        bounds.extend({ lat: s.lat, lng: s.lng });
+                    }
+                    map.fitBounds(bounds, isCompact ? 32 : 56);
+                }
+            });
+            return;
+        }
+        if (!sKey) {
+            pannedSelection = "";
+            return;
+        }
+        if (sKey !== pannedSelection) {
+            pannedSelection = sKey;
+            const focused = untrack(() => selectedStop);
+            if (!focused) return;
+            const pos = { lat: focused.lat, lng: focused.lng };
+            const bounds = map.getBounds?.();
+            if (!bounds || !bounds.contains(pos)) {
+                map.panTo(pos);
+            }
+        }
     });
 
     // 地圖換了地點時不重做這一層，按鈕才不會失去鍵盤焦點
