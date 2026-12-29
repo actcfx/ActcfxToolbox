@@ -151,7 +151,7 @@
 | 顯示成員和同步狀態 | `Avatar`。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
 | 需要按住才執行的操作 | `HoldTarget`，用在誤按代價高的操作。 |
-| 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。 |
+| 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。選項的數量不固定時（例如地圖上的天數）用 `Segmented` 的 `tone="chip"`：每一段至少 48px，放不下時整列可以左右滑動，選中的一段自動捲到看得到的地方。 |
 | 作答選擇題 | [ChoiceRow](../packages/shared/components/base/ChoiceRow.svelte)，整列都可以點，內容可以放數學式和程式碼。單選用 `type="radio"`，多選用 `type="checkbox"`。相鄰的列用 `gap: var(--space-row)` 排成一組，底色用 `--row-bg`。批改後用 `result` 顯示結果，這時不能修改：綠色是選對，紅色是選錯，黃色是該選卻沒有選。黃色在這裡不代表選中。內容的右邊要放 ✓ 或 ✗ 圖示，不能只靠顏色分辨。短的選項用 `ChoiceChip`。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
 | 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。時間用 `type="time"`，可以輸入的最大小時是 `maxHour`（預設 23）。數字用 `type="number"`，有單位時加上 `unit` 和 `align="right"`。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。頁面上的文字原地變成欄位時用 `keep`，字的大小用 `textSize` 對齊原本的文字。`SelectField` 只放圖示或標籤時用 `short`。`ChoiceChip` 和手機的欄位排在同一列時用 `touch`。 |

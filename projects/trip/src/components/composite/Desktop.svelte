@@ -1418,6 +1418,7 @@
         left: 50%;
         bottom: 16px;
         transform: translateX(-50%);
+        max-width: calc(100% - var(--space-4) * 2);
         display: flex;
         border-radius: var(--radius-s);
         box-shadow: 0 2px 8px rgba(var(--shadow-rgb), 0.15);
