@@ -1177,7 +1177,10 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     removeExpense(doc, who, id);
                 }
                 if (cmd.settlement && Object.keys(cmd.settlement).length > 0) {
-                    updateSettlement(doc, who, cmd.settlement);
+                    const res = updateSettlement(doc, who, cmd.settlement);
+                    if (!res.ok) {
+                        throw new MutateError(400, "bad_request", `缺少 ${cmd.settlement.currency} 的匯率，無法更換結算幣別；請先在 trip.rates 設定匯率後再切換。`);
+                    }
                 }
                 for (const t of cmd.addTransfers ?? []) {
                     addTransfer(doc, who, t, `新增還款紀錄 ${t.amount} ${t.currency}`);

@@ -24,6 +24,7 @@ import { placeMap, scheduleDay } from "./schedule";
 import { foldClear, writeFold } from "./clear";
 import { migrateLegacyFlights } from "./migrateTransit";
 import { categoryOf } from "./tagOf";
+import { fromMinor, toMinor } from "./split";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
 export const LOCAL_ORIGIN = { local: true };
@@ -638,8 +639,75 @@ export function removeExpense(doc: Y.Doc, who: string, id: string) {
     });
 }
 
-export function updateSettlement(doc: Y.Doc, who: string, patch: { currency?: string; byCurrency?: boolean }) {
-    commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+export type UpdateSettlementResult = { ok: true } | { ok: false; reason: "missing_rate" };
+
+export function updateSettlement(doc: Y.Doc, who: string, patch: { currency?: string; byCurrency?: boolean }): UpdateSettlementResult {
+    const rawSettlement = root(doc).get("settlement");
+    const sRead = rawSettlement instanceof Y.Map ? rawSettlement : undefined;
+    const rawTrip = root(doc).get("trip");
+    const tRead = rawTrip instanceof Y.Map ? rawTrip : undefined;
+    const oldCurrency = (sRead?.get("currency") as string | undefined) || (tRead?.get("currency") as string | undefined);
+    const newCurrency = patch.currency;
+
+    if (!newCurrency || newCurrency === oldCurrency) {
+        commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+        return { ok: true };
+    }
+
+    const rawRates = tRead?.get("rates");
+    const rawRatesObj =
+        rawRates instanceof Y.Map
+            ? (rawRates.toJSON() as Record<string, unknown>)
+            : rawRates && typeof rawRates === "object"
+              ? (rawRates as Record<string, unknown>)
+              : {};
+    const oldRates: Record<string, number> = {};
+    for (const [code, val] of Object.entries(rawRatesObj)) {
+        if (typeof val === "number" && Number.isFinite(val) && val > 0) oldRates[code] = val;
+    }
+
+    const r = oldRates[newCurrency];
+    if (r === undefined) {
+        const hasRates = Object.keys(oldRates).length > 0;
+        const rawExpenses = root(doc).get("expenses");
+        const hasExpenseOverride =
+            rawExpenses instanceof Y.Array &&
+            rawExpenses.toArray().some((m) => m instanceof Y.Map && (m.get("rate") !== undefined || m.get("settledAmount") !== undefined));
+        if (hasRates || hasExpenseOverride) return { ok: false, reason: "missing_rate" };
+        commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+        return { ok: true };
+    }
+
+    commit(doc, who, "修改結算設定", () => {
+        const s = nested(root(doc), "settlement");
+        const t = nested(root(doc), "trip");
+        patchMap(s, patch);
+        // 保留未四捨五入的匯率，避免來回切換結算幣別時累積誤差
+        const nextRates: Record<string, number> = {};
+        for (const [code, val] of Object.entries(oldRates)) {
+            if (code !== oldCurrency && code !== newCurrency) nextRates[code] = val / r;
+        }
+        if (oldCurrency) nextRates[oldCurrency] = 1 / r;
+        t.set("rates", nextRates);
+        for (const m of list(root(doc), "expenses")) {
+            if (!(m instanceof Y.Map)) continue;
+            if (m.get("currency") === newCurrency) {
+                m.delete("rate");
+                m.delete("settledAmount");
+                continue;
+            }
+            const rate = m.get("rate");
+            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+                m.set("rate", rate / r);
+            }
+            const settledAmount = m.get("settledAmount");
+            if (typeof settledAmount === "number" && Number.isFinite(settledAmount)) {
+                const converted = fromMinor(toMinor(settledAmount / r, newCurrency), newCurrency);
+                m.set("settledAmount", Object.is(converted, -0) ? 0 : converted);
+            }
+        }
+    });
+    return { ok: true };
 }
 
 export function addTransfer(doc: Y.Doc, who: string, t: Omit<Transfer, "id">, summary: string) {

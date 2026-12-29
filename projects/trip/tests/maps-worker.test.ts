@@ -256,7 +256,7 @@ describe("worker/maps Places normalization & client helper", () => {
                 throw new Error("offline");
             }),
         );
-        expect(await getMapsConfig()).toEqual({ routes: false, places: false });
+        expect(await getMapsConfig()).toEqual({ routes: false, places: false, offline: true });
 
         // 恢復網路後會再查詢一次
         vi.stubGlobal("fetch", vi.fn(async () => Response.json({ routes: true, places: true })));

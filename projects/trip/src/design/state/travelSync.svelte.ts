@@ -139,6 +139,9 @@ async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEd
     if (store.readonly) {
         return { mode, source: "unavailable", reason: "唯讀模式無法查詢路線", key: edge.key };
     }
+    if (cfg.offline) {
+        return { mode, source: "unavailable", reason: "無法連線，連上網路後再重新計算", key: edge.key };
+    }
     if (!cfg.routes) {
         return { mode, source: "unavailable", reason: "尚未設定路線查詢 API，無法自動計算", key: edge.key };
     }

@@ -513,7 +513,10 @@ describe("行程狀態：交通時間", () => {
     });
 
     it("沒有設定路線查詢時，寫入原因，不建立雲端房間", async () => {
-        await open();
+        await open((url) => {
+            if (url.endsWith("/config")) return { routes: false, places: false };
+            return undefined;
+        });
         order.autoCalcTravel(0, "skytree", "drive");
         await settle();
         expect(rawItem(0, "skytree")?.travel).toMatchObject({
@@ -522,6 +525,38 @@ describe("行程狀態：交通時間", () => {
             reason: "尚未設定路線查詢 API，無法自動計算",
         });
         expect(order.isShared()).toBe(false);
+    });
+
+    it("離線時，寫入無法連線原因，不快取設定且恢復網路後會重新查詢", async () => {
+        let offline = true;
+        let configCalls = 0;
+        const route = vi.fn(() => ({ minutes: 17, source: "google" }));
+        await open((url) => {
+            if (url.endsWith("/config")) {
+                configCalls++;
+                if (offline) throw new Error("offline");
+                return { routes: true, places: true };
+            }
+            if (url.endsWith("/trips")) return { edit: "room1.editsecret", view: "room1.viewsecret" };
+            if (url.includes("/route")) return route();
+            return undefined;
+        });
+        const callsAfterOpen = configCalls;
+        order.autoCalcTravel(0, "skytree", "drive");
+        await settle();
+        expect(rawItem(0, "skytree")?.travel).toMatchObject({
+            mode: "drive",
+            source: "unavailable",
+            reason: "無法連線，連上網路後再重新計算",
+        });
+        expect(order.isShared()).toBe(false);
+
+        offline = false;
+        order.autoCalcTravel(0, "skytree", "drive");
+        await settle();
+        expect(configCalls).toBeGreaterThan(callsAfterOpen);
+        expect(route).toHaveBeenCalledTimes(1);
+        expect(rawItem(0, "skytree")?.travel).toMatchObject({ mode: "drive", minutes: 17, source: "google" });
     });
 
     it("沒有設定路線查詢時，沿用同一種方式的結果，不用其他方式的結果", async () => {
