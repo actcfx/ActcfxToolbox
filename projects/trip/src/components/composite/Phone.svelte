@@ -61,6 +61,7 @@
         keepItem,
         loadGrants,
         loadSnapshots,
+        loadViewKey,
         meValue,
         movePlace,
         movePoolToDay,
@@ -1199,6 +1200,7 @@
                         who={whoName()}
                         links={shareLinks()}
                         onStartShare={startShare}
+                        onLoadViewKey={loadViewKey}
                         onSelectMember={setMe}
                         onSetNickname={setNickname}
                         onOpenHistory={() => (activeModal = "history")}
@@ -1219,6 +1221,7 @@
                         doc={rawDoc}
                         tripId={curEntry?.key ? curEntry.key.split(".")[0] : curEntry?.localId}
                         calendarUrl={shareLinks().calendar}
+                        onLoadViewKey={loadViewKey}
                         readonly={ro}
                         onImport={async (next) => {
                             const ok = await importTripYaml(next);

@@ -6,6 +6,7 @@
 //   GET  /trip/api/room/<id>/snapshots?k=     快照清單；/snapshots/<n> 取得快照內容（需要可編輯 key）
 //   GET  /trip/api/room/<id>/state?k=         目前的 Yjs 狀態（可編輯 key 為完整文件；唯讀 key 只含目前行程）
 //   GET  /trip/api/room/<id>/info?k=          行程的名稱和日期
+//   POST /trip/api/room/<id>/view-key         取得唯讀 key，每次都相同；header 是 x-trip-key: <可編輯的 secret>（不接受網址裡的 key）
 //        /trip/api/room/<id>/grants           AI 的讀取授權，header 是 x-trip-key: <secret>（不接受網址裡的 key）：
 //                                             GET 列出、POST { client, host } 建立並回傳一次密鑰、DELETE /grants/<grantId> 撤銷
 //                                             用授權讀取：GET /state 或 /info，header 是 x-trip-grant: <密鑰>，只有目前的行程
@@ -20,7 +21,7 @@
 //   POST /trip/api/place/search               搜尋 Google Places 名稱（需要可編輯 key）
 //   POST /trip/api/place/resolve              解析 Google Maps 網址或 placeId（需要可編輯 key）
 import { readJson, readText } from "./body";
-import { ID_RE, isLocalHost, room, splitKey } from "./key";
+import { encodeToken, ID_RE, isLocalHost, room, splitKey, viewSecretOf } from "./key";
 import { describeError } from "./log";
 import { limitByIp, limitByMcpToken } from "./rate-limit";
 import { MAX_MUTATE_BODY, sha256 } from "./room";
@@ -56,7 +57,7 @@ const MAX_BODY = 16 * 1024;
 function randomToken(bytes: number): string {
     const a = new Uint8Array(bytes);
     crypto.getRandomValues(a);
-    return Array.from(a, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+    return encodeToken(a);
 }
 
 /** 轉給 DO：把網址改成 DO 內部的路徑，保留查詢字串和 header */
@@ -93,7 +94,7 @@ export async function handleTrip(request: Request, env: Env, ctx: ExecutionConte
             if (limited) return limited;
             const id = randomToken(12);
             const edit = randomToken(20);
-            const view = randomToken(20);
+            const view = await viewSecretOf(id, edit);
             const stub = await room(env, id);
             const r = await stub.fetch(new Request("https://room/init", {
                 method: "POST",

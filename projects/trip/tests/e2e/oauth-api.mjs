@@ -195,6 +195,18 @@ const writeGrant = (await grants(kyoto)).find((g) => g.perm === "write");
 await fetch(`${base}/trip/api/room/${kyoto.id}/grants/${writeGrant.id}`, { method: "DELETE", headers: { "x-trip-key": kyoto.edit.split(".")[1] } });
 check(!(await add(renewed.access_token, kyoto, "撤銷之後")).ok && (await poolNames(kyoto)) === "第一次,第二次", "撤銷後馬上不能修改");
 
+// 取得和使用唯讀 key
+const askViewKey = (headers) => fetch(`${base}/trip/api/room/${busan.id}/view-key`, { method: "POST", headers });
+const busanToken = (await exchange(new URL((await decide(await begin({ scope: "trip:read trip:write offline_access" }), { approve: true, trips: [{ key: busan.edit, perm: "write" }] })).redirect).searchParams.get("code"))).access_token;
+check((await add(busanToken, busan, "對照")).ok, "這個 token 可以修改行程（對照）");
+const refused = [await askViewKey({ authorization: `Bearer ${busanToken}` }), await askViewKey({ "x-trip-key": busanToken }), await askViewKey({ "x-trip-grant": busanToken })].map((r) => r.status);
+check(refused.every((c) => c === 403), `可以修改的 token 也不能取得唯讀 key（${refused}）`);
+const { view: shared } = await (await askViewKey({ "x-trip-key": busan.edit.split(".")[1] })).json();
+const viewWrite = await decide(await begin({ scope: "trip:read trip:write offline_access" }), { approve: true, trips: [{ key: shared, perm: "write" }] });
+check(viewWrite.status === 403 && viewWrite.error === "write_requires_edit", "從可編輯的 key 取得的唯讀 key 不能授權修改");
+const viewToken = (await exchange(new URL((await decide(viewWrite, { approve: true, trips: [{ key: shared, perm: "read" }] })).redirect).searchParams.get("code"))).access_token;
+check((await callText(viewToken)).includes("釜山") && !(await add(viewToken, busan, "不該寫入")).ok, "從可編輯的 key 取得的唯讀 key 可以授權讀取");
+
 // 次數限制
 const same = nextIp();
 const codes = [];
