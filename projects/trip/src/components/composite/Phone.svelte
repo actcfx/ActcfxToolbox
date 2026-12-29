@@ -29,7 +29,7 @@
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
     import { reorder, retargetDrag, type DockTarget, type Slot } from "../../design/ui/reorder";
-    import { deleteWithMerge, reflow, slideAway, slideBack, slideIn, slideOut } from "../../design/ui/motion";
+    import { SLIDE_IN_MS, deleteWithMerge, reducedMotion, reflow, slideAway, slideBack, slideIn, slideOut } from "../../design/ui/motion";
     import { SETTLE_MS } from "@toolbox/shared/ui/spring";
     import { onMount, untrack } from "svelte";
     import { swipe } from "@toolbox/shared/ui/swipe.svelte";
@@ -372,7 +372,81 @@
     const move = moveItem;
     const curShown = $derived(shown[safeDay]);
     const dayBlocks = $derived(curShown ? buildDay(curShown, openItem(safeDay), dayState, safeDay === last) : { blocks: [], extra: {} });
-    const overview = $derived(shown.map((d, di) => ({ d, stats: statsOf(d, late, clockText), blocks: buildDay(d, openItem(di), dayState, di === last).blocks })));
+    // 手機總覽進場時先只掛載填滿畫面的前幾天，避免切換瞬間一次建立全部天數拖慢滑入動畫；動畫結束後分批補齊，使用者先捲動或拖移時立刻展開
+    let ovLimit = $state(Infinity);
+    let ovDeferred = $state(false);
+    function initialOvLimit() {
+        let count = 0;
+        let items = 0;
+        for (const d of shown) {
+            count++;
+            items += d.items.length;
+            if (count >= 2 && items >= 6) break;
+        }
+        return Math.max(count, Math.min(2, shown.length));
+    }
+    function startOverviewProgressive() {
+        if (swipe.reorder) {
+            ovLimit = Infinity;
+            ovDeferred = false;
+            return;
+        }
+        const init = initialOvLimit();
+        if (init < shown.length) {
+            ovLimit = init;
+            ovDeferred = true;
+        } else {
+            ovLimit = Infinity;
+            ovDeferred = false;
+        }
+    }
+    const overview = $derived(
+        view === "overview"
+            ? shown.slice(0, ovLimit).map((d, di) => ({
+                  d,
+                  stats: statsOf(d, late, clockText),
+                  blocks: buildDay(d, openItem(di), dayState, di === last).blocks,
+              }))
+            : [],
+    );
+    $effect(() => {
+        if (tab !== "trip" || view !== "overview" || !ovDeferred) return;
+        if (swipe.reorder) {
+            ovLimit = Infinity;
+            ovDeferred = false;
+            return;
+        }
+        let raf = 0;
+        const finish = () => {
+            clearTimeout(timer);
+            cancelAnimationFrame(raf);
+            ovLimit = Infinity;
+            ovDeferred = false;
+        };
+        const step = () => {
+            const total = shown.length;
+            const next = untrack(() => ovLimit) + 2;
+            if (next >= total) {
+                finish();
+                return;
+            }
+            ovLimit = next;
+            raf = requestAnimationFrame(step);
+        };
+        const delay = reducedMotion() ? 0 : SLIDE_IN_MS + 40;
+        const timer = window.setTimeout(() => {
+            raf = requestAnimationFrame(step);
+        }, delay);
+        const onScroll = () => {
+            if (window.scrollY > 16) finish();
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => {
+            clearTimeout(timer);
+            cancelAnimationFrame(raf);
+            window.removeEventListener("scroll", onScroll);
+        };
+    });
     const sel = $derived(sheet && curShown ? detailOf(curShown, dayBlocks.extra, sheet, pDetails, late) : null);
     const sheetOpen = $derived(
         !!activeModal ||
@@ -716,6 +790,7 @@
             } else if (next === "trip") {
                 tripAway = false;
                 tripOff = false;
+                if (view === "overview") startOverviewProgressive();
             }
             tab = next;
             sheet = "";
@@ -730,6 +805,7 @@
         leaveThen(() => {
             dayDir = -1;
             dayScroll = window.scrollY;
+            startOverviewProgressive();
             view = "overview";
             swipe.key = "";
             window.scrollTo({ top: 0 });
@@ -741,6 +817,8 @@
         leaveThen(() => {
             dayDir = i > (view === "overview" ? -1 : day) ? 1 : -1;
             dayScroll = window.scrollY;
+            ovDeferred = false;
+            ovLimit = Infinity;
             view = "day";
             day = i;
             swipe.key = "";
