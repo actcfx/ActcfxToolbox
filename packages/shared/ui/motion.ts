@@ -10,7 +10,6 @@
 //   swapLabel                           按鈕文字改變時，新文字從下方進入；回到原本的文字時從上方進入
 import { flushSync } from "svelte";
 import { flip } from "svelte/animate";
-import { SETTLE_MS } from "./spring";
 
 export const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 export const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -315,20 +314,16 @@ export function swapLabel(label: HTMLElement, before: string, back = false) {
     anims[1].onfinish = stop;
 }
 
-// ---- 手機底部面板（BottomSheet）：短距離上浮（40px）＋ 微縮放（0.97→1）＋ 淡入；關閉是同一套動畫倒過來，時間比較短；手動拖移關閉維持跟手滑到底 ----
+// ---- 手機底部面板（BottomSheet）：短距離上浮（40px）＋ 微縮放（0.97→1）＋ 淡入；關閉時從目前的位置往下移並淡出，時間比較短 ----
 export const SHEET_IN_MS = SLOW_MS;
 const SHEET_FADE_IN_MS = FAST_MS;
+// 關閉時（點暗處、往下拉或往下甩），面板的下移、縮小、淡出和背景的淡出都用這個時間和 SMOOTH_OUT，同時開始，也同時結束
 export const SHEET_OUT_MS = FAST_MS;
-// 開啟時淡入在前面的 SHEET_FADE_IN_MS 完成；關閉時倒過來，淡出放在最後同樣比例的時間，才看得到面板沿原路退回
-const SHEET_FADE_OUT_MS = Math.round((SHEET_OUT_MS * SHEET_FADE_IN_MS) / SHEET_IN_MS);
 const SHEET_LIFT = 40;
-const SHEET_CLOSED_TR = `translate3d(0, ${SHEET_LIFT}px, 0) scale(0.97)`;
+const SHEET_SCALE = 0.97;
+const sheetClosedTr = (y: number) => `translate3d(0, ${y}px, 0) scale(${SHEET_SCALE})`;
 
 const sheetMotions = new WeakMap<HTMLElement, () => void>();
-const snapPx = (v: number) => {
-    const dpr = typeof devicePixelRatio === "number" && devicePixelRatio > 0 ? devicePixelRatio : 1;
-    return Math.round(v * dpr) / dpr;
-};
 
 export function cancelSheetMotion(node: HTMLElement | undefined) {
     if (!node) return;
@@ -379,7 +374,7 @@ export function sheetIn(node: HTMLElement, opts: { fromTr: string | null; fromOp
     }
     // 首次開啟時先在目標下方 40px 完成一次排版與光柵化，下一個繪製幀再上浮淡入
     node.style.transition = "none";
-    node.style.transform = SHEET_CLOSED_TR;
+    node.style.transform = sheetClosedTr(SHEET_LIFT);
     node.style.opacity = "0";
     let raf1 = 0;
     let raf2 = 0;
@@ -473,92 +468,37 @@ export function scrimIn(node: HTMLElement, opts: { fromOp: number; delayPaint?: 
     return { duration: ms };
 }
 
-export function sheetOut(node: HTMLElement, get: () => { from: number; to: number; v?: number; dragged?: boolean; tr?: string; op?: number }) {
+export function sheetOut(node: HTMLElement, get: () => { tr: string; op: number }) {
     return () => {
         cancelSheetMotion(node);
         node.style.pointerEvents = "none";
-        const { from, to, v = 0, dragged = false, tr = "none", op = 1 } = get();
+        const { tr, op } = get();
+        // 往下移的距離依還要縮小的比例決定：完全打開或手指拉著時（大小是 1）移 40px；開到一半時已經比較小，移得比較少，剛好回到打開前的位置
+        const now = new DOMMatrix(tr);
+        const closedTr = sheetClosedTr(now.m42 + (SHEET_LIFT * (now.a - SHEET_SCALE)) / (1 - SHEET_SCALE));
         if (reducedMotion()) {
             node.style.transition = "none";
             node.style.opacity = "0";
-            node.style.transform = dragged ? `translate3d(0, ${snapPx(to)}px, 0)` : SHEET_CLOSED_TR;
+            node.style.transform = closedTr;
             return { duration: 0 };
-        }
-        if (!dragged) {
-            node.style.transition = "none";
-            node.style.transform = tr === "none" ? "translate3d(0, 0, 0)" : tr;
-            node.style.opacity = String(Math.max(0, Math.min(1, op)));
-            void node.offsetWidth;
-            node.style.transition = `transform ${SHEET_OUT_MS}ms ${SMOOTH_OUT}, opacity ${SHEET_FADE_OUT_MS}ms ${SMOOTH_OUT} ${SHEET_OUT_MS - SHEET_FADE_OUT_MS}ms`;
-            node.style.transform = SHEET_CLOSED_TR;
-            node.style.opacity = "0";
-            trackTransition(node, "transform", SHEET_OUT_MS);
-            return { duration: SHEET_OUT_MS };
-        }
-        if (to <= from) {
-            node.style.transition = "none";
-            node.style.transform = `translate3d(0, ${snapPx(to)}px, 0)`;
-            return { duration: 0 };
-        }
-        if (v > 200) {
-            // 下甩帶速度時以同一條 0.35s 臨界阻尼 spring 公式延續手指速度滑到底部
-            const w = (2 * Math.PI) / 0.35;
-            const A = from - to;
-            const B = v + w * A;
-            const maxT = SETTLE_MS / 1000;
-            const yAt = (sec: number) => to + (A + B * sec) * Math.exp(-w * sec);
-            let T = maxT;
-            for (let s = 0.18; s <= maxT; s += 0.01) {
-                if (yAt(s) >= to - 0.5) {
-                    T = s;
-                    break;
-                }
-            }
-            const ms = Math.round(T * 1000);
-            node.style.transition = "none";
-            node.style.transform = `translate3d(0, ${snapPx(from)}px, 0)`;
-            let raf = 0;
-            const t0 = performance.now();
-            const cancel = () => {
-                if (raf) {
-                    cancelAnimationFrame(raf);
-                    raf = 0;
-                }
-                if (sheetMotions.get(node) === cancel) sheetMotions.delete(node);
-            };
-            const step = (now: number) => {
-                const sec = (now - t0) / 1000;
-                if (sec >= T || !node.isConnected) {
-                    node.style.transform = `translate3d(0, ${snapPx(to)}px, 0)`;
-                    cancel();
-                    return;
-                }
-                const y = Math.min(to, Math.max(from, yAt(sec)));
-                node.style.transform = `translate3d(0, ${snapPx(y)}px, 0)`;
-                raf = requestAnimationFrame(step);
-            };
-            sheetMotions.set(node, cancel);
-            raf = requestAnimationFrame(step);
-            return { duration: ms };
         }
         node.style.transition = "none";
-        node.style.transform = `translate3d(0, ${snapPx(from)}px, 0)`;
+        node.style.transform = tr === "none" ? "translate3d(0, 0, 0)" : tr;
+        node.style.opacity = String(Math.max(0, Math.min(1, op)));
         void node.offsetWidth;
-        node.style.transition = `transform ${SHEET_IN_MS}ms ${SMOOTH_OUT}`;
-        node.style.transform = `translate3d(0, ${snapPx(to)}px, 0)`;
-        trackTransition(node, "transform", SHEET_IN_MS);
-        return { duration: SHEET_IN_MS };
+        node.style.transition = `transform ${SHEET_OUT_MS}ms ${SMOOTH_OUT}, opacity ${SHEET_OUT_MS}ms ${SMOOTH_OUT}`;
+        node.style.transform = closedTr;
+        node.style.opacity = "0";
+        trackTransition(node, "transform", SHEET_OUT_MS);
+        return { duration: SHEET_OUT_MS };
     };
 }
 
-export function scrimOut(node: HTMLElement, get: () => number | { op: number; ms?: number }) {
+export function scrimOut(node: HTMLElement, get: () => number) {
     return () => {
         cancelSheetMotion(node);
         node.style.pointerEvents = "none";
-        const val = get();
-        const raw = typeof val === "number" ? val : val.op;
-        const ms = typeof val === "number" ? SHEET_OUT_MS : (val.ms ?? SHEET_OUT_MS);
-        const from = Math.max(0, Math.min(1, raw));
+        const from = Math.max(0, Math.min(1, get()));
         if (reducedMotion() || from <= 0.01) {
             node.style.transition = "none";
             node.style.opacity = "0";
@@ -567,10 +507,10 @@ export function scrimOut(node: HTMLElement, get: () => number | { op: number; ms
         node.style.transition = "none";
         node.style.opacity = String(from);
         void node.offsetWidth;
-        node.style.transition = `opacity ${ms}ms ${SMOOTH_OUT}`;
+        node.style.transition = `opacity ${SHEET_OUT_MS}ms ${SMOOTH_OUT}`;
         node.style.opacity = "0";
-        trackTransition(node, "opacity", ms);
-        return { duration: ms };
+        trackTransition(node, "opacity", SHEET_OUT_MS);
+        return { duration: SHEET_OUT_MS };
     };
 }
 
