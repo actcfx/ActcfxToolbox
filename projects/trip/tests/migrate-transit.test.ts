@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {} }));
+vi.mock("partyserver", () => ({ getServerByName: vi.fn() }));
 vi.mock("y-partyserver", () => ({ YServer: class {} }));
 
 import { inferAirportFromName, migrateLegacyFlightItem, migrateLegacyFlights, writeMigrateLegacyFlights } from "../src/lib/migrateTransit";
