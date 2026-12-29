@@ -115,14 +115,14 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
-        padding: var(--space-3);
+        padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-3) var(--space-3);
         overflow: hidden;
         background: var(--bg);
         color: var(--ink);
     }
     .phone {
         gap: 0;
-        padding: 0;
+        padding: env(safe-area-inset-top) 0 0;
     }
     main {
         flex: 1;

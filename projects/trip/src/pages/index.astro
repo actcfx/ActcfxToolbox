@@ -2,6 +2,7 @@
 // 旅攜歸主頁：/trip/
 // 介面元件位於 src/components/，互動邏輯位於 src/design/，資料格式與同步層位於 src/lib/。
 import PageMeta from "@toolbox/shared/PageMeta.astro";
+import AppManifest from "../components/composite/AppManifest.astro";
 import meta from "../../project.json";
 import "@fontsource-variable/m-plus-2";
 import "@toolbox/shared/tokens.css";
@@ -18,7 +19,9 @@ import DesignApp from "../components/composite/DesignApp.svelte";
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         <meta name="robots" content="noindex" />
         <title>{meta.title}</title>
-        <PageMeta title={meta.title} description={meta.description} image="/og/trip.png" />
+        <AppManifest>
+            <PageMeta title={meta.title} description={meta.description} image="/og/trip.png" />
+        </AppManifest>
         <!-- 第一次繪製前套用主題，避免畫面閃一下淺色 -->
         <script is:inline>try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
     </head>

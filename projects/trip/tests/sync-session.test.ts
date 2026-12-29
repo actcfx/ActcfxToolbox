@@ -106,6 +106,27 @@ describe("trips & hash routing", () => {
         expect(denied).toBeUndefined();
     });
 
+    it("opens the saved trip when the server fails or does not answer in 4 seconds", async () => {
+        const key = "trip888bbb.validsecret1234567";
+        saveEntry({ localId: "trip888bbb", title: "大阪快閃", key, role: "edit", updated: 1000 });
+        vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+        expect((await entryFromKey(key))?.title).toBe("大阪快閃");
+        expect(await entryFromKey("trip777ccc.unknownsecret1234")).toBeUndefined();
+
+        const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+        const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+            init?.signal?.throwIfAborted();
+            return Response.json({ role: "edit" });
+        });
+        vi.stubGlobal("fetch", fetch);
+        expect((await entryFromKey(key))?.title).toBe("大阪快閃");
+        expect(timeout).toHaveBeenCalledWith(4000);
+        // 沒有存下來的旅程時不限時間
+        await entryFromKey("trip777ccc.unknownsecret1234");
+        expect(fetch.mock.lastCall?.[1]).toBeUndefined();
+        timeout.mockRestore();
+    });
+
     it("resolves user identity from member list or custom nickname", () => {
         const members = [
             { id: "m1", name: "華" },

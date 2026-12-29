@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { onMount } from "svelte";
+    import { initOffline } from "../../design/offline.svelte";
     import { editingBlocked, flushEditingOnUnload, isEditingInPlace } from "../../design/leaveEdit";
     import Desktop from "./Desktop.svelte";
     import Phone from "./Phone.svelte";
@@ -33,6 +35,8 @@
 
     // 依網址決定畫面：沒有 hash 是首頁（旅程清單），#/k/<key> 是共用連結，#/t/<localId> 是這台裝置上的旅程
     if (typeof window !== "undefined") void initSession();
+
+    onMount(initOffline);
 
     // 監聽網址 hash 變化，支援在同一個分頁切換或開啟共用連結
     $effect(() => {

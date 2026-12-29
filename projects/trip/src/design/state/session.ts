@@ -162,10 +162,14 @@ async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined>
 /** 依網址打開旅程或首頁；多次呼叫只執行一次初始化。 */
 export function initSession(): Promise<TripStore | undefined> {
     if (initPromise) return initPromise;
-    void getMapsConfig().then((c) => {
-        session.routesApiAvailable = c.routes;
-        session.placesApiAvailable = c.places;
-    });
+    const loadConfig = () =>
+        void getMapsConfig().then((c) => {
+            session.routesApiAvailable = c.routes;
+            session.placesApiAvailable = c.places;
+        });
+    loadConfig();
+    // 離線時打開的旅程，恢復網路後不用重新整理就能搜尋地點和計算交通時間
+    if (typeof window !== "undefined") window.addEventListener("online", loadConfig);
     initPromise = routeFromHash(true);
     return initPromise;
 }
