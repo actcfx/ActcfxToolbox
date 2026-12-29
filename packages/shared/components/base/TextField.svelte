@@ -949,13 +949,15 @@
     /* 程式碼 */
     .code {
         --code-line: var(--line-s);
+        /* --scroll-w 不會繼承，用另一個變數傳給裡面的 pre 和 textarea */
+        --code-bar: var(--scroll-w);
         --scroll-inset: var(--space-2);
         flex: 1;
         min-width: 0;
         box-sizing: border-box;
         height: calc(var(--rows) * var(--code-line) + 2 * var(--space-2));
         min-height: calc(var(--code-line) + 2 * var(--space-2));
-        overflow: auto;
+        overflow-x: auto;
         resize: vertical;
         border-radius: inherit;
     }
@@ -973,7 +975,7 @@
         grid-area: 1 / 1;
         box-sizing: border-box;
         margin: 0;
-        padding: var(--space-2);
+        padding: var(--space-2) calc(var(--space-3) - var(--code-bar)) var(--space-2) var(--space-3);
         font-family: var(--font-mono);
         font-size: inherit;
         line-height: var(--code-line);

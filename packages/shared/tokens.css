@@ -214,13 +214,21 @@ body {
    只有 ::-webkit-scrollbar 能讓軌道內縮（Chrome、Edge、Safari）；元素有 scrollbar-width 或 scrollbar-color 時 Chrome 不看它，所以先改回 auto。
    Firefox 不支援內縮，沿用上面的細捲軸。
    平常隱藏，捲動時才出現：ui/scrollbar.ts 的 scrollHide 在捲動中加上 data-scrollbar。
-   捲軸本身不能用 transition，所以改成讓登記過的顏色變數（--scroll-thumb）漸變 */
+   捲軸本身不能用 transition，所以改成讓登記過的顏色變數（--scroll-thumb）漸變。
+   --scroll-w 是捲軸佔用的寬度。右邊的 padding 要大於 10px，並扣掉它，左右的留白才會相等：calc(var(--space-5) - var(--scroll-w))。
+   上下捲動由這裡設定，元件不要再寫 overflow-y */
 @property --scroll-thumb {
     syntax: "<color>";
     inherits: true;
     initial-value: transparent;
 }
+@property --scroll-w {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
 .inset-scroll {
+    overflow-y: auto;
     --scroll-thumb: transparent;
     scrollbar-color: var(--scroll-thumb) transparent;
     transition: --scroll-thumb calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
@@ -229,41 +237,47 @@ body {
     --scroll-thumb: var(--sep);
     transition-duration: calc(0.15s * var(--motion-scale, 1));
 }
-@supports selector(::-webkit-scrollbar) {
-    .inset-scroll {
-        scrollbar-width: auto;
-        scrollbar-color: auto;
-    }
-    .inset-scroll::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-    .inset-scroll::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    .inset-scroll::-webkit-scrollbar-track:vertical {
-        margin-block: var(--scroll-inset, 12px);
-    }
-    .inset-scroll::-webkit-scrollbar-track:horizontal {
-        margin-inline: var(--scroll-inset, 12px);
-    }
-    /* 滑塊看起來 6px 寬：透明的框把底色往內縮 */
-    .inset-scroll::-webkit-scrollbar-thumb {
-        min-height: 32px;
-        min-width: 32px;
-        border: 2px solid transparent;
-        border-radius: 5px;
-        background: var(--scroll-thumb) padding-box;
-    }
-    /* 滑過時變深，抓住時更深（拖到旁邊時也維持） */
-    .inset-scroll::-webkit-scrollbar-thumb:hover {
-        background-color: color-mix(in srgb, var(--sep), var(--ink) 30%);
-    }
-    .inset-scroll::-webkit-scrollbar-thumb:active {
-        background-color: color-mix(in srgb, var(--sep), var(--ink) 55%);
-    }
-    .inset-scroll::-webkit-scrollbar-corner {
-        background: transparent;
+/* 只給滑鼠用：觸控裝置的捲軸浮在內容上面，不佔寬度（iPad 接滑鼠時也是，所以排除 -webkit-touch-callout）。
+   捲軸的位置一直保留（scroll），內容變長或變短時寬度才不會改變。Safari 的 scrollbar-gutter 對自訂的捲軸沒有作用 */
+@media (hover: hover) and (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) and (not (-webkit-touch-callout: none)) {
+        .inset-scroll {
+            --scroll-w: 10px;
+            overflow-y: scroll;
+            scrollbar-width: auto;
+            scrollbar-color: auto;
+        }
+        .inset-scroll::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        .inset-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .inset-scroll::-webkit-scrollbar-track:vertical {
+            margin-block: var(--scroll-inset, 12px);
+        }
+        .inset-scroll::-webkit-scrollbar-track:horizontal {
+            margin-inline: var(--scroll-inset, 12px);
+        }
+        /* 滑塊看起來 6px 寬：透明的框把底色往內縮 */
+        .inset-scroll::-webkit-scrollbar-thumb {
+            min-height: 32px;
+            min-width: 32px;
+            border: 2px solid transparent;
+            border-radius: 5px;
+            background: var(--scroll-thumb) padding-box;
+        }
+        /* 滑過時變深，抓住時更深（拖到旁邊時也維持） */
+        .inset-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: color-mix(in srgb, var(--sep), var(--ink) 30%);
+        }
+        .inset-scroll::-webkit-scrollbar-thumb:active {
+            background-color: color-mix(in srgb, var(--sep), var(--ink) 55%);
+        }
+        .inset-scroll::-webkit-scrollbar-corner {
+            background: transparent;
+        }
     }
 }
 
