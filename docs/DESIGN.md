@@ -13,7 +13,7 @@
 | 要套用哪個顏色 | [顏色與主題](#2-顏色與主題) |
 | 如何確認設計符合規範 | [交付前檢查](#8-交付前檢查) |
 
-所有元件和變種都列在 `/components/` 的元件總覽。
+所有元件和變種都列在 `/components/` 的元件總覽。新增元件或變種時，先放進元件總覽，再用到畫面上。
 
 ## 1. 資訊與版面
 
@@ -33,7 +33,7 @@
 3. 一個主色加大量中性色：約 60% 底色、30% 文字和表面、10% 強調色。
 4. 只用 [tokens.css](../packages/shared/tokens.css) 的變數，不在元件裡寫色碼，也不臨時調顏色。需要新的顏色時，先加進 tokens.css，寫明用途，並把兩種主題的值寫在同一行：`var(--if-light, 淺色的值) var(--if-dark, 深色的值)`。
 5. 顏色依用途命名（`--ink2`、`--warn`），不依外觀。
-6. 黃色留給主要操作和選中狀態。靜態強調用藍色色階。警告用紅色，搭配文字或圖示。
+6. 黃色留給主要操作和選中狀態。靜態強調用藍色色階。錯誤和刪除用紅色（`--warn`），提醒用深黃色（`--remind`），都搭配文字或圖示。
 7. 每個狀態都要設計：一般、滑過、按下、鍵盤選到、停用。鍵盤選到的樣式見[尺寸與間距](#4-尺寸與間距)。
 8. 深色模式不是反轉：用深灰、越上層越亮，鮮豔的顏色降低彩度。
 9. 要閱讀的字對比至少 4.5:1，而且要在字實際會放的每一種底色上都做到（頁面、區塊、卡片、按鈕底色、資訊列）。不只用顏色表達（同時用字或圖示）。
@@ -41,6 +41,7 @@
     - 停用狀態（透明度 0.35，沒有底色的圖示按鈕 0.2，電腦頂欄的圖示按鈕 0.28）不受 4.5:1 限制，但要搭配游標或其他提示。按鈕停用時留在原位，不隱藏。
 10. 淺色模式的陰影取自藍色色階最深的一階 `#253456`。深色模式用半透明黑色。
 11. 標籤（Tag）：淺色的底加深色的字（深色模式：低彩度的暗底加淺灰字）。字不用標籤的色相。
+12. 圖表的分類用 `--cat-*`，彩度比其他顏色高，才分得出來；只用在圖形上，字仍然用 `--ink` 和 `--ink2`。旁邊一定有名稱和數值，不只靠顏色。顏色跟著分類，不隨順序改變。新增或修改時，任兩個顏色在一般視覺和紅綠色盲下都要分得出來。
 
 ### 主要的顏色
 
@@ -54,7 +55,8 @@
 | 主要操作、選中狀態 | `#F7CB0D` | `#E4BF3D` | `--accent` |
 | 不能點的強調 | `#4C6293` | `#8BA4DA` | `--accent-text` |
 | 資訊列底色 | `#BBDAFA` | `#253456` | `--sec-soft` |
-| 警告 | `#C21F2C` | `#FE5C5C` | `--warn` |
+| 錯誤、刪除 | `#C21F2C` | `#FE5C5C` | `--warn` |
+| 提醒 | `#856900` | `#E4BF3D` | `--remind` |
 
 手機沒有「區塊」這一層：淺色頁面底色是 `#F2F2F7`、卡片 `#FFFFFF`。深色頁面底色是 `#111113`（不用純黑，卡片的陰影才看得到）、卡片 `#1C1C1E`。
 
@@ -81,7 +83,7 @@
 - **日期與分隔符全站統一**：完整日期用補零的 `YYYY/MM/DD`（例如 `2026/12/08`），日期時間用 `YYYY/MM/DD HH:mm`，日期區間用 `YYYY/MM/DD – MM/DD`（跨年兩邊都寫年份），行程內短日期用 `M/D（週）`（例如 `3/1（一）`）。同一行並列多項次要資訊時，統一用半形中點加前後空格 ` · ` 分隔（例如 `一般動詞 · 5 個動詞`），不混用全形 `・` 或其他符號。
 - **對齊只用 CSS 的對齊**（grid 的 `align-self`、flex 的 `align-items`），不用 px 或 em 的位移。在 Chromium 調好的位移在 iPhone Safari 會偏。修正字體上下空隙不一樣的位移是例外（見[尺寸與間距](#4-尺寸與間距)的〈例外〉）。
 - 色塊和圖示旁的字用 `text-box: trim-both cap alphabetic`（class `.t`），讓字的框剛好是字的大小，再用 `align-items: center` 置中。
-- 優先使用[共用圖示](../packages/shared/icons.ts)。圖示一律使用單色 SVG，不用 emoji 充當圖示，也不用星星（✨）這類裝飾符號。只有圖示的按鈕要提供可供螢幕報讀軟體讀取的操作名稱。
+- 優先使用[共用圖示](../packages/shared/icons.ts)。圖示一律使用單色 SVG，不用 emoji 充當圖示，也不用星星（✨）這類裝飾符號。只有圖示的按鈕要提供可供螢幕報讀軟體讀取的操作名稱。同一個畫面有好幾個文字相同的按鈕時，用 `Button` 的 `ariaLabel` 寫完整的名稱（例如「複製帳戶」），裡面要有按鈕上的文字。
 - 圖示大小用 12px（12px 的字旁邊）、16px（小按鈕、列表內、14px 的字旁邊、電腦頂欄）、20px（圖示按鈕、44px 的按鈕、電腦頂欄的返回）或 24px（手機的分頁列）。
 
 ## 4. 尺寸與間距
@@ -143,19 +145,19 @@
 
 | 要做的事 | 元件與用法 |
 |---|---|
-| 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。跟著內容臨時出現的按鈕用 `pill`，例如交通提示的「重新計算」和「保留」；一直都在的按鈕不用 `pill`。 |
+| 執行動作或前往連結 | [Button](../packages/shared/components/base/Button.svelte) 的 `primary` 用於主要動作，`soft` 用於次要動作。警告操作用 `tone="warn"`。提供 `href` 時使用連結。跟著內容臨時出現的按鈕用 `pill`，例如交通提示的「重新計算」和「保留」；一直都在的按鈕不用 `pill`。浮在捲動內容上面的主要動作用 `floating`：圓角矩形，有陰影，停用時底色也不透明。 |
 | 安排頂欄 | [TopBar](../packages/shared/components/composite/TopBar.svelte) 只有一列：左側放返回、標題和狀態，右側放常用操作。電腦的 [NavBar](../packages/shared/components/composite/NavBar.svelte) 放在頂欄中間。手機用兩個元件的 `phone` 變體：TopBar 只放標題和操作，NavBar 獨立固定在畫面底部，位置由元件決定，頁面不用再包一層。頁面的 viewport 加 `viewport-fit=cover`，內容底部留 120px 加安全區。標題用 `text-box` 切到字的大小，和旁邊的圖示置中。寬度不夠時，先截斷標題。離開工具、回到上一層的按鈕都用 `ic.back`，不用房子圖示。頂欄不放章節導覽；章節導覽用頂欄下方一條帶錨點連結的 NavBar。例外是日語動詞新頁面：章節連結放在頂欄的 `tabs`。寬度 760px 以下時，頂欄沒有面板底色，第一列和手機的頂欄相同，章節連結放在第二列，對齊頁面的內容；這一列和旅攜歸手機的日期列一樣高 40px，分頁 32px，觸控範圍 48px。 |
 | 切換深淺 | `ThemeToggle`。放在頂欄右側，所有頁面用同一個。頂欄沒有其他操作時，`TopBar` 會自己放，不用傳 `actions`。 |
-| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。浮動清單（搜尋結果、地圖的地點清單）用 `variant="result"`；搜尋結果再加上 `option`，外層用 `role="listbox"`。多欄排列（例如 jp-verbs 的課次總覽）用 `variant="card"`，外層用 grid 和 `gap: var(--space-2)`。編號這類不是圖示的內容放在 `lead`。 |
+| 列出可以點的項目 | [ListRow](../packages/shared/components/composite/ListRow.svelte)，用於行程、快照、帳目和設定選項。一列只有一個主要動作，其他操作放在 `actions`。相鄰的列用 `gap: 2px` 排成一組。放在白色的底部面板上時，外層把 `--row-bg` 設成 `var(--sub)`。浮動清單（搜尋結果、地圖的地點清單）用 `variant="result"`；搜尋結果再加上 `option`，外層用 `role="listbox"`。多欄排列（例如 jp-verbs 的課次總覽）用 `variant="card"`，外層用 grid 和 `gap: var(--space-2)`。和行程卡同一類的清單（例如旅攜歸的花費明細）用 `variant="entry"`：一張一張分開的卡片，標籤和補充資訊在第二行，外層用 `gap: var(--space-2)`。編號這類不是圖示的內容放在 `lead`。佔滿整列寬度的內容（例如進度條）放在 `below`，在名稱和值的下面。`sub` 和 `value` 是文字，需要排版時（例如上下對齊的金額）傳入 snippet。 |
 | 用圖示操作 | `IconButton` 用於工具列，滑過時出現灰底。`RowActions` 用於行程卡。卡片和列表列上的圖示按鈕都沒有灰底：滑過時圖示變深，按下時變淡。`ListRow` 的 `actions` 已經設定好；其他卡片放 `IconButton` 時，在外層加上 `.bare-ib`（[tokens.css](../packages/shared/tokens.css)）。圖示用 `Icon` 和[共用圖示](../packages/shared/icons.ts)。 |
-| 顯示成員和同步狀態 | `Avatar`。 |
+| 顯示成員和同步狀態 | `Avatar`。`name` 傳入完整的名稱，圓圈裡只顯示第一個字，字的大小是圓的一半。放在標籤裡時用 `ChoiceChip` 的 `lead`。白字的對比至少 4.5:1：`color` 太淺時，圓圈的底色自動調深（[contrast.ts](../packages/shared/ui/contrast.ts)），只改顯示，不改存的顏色。`color` 用 `#rrggbb`，其他寫法不會調整。 |
 | 浮在內容上方的面板 | `GlassSurface`（半透明底）。 |
 | 需要按住才執行的操作 | `HoldTarget`，用在誤按代價高的操作。 |
 | 篩選或切換檢視 | `ChoiceChip` 和 `FilterGroup` 用於篩選，`Segmented` 用於互斥的檢視，`NavBar` 用於分頁。選項的數量不固定時（例如地圖上的天數）用 `Segmented` 的 `tone="chip"`：每一段至少 48px，放不下時整列可以左右滑動，選中的一段自動捲到看得到的地方。 |
 | 作答選擇題 | [ChoiceRow](../packages/shared/components/base/ChoiceRow.svelte)，整列都可以點，內容可以放數學式和程式碼。單選用 `type="radio"`，多選用 `type="checkbox"`。相鄰的列用 `gap: var(--space-row)` 排成一組，底色用 `--row-bg`。批改後用 `result` 顯示結果，這時不能修改：綠色是選對，紅色是選錯，黃色是該選卻沒有選。黃色在這裡不代表選中。內容的右邊要放 ✓ 或 ✗ 圖示，不能只靠顏色分辨。短的選項用 `ChoiceChip`。 |
 | 顯示分類或補充資訊 | `Tag` 顯示資料分類，`MetaLine` 排列標籤、圖示和短文字。可選的分類用篩選控制項。 |
-| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。時間用 `type="time"`，可以輸入的最大小時是 `maxHour`（預設 23）。數字用 `type="number"`，有單位時加上 `unit` 和 `align="right"`。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。頁面上的文字原地變成欄位時用 `keep`，字的大小用 `textSize` 對齊原本的文字。`SelectField` 只放圖示或標籤時用 `short`。`ChoiceChip` 和手機的欄位排在同一列時用 `touch`。 |
-| 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。 |
+| 輸入或選取資料 | `TextField` 和 `SelectField` 保留欄位名稱，讓填入資料後仍能辨識欄位。日期用 `type="date"`，不直接用瀏覽器的日期欄位（格式會跟著瀏覽器語言改變）。時間用 `type="time"`，可以輸入的最大小時是 `maxHour`（預設 23）。數字用 `type="number"`，加上 `align="right"`；單位（「分」）用 `unit` 放在後面，幣別用 `prefix` 放在前面。只能複製的內容用 `readonly`。密碼用 `type="password"`。程式碼（YAML）用 `type="code"`，名稱、字串、數值和註解有不同的顏色。頁面上的文字原地變成欄位時用 `keep`，字的大小用 `textSize` 對齊原本的文字。`SelectField` 只放圖示或標籤時用 `short`；選項很多、打字比較快時用 `search`（例如幣別）。`ChoiceChip` 和手機的欄位排在同一列時用 `touch`。 |
+| 調整版面或顯示更多操作 | [電腦版](../packages/shared/ui/desktop/index.ts)用 `Splitter` 調整區塊比例，用 `ModalDialog` 集中處理一項工作。[手機版](../packages/shared/ui/phone/index.ts)用 `BottomSheet` 取代對話框並顯示詳情，`SwipeRow` 顯示列操作。`BottomSheet` 裡的刪除按鈕（有 `data-danger`）整顆都看得到時才有作用，不然點了只捲到看得到的地方。鍵盤打開時，`BottomSheet` 把正在輸入的欄位捲到鍵盤和浮動的按鈕上面，捲動停下來後再檢查一次；手指捲過內容後就不再捲，等到換欄位或鍵盤改變。內容的左右留白是 `--body-l`、`--body-r`（兩個元件都有），要貼到面板邊緣的區塊用負的邊距抵掉。 |
 
 共用元件從 `@toolbox/shared/ui` 引入。版面差異先用現有的 `phone` 變種處理。平台專屬操作從 `@toolbox/shared/ui/desktop` 或 `@toolbox/shared/ui/phone` 引入。各工具的資料和業務規則留在工具內。
 
@@ -205,7 +207,7 @@
 - **可以點的提示**：直接改變每一列的底色，不疊遮罩。淺色模式滑過時混入 5% 的藍黑色，按下時混入 10%。深色模式分別混入 6% 和 11% 的白色。用 `--tint-ink`、`--tint-hover` 和 `--tint-press` 控制。操作卡片內的按鈕或在手機往左滑時，卡片底色不變。
 - **按鈕的狀態**：灰底和黃底按鈕換成 `--sub-*`、`--accent-*`。透明的按鈕用半透明的 `--ghost-*`，放在頁面底色和卡片上都看得出來。滑過和一般狀態的亮度（L*）至少差 5，按下至少差 10。打開選單或區塊的按鈕，在打開期間維持按下的底色（`Button` 用 `open`）。有顏色的字在底色變深時混進 `--ink`，對比維持 4.5:1。
 - **可以拖的提示**：滑過 0.08 秒後往上浮 4px，陰影變成 `--card-float`。不能拖的卡片只有可以點的提示，不往上浮。拖動中其他卡片不會浮起來。
-- **陰影**依狀態選用 `--card-shadow`、`--card-lift` 和 `--card-float`。浮窗用 `--pop-shadow`。各主題的數值見[陰影對照表](#陰影對照表)。
+- **陰影**依狀態選用 `--card-shadow`、`--card-lift` 和 `--card-float`。浮窗用 `--pop-shadow`，浮在內容上面的按鈕用 `--float-shadow`。卡片有陰影表示可以拖；可以點但是不能拖的卡片沒有陰影。各主題的數值見[陰影對照表](#陰影對照表)。
 
 ## 7. 動畫
 
@@ -300,6 +302,7 @@
 | 滑過、按住 `--card-lift` | `0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14)` | `0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5)` | `0 4px 8px rgba(37, 52, 86, 0.12), 0 12px 32px rgba(37, 52, 86, 0.2)` | `0 4px 10px rgba(0, 0, 0, 0.8), 0 14px 36px rgba(0, 0, 0, 0.85)` |
 | 拖起來 `--card-float` | `0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)` | `0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6)` | `0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)` | `0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6)` |
 | 浮窗 `--pop-shadow` | `0 8px 28px rgba(37, 52, 86, 0.18), 0 1px 3px rgba(37, 52, 86, 0.12)` | `0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12)` | `（同電腦）` | `（同電腦）` |
+| 浮在內容上面的按鈕 `--float-shadow` | `0 1px 4px rgba(37, 52, 86, 0.2)` | `0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.5)` | `（同電腦）` | `（同電腦）` |
 
 ### 全部的顏色變數
 
@@ -341,6 +344,7 @@
 | `--chip-on` | `#ffffff` | `#3a3a3c` |
 | `--pin-off` | `#c7c7cc` | `#48484a` |
 | `--pop-shadow` | `0 8px 28px rgba(37, 52, 86, 0.18), 0 1px 3px rgba(37, 52, 86, 0.12)` | `0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.12)` |
+| `--float-shadow` | `0 1px 4px rgba(37, 52, 86, 0.2)` | `0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.5)` |
 | `--accent` | `#f7cb0d` | `#e4bf3d` |
 | `--accent-ink` | `#1d1d1f` | `（同淺色）` |
 | `--accent-text` | `#4c6293` | `#8ba4da` |
@@ -348,6 +352,7 @@
 | `--sec-text` | `#354a79` | `#aac4fc` |
 | `--sec-soft` | `#bbdafa` | `#253456` |
 | `--warn` | `#c21f2c` | `#fe5c5c` |
+| `--remind` | `#856900` | `#e4bf3d` |
 | `--ok` | `#aed056` | `（同淺色）` |
 | `--code-string` | `#3a5a1c` | `#bcd894` |
 | `--code-value` | `#8a3b12` | `#ffbd8a` |
@@ -363,5 +368,11 @@
 | `--tag-must` | `#fadadb` | `#664a4c` |
 | `--tag-want` | `#d5e7e7` | `#465656` |
 | `--tag-booked` | `#d4def7` | `#323d5e` |
+| `--cat-food` | `#f47230` | `#e76624` |
+| `--cat-transit` | `#257de0` | `#338ced` |
+| `--cat-stay` | `#771acc` | `#8953ba` |
+| `--cat-ticket` | `#00b894` | `#00a888` |
+| `--cat-shop` | `#c01085` | `#c8107a` |
+| `--cat-other` | `#8a8a90` | `#8e8e93` |
 
 其他：字體 `--font`：`"M PLUS 2 Variable", "M PLUS 2", system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`。等寬字體 `--font-mono`：`ui-monospace, SFMono-Regular, Menlo, monospace`，後面接 `--font`。字重 `--regular` 400、`--bold` 700。動畫 `--ease-smooth-out`、`--ease-in-out`、`--motion-scale`。

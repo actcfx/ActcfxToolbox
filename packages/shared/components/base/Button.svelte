@@ -2,10 +2,13 @@
     import Icon from "./Icon.svelte";
     import { swapLabel } from "../../ui/motion";
 
-    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 黃色膠囊（地圖上）、plain 一般文字、pill 灰底小膠囊（跟著內容臨時出現的按鈕，高 24px，不分 size）；提供 href 時以連結呈現
+    // 有文字的按鈕：primary 黃底（高優先度）、soft 填色底（次要或警告操作）、link 強調文字色、floating 浮在內容上面的黃色按鈕（有陰影）、plain 一般文字、pill 灰底小膠囊（跟著內容臨時出現的按鈕，高 24px，不分 size）；提供 href 時以連結呈現
+    // tone="warn" 有 data-danger：在底部面板裡，整顆都看得到時才有作用（ui/whole.ts）
+    // ariaLabel：同一個畫面有好幾個一樣的 label 時（例如兩個「複製」），給報讀軟體的完整名稱，裡面要有 label 的文字
     // label 改變時（例如「複製」變成「已複製」），文字和寬度會自動播放替換動畫；回到原本的文字時方向相反
     let {
         label,
+        ariaLabel,
         icon = "",
         variant = "primary",
         size = "md",
@@ -17,6 +20,7 @@
         onclick,
     }: {
         label: string;
+        ariaLabel?: string;
         icon?: string;
         variant?: "primary" | "soft" | "link" | "floating" | "plain" | "pill";
         size?: "sm" | "md" | "lg";
@@ -54,13 +58,14 @@
         rel={external ? "noopener noreferrer" : undefined}
         class="btn {variant} {size}"
         class:warn={tone === "warn"}
+        aria-label={ariaLabel}
         {onclick}
     >
         {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
         <span class="t" bind:this={textEl}>{label}</span>
     </a>
 {:else}
-    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} class:open aria-expanded={open} {disabled} {onclick}>
+    <button type="button" class="btn {variant} {size}" class:warn={tone === "warn"} class:open aria-label={ariaLabel} aria-expanded={open} data-danger={tone === "warn" ? "" : undefined} {disabled} {onclick}>
         {#if icon}<Icon d={icon} size={glyph} {stroke} />{/if}
         <span class="t" bind:this={textEl}>{label}</span>
     </button>
@@ -114,11 +119,10 @@
         color: var(--accent-text);
     }
     .floating {
-        border-radius: var(--radius-full);
-        corner-shape: round;
+        border-radius: var(--radius-s);
         background: var(--accent);
         color: var(--accent-ink);
-        box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.2);
+        box-shadow: var(--float-shadow);
     }
     .plain {
         padding: 0 var(--space-2);
@@ -137,6 +141,7 @@
         font-size: var(--text-xs);
     }
     .lg.primary,
+    .lg.floating,
     .lg.soft,
     .lg.link,
     .lg.plain {
@@ -222,6 +227,13 @@
         opacity: 0.45;
         cursor: not-allowed;
         pointer-events: none;
+    }
+    /* 浮在內容上面的按鈕停用時，下面的字不能透出來，也不能點到下面的內容 */
+    .floating:disabled {
+        opacity: 1;
+        pointer-events: auto;
+        background: color-mix(in srgb, var(--accent) 45%, var(--panel));
+        color: color-mix(in srgb, var(--accent-ink) 45%, var(--panel));
     }
     .btn:focus-visible {
         outline: 2px solid currentColor;

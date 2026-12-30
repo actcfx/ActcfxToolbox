@@ -1,5 +1,10 @@
 <script lang="ts">
+    import { underWhite } from "../../ui/contrast";
+    import { initial } from "../../ui/initial";
+
     // 成員頭像與同步狀態點：可顯示單一成員或含同步狀態點的成員清單。
+    // name 給完整的名稱，圓圈裡只顯示第一個字；滑鼠停留時顯示完整的名稱。
+    // color 是成員存的顏色；白字的對比不夠時，圓圈的底色顯示得比較深。
     type Status = "local" | "connecting" | "connected" | "offline" | "denied";
 
     interface MemberItem {
@@ -47,13 +52,13 @@
     <div class="presence" class:phone aria-label="同步狀態和成員">
         {@render statusDot()}
         {#each members as m, i (m.id ?? `${i}:${m.name}`)}
-            <span class="avatar" style:background={m.color} title={m.title ?? m.name}><span class="t">{m.name}</span></span>
+            <span class="avatar" style:background={underWhite(m.color)} title={m.title ?? m.name}><span class="face">{initial(m.name)}</span></span>
         {/each}
     </div>
 {:else}
     <span class="presence single">
         {@render statusDot()}
-        <span class="avatar" style:background={color} title={name}><span class="t">{name}</span></span>
+        <span class="avatar" style:background={underWhite(color)} title={name}><span class="face">{initial(name)}</span></span>
     </span>
 {/if}
 
@@ -105,15 +110,25 @@
     .avatar {
         -webkit-user-select: none;
         user-select: none;
-        width: 20px;
-        height: 20px;
+        --size: 20px;
+        position: relative;
+        flex: none;
+        width: var(--size);
+        height: var(--size);
         border-radius: 50%;
         corner-shape: round;
         color: #ffffff;
-        font-size: var(--text-xs);
+        font-size: calc(var(--size) / 2);
         font-weight: var(--bold);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+    }
+    /* 字置中：字的框切到字的大小，先把基準線放在圓心（整數的位置），再往下移一半的高度。
+       用 flex 置中時，基準線會落在 13.65px，Chromium 會進位成 14px，字就偏下 */
+    .face {
+        position: absolute;
+        left: 50%;
+        bottom: 50%;
+        transform: translate(-50%, 50%);
+        white-space: nowrap;
+        text-box: trim-both cap alphabetic;
     }
 </style>

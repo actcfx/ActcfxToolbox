@@ -28,6 +28,7 @@
         type = "text",
         label,
         placeholder = "",
+        prefix = "",
         unit = "",
         icon = "",
         phone = false,
@@ -58,6 +59,8 @@
         type?: "text" | "password" | "search" | "time" | "date" | "number" | "textarea" | "code";
         label: string;
         placeholder?: string;
+        // prefix 在字的前面（例如幣別 JPY ¥），unit 在後面（例如「分」）
+        prefix?: string;
         unit?: string;
         icon?: string;
         phone?: boolean;
@@ -649,6 +652,9 @@
         {:else}
             {#if leadIcon}
                 <span class="ico"><span class="icocenter"><Icon d={leadIcon} size={16} /></span></span>
+            {/if}
+            {#if prefix}
+                <span class="unit">{prefix}</span>
             {/if}
             <!-- 密碼顯示時是一般的文字欄位，所以關掉拼字檢查和自動大寫 -->
             <input
