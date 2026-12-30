@@ -19,3 +19,4 @@ export { default as NavBar } from "../components/composite/NavBar.svelte";
 export { default as IndexRail, type RailGroup, type RailItem } from "../components/composite/IndexRail.svelte";
 export { default as ThemeToggle } from "../components/composite/ThemeToggle.svelte";
 export { default as TopBar } from "../components/composite/TopBar.svelte";
+export { underWhite } from "./contrast";

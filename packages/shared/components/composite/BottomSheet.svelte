@@ -1,6 +1,7 @@
 <script lang="ts">
     import { tick, type Snippet } from "svelte";
     import { springTo, tracker } from "../../ui/spring";
+    import { guardDanger } from "../../ui/whole";
     import { SHEET_IN_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
 
     // 手機的底部面板：由 ui/motion.ts 的原生雙端點合成屬性轉場（sheetIn / sheetOut / scrimIn / scrimOut）負責開關；沒有 ×。
@@ -252,43 +253,86 @@
     });
 
     // 打開手機鍵盤時面板的高度不變，下半部會被鍵盤蓋住。內容的底部多留被蓋住的高度，
-    // 再把正在輸入的欄位捲到看得到的地方；瀏覽器已經自己捲好時不動
+    // 再把正在輸入的欄位捲到看得到的地方，也不被浮在右下角的按鈕蓋住；瀏覽器已經自己捲好時不動。
+    // 瀏覽器自己的捲動可能打斷這裡的捲動，所以捲動停下來以後再檢查一次。
+    // 手指或滾輪動過內容以後就不再捲，等到換欄位或鍵盤改變才重新開始
     const TYPING = "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=button], [type=range])";
     const FIELD_GAP = 24;
+    // 多久沒有捲動算是停下來，以及同一個欄位最多捲幾次
+    const SETTLED_MS = 150;
+    const MAX_REVEALS = 4;
     $effect(() => {
         const vv = window.visualViewport;
         const el = body;
         if (!vv || !el) return;
         let frame = 0;
         let timer = 0;
-        const reveal = () => {
-            frame = 0;
-            if (vv.scale > 1.01) return;
+        let byHand = false;
+        let reveals = 0;
+        const cover = () => {
             const bottom = vv.offsetTop + vv.height;
             const covered = Math.max(0, Math.round(window.innerHeight - bottom));
             el.style.setProperty("--covered", `${covered}px`);
+            return { bottom, covered };
+        };
+        const reveal = () => {
+            frame = 0;
+            clearTimeout(timer);
+            if (vv.scale > 1.01) return;
+            const { bottom, covered } = cover();
+            if (byHand || reveals >= MAX_REVEALS) return;
             const field = document.activeElement;
             // 手指正在拉面板時不捲
             if (!covered || y0 !== null || bodyPulling || !field?.matches(TYPING) || !el.contains(field)) return;
             const r = field.getBoundingClientRect();
             const top = Math.max(el.getBoundingClientRect().top, vv.offsetTop) + FIELD_GAP;
-            const low = r.bottom + FIELD_GAP - bottom;
-            const by = r.top < top ? r.top - top : low > 0 ? Math.min(low, r.top - top) : 0;
-            if (Math.abs(by) > 1) el.scrollBy({ top: by, behavior: reducedMotion() ? "instant" : "smooth" });
+            const floating = parseFloat(getComputedStyle(el).scrollPaddingBottom) - covered || 0;
+            const low = r.bottom + FIELD_GAP + floating - bottom;
+            // 比畫面高的欄位（很長的備註）：瀏覽器會讓游標看得到，還看得到欄位時就不往回捲
+            const tall = r.height > bottom - floating - FIELD_GAP - top;
+            const by = r.top < top ? (tall && r.bottom > top ? 0 : r.top - top) : low > 0 ? Math.min(low, r.top - top) : 0;
+            if (Math.abs(by) <= 1) return;
+            reveals++;
+            el.scrollBy({ top: by, behavior: reducedMotion() ? "instant" : "smooth" });
+            later(SETTLED_MS);
         };
-        const plan = () => {
+        const later = (ms: number) => {
+            clearTimeout(timer);
+            timer = window.setTimeout(reveal, ms);
+        };
+        const restart = () => {
+            byHand = false;
+            reveals = 0;
+        };
+        const onresize = () => {
+            restart();
             if (!frame) frame = requestAnimationFrame(reveal);
         };
         // 鍵盤已經打開時換欄位，畫面的大小不變，所以等瀏覽器自己捲完再檢查
         const onfocus = () => {
-            clearTimeout(timer);
-            timer = window.setTimeout(plan, 300);
+            restart();
+            later(300);
         };
-        vv.addEventListener("resize", plan);
+        const onscroll = () => later(SETTLED_MS);
+        // 整個畫面移動時，鍵盤蓋住的高度也會變
+        const onpan = () => {
+            if (vv.scale <= 1.01) cover();
+            onscroll();
+        };
+        const onhand = () => (byHand = true);
+        vv.addEventListener("resize", onresize);
+        vv.addEventListener("scroll", onpan);
+        el.addEventListener("scroll", onscroll, { passive: true });
         el.addEventListener("focusin", onfocus);
+        el.addEventListener("touchstart", onhand, { passive: true });
+        el.addEventListener("wheel", onhand, { passive: true });
         return () => {
-            vv.removeEventListener("resize", plan);
+            vv.removeEventListener("resize", onresize);
+            vv.removeEventListener("scroll", onpan);
+            el.removeEventListener("scroll", onscroll);
             el.removeEventListener("focusin", onfocus);
+            el.removeEventListener("touchstart", onhand);
+            el.removeEventListener("wheel", onhand);
             cancelAnimationFrame(frame);
             clearTimeout(timer);
         };
@@ -432,7 +476,7 @@
     onintroend={settleOpen}
 >
     <div class="handle" aria-hidden="true" bind:this={handle} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><span></span></div>
-    <div class="body" bind:this={body}>{@render children()}</div>
+    <div class="body" bind:this={body} use:guardDanger>{@render children()}</div>
 </div>
 
 <style>
@@ -486,6 +530,17 @@
         overscroll-behavior: contain;
         /* 被手機鍵盤蓋住的高度，由上面的程式更新 */
         --covered: 0px;
-        padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom) + var(--covered));
+        /* 浮在右下角的按鈕（data-floating）和它下面的留白，沒有時是 0 */
+        --floating: 0px;
+        --below: calc(max(env(safe-area-inset-bottom), var(--covered)) + var(--floating));
+        /* 左右的留白。滿版的內容用它抵掉 */
+        --body-l: var(--space-4);
+        --body-r: var(--space-4);
+        padding: 0 var(--body-r) calc(var(--space-6) + var(--below)) var(--body-l);
+        scroll-padding-bottom: var(--below);
+    }
+    .body:has(:global([data-floating])) {
+        /* 離下緣 16、按鈕 44、玻璃上下各 4，再空 8 */
+        --floating: calc(var(--space-4) + var(--control-l) + var(--space-2) + var(--space-2));
     }
 </style>

@@ -40,6 +40,8 @@
     /* --card-lift：滑鼠移上去（像被拿起來）；--card-float：拖起來的時候（浮得更高、影子更遠） */
     --card-lift: var(--if-light, 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14)) var(--if-dark, 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5));
     --card-float: var(--if-light, 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)) var(--if-dark, 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6));
+    /* 手機浮在內容上面的按鈕（Button floating、旅攜歸的 FloatingActions） */
+    --float-shadow: var(--if-light, 0 1px 4px rgba(37, 52, 86, 0.2)) var(--if-dark, 0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.5));
     /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；透明的按鈕疊半透明色（--ghost-*），放在哪種底色上都看得出來；白底的選項變淺灰；卡片和行程列疊一層淡色 */
     --accent-hover: var(--if-light, #dfb700) var(--if-dark, #ffd940);
     --accent-press: #c19d00;
@@ -74,6 +76,8 @@
     --sec-text: var(--if-light, #354a79) var(--if-dark, #aac4fc);
     --sec-soft: var(--if-light, #bbdafa) var(--if-dark, #253456);
     --warn: var(--if-light, #c21f2c) var(--if-dark, #fe5c5c);
+    /* 提醒：主色黃在淺色底上看不清楚，所以加深；對比有 4.5:1 */
+    --remind: var(--if-light, #856900) var(--if-dark, #e4bf3d);
     --ok: #aed056;
     /* 程式碼：名稱用 --sec-text、註解用 --ink2，字串和數值另外有顏色；放在 --sub-hover 上對比也有 4.5:1 */
     --code-string: var(--if-light, #3a5a1c) var(--if-dark, #bcd894);
@@ -93,6 +97,14 @@
     --tag-must: var(--if-light, #fadadb) var(--if-dark, #664a4c);
     --tag-want: var(--if-light, #d5e7e7) var(--if-dark, #465656);
     --tag-booked: var(--if-light, #d4def7) var(--if-dark, #323d5e);
+
+    /* 圖表裡的分類：不能點，旁邊一定有文字。任兩個顏色在一般視覺和紅綠色盲下都分得出來，換顏色時要重新檢查 */
+    --cat-food: var(--if-light, #f47230) var(--if-dark, #e76624);
+    --cat-transit: var(--if-light, #257de0) var(--if-dark, #338ced);
+    --cat-stay: var(--if-light, #771acc) var(--if-dark, #8953ba);
+    --cat-ticket: var(--if-light, #00b894) var(--if-dark, #00a888);
+    --cat-shop: var(--if-light, #c01085) var(--if-dark, #c8107a);
+    --cat-other: var(--if-light, #8a8a90) var(--if-dark, #8e8e93);
 }
 
 /* 切換深淺色：新增顏色時不用改這裡 */
