@@ -1,10 +1,13 @@
 // 一份打開中的行程：Yjs 文件、IndexedDB 離線快取、WebSocket 同步、復原、線上成員。
 // 畫面讀 store.data（純物件），修改呼叫 store.run(op, ...)。
 import * as Y from "yjs";
-import { IndexeddbPersistence } from "y-indexeddb";
+import { fetchUpdates, IndexeddbPersistence, storeState } from "y-indexeddb";
 import YProvider from "y-partyserver/provider";
-import type { TripDoc } from "./schema";
-import { AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot } from "./ops";
+import type { Member, TripDoc } from "./schema";
+import { memberColor } from "./members";
+import { addMember, AUTO_ORIGIN, commit, LOCAL_ORIGIN, readDoc, restoreDocSnapshot, updateMember } from "./ops";
+import { canEncrypt, decryptPayment, encryptPayment, paymentKeyOf, type PaymentKey, type PaymentView } from "./payment";
+import { dropPlainPayments, hasPaymentHistory, plainPayments, purgeDeleted } from "./paymentDoc";
 import { writeMigrateLegacyFlights } from "./migrateTransit";
 import { createUndoManager } from "./undo";
 import { importPlain, isEmpty, logArray, rootMap, toPlain, type LogEntry } from "./ydoc";
@@ -114,6 +117,7 @@ async function fetchChecked(input: string, init?: RequestInit): Promise<Response
     return r;
 }
 
+// 沒有選成員的人在線上的顏色
 const COLORS = ["#e5484d", "#0090ff", "#30a46c", "#f76b15", "#8e4ec6", "#d6409f", "#12a594", "#ffb224"];
 
 // WebSocket 這麼久還沒完成同步，就改用 HTTP 讀一次目前的內容；第一次失敗時再等這麼久重試一次
@@ -173,6 +177,8 @@ export class TripStore {
     canUndo = $state(false);
     canRedo = $state(false);
     me = $state<string | undefined>(undefined);
+    /** 成員 id → 收款方式。解開的文字只在記憶體裡；沒有填寫的成員不列出 */
+    payments = $state.raw<Record<string, PaymentView>>({});
 
     #idb?: IndexeddbPersistence;
     #provider?: YProvider;
@@ -192,6 +198,12 @@ export class TripStore {
     #snapshotWaiters = new Set<() => void>();
     #lastItem?: string;
     #destroyed = false;
+    #paymentKey?: Promise<PaymentKey>;
+    /** 成員 id 和密文 → 解開的文字。undefined 是正在解密，null 是讀不到 */
+    #paymentTexts = new Map<string, string | null | undefined>();
+    /** 收款方式依照順序加密和寫入 */
+    #paymentQueue: Promise<unknown> = Promise.resolve();
+    #paymentWaiting = 0;
 
     constructor(entry: TripEntry) {
         this.entry = entry;
@@ -227,10 +239,16 @@ export class TripStore {
     }
 
     async open() {
-        if (this.entry.key) await this.#openCloudCache();
+        if (this.entry.key && !this.entry.unsealed) await this.#openCloudCache();
         else if (typeof indexedDB !== "undefined") await this.#createCache().whenSynced;
         if (this.#destroyed) return;
         if (!this.readonly && !isEmpty(this.doc)) writeMigrateLegacyFlights(this.doc, AUTO_ORIGIN);
+        // 連線以前先換成密文，例如共用到一半就關閉網頁
+        const plain = plainPayments(this.doc).length > 0;
+        if (this.entry.key && !this.readonly && (this.entry.unsealed || plain) && (canEncrypt() || !plain)) {
+            await this.#sealPayments(this.entry.key);
+            if (this.#destroyed) return;
+        }
         this.refresh();
         if (this.entry.key) this.connect();
         else this.synced = true;
@@ -275,16 +293,142 @@ export class TripStore {
     refresh() {
         if (isEmpty(this.doc)) {
             this.data = undefined;
+            this.payments = {};
             if (this.readonly) this.log = [];
             return;
         }
         const d = readDoc(this.doc);
         this.data = d;
+        this.#refreshPayments(d.members);
+        this.setPresence(this.#lastItem);
         this.log = this.readonly ? [] : logArray(this.doc).toArray();
         if (this.entry.title !== d.trip.title || this.entry.start !== d.trip.start || this.entry.end !== d.trip.end) {
             this.entry = { ...this.entry, title: d.trip.title, start: d.trip.start, end: d.trip.end, updated: Date.now() };
             saveEntry(this.entry);
         }
+    }
+
+    // ── 收款方式（見 payment.ts）──
+
+    #getPaymentKey(): Promise<PaymentKey> {
+        return (this.#paymentKey ??= paymentKeyOf(this.entry.key!, this.readonly ? "view" : "edit"));
+    }
+
+    #refreshPayments(members: Member[]) {
+        const next: Record<string, PaymentView> = {};
+        for (const { id, payment, paymentEnc } of members) {
+            if (!this.entry.key) {
+                if (payment) next[id] = { text: payment };
+            } else if (paymentEnc) {
+                const known = `${id}\n${paymentEnc}`;
+                const text = this.#paymentTexts.get(known);
+                if (!canEncrypt()) next[id] = { text: "", state: "locked" };
+                else if (text === null) next[id] = { text: "", state: "failed" };
+                else if (text !== undefined) next[id] = { text, sealed: true };
+                // 其他裝置剛改過時，解開以前先維持原本的內容
+                else next[id] = this.payments[id]?.text ? this.payments[id] : { text: "", state: "loading" };
+                if (canEncrypt() && !this.#paymentTexts.has(known)) {
+                    this.#paymentTexts.set(known, undefined);
+                    void this.#readPayment(id, paymentEnc).then(() => {
+                        if (!this.#destroyed && this.data) this.#refreshPayments(this.data.members);
+                    });
+                }
+            }
+        }
+        this.payments = next;
+    }
+
+    /** 解開並記住。讀不到時是 null */
+    async #readPayment(id: string, stored: string): Promise<string | null> {
+        const known = `${id}\n${stored}`;
+        const cached = this.#paymentTexts.get(known);
+        if (cached !== undefined) return cached;
+        let text: string | null = null;
+        try {
+            text = await decryptPayment(await this.#getPaymentKey(), id, stored);
+        } catch {
+            // 金鑰不同（隨機產生的舊唯讀連結）或內容損壞
+        }
+        this.#paymentTexts.set(known, text);
+        return text;
+    }
+
+    /** 儲存成員的收款方式，空白是刪除。共用的旅程先加密才寫入文件。回傳 false 是不能加密，沒有儲存 */
+    async setPayment(id: string, text: string): Promise<boolean> {
+        if (this.readonly) return true;
+        if (!this.entry.key) {
+            const now = this.data?.members.find((m) => m.id === id);
+            if (now && text !== (now.payment ?? "")) this.run(updateMember, id, { payment: text || null });
+            return true;
+        }
+        this.#paymentWaiting++;
+        const done = this.#paymentQueue.then(() => this.#writePayment(id, text));
+        this.#paymentQueue = done.catch(() => {});
+        try {
+            return await done;
+        } catch {
+            return false;
+        } finally {
+            this.#paymentWaiting--;
+        }
+    }
+
+    async #writePayment(id: string, text: string): Promise<boolean> {
+        const find = () => this.data?.members.find((m) => m.id === id);
+        const stored = find()?.paymentEnc;
+        const old = !stored ? "" : canEncrypt() ? await this.#readPayment(id, stored) : null;
+        // 讀不到的內容不會被空白刪掉
+        if (text === (old ?? "")) return true;
+        if (!canEncrypt()) return false;
+        const enc = text ? await encryptPayment(await this.#getPaymentKey(), id, text) : null;
+        // 等待的時候，成員可能已經被刪除
+        if (!find()) return true;
+        if (enc) this.#paymentTexts.set(`${id}\n${enc}`, text);
+        this.run(updateMember, id, { paymentEnc: enc });
+        return true;
+    }
+
+    /**
+     * 把文件裡的收款方式換成密文，並清掉 Yjs 歷史和本機快取裡原本的文字，之後才可以連線。
+     * 復原紀錄會留著以前的內容，所以有填過收款方式時一起清空。加密完成後才呼叫 before，從那裡到換好之間沒有等待。
+     */
+    async #sealPayments(key: string, before = () => {}): Promise<void> {
+        const sealed = new Map<string, { text: string; enc: string }>();
+        for (;;) {
+            // 加密的時候內容可能又改了，全部都是最新的才寫入
+            const todo = plainPayments(this.doc).filter(({ id, text }) => sealed.get(id)?.text !== text);
+            if (!todo.length) break;
+            const paymentKey = await paymentKeyOf(key, "edit");
+            for (const { id, text } of todo) sealed.set(id, { text, enc: await encryptPayment(paymentKey, id, text) });
+        }
+        if (this.#destroyed) return;
+        before();
+        const history = hasPaymentHistory(this.doc);
+        for (const [id, { text, enc }] of sealed) this.#paymentTexts.set(`${id}\n${enc}`, text);
+        dropPlainPayments(this.doc, new Map([...sealed].map(([id, { enc }]) => [id, enc])));
+        if (history) {
+            this.#undo.clear();
+            purgeDeleted(this.doc);
+        }
+        if (!(await this.#compactCache()) || this.#destroyed || !this.entry.unsealed) return;
+        const { unsealed: _done, ...entry } = this.entry;
+        this.entry = entry;
+        saveEntry(entry);
+    }
+
+    /** 本機快取只留下目前的文件，刪除以前的修改。寫入完成才回傳 true */
+    async #compactCache(): Promise<boolean> {
+        const idb = this.#idb;
+        if (!idb) return true;
+        const work = async () => {
+            await storeState(idb, true);
+            // 同一個資料庫的 transaction 依照順序執行，所以讀得到時上面已經寫入完成
+            await fetchUpdates(idb);
+            return true;
+        };
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), CACHE_WAIT_MS)));
+        return Promise.race([work().catch(() => false), late]).finally(() => clearTimeout(timer));
     }
 
     connect() {
@@ -577,11 +721,15 @@ export class TripStore {
         }
     }
 
+    /** 告訴線上的人自己是誰、正在看哪一個項目。名稱和顏色跟著選的成員，和上次相同時不送出 */
     setPresence(item?: string) {
         this.#lastItem = item;
         const p = this.#provider;
         if (!p) return;
-        const color = COLORS[this.doc.clientID % COLORS.length];
+        const members = this.data?.members ?? [];
+        const color = members.some((m) => m.id === this.me) ? memberColor(members, this.me!) : COLORS[this.doc.clientID % COLORS.length];
+        const now = p.awareness.getLocalState()?.user as Omit<Peer, "clientId"> | undefined;
+        if (now && now.name === this.who && now.color === color && now.item === item) return;
         p.awareness.setLocalStateField("user", { name: this.who, color, item });
     }
 
@@ -643,9 +791,15 @@ export class TripStore {
         this.setPresence(this.#lastItem);
     }
 
+    /** 自訂名稱：選取同名的成員，沒有時新增一個。唯讀時不能新增，只改這台裝置顯示的名稱 */
     setNickname(name: string) {
         const clean = name.trim();
-        this.setMe(clean ? `name:${clean}` : undefined);
+        if (!clean || this.readonly || !this.data) return this.setMe(clean ? `name:${clean}` : undefined);
+        const same = this.data.members.find((m) => m.name.trim() === clean);
+        // 變更紀錄的作者是這個人自己
+        const id = same?.id ?? addMember(this.doc, clean, clean);
+        if (!same) this.refresh();
+        this.setMe(id);
     }
 
     /** 確保目前行程已有雲端房間（可共用與呼叫伺服器地圖 API）；多處同時呼叫會共用同一個請求 */
@@ -669,11 +823,15 @@ export class TripStore {
     async share(): Promise<void> {
         if (this.readonly) throw new Error("唯讀權限無法建立共用連結");
         if (this.entry.key) return;
+        if (!canEncrypt() && plainPayments(this.doc).length) throw new Error("無法加密收款方式，請改用 https 開啟再共用");
         const r = await fetch(`${API}/trips`, { method: "POST" });
         if (!r.ok) throw new Error(`建立失敗（${r.status}）`);
         const { edit, view } = (await r.json()) as { edit: string; view: string };
-        this.entry = { ...this.entry, key: edit, viewKey: view, role: "edit", updated: Date.now() };
-        saveEntry(this.entry);
+        await this.#sealPayments(edit, () => {
+            this.entry = { ...this.entry, key: edit, viewKey: view, role: "edit", unsealed: true, updated: Date.now() };
+            saveEntry(this.entry);
+        });
+        if (this.#destroyed) return;
         this.synced = false;
         this.connect();
     }
@@ -756,6 +914,7 @@ export class TripStore {
         const r = await fetchChecked(`${API}/room/${id}/snapshots/${snapshotId}?k=${encodeURIComponent(secret)}`);
         const d = new Y.Doc();
         Y.applyUpdate(d, new Uint8Array(await r.arrayBuffer()));
+        dropPlainPayments(d);
         return readDoc(d);
     }
 
@@ -807,6 +966,12 @@ export class TripStore {
         this.#fetchAbort = undefined;
         this.#closeWatchSocket();
         this.#snapshotWaiters.clear();
+        // 剛輸入的收款方式還在加密時，寫入後才關閉
+        if (this.#paymentWaiting) void this.#paymentQueue.then(() => this.#close());
+        else this.#close();
+    }
+
+    #close() {
         this.#provider?.destroy();
         // 快取打不開時，關閉也會失敗
         this.#idb?.destroy().catch(() => {});

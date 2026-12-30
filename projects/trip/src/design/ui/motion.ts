@@ -180,9 +180,12 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
     const gr = g.getBoundingClientRect();
     const gn = g.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
     const dn = dest?.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
-    if (dest && !g.querySelector(".row.notime")) {
+    // 放進沒有卡片的清單（行程資訊的子行程、備案）：移動時卡片的底色和陰影淡出，到的時候只剩文字
+    const plain = !!dest?.querySelector(":scope > .row.plain");
+    if (dest && (plain || !g.querySelector(".row.notime"))) {
         const clone = dest.cloneNode(true) as HTMLElement;
         clone.removeAttribute("data-drag-id");
+        clone.removeAttribute("data-land-id");
         for (const x of clone.querySelectorAll(".ra, .cact")) x.remove();
         clone.style.visibility = "";
         g.replaceChildren(clone);
@@ -203,10 +206,11 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
         boxShadow: cssVar("--card-shadow", "none"),
         opacity: "1",
     });
+    const card = getComputedStyle(g);
     const anim = g.animate(
         [
-            { transform: "translate3d(0, 0, 0)" },
-            { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+            { transform: "translate3d(0, 0, 0)", ...(plain ? { backgroundColor: card.backgroundColor, boxShadow: card.boxShadow } : {}) },
+            { transform: `translate3d(${dx}px, ${dy}px, 0)`, ...(plain ? { backgroundColor: "transparent", boxShadow: "none" } : {}) },
         ],
         { duration: total, easing: SMOOTH_OUT, fill: "forwards" },
     );
@@ -619,6 +623,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
     flushSync(() => {
         mutate();
     });
+    flushMetaLines();
 
     const connectedC = blockC && blockC.isConnected ? blockC : null;
     const blockCFinal = connectedC ? layoutPos(connectedC, list) : null;

@@ -420,6 +420,32 @@ export function buildDayMapData(
     return { stops, polylines, ...(nav.navUrl ? nav : {}), missingCoords };
 }
 
+/** 景點池的一個地點：只有這個點和「導航」。沒有座標時沒有地圖 */
+export function buildPlaceMapData(place: Place | undefined, id: string, name: string): MapDataset | undefined {
+    if (!place || !hasCoords(place)) return undefined;
+    const navUrl = directionsUrl(place, "transit");
+    const stop: MapStop = {
+        id,
+        dayIndex: 0,
+        dayLabel: "",
+        order: "",
+        name,
+        lat: place.lat,
+        lng: place.lng,
+        address: place.address,
+        googlePlaceId: place.googlePlaceId,
+        category: place.category,
+        kind: "stop",
+        selected: true,
+        opened: true,
+        dimmed: false,
+        mapsUrl: mapsPlaceUrl(place),
+        appleUrl: appleMapsUrl(place),
+        navUrl,
+    };
+    return { stops: [stop], polylines: [], navUrl, ...NAV_BUTTON.place, missingCoords: 0 };
+}
+
 export function buildOverviewMapData(
     doc: TripDoc,
     mapDay: number,

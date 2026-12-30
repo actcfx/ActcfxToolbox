@@ -16,7 +16,7 @@ export function sampleTrip(): TripDoc {
         },
         members: [
             { id: "m1", name: "小明" },
-            { id: "m2", name: "小華" },
+            { id: "m2", name: "小華", payment: "000-000000000000" },
             { id: "m3", name: "小美" },
         ],
         places: [
@@ -48,7 +48,7 @@ export function sampleTrip(): TripDoc {
         stays: [
             {
                 id: "s1", place: "p_hotel_asakusa",
-                checkIn: { date: "2027-03-01", time: "15:00" },
+                checkIn: { date: "2027-03-01", time: "14:00" },
                 checkOut: { date: "2027-03-03", time: "11:00" },
                 plannedCheckIn: "14:00",
                 luggage: { before: true, after: true },

@@ -1,6 +1,7 @@
 // 來不及銜接固定行程時，只移除／縮短預定前的「彈性時間」，不會自動砍掉其他行程或附屬行程；來不及抵達的固定行程只顯示「來不及」（不再顯示「+N」），且不向後傳遞晚到。
 // 也檢查：飯店的出發、抵達不是固定時間（不是藍色），附屬行程和一般行程同樣的字色
 const { chromium } = require('playwright');
+const confirmDelete = require('./lib/confirm.cjs');
 const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
@@ -75,6 +76,7 @@ const openTrip = require('./lib/open.cjs');
     await p.locator('.col [data-drag-id="lunch"]').hover();
     await p.waitForTimeout(80);
     await p.locator('.col [data-drag-id="lunch"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(p);
     await p.waitForTimeout(1000);
     const hotelWarnAlign = await p.evaluate(() => {
         const rows = [...document.querySelectorAll('.col .row')];

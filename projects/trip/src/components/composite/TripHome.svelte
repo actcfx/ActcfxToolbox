@@ -4,11 +4,13 @@
     import { channelBadge, type AppVersionInfo } from "@toolbox/shared/appVersion";
     import { formatDateRange } from "../../lib/time";
     import type { TripEntry } from "../../lib/trips";
+    import FloatingActions from "./FloatingActions.svelte";
 
     // 旅攜歸的首頁：這台裝置上的旅程，最近打開的在最前面。點一份就打開，也可以建立或從這台裝置移除（不影響雲端）。
     // 建立旅程的表單由外層打開（onNew），內容是 TripForm。
     let {
         phone = false,
+        covered = false,
         entries,
         channel,
         versionTag,
@@ -18,6 +20,8 @@
         onDelete,
     }: {
         phone?: boolean;
+        /** 建立旅程的表單蓋住頁面：黃色按鈕變成灰色 */
+        covered?: boolean;
         entries: TripEntry[];
         channel?: AppVersionInfo["channel"];
         versionTag?: string;
@@ -54,7 +58,7 @@
     }
 </script>
 
-<div class="home" class:phone>
+<div class="home" class:phone class:covered>
     <TopBar title="旅攜歸" {phone} badge={channel ? channelBadge(channel) : ""} badgeTitle={versionTag}>
         {#snippet leading()}
             <IconButton icon={ic.back} label="回到工具箱首頁" size={phone ? "lg" : "md"} href="/" />
@@ -66,7 +70,7 @@
             {#if entries.length}
                 <div class="head">
                     <h2>旅程</h2>
-                    <Button size={phone ? "md" : "sm"} label="＋ 新旅程" onclick={onNew} />
+                    {#if !phone}<Button size="sm" label="＋ 新旅程" onclick={onNew} />{/if}
                 </div>
                 <ul class="cards">
                     {#each entries as e (e.localId)}
@@ -95,6 +99,9 @@
                         </li>
                     {/each}
                 </ul>
+                {#if phone}
+                    <FloatingActions tabbar={false}><Button variant="floating" size="lg" label="＋ 新旅程" onclick={onNew} /></FloatingActions>
+                {/if}
             {:else}
                 <div class="empty">
                     <h2>還沒有旅程</h2>
@@ -118,6 +125,11 @@
         padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-3) var(--space-3);
         overflow: hidden;
         background: var(--bg);
+        color: var(--ink);
+    }
+    /* 和 Phone.svelte、Desktop.svelte 一樣：蓋住時頁面上的黃色按鈕變成灰色 */
+    .home.covered :global(:is(.btn.primary, .btn.floating)) {
+        background: var(--sub-hover);
         color: var(--ink);
     }
     .phone {

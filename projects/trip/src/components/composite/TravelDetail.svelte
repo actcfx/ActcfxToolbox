@@ -2,9 +2,10 @@
     import { clockText } from "../../design/clock.svelte";
     import { Icon, IconButton, Tag } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
+    import DetailTools from "./DetailTools.svelte";
     import { travelSourceText, type TravelDetailData } from "../../design/travelPatch";
 
-    // 交通詳細資訊（與 ItemDetail 同版型語彙）：顯示分類、總時間、路線段落、段間轉乘／直通運轉與下班車，並從頂部進入編輯。
+    // 交通詳細資訊（與 ItemDetail 同版型語彙）：顯示分類、總時間、路線段落、段間轉乘／直通運轉與下班車。編輯和關閉的按鈕：電腦在頂部，手機浮在底部面板右下角（DetailTools）。
     let {
         detail,
         closable = true,
@@ -50,11 +51,6 @@
                 <span class="range" class:fixed={detail.pinned}>{clockText(detail.timeSpan)}</span>
             {/if}
         </div>
-        {#if phone && onedit}
-            <div class="tools">
-                <IconButton icon={ic.edit} label="編輯交通" size="md" filled onclick={onedit} />
-            </div>
-        {/if}
     </div>
 
     <section>
@@ -172,6 +168,7 @@
         <span class="autonote">自動估算：{detail.autoText}</span>
     {/if}
 </div>
+{#if phone}<DetailTools phone {onedit} {onclose} />{/if}
 
 <style>
     .detail {
@@ -192,7 +189,7 @@
         justify-content: flex-end;
         gap: var(--space-1);
     }
-    .closable .title,
+    .closable:not(.phone) .title,
     .editable:not(.phone) .title {
         padding-right: calc(var(--control-s) + var(--space-3));
     }
@@ -274,11 +271,6 @@
     .range.fixed {
         color: var(--accent-text);
         font-weight: var(--bold);
-    }
-    .tools {
-        display: flex;
-        gap: var(--space-1);
-        flex: none;
     }
     section {
         display: flex;

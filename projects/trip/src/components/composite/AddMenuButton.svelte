@@ -6,11 +6,14 @@
     // 「＋ 加入行程」下拉選單按鈕：點擊後展開「行程」、「交通班次」、「飯店」三個新增選項，支援鍵盤操作與空間不足時自動往上展開。
     let {
         phone = false,
+        floating = false,
         onAddItem,
         onAddTransit,
         onAddStay,
     }: {
         phone?: boolean;
+        // 放在手機的 FloatingActions 裡：44px 的浮動按鈕
+        floating?: boolean;
         onAddItem: () => void;
         onAddTransit: () => void;
         onAddStay: () => void;
@@ -146,7 +149,7 @@
 </script>
 
 <div class="addmenu" bind:this={rootEl}>
-    <Button size={phone ? "md" : "sm"} label="＋ 加入行程" {open} onclick={toggle} />
+    <Button variant={floating ? "floating" : "primary"} size={floating ? "lg" : phone ? "md" : "sm"} label="＋ 加入行程" {open} onclick={toggle} />
 </div>
 
 {#if open}

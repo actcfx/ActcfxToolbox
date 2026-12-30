@@ -6,6 +6,7 @@
     import DetailTools from "./DetailTools.svelte";
     import ItemField, { type FieldName } from "./ItemField.svelte";
     import PartFields from "./PartFields.svelte";
+    import TimelineRow from "./TimelineRow.svelte";
     import TripCard from "./TripCard.svelte";
     import { ic } from "@toolbox/shared/icons";
     import {
@@ -19,6 +20,7 @@
     } from "../../lib/transit";
     import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { clockText } from "../../design/clock.svelte";
+    import { askDelete } from "../../design/confirmDelete.svelte";
     import type { ItemForm, PartName } from "../../design/itemForm.svelte";
     import { INFO_OPTIONS, NOTE_OPTIONS } from "../../design/partOptions";
     import { catTag, priorityTag } from "../../design/tags";
@@ -30,7 +32,7 @@
     // 行程詳情：檢視和編輯是同一頁
     //   檢視：標籤、名稱、時間和有內容的區塊，都不能直接修改；電腦且非唯讀時，景點池的卡片可以拖進子行程、備案（data-part）
     //   編輯（有 form）：每一段文字原地變成欄位，另外出現等候時間、日期等欄位、空的區塊、「移回景點池」和「刪除行程」
-    //   「編輯、取消、儲存、關閉」放在地圖下方的內容頂端（DetailTools，既有行程才顯示）；所有時間軸項目（含交通班次、飯店、入住與退房）皆在原地編輯
+    //   「編輯、取消、儲存、關閉」（DetailTools）：電腦放在地圖下方的內容頂端（既有行程才顯示），手機浮在底部面板的右下角；所有時間軸項目（含交通班次、飯店、入住與退房）皆在原地編輯
     let {
         sel: selProp = null,
         form: target = null,
@@ -130,7 +132,7 @@
     const tagKey = (label: string) => (catTag[label] ? "category" : priorityTag[label] ? "priority" : "booked");
 
     const TIMES: [FieldName, string][] = [["start", "開始時間"], ["end", "結束時間"], ["duration", "停留時間"]];
-    const MORE: [FieldName, string][] = [["queue", "等候時間"], ["day", "日期"]];
+    const MORE: [FieldName, string][] = [["day", "日期"], ["queue", "等候時間"]];
     // 預約要有固定的開始時間
     const isBooked = (f: ItemForm | null) => !!f?.start && f.booked;
     const booked = $derived(isBooked(form));
@@ -185,6 +187,12 @@
     }
     const toggle = (key: string) => change(() => (opened = opened === key ? "" : key));
     const drop = (part: PartName, id: number) => change(() => form?.remove(part, id));
+    // 子行程、備案：先確認，整列都空白時直接刪除
+    function dropPart(part: "subs" | "backups", what: string, id: number) {
+        const name = form?.askName(part, id);
+        if (name === undefined) drop(part, id);
+        else void askDelete(name, () => drop(part, id), what);
+    }
     // 下方有內容捲到工具按鈕後面時，才顯示毛玻璃膠囊底
     $effect(() => {
         const rEl = root;
@@ -262,17 +270,17 @@
     class="detail"
     class:phone
     class:editing={!!form}
-    class:has-bar={!!form && !!selProp && !!(onsave || oncancel)}
-    class:has-edit={!form && !!selProp && !!onedit}
-    class:has-close={!form && !!selProp && !!onclose}
+    class:has-bar={!phone && !!form && !!selProp && !!(onsave || oncancel)}
+    class:has-edit={!phone && !form && !!selProp && !!onedit}
+    class:has-close={!phone && !form && !!selProp && !!onclose}
     bind:this={root}
     {onkeydown}
 >
-    {#if form && selProp && (onsave || oncancel)}
+    {#if !phone && form && selProp && (onsave || oncancel)}
         <div class="editbar" bind:this={toolsBar}>
             <DetailTools {form} glass={toolsGlass} {onsave} {oncancel} />
         </div>
-    {:else if !form && selProp && (onedit || onclose)}
+    {:else if !phone && !form && selProp && (onedit || onclose)}
         <div class="closebar" bind:this={toolsBar}>
             <DetailTools glass={toolsGlass} {onedit} {onclose} />
         </div>
@@ -524,6 +532,11 @@
                     {#if sel.hold}<span class="stay" data-keep="hold-text" data-text><span class="what">保留</span>{sel.hold}<span class="unit">分</span></span>{/if}
                     {#if sel.crossDayNote}<span class="stay" data-keep="cross-day" data-text>{sel.crossDayNote}</span>{/if}
                 </div>
+            {:else if sel.stayMin || sel.queueMin}
+                <div class="range">
+                    {#if sel.stayMin}<span class="stay" data-keep="duration" data-text><span class="what">停留</span>{durText(sel.stayMin)}</span>{/if}
+                    {#if sel.queueMin}<span class="stay" data-keep="queue" data-text><span class="what">等候</span>{durText(sel.queueMin)}</span>{/if}
+                </div>
             {/if}
         {/if}
     </div>
@@ -589,10 +602,11 @@
     {#if form && ((ontoPool && !form.isTransit && !form.isHotel && !form.isStayItem) || (ondelete && !form.isHotel))}
         <div class="footer" class:end={!ontoPool || form.isTransit || form.isHotel || form.isStayItem} data-keep="footer">
             {#if ontoPool && !form.isTransit && !form.isHotel && !form.isStayItem}<Button variant="soft" size={phone ? "md" : "sm"} label="移回景點池" onclick={ontoPool} />{/if}
-            {#if ondelete && !form.isHotel}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={ondelete} />{/if}
+            {#if ondelete && !form.isHotel}<Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label={form.mode === "pool-edit" ? "刪除地點" : "刪除行程"} onclick={() => void askDelete(selProp?.name || form.name, () => ondelete?.())} />{/if}
         </div>
     {/if}
 </div>
+{#if phone}<DetailTools phone {form} {onedit} {onsave} {oncancel} {onclose} />{/if}
 
 {#snippet sechead(part: PartName, what: string)}
     <div class="sechead">
@@ -606,10 +620,10 @@
     <span class="del"><IconButton icon={ic.trash} label={"刪除" + what} size={phone ? "md" : "sm"} onclick={() => drop(part, id)} /></span>
 {/snippet}
 
-<!-- 子行程、備案的行程卡：編輯時點一下，卡片原地變形為輸入框區，按「收起」變回卡片 -->
+<!-- 子行程、備案：檢視時不能點，所以只有文字、沒有卡片；編輯時是可以點的卡片，點一下原地變形為輸入框區，按「完成」變回卡片。電腦和手機一樣 -->
 {#snippet card(part: "subs" | "backups", kind: "sub" | "backup", what: string, r: Row, id: number)}
     {@const key = part + ":" + id}
-    <div class="partbox" class:open={opened === key} data-keep={key} data-edit-part={form ? key : undefined}>
+    <div class="partbox" class:open={opened === key} data-keep={key} data-band data-edit-part={form ? key : undefined} data-land-id={canDrop ? `part-${kind}-${id}` : undefined}>
         {#if form && opened === key}
             <PartFields
                 {form}
@@ -619,20 +633,24 @@
                 {what}
                 keepPrefix={key}
                 onclose={() => toggle(key)}
-                ondelete={() => drop(part, id)}
+                ondelete={() => dropPart(part, what, id)}
             />
+        {:else if !form}
+            <TimelineRow row={r} {phone} plain keepPrefix={key} />
         {:else}
             <TripCard
                 key={part + ":" + sel.name + ":" + r.id}
                 {phone}
                 {what}
                 shell
-                clickEdit={!!form}
-                landId={canDrop ? `part-${kind}-${id}` : undefined}
+                shadow={false}
+                cover="none"
+                clickEdit
                 keepPrefix={key}
-                actions={!!form}
-                row={form ? { ...r, onPick: () => toggle(key) } : r}
+                actions={phone}
+                row={{ ...r, onPick: () => toggle(key) }}
                 onedit={() => toggle(key)}
+                askName={form.askName(part, id)}
                 ondelete={() => drop(part, id)}
             />
         {/if}
@@ -654,21 +672,20 @@
         --row-pad: var(--space-2) var(--space-3);
         --sub-pad: var(--space-4) var(--space-3);
         --note-shift: 1px;
+        --part-bg: var(--fill);
         --tw: 44px;
         /* 欄位和欄位之間，左右和上下都用這個距離 */
         --gap: var(--space-2);
         --box: var(--control-m);
-        /* 捲動位置由 settle 處理；--stuck 是手機捲動後留在上面的地圖 */
+        /* 捲動位置由 settle 處理；--stuck 是留在上面的按鈕的高度 */
         overflow-anchor: none;
         scroll-margin-top: var(--stuck, 0);
     }
     .phone {
         --row-pad: var(--space-3) var(--space-3);
         --note-shift: 1.5px;
+        --part-bg: var(--if-light, var(--bg)) var(--if-dark, var(--sub));
         --box: var(--control-l);
-    }
-    .phone :global(:is(input, textarea, .tf)) {
-        scroll-margin-top: calc(var(--stuck) + var(--space-4));
     }
     .has-bar,
     .has-edit,
@@ -698,10 +715,6 @@
         justify-content: flex-end;
         margin-bottom: calc(var(--space-2) * -1);
         pointer-events: none;
-    }
-    .phone .closebar,
-    .phone .editbar {
-        top: var(--space-2);
     }
     .has-edit .tags,
     .has-edit h2,
@@ -778,6 +791,10 @@
     .stay {
         margin-left: var(--space-2);
     }
+    /* 沒有時間時（景點池），停留時間在最前面 */
+    .stay:first-child {
+        margin-left: 0;
+    }
     .unit {
         margin-left: var(--space-1);
         color: var(--ink2);
@@ -835,7 +852,7 @@
     .hold {
         flex: 1;
     }
-    /* 分類和優先度、等候時間和日期：各占一半 */
+    /* 分類和優先度、日期和等候時間：各占一半 */
     .two {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -868,12 +885,29 @@
         font-weight: var(--regular);
         color: var(--ink2);
     }
-    /* 子行程、備案：一張一張分開的行程卡（TripCard） */
+    /* 子行程、備案：檢視時是一般的清單，編輯時是一張一張分開的行程卡（TripCard） */
     .cards,
     .partbox {
         display: flex;
         flex-direction: column;
         gap: var(--gap);
+    }
+    /* 卡片底色由外框畫：切換檢視、編輯和打開欄位時底色淡入淡出，文字的左右位置不變。
+       手機的面板是白色，卡片用頁面的灰底，裡面的欄位再換一階（PartFields） */
+    .partbox {
+        border-radius: var(--radius-m);
+        transition: background-color calc(0.35s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .editing .partbox {
+        background: var(--part-bg);
+    }
+    .editing .partbox :global(:is(.row, .pen)) {
+        background: color-mix(in srgb, transparent, var(--tint-ink) var(--tint, 0%));
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .partbox {
+            transition: none;
+        }
     }
     /* 檢視時卡片不能點，也沒有滑過和按下的樣子 */
     .detail:not(.editing) .cards {
@@ -885,7 +919,7 @@
     }
     /* 拖移時捲到放的位置或新的卡片：和捲動區塊的邊留一點距離 */
     .cards > .slotwrap,
-    .cards > :global(.card) {
+    .cards > .partbox {
         scroll-margin: var(--space-4);
     }
     /* 沒有子行程、備案時：灰色虛線框，提示可以拖進來 */
@@ -900,13 +934,11 @@
         font-size: var(--text-s);
         color: var(--ink2);
     }
-    /* 檢視時的資訊、注意事項 */
+    /* 檢視時的資訊、注意事項：不能點，所以沒有底色和圓角 */
     .list {
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        border-radius: var(--radius-m);
-        overflow: hidden;
     }
     .irow {
         display: grid;
@@ -914,7 +946,6 @@
         gap: var(--space-2);
         align-items: start;
         padding: var(--row-pad);
-        background: var(--fill);
     }
     .ico {
         display: flex;
@@ -926,7 +957,6 @@
         align-items: center;
         gap: var(--space-2);
         padding: var(--sub-pad);
-        background: var(--fill);
     }
     .tiptext {
         min-width: 0;

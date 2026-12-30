@@ -38,6 +38,13 @@ export interface BackupDraft {
     stay?: number;
 }
 
+/** 刪除前確認時寫的名稱：沒有名稱但是有其他內容時是空字串，整列都空白時是 undefined（不用問） */
+export function partAskName(row: SubDraft | BackupDraft | undefined): string | undefined {
+    const name = row?.name.trim() ?? "";
+    const used = Object.entries(row ?? {}).some(([k, v]) => k !== "_id" && k !== "at" && !!v);
+    return name || used ? name : undefined;
+}
+
 export interface InfoDraft {
     k: string;
     v: string;

@@ -197,54 +197,77 @@ const offline = require('./lib/offline.cjs');
         await page.locator('header button', { hasText: '分帳' }).click();
         await page.waitForTimeout(250);
 
+        const dialog = page.locator('[role="dialog"]');
+        const settings = async () => {
+            await page.locator('.splitwrap button[aria-label="分帳設定"]').click();
+            await page.waitForTimeout(500);
+        };
+        const closeDialog = async () => {
+            await dialog.getByLabel('關閉').click();
+            await page.waitForTimeout(500);
+        };
+        await settings();
+        const chips = dialog.locator('.members button.chip');
+        await dialog.getByLabel('新增成員').click();
         await page.getByLabel('新成員名稱').fill('小明');
-        await page.locator('.memberadd button', { hasText: '新增' }).click();
+        await dialog.getByRole('button', { name: '新增', exact: true }).click();
         await page.waitForTimeout(150);
-        const hasNewMember = await page.locator('.mchip', { hasText: '小明' }).count();
+        const hasNewMember = await chips.filter({ hasText: '小明' }).count();
         report('split: adds member 小明', hasNewMember === 1);
+
+        await chips.filter({ hasText: '華' }).click();
+        await dialog.getByRole('button', { name: '刪除', exact: true }).click();
+        await page.waitForTimeout(150);
+        const refused = await dialog.locator('[role="alert"]').innerText();
+        report('split: does not remove a member with expenses', refused.includes('無法刪除') && (await chips.filter({ hasText: '華' }).count()) === 1, refused);
+        await closeDialog();
 
         await page.locator('button', { hasText: '＋ 新增帳目' }).click();
         await page.waitForTimeout(150);
         await page.getByLabel('帳目名稱').fill('淺草午餐');
         await page.getByLabel('帳目金額').fill('3000');
-        await page.locator('.formcard button', { hasText: '儲存' }).click();
+        await page.locator('[role="dialog"] button', { hasText: '儲存帳目' }).click();
         await page.waitForTimeout(200);
 
         await page.locator('button', { hasText: '＋ 新增帳目' }).click();
         await page.waitForTimeout(150);
-        await page.getByLabel('帳目名稱').fill('伴手禮 AA');
-        await page.locator('.formcard button', { hasText: 'AA' }).click();
+        await page.getByLabel('帳目名稱').fill('各自買伴手禮');
+        await page.locator('[role="dialog"] .payers').getByRole('button', { name: '各付各的', exact: true }).click();
         await page.getByLabel('華 金額').fill('500');
-        await page.locator('.formcard button', { hasText: '儲存' }).click();
+        await page.locator('[role="dialog"] button', { hasText: '儲存帳目' }).click();
         await page.waitForTimeout(200);
 
         await page.locator('button', { hasText: '＋ 新增帳目' }).click();
         await page.waitForTimeout(150);
-        await page.getByLabel('帳目名稱').fill('居酒屋指定');
-        await page.locator('.formcard button', { hasText: '指定金額' }).click();
+        await page.getByLabel('帳目名稱').fill('居酒屋');
+        await page.locator('[role="dialog"] button', { hasText: '各自金額' }).click();
         await page.getByLabel('帳目金額').fill('4000');
         await page.getByLabel('華 金額').fill('1000');
         await page.getByLabel('美 金額').fill('3000');
-        await page.locator('.formcard button', { hasText: '儲存' }).click();
+        await page.locator('[role="dialog"] button', { hasText: '儲存帳目' }).click();
         await page.waitForTimeout(250);
 
-        const expCount = await page.locator('.exprow').count();
-        const beforeRate = await page.locator('.splitwrap .sub').first().innerText();
-        await page.locator('button', { hasText: '更新匯率' }).click();
+        const rows = page.locator('.splitwrap .day .lr');
+        const expCount = await rows.count();
+        const beforeRate = await page.locator('.splitwrap .hero').innerText();
+        await settings();
+        await dialog.locator('button', { hasText: '更新匯率' }).click();
         await page.waitForTimeout(300);
-        const afterRate = await page.locator('.splitwrap .sub').first().innerText();
+        await closeDialog();
+        const afterRate = await page.locator('.splitwrap .hero').innerText();
         report(
             'split: saves all/aa/exact expenses (total 10) and refreshes rates (JPY->0.25)',
             expCount === 10 && beforeRate !== afterRate && afterRate.includes('16,745'),
             JSON.stringify({ expCount, beforeRate, afterRate }),
         );
 
-        const markBtn = page.locator('.transferrow button', { hasText: '標記已還' }).first();
-        const transfersBefore = await page.locator('.transferrow button', { hasText: '標記已還' }).count();
-        await markBtn.click();
-        await page.waitForTimeout(200);
-        const transfersAfter = await page.locator('.transferrow button', { hasText: '標記已還' }).count();
-        const paidCount = await page.locator('.transferrow.paid').count();
+        const mark = page.locator('.settle section', { has: page.getByRole('heading', { name: '欠錢還錢', exact: true }) }).locator('.lr .hit');
+        const transfersBefore = await mark.count();
+        await mark.first().click();
+        await dialog.getByRole('button', { name: '還錢', exact: true }).click();
+        await dialog.waitFor({ state: 'detached' });
+        const transfersAfter = await mark.count();
+        const paidCount = await page.locator('.settle section', { has: page.getByRole('heading', { name: '還錢紀錄', exact: true }) }).locator('.lr').count();
         report(
             'split: marking transfer paid reduces pending transfers',
             transfersAfter < transfersBefore && paidCount === 2,
@@ -256,7 +279,7 @@ const offline = require('./lib/offline.cjs');
         await page.waitForTimeout(900);
         await page.locator('header button', { hasText: '分帳' }).click();
         await page.waitForTimeout(250);
-        const expAfterReload = await page.locator('.exprow').count();
+        const expAfterReload = await rows.count();
         report('split: expenses persist across reload', expAfterReload === 10, String(expAfterReload));
 
         // DataSheet: export preview + downloads + invalid YAML + valid fenced YAML + undo
@@ -348,8 +371,13 @@ const offline = require('./lib/offline.cjs');
         await roPage.waitForTimeout(250);
         const roSplitVisible = (await roPage.locator('.splitwrap').count()) === 1;
         const roNoAddExpense = (await roPage.locator('button', { hasText: '＋ 新增帳目' }).count()) === 0;
+        const roNoMark = (await roPage.locator('.splitwrap button', { hasText: '還錢' }).count()) === 0;
+        await roPage.locator('.splitwrap button[aria-label="分帳設定"]').click();
+        await roPage.waitForTimeout(500);
         const roNoRefreshRates = (await roPage.locator('button', { hasText: '更新匯率' }).count()) === 0;
         const roNoNewMember = (await roPage.getByLabel('新成員名稱').count()) === 0;
+        await roPage.locator('[role="dialog"]').getByLabel('關閉').click();
+        await roPage.waitForTimeout(500);
 
         await roPage.locator('header button', { hasText: '更多' }).click();
         await roPage.waitForTimeout(200);
@@ -364,8 +392,8 @@ const offline = require('./lib/offline.cjs');
 
         report(
             'readonly: hides SplitPanel mutations, allows export, blocks DataSheet import',
-            roSplitVisible && roNoAddExpense && roNoRefreshRates && roNoNewMember && roHasExportYaml && roImportBlocked && roNoImportArea && roNoImportBtn,
-            JSON.stringify({ roSplitVisible, roNoAddExpense, roNoRefreshRates, roNoNewMember, roHasExportYaml, roImportBlocked, roNoImportArea, roNoImportBtn }),
+            roSplitVisible && roNoAddExpense && roNoMark && roNoRefreshRates && roNoNewMember && roHasExportYaml && roImportBlocked && roNoImportArea && roNoImportBtn,
+            JSON.stringify({ roSplitVisible, roNoAddExpense, roNoMark, roNoRefreshRates, roNoNewMember, roHasExportYaml, roImportBlocked, roNoImportArea, roNoImportBtn }),
         );
         await roCtx.close();
 

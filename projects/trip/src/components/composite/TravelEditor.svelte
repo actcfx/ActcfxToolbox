@@ -17,6 +17,7 @@
     import { durText } from "../../design/timeline";
     import { exclusiveField } from "../../design/ui/exclusiveField";
     import { focusInvalid } from "../../design/ui/focusInvalid";
+    import DetailTools from "./DetailTools.svelte";
     import {
         allowedLinkKinds,
         calcStepsTotalMinutes,
@@ -265,16 +266,18 @@
         <div class="headtitle">
             <h2>編輯交通</h2>
         </div>
-        <div class="headacts">
-            <Button variant="plain" size={phone ? "md" : "sm"} label="取消" onclick={oncancel} />
-            <Button
-                variant="primary"
-                size={phone ? "md" : "sm"}
-                label="儲存"
-                disabled={!canSave && fieldsValid}
-                onclick={submit}
-            />
-        </div>
+        {#if !phone}
+            <div class="headacts">
+                <Button variant="plain" size="sm" label="取消" onclick={oncancel} />
+                <Button
+                    variant="primary"
+                    size="sm"
+                    label="儲存"
+                    disabled={!canSave && fieldsValid}
+                    onclick={submit}
+                />
+            </div>
+        {/if}
     </div>
 
     {#if draft.from || draft.to}
@@ -709,6 +712,7 @@
         </div>
     {/if}
 </div>
+{#if phone}<DetailTools phone editing saveDisabled={!canSave && fieldsValid} onsave={submit} {oncancel} />{/if}
 
 <style>
     .editor {
@@ -722,6 +726,14 @@
     /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
     .editor :global(.tf) {
         scroll-margin-top: calc(var(--control-l) + var(--space-8));
+    }
+    /* 手機的按鈕在右下角，標題跟著內容捲動 */
+    .phone :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
+    .phone .head {
+        position: static;
+        background: none;
     }
     .head {
         position: sticky;

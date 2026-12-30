@@ -2,7 +2,7 @@
 export { dragging, ensureRoom, type SessionState } from "./state/base.svelte";
 export { syncTravelCacheFromActiveDoc } from "./state/travelSync.svelte";
 export {
-    placeDetails, rawMembers, rawTripDoc, shownDays, shownPlaces, tripExpenses, tripInfo, tripMembers, tripMeta,
+    memberPayments, placeDetails, rawMembers, rawTripDoc, shownDays, shownPlaces, tripExpenses, tripInfo, tripMembers, tripMeta,
     tripSettlement,
 } from "./state/view.svelte";
 export {
@@ -14,8 +14,8 @@ export {
 } from "./state/session";
 export type { GrantInfo } from "../lib/store.svelte";
 export {
-    addTripMember, deleteExpense, deleteTransfer, recordTransfer, refreshExchangeRates, removeTripMember,
-    saveExpense, setSettlementOptions, updateTripRate,
+    addTripMember, changeTransferMethod, deleteExpense, deleteTransfer, recordTransfer, refreshExchangeRates, removeTripMember, renameTripMember,
+    saveExpense, setMemberPayment, setSettlementOptions, updateTripRate,
 } from "./state/expenses";
 export { isPlacesAvailable, resolvePlace, searchPlaces } from "./state/places";
 export {
@@ -26,7 +26,7 @@ export { createStay, deleteStay, draftForStayCreate, updateStay } from "./state/
 export {
     addPlace, createPoolPlace, draftForPoolCreate, draftForPoolEdit, duplicatePlace, movePlace, movePoolToDay,
     movePoolToPart,
-    poolRowOf, removePlace, toPool, updatePoolPlace,
+    poolDetail, poolRowOf, removePlace, toPool, updatePoolPlace,
 } from "./state/pool";
 export {
     autoCalcTravel, detailForTravel, draftForTravel, resetTravel, travelHint, updateTravel,

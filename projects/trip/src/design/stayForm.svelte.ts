@@ -1,5 +1,6 @@
 // 飯店住宿編輯與新增表單的響應式狀態與驗證邏輯：供 StayEditor、editFlow 與單元測試共用。
 import { normalizeTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
+import { plannedCheckInEarly } from "../lib/stays";
 import type { InfoDraft, NoteDraft, ResolvedPlaceData } from "./itemPatch";
 import type { StayEditorDraft, StayEditorResult } from "./stayPatch";
 
@@ -45,8 +46,11 @@ export class StayForm {
     readonly plannedOutValid = $derived.by(
         () => !this.plannedCheckOut || (parseTimeMin(this.plannedCheckOut) !== null && normalizeTime(this.plannedCheckOut).valid),
     );
+    readonly plannedInEarly = $derived.by(
+        () => this.plannedInValid && this.checkInTimeValid && plannedCheckInEarly(this.plannedCheckIn, this.checkInTime.trim() || "15:00"),
+    );
     readonly timesValid = $derived.by(
-        () => this.checkInTimeValid && this.checkOutTimeValid && this.plannedInValid && this.plannedOutValid,
+        () => this.checkInTimeValid && this.checkOutTimeValid && this.plannedInValid && !this.plannedInEarly && this.plannedOutValid,
     );
     readonly valid = $derived.by(() => !!this.name.trim() && this.datesValid && this.timesValid);
 

@@ -18,6 +18,7 @@ import {
     Expense,
     Item,
     Member,
+    PayMethod,
     Place,
     Stay,
     StayTime,
@@ -535,7 +536,7 @@ function createServer(trips: TripAccess[]): McpServer {
         {
             title: "管理成員、花費與結算",
             description:
-                "新增、修改或刪除成員、花費項目（expenses）、結算設定（settlement）與還款紀錄（transfers）。刪除時會在 warnings 列出已刪除內容與可還原的快照編號，請務必提醒使用者。",
+                "新增、修改或刪除成員、花費項目（expenses）、結算設定（settlement）與還錢紀錄（transfers，可以用 method 註明還錢方式）。刪除時會在 warnings 列出已刪除內容與可還原的快照編號，請務必提醒使用者。",
             inputSchema: z.object({
                 trip: TRIP_ARG,
                 rev: REV_ARG,
@@ -554,6 +555,7 @@ function createServer(trips: TripAccess[]): McpServer {
                     .strict()
                     .optional(),
                 addTransfers: z.array(Transfer.omit({ id: true })).max(50).optional(),
+                updateTransfers: z.array(z.object({ id: z.string().min(1), patch: z.object({ method: PayMethod.nullable() }).strict() }).strict()).max(50).optional().describe("修改還錢方式（method），null 是清除"),
                 removeTransfers: z.array(z.string().min(1)).max(50).optional(),
             }),
             annotations: WRITE_DESTRUCTIVE,
@@ -570,6 +572,7 @@ function createServer(trips: TripAccess[]): McpServer {
             removeExpenses,
             settlement,
             addTransfers,
+            updateTransfers,
             removeTransfers,
         }) =>
             runMutation(trips, trip, {
@@ -585,6 +588,7 @@ function createServer(trips: TripAccess[]): McpServer {
                     removeExpenses,
                     settlement,
                     addTransfers,
+                    updateTransfers,
                     removeTransfers,
                 },
             }),

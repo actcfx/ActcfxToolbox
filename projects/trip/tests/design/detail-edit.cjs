@@ -272,7 +272,7 @@ const openTrip = require('./lib/open.cjs');
         await firstSub.locator('.card').click();
         await p.waitForTimeout(350);
         const subFieldsOpen = (await firstSub.locator('.part').count()) === 1 && (await firstSub.locator('.card').count()) === 0;
-        await firstSub.locator('button[aria-label="收起"]').click();
+        await firstSub.locator('button[aria-label="完成"]').click();
         await p.waitForTimeout(300);
         const subFieldsClosed = (await firstSub.locator('.part').count()) === 0 && (await firstSub.locator('.card').count()) === 1;
         report('desktop: sub-item morphs in place between card and PartFields', subFieldsOpen && subFieldsClosed, `${subFieldsOpen}/${subFieldsClosed}`);
@@ -290,7 +290,7 @@ const openTrip = require('./lib/open.cjs');
             await firstBackup.locator('.card').click();
             await p.waitForTimeout(300);
             const bkOpen = (await firstBackup.locator('.part').count()) === 1 && (await firstBackup.locator('.card').count()) === 0;
-            await firstBackup.locator('button[aria-label="收起"]').click();
+            await firstBackup.locator('button[aria-label="完成"]').click();
             await p.waitForTimeout(250);
             report('desktop: backup morphs in place between card and PartFields', bkOpen && (await firstBackup.locator('.part').count()) === 0 && (await firstBackup.locator('.card').count()) === 1);
         }
@@ -414,20 +414,31 @@ const openTrip = require('./lib/open.cjs');
         const navLink = p.locator('.sheet .map .nav a');
         const mapToolBtns = p.locator('.sheet .map .nav button');
         const detail = p.locator('.sheet .detail');
-        const detailBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
-        const readGlass = (sel) =>
-            p.evaluate((s) => {
-                const t = document.querySelector(s);
-                const bg = t?.querySelector('.glass.bg');
-                if (!t || !bg) return { ok: false, reason: 'missing' };
-                const cs = getComputedStyle(bg);
-                return {
-                    ok: true,
-                    hasGlass: t.classList.contains('glass'),
-                    bgOpacity: cs.opacity,
-                    backdropFilter: cs.backdropFilter || cs.webkitBackdropFilter || '',
+        const detailBtn = (label) => p.locator('.sheet .fa').getByRole('button', { name: label, exact: true });
+        // 浮動的按鈕：在底部彈窗的右下角、主要的底色不透明，都在有陰影的玻璃上（玻璃離邊緣 16px，按鈕再往內 4px），而且不蓋住標題
+        const readFloat = (labels) =>
+            p.evaluate((labels) => {
+                const sheet = document.querySelector('.sheet')?.getBoundingClientRect();
+                const btns = [...document.querySelectorAll('.sheet .fa button')];
+                if (!sheet || !btns.length) return { ok: false, reason: 'missing' };
+                const alpha = (color) => {
+                    const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                    c.fillStyle = color;
+                    c.fillRect(0, 0, 1, 1);
+                    return c.getImageData(0, 0, 1, 1).data[3];
                 };
-            }, sel);
+                const rects = btns.map((b) => b.getBoundingClientRect());
+                const last = rects.at(-1);
+                const texts = btns.map((b) => b.getAttribute('aria-label') ?? b.textContent.trim());
+                const opaque = alpha(getComputedStyle(btns.at(-1)).backgroundColor) === 255;
+                const shadow = btns.every((b) => getComputedStyle(b.closest('.fa > .glass') ?? b).boxShadow !== 'none');
+                const right = Math.round((sheet.right - last.right) * 10) / 10;
+                const bottom = Math.round((sheet.bottom - last.bottom) * 10) / 10;
+                const onTop = rects.every((q) => document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)?.closest('.sheet .fa button'));
+                const titles = [...document.querySelectorAll('.sheet .detail h2, .sheet .detail .title .tags .tag, .sheet .detail .title .range')].map((e) => e.getBoundingClientRect());
+                const overlap = rects.some((q) => titles.some((o) => q.left < o.right - 0.5 && q.right > o.left + 0.5 && q.top < o.bottom - 0.5 && q.bottom > o.top + 0.5));
+                return { ok: JSON.stringify(texts) === JSON.stringify(labels) && opaque && shadow && right === 20 && bottom === 20 && onTop && !overlap, texts, opaque, shadow, right, bottom, onTop, overlap };
+            }, labels);
 
         await p.locator('.daylist [data-drag-id="sensoji"]').click();
         await detail.locator('h2').waitFor();
@@ -437,47 +448,32 @@ const openTrip = require('./lib/open.cjs');
             report(`phone-${width}: view mode shows map nav button and no tool buttons on map`, (await navLink.count()) === 1 && (await mapToolBtns.count()) === 0);
             const pViewChecks = await p.evaluate(() => {
                 const d = document.querySelector('.sheet .detail');
-                const bar = d?.querySelector('.closebar');
                 const dur = d?.querySelector('[data-keep="duration"]');
                 const dash = d?.querySelector('[data-keep="dash"][data-after]');
-                const btns = bar ? [...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect()) : [];
-                const h2 = d?.querySelector('h2');
-                const h2TextRects = [];
-                if (h2) {
-                    const range = document.createRange();
-                    range.selectNodeContents(h2);
-                    h2TextRects.push(...range.getClientRects());
-                }
-                const titleRects = [...(d?.querySelectorAll('.title .tags .tag, .title .range') || [])].map((e) => e.getBoundingClientRect()).concat(h2TextRects);
-                const overlap = btns.some((b) => titleRects.some((t) => b.left < t.right - 0.5 && b.right > t.left + 0.5 && b.top < t.bottom - 0.5 && b.bottom > t.top + 0.5));
-                return { hasBar: !!bar, hasDash: !!dash, durText: (dur?.textContent || '').replace(/\s+/g, ''), overlap };
+                return { hasDash: !!dash, durText: (dur?.textContent || '').replace(/\s+/g, '') };
             });
-            report(`phone-${width}: view mode closebar clear, dash data-after, durText stay`, pViewChecks.hasBar && pViewChecks.hasDash && pViewChecks.durText === '停留1小時30分' && !pViewChecks.overlap, JSON.stringify(pViewChecks));
+            const pViewFloat = await readFloat(['關閉', '編輯']);
+            report(`phone-${width}: view mode floating buttons, dash data-after, durText stay`, pViewFloat.ok && pViewChecks.hasDash && pViewChecks.durText === '停留1小時30分', JSON.stringify({ pViewChecks, pViewFloat }));
             report(`phone-${width}: no horizontal overflow in view mode`, await noHorizOverflow(p));
             await shot(p, `detail-edit-phone-${width}-view-light.png`);
-            // 手機檢視模式條件毛玻璃：0 與 60（只捲掉部分地圖）無玻璃，260 顯示玻璃
-            const pViewGlass0 = await readGlass('.sheet .detail .closebar .tools');
+            // 內容捲動時，按鈕留在原位
+            const pView0 = await readFloat(['關閉', '編輯']);
             await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 60; });
             await p.waitForTimeout(550);
-            const pViewGlass60 = await readGlass('.sheet .detail .closebar .tools');
+            const pView60 = await readFloat(['關閉', '編輯']);
             await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 260; });
             await p.waitForTimeout(550);
-            const pViewGlass260 = await readGlass('.sheet .detail .closebar .tools');
-            await shot(p, `detail-edit-phone-${width}-view-glass.png`);
+            const pView260 = await readFloat(['關閉', '編輯']);
+            await shot(p, `detail-edit-phone-${width}-view-scrolled.png`);
             await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 0; });
             await p.waitForTimeout(550);
-            console.log(`PHONE_${width}_VIEW_GLASS`, JSON.stringify({ at0: pViewGlass0, at60: pViewGlass60, at260: pViewGlass260 }));
-            report(
-                `phone-${width}: view mode glass capsule hidden at 0/60 and shown at 260`,
-                pViewGlass0.ok && !pViewGlass0.hasGlass && pViewGlass0.bgOpacity === '0' && pViewGlass60.ok && !pViewGlass60.hasGlass && pViewGlass60.bgOpacity === '0' && pViewGlass260.ok && pViewGlass260.hasGlass && pViewGlass260.bgOpacity === '1' && pViewGlass260.backdropFilter.includes('blur('),
-                JSON.stringify({ at0: pViewGlass0, at60: pViewGlass60, at260: pViewGlass260 }),
-            );
+            report(`phone-${width}: view mode floating buttons stay in place at 0/60/260`, pView0.ok && pView60.ok && pView260.ok, JSON.stringify({ at0: pView0, at60: pView60, at260: pView260 }));
         }
 
         await detailBtn('編輯').click();
         await p.locator('.sheet .detail.editing').waitFor();
         await p.waitForTimeout(500);
-        report(`phone-${width}: edit mode keeps map nav button and renders editbar`, (await navLink.count()) === 1 && (await detail.locator('.editbar').count()) === 1 && (await mapToolBtns.count()) === 0);
+        report(`phone-${width}: edit mode keeps map nav button and shows 取消 and 儲存`, (await navLink.count()) === 1 && (await p.locator('.sheet .fa button').allInnerTexts()).join() === '取消,儲存' && (await mapToolBtns.count()) === 0);
         report(`phone-${width}: no horizontal overflow in edit mode`, await noHorizOverflow(p));
         const pDelCheck = await p.evaluate(() => {
             const line = document.querySelector('.sheet .detail section[data-keep="info"] .line');
@@ -488,38 +484,19 @@ const openTrip = require('./lib/open.cjs');
         report(`phone-${width}: info delete button is outside input`, pDelCheck.hasLine && pDelCheck.delOutside, JSON.stringify(pDelCheck));
         await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 0; });
         await p.waitForTimeout(550);
-        const pEditGlass0 = await readGlass('.sheet .detail .editbar .tools');
+        const pEdit0 = await readFloat(['取消', '儲存']);
         await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 60; });
         await p.waitForTimeout(550);
-        const pEditGlass60 = await readGlass('.sheet .detail .editbar .tools');
+        const pEdit60 = await readFloat(['取消', '儲存']);
         await p.evaluate(() => { document.querySelector('.sheet .body').scrollTop = 260; });
         await p.waitForTimeout(550);
-        const pEditGlass260 = await readGlass('.sheet .detail .editbar .tools');
-        const pStickyCheck = await p.evaluate(() => {
-            const sc = document.querySelector('.sheet .body');
-            const tools = sc?.querySelector('.editbar .tools');
-            const bar = sc?.querySelector('.editbar');
-            if (!sc || !tools || !bar) return { ok: false };
-            const sr = sc.getBoundingClientRect();
-            const tr = tools.getBoundingClientRect();
-            const br = bar.getBoundingClientRect();
-            const toolsTop = Math.round((tr.top - sr.top) * 10) / 10;
-            const barTop = Math.round((br.top - sr.top) * 10) / 10;
-            const rightGap = Math.round((sr.right - tr.right) * 10) / 10;
-            return { ok: toolsTop >= -0.5 && rightGap >= 0 && barTop <= 12, toolsTop, barTop, rightGap };
-        });
-        console.log(`PHONE_${width}_EDIT_GLASS`, JSON.stringify({ pStickyCheck, at0: pEditGlass0, at60: pEditGlass60, at260: pEditGlass260 }));
-        report(`phone-${width}: editbar tools stay inside scrollport when scrolled`, pStickyCheck.ok, JSON.stringify(pStickyCheck));
-        report(
-            `phone-${width}: edit mode glass capsule hidden at 0/60 and shown at 260`,
-            pEditGlass0.ok && !pEditGlass0.hasGlass && pEditGlass0.bgOpacity === '0' && pEditGlass60.ok && !pEditGlass60.hasGlass && pEditGlass60.bgOpacity === '0' && pEditGlass260.ok && pEditGlass260.hasGlass && pEditGlass260.bgOpacity === '1' && pEditGlass260.backdropFilter.includes('blur('),
-            JSON.stringify({ at0: pEditGlass0, at60: pEditGlass60, at260: pEditGlass260 }),
-        );
-        await shot(p, `detail-edit-phone-${width}-edit-glass.png`);
+        const pEdit260 = await readFloat(['取消', '儲存']);
+        report(`phone-${width}: edit mode floating buttons stay in place at 0/60/260`, pEdit0.ok && pEdit60.ok && pEdit260.ok, JSON.stringify({ at0: pEdit0, at60: pEdit60, at260: pEdit260 }));
+        await shot(p, `detail-edit-phone-${width}-edit-scrolled.png`);
         if (captureMain) {
             await p.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
             await p.waitForTimeout(250);
-            await shot(p, `detail-edit-phone-${width}-edit-glass-dark.png`);
+            await shot(p, `detail-edit-phone-${width}-edit-scrolled-dark.png`);
             await p.evaluate(() => (document.documentElement.dataset.theme = 'light'));
             await p.waitForTimeout(150);
         }
@@ -530,7 +507,7 @@ const openTrip = require('./lib/open.cjs');
         if (captureMain) {
             // 手機 BottomSheet 捲動位置回歸：scrollTop 180 / 280 各做 3 輪「編輯 → 取消」（DOM .click()）
             await p.evaluate(() => {
-                document.querySelector('.sheet .detail .editbar button[aria-label="取消"]')?.click();
+                [...document.querySelectorAll('.sheet .fa button')].find((b) => b.textContent.trim() === '取消').click();
             });
             await p.waitForTimeout(650);
             const phoneDriftResults = [];
@@ -545,12 +522,12 @@ const openTrip = require('./lib/open.cjs');
                 const cycles = [];
                 for (let c = 0; c < 3; c++) {
                     await p.evaluate(() => {
-                        document.querySelector('.sheet .detail .closebar button[aria-label="編輯"]')?.click();
+                        document.querySelector('.sheet .fa button[aria-label="編輯"]').click();
                     });
                     await p.waitForTimeout(650);
                     const mid = await p.evaluate(() => document.querySelector('.sheet .body').scrollTop);
                     await p.evaluate(() => {
-                        document.querySelector('.sheet .detail .editbar button[aria-label="取消"]')?.click();
+                        [...document.querySelectorAll('.sheet .fa button')].find((b) => b.textContent.trim() === '取消').click();
                     });
                     await p.waitForTimeout(650);
                     const after = await p.evaluate(() => document.querySelector('.sheet .body').scrollTop);
@@ -565,7 +542,7 @@ const openTrip = require('./lib/open.cjs');
             await p.evaluate(() => {
                 const sc = document.querySelector('.sheet .body');
                 sc.scrollTop = 0;
-                document.querySelector('.sheet .detail .closebar button[aria-label="編輯"]')?.click();
+                document.querySelector('.sheet .fa button[aria-label="編輯"]').click();
             });
             await p.locator('.sheet .detail.editing').waitFor();
             await p.waitForTimeout(550);

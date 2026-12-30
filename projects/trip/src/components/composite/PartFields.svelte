@@ -5,7 +5,8 @@
     import type { ItemForm } from "../../design/itemForm.svelte";
     import { catTag } from "../../design/tags";
 
-    // 一個子行程或備案的欄位：編輯時原地取代行程卡。頂列左側是分類、右側是收起與刪除，下方依序是名稱、時間／停留、備註與集合／預約
+    // 一個子行程或備案的欄位：編輯時原地取代行程卡。頂列左側是分類、右側是刪除和完成，下方依序是名稱、時間／停留、備註與集合／預約
+    // 「完成」按鈕蓋滿整個頂列：點分類和刪除以外的地方都會收起
     let {
         form,
         part,
@@ -26,6 +27,7 @@
         ondelete?: () => void;
     } = $props();
 
+    const size = $derived(phone ? "md" : "sm");
     const sub = $derived(part === "subs" ? form.subs.find((x) => x._id === id) : undefined);
     const row = $derived(sub ?? form.backups.find((x) => x._id === id));
     const cats: SelectOption[] = [{ value: "", label: "無" }, ...Object.entries(catTag).map(([label, bg]) => ({ value: label, label, bg }))];
@@ -37,12 +39,11 @@
             <div class="cat" data-keep={keepPrefix ? keepPrefix + ":cat" : undefined} data-after={keepPrefix ? "" : undefined}>
                 <SelectField {phone} short bind:value={() => row.category ?? "", (v) => (row.category = v)} options={cats} placeholder="分類" label="分類" />
             </div>
-            {#if onclose || ondelete}
-                <div class="partacts bare-ib" data-keep={keepPrefix ? keepPrefix + ":acts" : undefined} data-after={keepPrefix ? "" : undefined}>
-                    {#if onclose}<IconButton icon={ic.chev} turn={-90} label="收起" size={phone ? "md" : "sm"} onclick={onclose} />{/if}
-                    {#if ondelete}<IconButton icon={ic.trash} label={"刪除" + (what || "")} size={phone ? "md" : "sm"} onclick={ondelete} />{/if}
-                </div>
-            {/if}
+            <!-- 刪除和完成分開對齊：卡片上的筆（:edit）在原位換成打勾 -->
+            <div class="partacts bare-ib">
+                {#if ondelete}<span class="top" data-keep={keepPrefix ? keepPrefix + ":del" : undefined} data-after={keepPrefix ? "" : undefined}><IconButton icon={ic.trash} label={"刪除" + what} {size} onclick={ondelete} /></span>{/if}
+                {#if onclose}<span class="done" data-keep={keepPrefix ? keepPrefix + ":edit" : undefined}><IconButton icon={ic.check} label="完成" {size} onclick={onclose} /></span>{/if}
+            </div>
         </div>
         <div class="cell">
             <span class="lbl" data-keep={keepPrefix ? keepPrefix + ":label-name" : undefined} data-after={keepPrefix ? "" : undefined}>名稱</span>
@@ -94,9 +95,12 @@
         flex-direction: column;
         gap: var(--space-2);
         padding: var(--space-3);
-        border-radius: var(--radius-m);
-        background: var(--fill);
-        box-shadow: var(--card-shadow);
+    }
+    /* 底色由外層（ItemDetail 的 .partbox）畫，不能拖所以沒有陰影。手機淺色模式的 --chip-on-hover 和卡片同色，輸入時改用 --sub */
+    .part.phone {
+        --field-bg: var(--chip-on);
+        --field-bg-hover: var(--if-light, var(--sub)) var(--if-dark, var(--chip-on-hover));
+        --field-bg-focus: var(--if-light, var(--sub)) var(--if-dark, var(--chip-on-hover));
     }
     /* 電腦深色模式的 --fill 和 --sub 同色，卡片內欄位改用 --chip-on 保持對比 */
     .part:not(.phone) {
@@ -112,6 +116,24 @@
     }
     .cat {
         min-width: 0;
+    }
+    /* 完成按鈕的觸碰範圍：整個頂列，連同卡片上面和左右的留白 */
+    .parthead {
+        position: relative;
+        margin-right: calc(var(--space-2) * -1);
+    }
+    .cat,
+    .top {
+        position: relative;
+        z-index: 1;
+    }
+    .done :global(.ib) {
+        position: static;
+    }
+    .done :global(.ib)::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--space-3) * -1) calc(var(--space-1) * -1) 0 calc(var(--space-3) * -1);
     }
     .partacts {
         display: flex;

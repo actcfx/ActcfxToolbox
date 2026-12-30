@@ -23,7 +23,7 @@ const offline = require('./lib/offline.cjs');
         const wait = (ms = 700) => p.waitForTimeout(ms);
         await wait();
         const detail = p.locator('.detail:visible').last();
-        const detailBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
+        const detailBtn = (label) => kind === 'phone' ? p.locator('.sheet .fa').getByRole('button', { name: label, exact: true }) : detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
         const field = (label, i = 0) => detail.locator(`input[aria-label="${label}"]`).nth(i);
         const save = async () => {
             await detailBtn('儲存').click();
@@ -89,7 +89,7 @@ const offline = require('./lib/offline.cjs');
         await wait(350);
         const subStay = firstSub.locator('input[aria-label="停留時間"]');
         await wrong(subStay, 'a');
-        await firstSub.locator('button[aria-label="收起"]').click();
+        await firstSub.locator('button[aria-label="完成"]').click();
         await wait(300);
         await save();
         const stayed = [await p.locator('.detail.editing:visible').count(), await firstSub.locator('.part').count(), await focusedInView(firstSub.locator('input[aria-label="停留時間"]'))];

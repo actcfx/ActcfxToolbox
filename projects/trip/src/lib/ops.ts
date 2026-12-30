@@ -3,6 +3,7 @@
 import * as Y from "yjs";
 import {
     SCHEMA_VERSION,
+    PayMethod,
     TripDoc,
     type Booking,
     type Day,
@@ -25,6 +26,7 @@ import { foldClear, writeFold } from "./clear";
 import { migrateLegacyFlights } from "./migrateTransit";
 import { categoryOf } from "./tagOf";
 import { fromMinor, toMinor } from "./split";
+import { keepPayments } from "./payment";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
 export const LOCAL_ORIGIN = { local: true };
@@ -37,6 +39,7 @@ type Patch<T> = { [K in keyof T]?: T[K] | null };
 /** 讀出目前的行程（補上預設值）。資料有錯時盡量讀出能用的部分。 */
 export function readDoc(doc: Y.Doc): TripDoc {
     const raw = migrateLegacyFlights(toPlain(doc)) as Record<string, unknown>;
+    dropUnknownMethods(raw);
     const r = TripDoc.safeParse(raw);
     if (r.success) return foldClear(r.data);
     const today = localDate();
@@ -54,6 +57,14 @@ export function readDoc(doc: Y.Doc): TripDoc {
         expenses: arr<Expense>("expenses"),
         settlement: { currency: trip.currency, byCurrency: false, paid: [], ...(raw.settlement as object) },
     });
+}
+
+/** 比較新的版本可能有其他的還錢方式：當成沒有填寫，整份行程才讀得到。文件裡的內容不變 */
+function dropUnknownMethods(raw: Record<string, unknown>) {
+    const s = raw.settlement as { paid?: unknown } | undefined;
+    if (!Array.isArray(s?.paid)) return;
+    const known = (t: Transfer | null) => t?.method === undefined || PayMethod.safeParse(t.method).success;
+    if (!s.paid.every(known)) raw.settlement = { ...s, paid: s.paid.map((t: Transfer) => (known(t) ? t : { ...t, method: undefined })) };
 }
 
 let batchDepth = 0;
@@ -164,7 +175,7 @@ export function restoreDocSnapshot(doc: Y.Doc, who: string, snap: TripDoc, snaps
 
 export function importDocYaml(doc: Y.Doc, who: string, next: TripDoc) {
     commit(doc, who, "匯入 YAML 行程", () => {
-        mergeMap(rootMap(doc), next as unknown as Record<string, unknown>);
+        mergeMap(rootMap(doc), keepPayments(next, readDoc(doc)) as unknown as Record<string, unknown>);
     });
 }
 
@@ -192,7 +203,8 @@ export function addMember(doc: Y.Doc, who: string, name: string): string {
 }
 
 export function updateMember(doc: Y.Doc, who: string, id: string, patch: Patch<Member>) {
-    commit(doc, who, `修改成員 ${patch.name ?? id}`, () => {
+    // 收款方式的內容不寫進變更紀錄
+    commit(doc, who, "payment" in patch || "paymentEnc" in patch ? "修改收款方式" : `修改成員 ${patch.name ?? id}`, () => {
         const m = findIn(list(root(doc), "members"), id);
         if (m) patchMap(m, patch);
     });
@@ -719,8 +731,19 @@ export function addTransfer(doc: Y.Doc, who: string, t: Omit<Transfer, "id">, su
     });
 }
 
+/** 還錢方式：null 是清除。key 是紀錄的 id；舊的紀錄沒有 id，用 #順序（splitView 的 recordKey） */
+export function setTransferMethod(doc: Y.Doc, who: string, key: string, method: PayMethod | null, summary = "修改還錢方式") {
+    const now = (rootMap(doc).toJSON().settlement?.paid ?? []) as Transfer[];
+    const at = now.findIndex((t, i) => (t.id ?? `#${i}`) === key);
+    if (at < 0 || (now[at].method ?? null) === method) return;
+    commit(doc, who, summary, () => {
+        const { method: _old, ...rest } = now[at];
+        nested(root(doc), "settlement").set("paid", now.map((t, i) => (i !== at ? t : method ? { ...rest, method } : rest)));
+    });
+}
+
 export function removeTransfer(doc: Y.Doc, who: string, id: string) {
-    commit(doc, who, "取消一筆還款紀錄", () => {
+    commit(doc, who, "取消一筆還錢紀錄", () => {
         const s = nested(root(doc), "settlement");
         const paid = ((s.get("paid") as Transfer[]) ?? []).filter((t) => t.id !== id);
         s.set("paid", paid);

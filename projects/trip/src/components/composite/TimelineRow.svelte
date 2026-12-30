@@ -12,7 +12,8 @@
     //   c 有結束時間、沒有小字：兩個時間上下排，名稱跨兩列置中
     // 列高和兩行之間的距離由 padding 和 row-gap 決定，不靠行高
     // actions：右邊的編輯和刪除（由外層放進來，只放在一組的主行程那一列）
-    let { row: r, phone = false, keepPrefix, actions }: { row: Row; phone?: boolean; keepPrefix?: string; actions?: Snippet } = $props();
+    // plain：只能看、不能點的列（手機行程資訊的子行程和備案），沒有底色；左右的留白不變，文字和卡片裡的對齊
+    let { row: r, phone = false, plain = false, keepPrefix, actions }: { row: Row; phone?: boolean; plain?: boolean; keepPrefix?: string; actions?: Snippet } = $props();
 
     // 小字那行：標籤（類別、必去／想去）＋小字；下面多的幾行（lines）也算
     const hasMeta = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
@@ -46,9 +47,11 @@
     }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
     class="row {r.kind}"
     class:phone
+    class:plain
     class:a={hasLine}
     class:c={!hasLine && !!r.end}
     class:notime={!r.time && !r.end && !r.icon && !r.keepTime && !r.timeLoading}
@@ -57,10 +60,10 @@
     class:fixed={r.fixed}
     class:delayed={r.delayed}
     style:opacity={r.op}
-    role="button"
-    tabindex="0"
-    onclick={r.onPick}
-    onkeydown={onKey}
+    role={plain ? undefined : "button"}
+    tabindex={plain ? undefined : 0}
+    onclick={plain ? undefined : r.onPick}
+    onkeydown={plain ? undefined : onKey}
 >
     <!-- 彈性時間被吃光：名稱和時間都畫掉 -->
     <span class="time" class:strike={r.strike} data-keep={keepPrefix && r.time ? keepPrefix + ":time" : undefined} data-text={keepPrefix && r.time ? "" : undefined}>
@@ -241,6 +244,11 @@
     .notime .meta,
     .notime .line {
         margin-left: 0;
+    }
+    .plain {
+        padding-block: var(--space-3);
+        background: none;
+        cursor: auto;
     }
     .fixed .time,
     .fixed .end {

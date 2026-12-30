@@ -11,6 +11,7 @@ import * as Y from "yjs";
 import { AUTO_ORIGIN, readDoc } from "../src/lib/ops";
 import { writeMigrateLegacyFlights } from "../src/lib/migrateTransit";
 import { toIcs } from "../src/lib/ics";
+import { dropPlainPayments } from "../src/lib/paymentDoc";
 import { readJson } from "./body";
 import { encodeCurrentTrip } from "./grant-state";
 import { GrantTable, newSecret, readClient } from "./grants";
@@ -91,17 +92,24 @@ export class TripRoom extends YServer<Env> {
         const row = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>("SELECT data FROM doc WHERE id = 1").toArray()[0];
         if (row?.data) {
             Y.applyUpdate(this.document, new Uint8Array(row.data));
-            if (writeMigrateLegacyFlights(this.document, AUTO_ORIGIN)) {
-                const migrated = Y.encodeStateAsUpdate(this.document);
+            const dropped = dropPlainPayments(this.document);
+            if (writeMigrateLegacyFlights(this.document, AUTO_ORIGIN) || dropped) {
+                const migrated = this.#encode();
                 this.ctx.storage.sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", migrated, Date.now());
             }
         }
     }
 
+    /** 目前的 Yjs 狀態。收款方式只接受密文：舊版或有問題的程式送來沒有加密的內容時，先拿掉再儲存和送出 */
+    #encode(): Uint8Array {
+        dropPlainPayments(this.document);
+        return Y.encodeStateAsUpdate(this.document);
+    }
+
     async onSave() {
         if (!this.#open()) return;
         const sql = this.ctx.storage.sql;
-        const state = Y.encodeStateAsUpdate(this.document);
+        const state = this.#encode();
         const now = Date.now();
         sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", state, now);
         const last = sql.exec<{ at: number }>("SELECT at FROM snapshots ORDER BY id DESC LIMIT 1").toArray()[0];
@@ -194,7 +202,7 @@ export class TripRoom extends YServer<Env> {
     onCustomMessage(conn: Connection, message: string) {
         // 用戶端要求立刻存一次快照（例如還原前）
         if (message === "snapshot" && !this.isReadOnly(conn) && this.#open()) {
-            this.#snapshot(Y.encodeStateAsUpdate(this.document), Date.now());
+            this.#snapshot(this.#encode(), Date.now());
             this.sendCustomMessage(conn, "snapshot-saved");
         }
     }
@@ -248,8 +256,8 @@ export class TripRoom extends YServer<Env> {
 
         if (path === "/auth") return Response.json({ role });
 
-        // 目前的 Yjs 狀態（二進位）：可編輯 key 拿到完整文件；唯讀 key 只拿到目前行程（不含變更紀錄與刪除歷史）
-        if (path === "/state") return this.#state(role === "edit" ? Y.encodeStateAsUpdate(this.document) : encodeCurrentTrip(this.document));
+        // 目前的 Yjs 狀態（二進位）：可編輯 key 拿到完整文件；唯讀 key 只拿到目前行程（不含變更紀錄與刪除歷史），收款方式是密文
+        if (path === "/state") return this.#state(role === "edit" ? this.#encode() : encodeCurrentTrip(this.document, { sealed: true }));
 
         if (path === "/info") return this.#info();
 
@@ -342,7 +350,7 @@ export class TripRoom extends YServer<Env> {
             );
         }
 
-        const beforeState = Y.encodeStateAsUpdate(this.document);
+        const beforeState = this.#encode();
         let drySummary: string;
         try {
             drySummary = dryRunMutation(beforeState, who, parsed.data).summary;
@@ -355,7 +363,7 @@ export class TripRoom extends YServer<Env> {
 
         const snapshotId = this.#snapshot(beforeState, now, `AI 修改前備份（${who}：${drySummary}）`);
         const applied = applyTripMutation(this.document, who, parsed.data);
-        const afterState = Y.encodeStateAsUpdate(this.document);
+        const afterState = this.#encode();
         this.ctx.storage.sql.exec("INSERT OR REPLACE INTO doc (id, data, updated) VALUES (1, ?, ?)", afterState, now);
         this.#notifyViewers();
 

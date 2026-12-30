@@ -30,6 +30,7 @@ import {
     transitHasArrive,
     transitHasDepart,
 } from "../lib/transit";
+import { memberColor } from "../lib/members";
 import { categoryOf, priorityOf } from "../lib/tagOf";
 import { beforeMinutes, waitOf, waitPatch } from "../lib/wait";
 
@@ -143,7 +144,7 @@ export function designSampleDoc(): TripDoc {
             notes: "涵蓋航班、換飯店、彈性／固定／預約／結束鎖定時間、延遲勉強與來不及、多段轉乘與直通運轉、景點池全分類、地圖群聚與無座標地點、多幣別全模式分帳的全場景測試行程。",
         },
         members: [
-            { id: "m1", name: "華", color: "#8575bf" },
+            { id: "m1", name: "華", color: "#8575bf", payment: "000-000000000000" },
             { id: "m2", name: "美", color: "#76b1c0" },
             { id: "m3", name: "明", color: "#e58f4e" },
         ],
@@ -167,10 +168,10 @@ export function designSampleDoc(): TripDoc {
                 lat: 35.7113,
                 lng: 139.7963,
                 info: [
-                    { k: "入住", v: "3/1 15:00 起" },
+                    { k: "入住", v: "3/1 14:00 起" },
                     { k: "退房", v: "3/3 11:00 前" },
                     { k: "地址", v: "東京都台東區淺草 1 丁目" },
-                    { k: "訂單", v: "Trip.com・2 晚・32,000 日圓" },
+                    { k: "訂單", v: "Trip.com・2 晚・JPY 32,000" },
                 ],
                 tips: [{ kind: "reminder", text: "退房後可以寄放行李到 15:00" }],
             },
@@ -184,7 +185,7 @@ export function designSampleDoc(): TripDoc {
                     { k: "入住", v: "3/3 15:00 起" },
                     { k: "退房", v: "3/5 10:00 前" },
                     { k: "地址", v: "東京都新宿區新宿 3 丁目" },
-                    { k: "訂單", v: "Agoda・2 晚・36,000 日圓" },
+                    { k: "訂單", v: "Agoda・2 晚・JPY 36,000" },
                 ],
             },
             {
@@ -219,7 +220,7 @@ export function designSampleDoc(): TripDoc {
                 openHours: "10:00-21:00",
                 info: [
                     { k: "營業時間", v: "10:00–21:00" },
-                    { k: "門票", v: "天望甲板 2,100 日圓起" },
+                    { k: "門票", v: "天望甲板 JPY 2,100 起" },
                 ],
                 tips: [{ kind: "info", text: "網路預購可以走比較短的隊伍" }],
             },
@@ -251,7 +252,7 @@ export function designSampleDoc(): TripDoc {
                 openHours: "08:00-17:30",
                 address: "神奈川縣鎌倉市長谷 4-2-28",
                 info: [
-                    { k: "門票", v: "300 日圓" },
+                    { k: "門票", v: "JPY 300" },
                     { k: "營業時間", v: "08:00–17:30" },
                 ],
                 tips: [{ kind: "food", text: "長谷站前抹茶冰淇淋與吻仔魚蓋飯" }],
@@ -266,7 +267,7 @@ export function designSampleDoc(): TripDoc {
                 duration: 90,
                 queue: 15,
                 address: "神奈川縣藤澤市江之島 2-3-28",
-                info: [{ k: "門票", v: "海蠟燭套票 1,100 日圓" }],
+                info: [{ k: "門票", v: "海蠟燭套票 JPY 1,100" }],
             },
             {
                 id: "p_yokohama",
@@ -338,7 +339,7 @@ export function designSampleDoc(): TripDoc {
             {
                 id: "s1",
                 place: "p_hotel_asakusa",
-                checkIn: { date: "2027-03-01", time: "15:00" },
+                checkIn: { date: "2027-03-01", time: "14:00" },
                 checkOut: { date: "2027-03-03", time: "11:00" },
                 plannedCheckIn: "14:00",
                 plannedCheckOut: "11:00",
@@ -450,7 +451,7 @@ export function designSampleDoc(): TripDoc {
                         subs: [
                             { id: "sub_1", time: "14:23", name: "雷門", duration: 10, note: "大燈籠前拍照，人多時往旁邊站", category: "sight" },
                             { id: "sub_2", time: "14:33", name: "仲見世通", duration: 30, note: "伴手禮、小吃", category: "shop" },
-                            { id: "sub_3", time: "15:03", name: "本堂", duration: 20, note: "抽籤 100 日圓", category: "sight" },
+                            { id: "sub_3", time: "15:03", name: "本堂", duration: 20, note: "抽籤 JPY 100", category: "sight" },
                             { id: "sub_4", time: "15:23", name: "五重塔", duration: 10, category: "sight" },
                             { id: "sub_5", name: "淺草文化觀光中心", note: "8F 展望台，免費", category: "sight" },
                             { id: "sub_6", name: "淺草メンチ", note: "炸肉餅", category: "food" },
@@ -787,7 +788,7 @@ export function designSampleDoc(): TripDoc {
                 split: { mode: "exact", amounts: { m1: 4500, m2: 5000, m3: 4000 }, rest: "proportional" },
                 category: "餐飲",
                 day: "2027-03-04",
-                notes: "多出 1,000 日圓共同小菜按比例分攤",
+                notes: "多出 JPY 1,000 共同小菜按比例分攤",
             },
             {
                 id: "e5",
@@ -1090,8 +1091,6 @@ export function seedTravelCacheFromDoc(doc: TripDoc): Record<string, TravelInfo>
     }
     return out;
 }
-
-const DEFAULT_MEMBER_COLORS = ["#8575bf", "#76b1c0", "#e5484d", "#30a46c", "#f76b15", "#12a594"];
 
 /** 將一份 TripDoc 轉換成電腦／手機共用介面所需的所有檢視資料與計算結果。 */
 export function docToDesignView(
@@ -1599,7 +1598,7 @@ export function docToDesignView(
 
     return {
         trip: { title: doc.trip.title, range: formatTripRange(doc.trip.start, doc.trip.end) },
-        members: doc.members.map((m, i) => ({ id: m.id, name: m.name, color: m.color ?? DEFAULT_MEMBER_COLORS[i % DEFAULT_MEMBER_COLORS.length] })),
+        members: doc.members.map((m) => ({ id: m.id, name: m.name, color: memberColor(doc.members, m.id) })),
         days,
         pool: poolRows,
         placeDetails,

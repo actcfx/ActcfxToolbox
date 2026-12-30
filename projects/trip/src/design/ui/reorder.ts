@@ -13,6 +13,7 @@
 //     或拖到日期列的按鈕上停一下，就像按了那個按鈕（transfer.spring）；手指不用放開，接著拖選位置，放開就加進去
 //   - 所有的動畫都在 ui/motion.ts（這裡只呼叫）
 import { flushSync, mount, unmount } from "svelte";
+import { flushMetaLines } from "@toolbox/shared/ui";
 import { swipe } from "@toolbox/shared/ui/swipe.svelte";
 import { FAST_MS, MOVE_MS, SMOOTH_OUT, cancelGrowIn, landAfterJump, landInto, liftScale, returnHome, shrinkToPool } from "./motion";
 import type { Row } from "../timeline";
@@ -257,6 +258,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
             startIdx = [...node.querySelectorAll<HTMLElement>("[data-drag-id]")].filter((n) => n.offsetParent !== null).indexOf(el);
             current.transfer.lift(dragId);
             flushSync();
+            flushMetaLines();
             lifted = true;
             pristine = true;
             firstTarget = -2;
@@ -561,6 +563,7 @@ export function reorder(node: HTMLElement, opts: Opts) {
     function settle(go: () => void) {
         try {
             flushSync();
+            flushMetaLines();
         } catch {
             requestAnimationFrame(go);
             return;

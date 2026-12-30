@@ -3,6 +3,7 @@ import { Document, parseDocument, visit } from "yaml";
 import { SCHEMA_VERSION, validate, type TripDoc } from "./schema";
 import { foldClear } from "./clear";
 import { migrateLegacyFlights } from "./migrateTransit";
+import { withoutPayments } from "./payment";
 
 const HEADER = `# 旅攜歸 行程檔（schemaVersion ${SCHEMA_VERSION}）
 # 格式說明：https://tool.actcfx.net/trip/trip.schema.json
@@ -28,8 +29,9 @@ function prune(v: unknown): unknown {
 
 const ORDER = ["schemaVersion", "trip", "members", "places", "pool", "stays", "bookings", "days", "expenses", "settlement"];
 
+/** 匯出的檔案一律沒有收款方式 */
 export function toYaml(doc: TripDoc): string {
-    const pruned = prune(doc) as Record<string, unknown>;
+    const pruned = prune(withoutPayments(doc)) as Record<string, unknown>;
     const ordered: Record<string, unknown> = {};
     for (const k of ORDER) if (k in pruned) ordered[k] = pruned[k];
     for (const k of Object.keys(pruned)) if (!(k in ordered)) ordered[k] = pruned[k];
@@ -166,5 +168,6 @@ export function diffDocs(a: TripDoc, b: TripDoc): DiffLine[] {
 
 function changedKeys(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-    return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+    // 收款方式只列出名稱
+    return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => (k === "payment" || k === "paymentEnc" ? "收款方式" : k));
 }

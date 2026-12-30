@@ -15,7 +15,8 @@ export const AI_GUIDE = `以下是一份旅行行程（YAML）。請依照我的
 - stays 是住宿；入住、退房項目（kind: checkin / checkout）由程式自動產生，不要手動新增或刪除，改 stays 就好。
 - 項目或景點池卡片設了 noCategory: true / noPriority: true 時，會隱藏從 place 或 origin 沿用的分類／優先度。
 - tips 的 kind：reminder（提醒）、food（美食）、pitfall（踩雷）、info（資訊）。有來源時填 source 網址。
-- 分帳（expenses）的 split.mode：all（全部均分）、some（部分均分）、aa（各付各的）、exact（指定金額）。
+- 分帳（expenses）的 split.mode：all（大家平分）、some（部分人平分）、aa（各付各的）、exact（各自金額）。
+- 還錢紀錄（settlement.paid）的 method 是還錢方式，可以不填：cash（現金）、transfer（轉帳）、mobile（行動支付）、other（其他）。不要寫帳號。
 - 不確定的資訊（營業時間、價格）請寫在 notes，並註明需要確認。
 - 完整格式：https://tool.actcfx.net/trip/trip.schema.json
 

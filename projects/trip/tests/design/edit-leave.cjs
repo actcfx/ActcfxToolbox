@@ -1,6 +1,7 @@
 // 原地編輯離開與自動儲存：桌機各種切換與拖曳、重整、手機下滑／點暗處、無效欄位阻擋與自動展開、取消捨棄、復原停用與單步復原、背景暫存。
 // 注意：遠端刪除與降級唯讀的通知與捨棄邏輯已在 tests/item-form.test.ts 完整驗證；本檔不偽造 WebSocket 同步結果。
 const { chromium } = require('playwright');
+const confirmDelete = require('./lib/confirm.cjs');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
@@ -192,7 +193,7 @@ const offline = require('./lib/offline.cjs');
         await p.keyboard.press('Control+a');
         await p.keyboard.type('abc');
         await subStay.blur();
-        await firstSub.locator('button[aria-label="收起"]').click();
+        await firstSub.locator('button[aria-label="完成"]').click();
         await p.waitForTimeout(250);
         report('desktop: sub part is collapsed before leave', (await firstSub.locator('.part').count()) === 0 && (await firstSub.locator('.card').count()) === 1);
         await p.locator('button', { hasText: 'D2' }).first().click();
@@ -301,6 +302,7 @@ const offline = require('./lib/offline.cjs');
         await firstPoolCard.hover();
         await p.waitForTimeout(150);
         await firstPoolCard.locator('[aria-label="刪除景點"]').click();
+        await confirmDelete(p);
         await p.waitForTimeout(300);
         const noFalseNotice = (await p.locator('.noticebar').count()) === 0 && (await p.locator('.pane .formbar').count()) === 0;
         report('desktop: pool-create auto-saves on leave and local pool delete closes pool-edit without notice', poolSavedOnLeave && noFalseNotice, `${poolSavedOnLeave}/${noFalseNotice}`);
@@ -346,7 +348,7 @@ const offline = require('./lib/offline.cjs');
         await p.waitForTimeout(700);
 
         const detail = p.locator('.sheet .detail');
-        const navBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
+        const navBtn = (label) => p.locator('.sheet .fa').getByRole('button', { name: label, exact: true });
         const startEdit = async () => {
             await p.locator('.daylist [data-drag-id="sensoji"]').click();
             await detail.locator('h2').waitFor();
@@ -390,24 +392,24 @@ const offline = require('./lib/offline.cjs');
 
         // 5. 手機版新增行程離開規則
         const pCountBefore = await p.locator('.daylist [data-drag-id]').count();
-        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.locator('.fa button', { hasText: '加入行程' }).click();
         await p.waitForTimeout(100);
         await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
-        await p.locator('.sheet .formbar').waitFor();
+        await p.locator('.sheet .formtitle').waitFor();
         await p.waitForTimeout(300);
         await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await p.waitForTimeout(550);
         report('phone: leaving blank create via scrim creates no item', (await p.locator('.sheet').count()) === 0 && (await p.locator('.daylist [data-drag-id]').count()) === pCountBefore);
 
-        await p.locator('.dayhead button', { hasText: '加入行程' }).click();
+        await p.locator('.fa button', { hasText: '加入行程' }).click();
         await p.waitForTimeout(100);
         await p.locator('[role="menu"][aria-label="新增項目"] [role="menuitem"]', { hasText: '行程' }).click();
-        await p.locator('.sheet .formbar').waitFor();
+        await p.locator('.sheet .formtitle').waitFor();
         await p.waitForTimeout(300);
         await p.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('90');
         await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await p.waitForTimeout(450);
-        const pInvalidKept = (await p.locator('.sheet .formbar').count()) === 1;
+        const pInvalidKept = (await p.locator('.sheet .formtitle').count()) === 1;
         await p.locator('.sheet .detail.editing textarea[aria-label="行程名稱"]').fill('手機自動新增');
         await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await p.waitForTimeout(600);
@@ -417,15 +419,15 @@ const offline = require('./lib/offline.cjs');
         await p.locator('nav button', { hasText: '景點' }).click();
         await p.waitForTimeout(400);
         const pPoolBefore = await p.locator('.placelist .card').count();
-        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
-        await p.locator('.sheet .formbar').waitFor();
+        await p.locator('.fa button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.sheet .formtitle').waitFor();
         await p.waitForTimeout(300);
         await p.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await p.waitForTimeout(550);
         report('phone: leaving blank pool-create creates no place', (await p.locator('.placelist .card').count()) === pPoolBefore);
 
-        await p.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
-        await p.locator('.sheet .formbar').waitFor();
+        await p.locator('.fa button', { hasText: '＋ 新增地點' }).click();
+        await p.locator('.sheet .formtitle').waitFor();
         await p.waitForTimeout(300);
         await p.locator('.sheet .detail.editing textarea[aria-label="行程名稱"]').fill('手機景點自動存');
         await p.locator('.scrim').click({ position: { x: 20, y: 20 } });

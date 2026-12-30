@@ -5,7 +5,8 @@ import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
 import { waitOf } from "../../lib/wait";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
-import { poolRows, type Row } from "../timeline";
+import { catTag, priorityTag, remindTag, tipTag } from "../tags";
+import { infoIconOf, poolRows, type Row, type Sel } from "../timeline";
 import {
     type ItemEditorDraft,
     type ItemEditorResult,
@@ -293,6 +294,37 @@ export function createPoolPlace(res: ItemEditorResult): string {
         poolArr.insert(0, [mapFrom({ ...entry, id })]);
     });
     return id;
+}
+
+/** 景點池地點的詳情（檢視），內容和編輯表單相同。place 是對應的地點，用來畫地圖 */
+export function poolDetail(poolId: string): { sel: Sel; place?: SchemaPlace } | null {
+    const d = draftForPoolEdit(poolId);
+    const doc = docRef()?.doc;
+    if (!d || !doc) return null;
+    const placeId = doc.pool.find((x) => x.id === poolId)?.place;
+    return {
+        sel: {
+            name: d.name,
+            start: "",
+            end: "",
+            fixed: false,
+            tags: [
+                ...(catTag[d.category] ? [{ label: d.category, bg: catTag[d.category] }] : []),
+                ...(priorityTag[d.priority] ? [{ label: d.priority, bg: priorityTag[d.priority] }] : []),
+            ],
+            ...(d.duration ? { stayMin: Number(d.duration) } : {}),
+            ...(d.queue ? { queueMin: Number(d.queue) } : {}),
+            places: false,
+            subs: [],
+            backups: [],
+            info: d.info.map(({ k, v }) => ({ k, v, icon: infoIconOf(k) })),
+            notes: d.notes.map(({ kind, text }) => {
+                const [label, bg] = kind === "remind" ? ["提醒", remindTag] : tipTag[kind];
+                return { kind: label, bg, text };
+            }),
+        },
+        place: doc.places.find((p) => p.id === placeId),
+    };
 }
 
 export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {

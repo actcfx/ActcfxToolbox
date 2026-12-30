@@ -14,6 +14,7 @@ import {
 import { MAX_HOUR } from "./clock.svelte";
 import { CAT_TO_ZH } from "./docAdapter";
 import {
+    partAskName,
     shownMinutes,
     type BackupDraft,
     type InfoDraft,
@@ -472,6 +473,11 @@ export class ItemForm {
             this.info.push({ k: key, v: "", _id });
         } else this.notes.push({ kind: "info", text: "", _id });
         return _id;
+    }
+
+    /** 刪除子行程或備案時要問的名稱；undefined 是整列都空白，直接刪除 */
+    askName(part: "subs" | "backups", id: number): string | undefined {
+        return partAskName((this[part] as Keyed<SubDraft | BackupDraft>[]).find((x) => x._id === id));
     }
 
     remove(part: PartName, id: number): void {

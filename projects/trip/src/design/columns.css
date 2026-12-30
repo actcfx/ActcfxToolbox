@@ -1,0 +1,51 @@
+/* 電腦版的欄位留白，行程頁和分帳頁共用：同一個位置的留白不會因為換頁或調整寬度而不同。和 .inset-scroll 一起用 */
+
+/* 左邊的窄欄（景點池、花費明細） */
+.sidecol {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) calc(var(--space-3) - var(--scroll-w)) var(--space-3) var(--space-3);
+}
+.sidehead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    /* 和下面內容的距離（8 + 4）等於上面的 12px */
+    margin-bottom: var(--space-1);
+}
+.sidehead h2 {
+    margin: 0;
+    font-size: var(--text-l);
+    line-height: var(--line-l);
+    font-weight: var(--bold);
+}
+.sidehead .count {
+    font-size: var(--text-s);
+    color: var(--ink2);
+}
+/* 捲動時標題列留在上面：位置和上面一樣，前後的留白算進自己的底色 */
+.sidehead.stay {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-block: 0 calc(var(--space-2) * -1);
+    padding-block: var(--space-3);
+    background: var(--panel);
+}
+/* 固定的位置從留白裡面算起，所以上面的留白改由標題列自己留 */
+.sidecol:has(> .stay) {
+    padding-top: 0;
+}
+.sidelist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+/* 右邊的主欄（行程表、總覽、結算）。上面有標題列時用 --main-top 改上面的距離 */
+.maincol {
+    padding: var(--main-top, var(--space-5)) calc(var(--space-6) - var(--scroll-w)) var(--space-6) var(--space-6);
+}

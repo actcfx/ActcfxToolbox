@@ -33,7 +33,7 @@ const offline = require('./lib/offline.cjs');
     }
 
     const shot = (p, file) => (out ? p.screenshot({ path: `${out}/pool-to-parts-${file}.png` }) : null);
-    const cards = (p, kind) => p.locator(`.detail [data-part="${kind}"] .card .name`).allInnerTexts().then((x) => x.map((t) => t.trim()));
+    const cards = (p, kind) => p.locator(`.detail [data-part="${kind}"] .partbox .name`).allInnerTexts().then((x) => x.map((t) => t.trim()));
     const pool = (p) => p.locator('.placelist [data-drag-id]').evaluateAll((els) => els.map((e) => e.dataset.dragId));
     // 放的位置在哪裡：sub、backup，或其他列表（other）
     const slots = (p) => p.evaluate(() => [...document.querySelectorAll('[data-drop-slot]')].map((n) => n.closest('[data-part]')?.dataset.part ?? 'other'));
@@ -75,7 +75,7 @@ const offline = require('./lib/offline.cjs');
     };
     // 放下後：新的卡片在最後面、看得到，沒有留下浮起來的卡片和放的位置
     const landed = (p, kind) => p.evaluate((k) => {
-        const last = [...document.querySelectorAll(`.detail [data-part="${k}"] .card`)].at(-1);
+        const last = [...document.querySelectorAll(`.detail [data-part="${k}"] .partbox`)].at(-1);
         return !!last && getComputedStyle(last).visibility === 'visible' && !document.querySelector('[data-drop-slot]') && ![...document.body.children].some((n) => n.style.zIndex === '60');
     }, kind);
     // 整個都在捲動區塊裡
@@ -94,13 +94,13 @@ const offline = require('./lib/offline.cjs');
                 await lift(p, `.placelist [data-drag-id="${id}"]`);
                 await over(p, kind);
                 report(`${name}: the slot is in ${what} only`, (await slots(p)).join() === kind, (await slots(p)).join());
-                report(`${name}: no edit buttons under the dragged card (${what})`, await p.evaluate(() => [...document.querySelectorAll('.detail .card:hover .act')].every((n) => getComputedStyle(n).opacity === '0')));
+                report(`${name}: no edit buttons under the dragged card (${what})`, await p.evaluate(() => [...document.querySelectorAll('.detail .partbox :is(.act, .pen)')].length === 0));
                 report(`${name}: the slot is visible (${what})`, await inPane(p, '[data-drop-slot]'));
                 await shot(p, `${name}-over-${kind}`);
                 await release(p);
                 const after = await cards(p, kind);
                 report(`${name}: dropped card is the last ${what}`, after.join() === [...before, label].join(), after.join('、'));
-                report(`${name}: card is shown and nothing is left over (${what})`, (await landed(p, kind)) && (await inPane(p, `.detail [data-part="${kind}"] .card`)));
+                report(`${name}: card is shown and nothing is left over (${what})`, (await landed(p, kind)) && (await inPane(p, `.detail [data-part="${kind}"] .partbox`)));
                 report(`${name}: the entry leaves the pool (${what})`, (await pool(p)).join() === poolBefore.filter((x) => x !== id).join());
                 report(`${name}: the detail stays open (${what})`, (await p.locator('.detail h2').innerText()) === '淺草寺');
                 await shot(p, `${name}-after-${kind}`);

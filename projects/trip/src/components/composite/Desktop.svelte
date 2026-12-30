@@ -8,9 +8,11 @@
         DateStrip,
         DayHeading,
         DelayDialog,
+        DeleteDialog,
         DeveloperSheet,
         FilterGroup,
         HistorySheet,
+        Icon,
         IconButton,
         ItemDetail,
         ItemEditor,
@@ -29,11 +31,13 @@
         TravelEditor,
         TripCard,
     } from "../../design/ui";
+    import "../../design/columns.css";
     import { Splitter, loadRatio } from "@toolbox/shared/ui/desktop";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { appVersion } from "@toolbox/shared/appVersion";
     import { clock, clockText, toggleClock } from "../../design/clock.svelte";
     import { clearOffline, clearRow, measureOffline, offline, offlineRow, toggleOffline } from "../../design/offline.svelte";
+    import { answerDelete, deleteRequest } from "../../design/confirmDelete.svelte";
     import { shared } from "../../design/shared.svelte";
     import { filterPoolRows, mapFilteredPoolIndex, poolFilterOptions, type PoolFilter } from "../../design/poolFilter";
     import {
@@ -46,6 +50,7 @@
         deleteExpense,
         deleteStay,
         goHome,
+        changeTransferMethod,
         deleteTransfer,
         detailForTravel,
         delayDraft,
@@ -74,8 +79,12 @@
         removeItem,
         removePlace,
         removeTripMember,
+        renameTripMember,
+        setMemberPayment,
+        memberPayments,
         dragging,
         endDragPreview,
+        poolDetail,
         poolRowOf,
         previewDrop,
         previewPart,
@@ -106,7 +115,7 @@
         whoName,
         type PartKind,
     } from "../../design/order.svelte";
-    import { buildDayMapData, buildOverviewMapData } from "../../design/mapData";
+    import { buildDayMapData, buildOverviewMapData, buildPlaceMapData } from "../../design/mapData";
     import { createEditFlow } from "../../design/editFlow.svelte";
     import { scrollHide } from "@toolbox/shared/ui/scrollbar";
     import { reorder, type Slot } from "../../design/ui/reorder";
@@ -127,9 +136,11 @@
     let ovMode = $state<"list" | "map">("list");
     let mapDay = $state(-1);
     let travelSel = $state<{ di: number; id: string } | null>(null);
+    // 打開詳情的景點池地點；和 item、travelSel 不會同時打開
+    let poolSel = $state(shared.item ? "" : shared.pool);
     let late = $state<Record<string, boolean>>(shared.late);
     $effect(() => {
-        Object.assign(shared, { tab, view, day, item, filter, poolQuery, late });
+        Object.assign(shared, { tab, view, day, item, pool: poolSel, filter, poolQuery, late });
     });
     // 可以拖動邊界調整的寬度（記在這台裝置）：景點池、右邊的地圖和行程資訊、總覽的浮窗
     // 可以拖動邊界調整的大小：記比例（記在這台裝置），視窗變大變小、瀏覽器縮放時照比例跟著變
@@ -167,6 +178,7 @@
             tabFrom = at(id) > at(tab) ? PAGE_SHIFT : -PAGE_SHIFT;
             tabRun++;
             travelSel = null;
+            poolSel = "";
             tab = id;
         });
     }
@@ -250,6 +262,9 @@
 
     const dayState = $derived({ late, toggleLate: (key: string) => (late = { ...late, [key]: !late[key] }) });
 
+    // 分帳頁的對話框（新增和編輯帳目、分帳設定）由 SplitPanel 打開
+    let moneyPanel = $state(false);
+
     // 延誤的彈窗。新加的延誤儲存後直接套用（和按過「+N」一樣）；修改已有的延誤時，維持目前的顯示方式
     let delayAt = $state.raw<{ di: number; id: string } | null>(null);
     const delayInfo = $derived.by(() => {
@@ -275,12 +290,17 @@
     const shown = $derived(days.map((d, di) => (dragging.lift && dragging.lift.day === di ? withoutItem(di, dragging.lift.id) : d)));
     const cur = $derived(shown[safeDay] ?? shown[0]);
     let notice = $state("");
+    let noticeRemind = $state(false);
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
     $effect(() => () => clearTimeout(noticeTimer));
-    function showNotice(message: string) {
+    function showNotice(message: string, remind = false) {
         notice = message;
+        noticeRemind = remind;
         clearTimeout(noticeTimer);
-        noticeTimer = setTimeout(() => (notice = ""), 5000);
+        noticeTimer = setTimeout(() => (notice = ""), remind ? 8000 : 5000);
+    }
+    async function savePayment(id: string, text: string) {
+        if (!(await setMemberPayment(id, text))) showNotice("收款方式未儲存\n無法加密，請改用 https 開啟");
     }
     function handleUndo() {
         if (ro || edit.form || stayForm) return;
@@ -318,6 +338,7 @@
         selectWhileEditing: true,
         beforeOpen: () => {
             if (view === "overview" && ovMode === "map") ovMode = "list";
+            poolSel = "";
         },
         remove: (di, id) => {
             delItem(di, shown[di].n)(id);
@@ -335,7 +356,7 @@
     const editKey = $derived(edit.key);
     // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
     const editBlocked = $derived(!!(edit.form ?? stayForm)?.dirty && !(edit.form ?? stayForm)!.valid);
-    const standaloneForm = $derived(edit.form && editing?.kind !== "item" ? edit.form : null);
+    const standaloneForm = $derived(edit.form && editing?.kind !== "item" && !poolSel ? edit.form : null);
     const standaloneTitle = $derived(
         editing?.kind === "create"
             ? "新增行程"
@@ -357,20 +378,44 @@
         });
     }
     onMount(() => edit.connect());
+    onMount(() => () => answerDelete(false));
     $effect(() => {
         edit.checkActive();
     });
+    const poolInfo = $derived(poolSel ? poolDetail(poolSel) : null);
+    const poolMap = $derived(poolInfo ? buildPlaceMapData(poolInfo.place, poolSel, poolInfo.sel.name) : undefined);
+    // 地點不在了（刪除、排進行程、被同行的人刪除）：關閉詳情，復原時不會再打開
+    $effect(() => {
+        if (poolSel && !poolInfo) poolSel = "";
+    });
+    // 點景點池的卡片：打開詳情，再點一次關閉
+    function pickPool(id: string) {
+        leaveThen(() => {
+            if (view === "overview" && ovMode === "map") ovMode = "list";
+            item = "";
+            travelSel = null;
+            poolSel = poolSel === id ? "" : id;
+        });
+    }
+    // 從詳情進入編輯：在同一頁換成欄位，離開編輯後回到詳情
+    function editPool() {
+        const id = poolSel;
+        openPoolEdit(id);
+        poolSel = id;
+    }
     const travelDetail = $derived.by(() => (travelSel ? detailForTravel(travelSel.di, travelSel.id) : null));
 
     const pickItem = (id: string) => () =>
         leaveThen(() => {
             travelSel = null;
+            poolSel = "";
             item = item === id ? "" : id;
         });
     function pickTravel(di: number, id: string) {
         leaveThen(() => {
             if (view === "overview" && ovMode === "map") ovMode = "list";
             item = "";
+            poolSel = "";
             if (travelSel && travelSel.di === di && travelSel.id === id) {
                 travelSel = null;
                 return;
@@ -391,8 +436,9 @@
     // 只有直接點在空白上（不是點到裡面的卡片或可點交通）才關掉詳情；編輯中不因誤點空白關閉表單
     function closeOnBlank(e: MouseEvent) {
         const blank = e.target === e.currentTarget || !!(e.target as Element).closest?.("[data-blank]");
-        if (blank && (item || travelSel) && !editing) {
+        if (blank && (item || travelSel || poolSel) && !editing) {
             item = "";
+            poolSel = "";
             travelSel = null;
         }
     }
@@ -416,6 +462,7 @@
                 (id) => () =>
                     leaveThen(() => {
                         travelSel = null;
+                        poolSel = "";
                         if (day === di && item === id) item = "";
                         else {
                             day = di;
@@ -455,6 +502,7 @@
     function goView(next: "overview" | "day", di = day) {
         leaveThen(() => {
             travelSel = null;
+            poolSel = "";
             view = next;
             day = di;
             item = "";
@@ -465,6 +513,7 @@
             view = "day";
             day = di;
             travelSel = null;
+            poolSel = "";
             item = item === id ? "" : id;
         });
     }
@@ -565,6 +614,7 @@
             // 放進行程表：打開的詳情收起（拖的是別的行程；拖它自己的話，end 會再打開）
             if (item !== id) item = "";
             travelSel = null;
+            poolSel = "";
             if (src === "pool") {
                 // 從景點池移到行程（單一交易同時移除卡片並加入行程，支援一步復原）
                 return movePoolToDay(dst, id, to);
@@ -607,7 +657,7 @@
 
 </script>
 
-<div class="app">
+<div class="app" class:covered={!!activeModal || !!delayInfo || moneyPanel || deleteRequest.title !== null}>
     <!-- 頂欄（電腦）：ui/TopBar -->
     <TopBar
         title={trip.title}
@@ -630,8 +680,8 @@
         <div class="main" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px" bind:clientWidth={mainW}>
             <aside class="pool" aria-label="景點池" style:width="{poolW}px">
                 <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（tokens.css 的 .inset-scroll） -->
-                <div class="poolscroll inset-scroll" use:scrollHide>
-                    <div class="poolhead">
+                <div class="poolscroll sidecol inset-scroll" use:scrollHide>
+                    <div class="poolhead sidehead">
                         <h2>景點池 <span class="count">{cards.length}</span></h2>
                         {#if !ro}<Button size="sm" label="＋ 新增地點" onclick={openPoolCreate} />{/if}
                     </div>
@@ -641,7 +691,7 @@
                         <FilterGroup bind:selected={filter.pri} options={poolFilterOptions.pri} size="sm" label="優先度" />
                     </div>
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
-                    <div class="placelist" use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
+                    <div class="placelist sidelist" use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
                             <div class="pi" animate:reflow>
                                 {#if p.slot}
@@ -653,7 +703,8 @@
                                         actions={!ro}
                                         dragId={ro ? undefined : p.row.id}
                                         shell
-                                        row={p.row}
+                                        row={{ ...p.row, op: poolSel && poolSel !== p.row.id ? 0.45 : 1, onPick: () => pickPool(p.row!.id) }}
+                                        askName={p.row.name}
                                         oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
                                         onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
                                         ondelete={ro ? undefined : () => {
@@ -693,7 +744,7 @@
                             </DayHeading>
                             <!-- 打開行程資訊時，點行程表的空白處（卡片之間、兩旁、標題列）就關掉；點到卡片或交通不會關 -->
                             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                            <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
+                            <div class="scroll maincol inset-scroll" use:scrollHide onclick={closeOnBlank}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                                 <div class="col" data-day={safeDay} onclick={closeOnBlank} use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => ((item = item === id ? id : ""), keepItem(() => moveItem(safeDay)(id, to), id)), transfer: cardMove(safeDay), slot: setTl(safeDay) }}>
                                     <!-- 放的位置是列表裡的一項（slotted），其他卡片用 animate:reflow 滑開 -->
@@ -759,6 +810,24 @@
                                             />
                                         {/key}
                                     </div>
+                                {:else if poolInfo}
+                                    {#if poolMap}<MapView height="220px" compact dataset={poolMap} />{/if}
+                                    <div class="detailscroll inset-scroll" class:editorscroll={!poolMap} use:scrollHide>
+                                        {#key poolSel}
+                                            <ItemDetail
+                                                sel={poolInfo.sel}
+                                                form={edit.form}
+                                                days={stayDays}
+                                                onedit={ro ? undefined : editPool}
+                                                onsave={() => void edit.saveForm()}
+                                                oncancel={cancelEdit}
+                                                onclose={() => leaveThen(() => (poolSel = ""))}
+                                                ondelete={deleteFromEdit}
+                                                onPlaceSearch={ro ? undefined : searchPlaces}
+                                                onPlaceResolve={ro ? undefined : resolvePlace}
+                                            />
+                                        {/key}
+                                    </div>
                                 {:else if editDraft && !edit.form}
                                     <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
@@ -807,7 +876,7 @@
                                     <MapView dataset={dayMapData} pins={pinsFull} route={routeFull} onSelect={selectMapStop} />
                                 {/if}
                             </div>
-                        {:else if sel || travelDetail || editDraft || stayForm || travelDraft}
+                        {:else if sel || poolInfo || travelDetail || editDraft || stayForm || travelDraft}
                             <!-- 畫面太窄，地圖收起來了：詳細資訊與編輯改為右側浮窗（和總覽一樣） -->
                             {@render popover()}
                         {/if}
@@ -831,7 +900,7 @@
                         {#if ovMode === "list"}
                             <div class="ovbody" bind:clientWidth={ovW}>
                                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                                <div class="scroll inset-scroll" use:scrollHide onclick={closeOnBlank}>
+                                <div class="scroll maincol inset-scroll" use:scrollHide onclick={closeOnBlank}>
                                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                                     <div class="columns" style:grid-template-columns="repeat({days.length}, minmax(260px, 1fr))" onclick={closeOnBlank}>
                                         {#each columns as col (col.d.n)}
@@ -861,7 +930,7 @@
                                         {/each}
                                     </div>
                                 </div>
-                                {#if sel || travelDetail || editDraft || stayForm || travelDraft}{@render popover()}{/if}
+                                {#if sel || poolInfo || travelDetail || editDraft || stayForm || travelDraft}{@render popover()}{/if}
                             </div>
                         {:else}
                             <div class="ovmap">
@@ -956,18 +1025,23 @@
             </div>
         </div>
     {:else if tab === "money" && rawDoc}
-        <div class="moneypanel inset-scroll" use:scrollHide out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
+        <div class="moneypanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <SplitPanel
+                bind:panelOpen={moneyPanel}
                 doc={rawDoc}
                 readonly={ro}
                 me={meValue()}
                 onAddMember={addTripMember}
                 onRemoveMember={removeTripMember}
+                onRenameMember={renameTripMember}
+                payments={memberPayments()}
+                onSetPayment={savePayment}
                 onSaveExpense={saveExpense}
                 onDeleteExpense={deleteExpense}
                 onUpdateSettlement={setSettlementOptions}
                 onRecordTransfer={recordTransfer}
                 onDeleteTransfer={deleteTransfer}
+                onChangeMethod={changeTransferMethod}
                 onUpdateRate={updateTripRate}
                 onRefreshRates={refreshExchangeRates}
             />
@@ -997,6 +1071,7 @@
                 onCreate={createStay}
                 onUpdate={updateStay}
                 onDelete={deleteStay}
+                onNotice={showNotice}
                 onPlaceSearch={searchPlaces}
                 onPlaceResolve={resolvePlace}
             />
@@ -1064,9 +1139,14 @@
     </ModalDialog>
 {/if}
 
+<!-- 放在其他對話框後面，才會疊在最上面 -->
+{#if deleteRequest.title !== null}
+    <DeleteDialog title={deleteRequest.title} onanswer={answerDelete} />
+{/if}
+
 <!-- 行程資訊與編輯的浮窗（總覽，或單日畫面太窄、地圖收起來時） -->
 {#snippet popover()}
-    <div class="popover" role="dialog" aria-label={standaloneTitle || (travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayForm ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
+    <div class="popover" role="dialog" aria-label={standaloneTitle || (poolInfo ? "地點資訊" : travelDraft ? "編輯交通" : editing?.kind === "part" ? (editing.part === "sub" ? "子行程" : "備案") : stayForm ? "新增飯店" : editing?.kind === "transit-create" ? "新增交通班次" : editDraft ? "編輯行程" : travelDetail ? "交通詳細資訊" : "行程資訊")} style:width="{popW}px" transition:popSlide>
         <div class="popsplit"><Splitter bind:ratio={popR} total={popBox} min={POP_MIN} max={popMax} initial={0.35} dir={-1} key="popover" label="調整行程資訊的寬度" /></div>
         {#if travelDraft}
             <div class="detailscroll editorscroll inset-scroll" use:scrollHide>
@@ -1102,6 +1182,24 @@
                         days={stayDays}
                         onsave={() => void edit.saveForm()}
                         ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
+                        onPlaceSearch={ro ? undefined : searchPlaces}
+                        onPlaceResolve={ro ? undefined : resolvePlace}
+                    />
+                {/key}
+            </div>
+        {:else if poolInfo}
+            {#if poolMap}<MapView height="200px" compact dataset={poolMap} />{/if}
+            <div class="detailscroll inset-scroll" class:editorscroll={!poolMap} use:scrollHide>
+                {#key poolSel}
+                    <ItemDetail
+                        sel={poolInfo.sel}
+                        form={edit.form}
+                        days={stayDays}
+                        onedit={ro ? undefined : editPool}
+                        onsave={() => void edit.saveForm()}
+                        oncancel={cancelEdit}
+                        onclose={() => leaveThen(() => (poolSel = ""))}
+                        ondelete={deleteFromEdit}
                         onPlaceSearch={ro ? undefined : searchPlaces}
                         onPlaceResolve={ro ? undefined : resolvePlace}
                     />
@@ -1157,7 +1255,8 @@
 
 {#if notice}
     <div class="noticebar" role="status" aria-live="polite">
-        <span>{notice}</span>
+        {#if noticeRemind}<span class="noticeicon"><Icon d={ic.warn} size={16} /></span>{/if}
+        <span class="noticetext">{notice}</span>
         <IconButton icon={ic.close} label="關閉通知" size="sm" onclick={() => (notice = "")} />
     </div>
 {/if}
@@ -1191,17 +1290,23 @@
         min-height: 0;
     }
 
+    /* 對話框蓋住頁面時，後面的黃色按鈕變成灰色，只有對話框裡的按鈕是黃色 */
+    .app.covered :global(:is(.btn.primary, .btn.floating, .ib.primary):not([data-modal] *)) {
+        background: var(--sub-hover);
+        color: var(--ink);
+    }
+
     /* 換分頁：面板裡的內容滑進來（日期內容自己有 .page-in，時間要相同） */
     .swap > .pool > .poolscroll,
     .swap > .trip > :global(.dates),
-    .moneypanel.swap > :global(*),
+    .moneypanel.swap :global(.slide),
     .morepanel.swap > .morebox {
         animation: page-in calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out) backwards;
     }
     @media (prefers-reduced-motion: reduce) {
         .swap > .pool > .poolscroll,
         .swap > .trip > :global(.dates),
-        .moneypanel.swap > :global(*),
+        .moneypanel.swap :global(.slide),
         .morepanel.swap > .morebox {
             animation: none;
         }
@@ -1217,46 +1322,15 @@
         background: var(--panel);
         overflow: hidden;
     }
-    /* 捲動的是整個高度（卡片捲到外框的最底部），只有捲軸的軌道上下各縮 12px（.inset-scroll），不碰到外框的圓角 */
-    .poolscroll {
-        flex: 1;
-        min-height: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: var(--space-3) calc(var(--space-3) - var(--scroll-w)) var(--space-3) var(--space-3);
-    }
     /* 兩組篩選的距離要明顯大於同一組換行的距離（4px），換行後才看得出是兩組 */
     .poolfilters {
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
     }
-    /* 景點池的行程卡：和景點池裡其他東西一樣的間距 */
-    .placelist {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-    }
     /* 放的位置：TripCard placeholder 填滿這一格（高度由拖移決定） */
     .slotwrap {
         display: grid;
-    }
-    .poolhead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        /* 和搜尋欄的距離（8 + 4）等於上面的 12px */
-        margin-bottom: var(--space-1);
-    }
-    .poolhead h2 {
-        margin: 0;
-        font-size: var(--text-l);
-        font-weight: var(--bold);
-    }
-    .count {
-        font-size: var(--text-s);
-        color: var(--ink2);
     }
     .poolempty {
         margin: var(--space-3) 0;
@@ -1341,7 +1415,7 @@
         isolation: isolate;
         flex: 1;
         min-height: 0;
-        padding: var(--space-2) calc(var(--space-6) - var(--scroll-w)) var(--space-6) var(--space-6);
+        --main-top: var(--space-2);
     }
     .col {
         position: relative;
@@ -1461,14 +1535,6 @@
         border-radius: var(--radius-m);
         background: var(--panel);
     }
-    .moneypanel {
-        /* 內容從旁邊滑進來時，不出現水平捲軸 */
-        overflow-x: hidden;
-        border-radius: var(--radius-m);
-        background: var(--panel);
-        padding: var(--space-5) calc(var(--space-5) - var(--scroll-w)) var(--space-5) var(--space-5);
-        box-sizing: border-box;
-    }
     .placeholder p {
         margin: 0;
         padding: var(--space-10) var(--space-16);
@@ -1571,6 +1637,9 @@
         bottom: var(--space-4);
         transform: translateX(-50%);
         z-index: 40;
+        box-sizing: border-box;
+        width: max-content;
+        max-width: min(480px, calc(100vw - var(--space-8)));
         display: flex;
         align-items: center;
         gap: var(--space-2);
@@ -1581,5 +1650,15 @@
         font-size: var(--text-s);
         line-height: var(--line-s);
         box-shadow: var(--card-float);
+    }
+    .noticetext {
+        flex: 1;
+        min-width: 0;
+        white-space: pre-line;
+    }
+    .noticeicon {
+        display: flex;
+        flex: none;
+        color: var(--remind);
     }
 </style>
