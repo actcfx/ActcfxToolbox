@@ -30,6 +30,7 @@ import { parseYaml } from "../src/lib/yaml";
 import { importPlain } from "../src/lib/ydoc";
 import { handleTrip } from "../worker/index";
 import { dayDetail, findDay, poolList, serveMcp, tripSummary, type TripAccess } from "../worker/mcp";
+import { applyTripMutation, MutateError, MutateRequest } from "../worker/mutate";
 
 const doc = designSampleDoc();
 
@@ -319,5 +320,59 @@ describe("MCP 的時間和畫面一樣", () => {
         const empty = { ...structuredClone(doc), days: [], pool: [], stays: [], places: [] };
         expect(tripSummary(empty).days).toEqual([]);
         expect(poolList(empty)).toEqual([]);
+    });
+
+    it("MCP 新增與讀取帳目的時間和店名（含只填店名與兩者皆空被拒）", async () => {
+        const y = new Y.Doc();
+        importPlain(y, doc);
+        const live: TripAccess = {
+            id: "expense00000",
+            read: async (path) => {
+                if (path === "/info") return Response.json({ title: doc.trip.title, start: doc.trip.start, end: doc.trip.end });
+                return new Response(Y.encodeStateAsUpdate(y) as Uint8Array<ArrayBuffer>);
+            },
+            write: async (body) => {
+                try {
+                    const req = MutateRequest.parse(body);
+                    const outcome = applyTripMutation(y, "MCP", req);
+                    return Response.json({ ok: true, rev: "r1", snapshotId: 1, summary: outcome.summary, created: outcome.created, warnings: outcome.warnings, days: outcome.affectedDays });
+                } catch (e) {
+                    if (e instanceof MutateError) return Response.json({ error: e.code, message: e.message }, { status: e.status });
+                    throw e;
+                }
+            },
+        };
+        const bad = await callWith([live], "manage_expenses_and_members", {
+            addExpenses: [{ amount: 500, currency: "JPY", split: { mode: "all", members: doc.members.map((m) => m.id) } }],
+        });
+        expect(bad.error).toBe(true);
+        expect(bad.text).toContain("title");
+
+        const added = await callWith([live], "manage_expenses_and_members", {
+            addExpenses: [
+                {
+                    title: "宵夜拉麵",
+                    amount: 1200,
+                    currency: "JPY",
+                    split: { mode: "all", members: doc.members.map((m) => m.id) },
+                    day: "2027-03-01",
+                    time: "25:30",
+                    shop: "一蘭拉麵",
+                },
+                {
+                    amount: 800,
+                    currency: "JPY",
+                    split: { mode: "all", members: doc.members.map((m) => m.id) },
+                    day: "2027-03-01",
+                    shop: "淺草炸肉餅",
+                },
+            ],
+        });
+        expect(added.error).toBe(false);
+        const full = parseYaml((await callWith([live], "get_trip", { detail: "full" })).text);
+        expect(full.ok).toBe(true);
+        if (!full.ok) return;
+        expect(full.doc.expenses.find((e) => e.title === "宵夜拉麵")).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
+        expect(full.doc.expenses.find((e) => e.title === "淺草炸肉餅")).toMatchObject({ shop: "淺草炸肉餅" });
     });
 });

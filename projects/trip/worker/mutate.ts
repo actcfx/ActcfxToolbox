@@ -206,7 +206,8 @@ const MemberPatch = z
     })
     .strict();
 
-const ExpenseInput = Expense.omit({ id: true });
+export const ExpenseCreateInput = Expense.omit({ id: true }).extend({ title: Expense.shape.title.optional() });
+export const ExpenseReplaceInput = Expense.extend({ title: Expense.shape.title.optional() });
 const TransferInput = Transfer.omit({ id: true });
 
 export const AddToPoolEntrySchema = z
@@ -436,8 +437,8 @@ export const MutateCommand = z.discriminatedUnion("kind", [
             addMembers: z.array(MemberInput).max(MAX_BATCH).optional(),
             updateMembers: z.array(z.object({ id: z.string().min(1), patch: MemberPatch }).strict()).max(MAX_BATCH).optional(),
             removeMembers: z.array(z.string().min(1)).max(MAX_BATCH).optional(),
-            addExpenses: z.array(ExpenseInput).max(MAX_BATCH).optional(),
-            replaceExpenses: z.array(Expense).max(MAX_BATCH).optional(),
+            addExpenses: z.array(ExpenseCreateInput).max(MAX_BATCH).optional(),
+            replaceExpenses: z.array(ExpenseReplaceInput).max(MAX_BATCH).optional(),
             removeExpenses: z.array(z.string().min(1)).max(MAX_BATCH).optional(),
             settlement: z
                 .object({
@@ -1164,8 +1165,17 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     deletions.push(`成員「${m.name}」`);
                     removeMember(doc, who, id);
                 }
+                const normalizeExpenseInput = <T extends { title?: string; shop?: string }>(e: T) => {
+                    const shop = e.shop?.trim() || undefined;
+                    const title = e.title?.trim() || shop;
+                    if (!title) {
+                        throw new MutateError(400, "bad_request", "花費項目必須填寫名稱（title）或店名（shop）");
+                    }
+                    const { shop: _shop, ...rest } = e;
+                    return { ...rest, title, ...(shop ? { shop } : {}) };
+                };
                 for (const e of cmd.addExpenses ?? []) {
-                    const id = addExpense(doc, who, e);
+                    const id = addExpense(doc, who, normalizeExpenseInput(e));
                     pushCreated(created, "expenses", id);
                 }
                 for (const e of cmd.replaceExpenses ?? []) {
@@ -1173,7 +1183,7 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     if (!cur.expenses.some((x) => x.id === e.id)) {
                         throw new MutateError(400, "not_found", `找不到花費項目：${e.id}`);
                     }
-                    replaceExpense(doc, who, e);
+                    replaceExpense(doc, who, normalizeExpenseInput(e));
                 }
                 for (const id of cmd.removeExpenses ?? []) {
                     const cur = readDoc(doc);

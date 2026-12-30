@@ -10,8 +10,9 @@
     import type { Expense, PayMethod, Transfer, TripDoc } from "../../lib/schema";
     import { expenseTotal, formatMoney, memberName, PAY_METHOD_LABEL, settle, SPLIT_LABEL } from "../../lib/split";
     import { formatDate } from "../../lib/time";
+    import { clockText } from "../../design/clock.svelte";
     import { askDelete, confirmDelete } from "../../design/confirmDelete.svelte";
-    import { categoryCosts, debtTotals, expenseWarnings, groupExpenses, memberCosts, missingRates, moneyFit, netLines, openDebts, recordKey, totals } from "../../design/splitView";
+    import { categoryCosts, debtTotals, expenseMeta, expenseWarnings, groupExpenses, joinMeta, memberCosts, missingRates, moneyFit, netLines, openDebts, recordKey, totals } from "../../design/splitView";
     import "../../design/columns.css";
     import CategoryRings from "./CategoryRings.svelte";
     import CostFlow from "./CostFlow.svelte";
@@ -295,7 +296,7 @@
         <div class="sidelist">
             {#each doc.settlement.paid as t, i (recordKey(t, i))}
                 {#snippet row()}
-                    <ListRow variant="entry" title={transferName(t)} sub={[t.date && formatDate(t.date), t.method && PAY_METHOD_LABEL[t.method]].filter(Boolean).join(" · ")} strong chevron onclick={() => openDetail({ kind: "record", key: recordKey(t, i), from: t.from, to: t.to })}>
+                    <ListRow variant="entry" title={transferName(t)} sub={joinMeta([t.date && formatDate(t.date), t.method && PAY_METHOD_LABEL[t.method]])} strong chevron onclick={() => openDetail({ kind: "record", key: recordKey(t, i), from: t.from, to: t.to })}>
                         {#snippet name()}{@render pair(t)}{/snippet}
                         {#snippet value()}<Money amount={t.amount} currency={t.currency} fit={debtFit} />{/snippet}
                     </ListRow>
@@ -338,8 +339,9 @@
 {/snippet}
 
 {#snippet expense(e: Expense, actions?: Snippet)}
+    {@const meta = expenseMeta(e, clockText)}
     <ListRow {...expenseRow(e)} {actions}>
-        {#snippet sub()}{#if payers(e).length}<Payers members={doc.members} ids={payers(e)} note={e.category} />{:else}{[unpaidBy(e), e.category].filter(Boolean).join(" · ")}{/if}{/snippet}
+        {#snippet sub()}{#if payers(e).length}<Payers members={doc.members} ids={payers(e)} lead={meta} note={e.category} />{:else}{joinMeta([meta, unpaidBy(e), e.category])}{/if}{/snippet}
         {#snippet value()}<Money amount={expenseTotal(e)} currency={e.currency} fit={listFit} />{/snippet}
     </ListRow>
 {/snippet}

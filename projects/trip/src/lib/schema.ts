@@ -298,6 +298,8 @@ export const Expense = z.object({
     settledAmount: money.optional().describe("信用卡實際扣的結算幣別金額"),
     category: z.string().optional(),
     day: date.optional(),
+    time: lateTime.optional().describe("花費時間，格式 HH:MM（00:00–29:59，24:00 以後是隔天凌晨）"),
+    shop: z.string().min(1).optional().describe("店名或消費地點"),
     item: ref.optional(),
     notes: z.string().optional(),
 });

@@ -10,11 +10,12 @@
     import { Button, ChoiceChip, IconButton } from "@toolbox/shared/ui";
     import { ic } from "@toolbox/shared/icons";
     import type { PaymentView } from "../../lib/payment";
-    import { PayMethod, type Transfer, type TripDoc } from "../../lib/schema";
+    import { PayMethod, type Expense, type Transfer, type TripDoc } from "../../lib/schema";
     import { formatMoney, memberAccount, memberName, PAY_METHOD_LABEL, settle, type MemberAccount } from "../../lib/split";
     import { formatDate, localDate } from "../../lib/time";
+    import { clockText } from "../../design/clock.svelte";
     import { askDelete } from "../../design/confirmDelete.svelte";
-    import { accountLines, moneyFit, recordKey } from "../../design/splitView";
+    import { accountLines, compareExpenseTime, expenseMeta, joinMeta, moneyFit, recordKey } from "../../design/splitView";
     import { splitPayment, type PaymentParts } from "../../design/paymentText";
     import { copyText } from "../../design/ui/copyText";
     import FloatingActions from "./FloatingActions.svelte";
@@ -88,7 +89,7 @@
 
     const uid = $props.id();
     // 還錢紀錄的日期。唯讀時沒有選項，還錢方式寫在日期後面
-    const note = $derived([shown?.record?.date && formatDate(shown.record.date), readonly && shown?.record?.method && PAY_METHOD_LABEL[shown.record.method]].filter(Boolean).join(" · "));
+    const note = $derived(joinMeta([shown?.record?.date && formatDate(shown.record.date), readonly && shown?.record?.method && PAY_METHOD_LABEL[shown.record.method]]));
 
     const payee = $derived(view.kind === "transfer" ? doc.members.find((m) => m.id === view.to) : undefined);
     const saved = $derived(payee && payments[payee.id]);
@@ -116,7 +117,12 @@
         const rest = { label: account.owes < 0 ? "應收" : "欠", amount: Math.abs(account.owes), strong: true };
         return [...lines, rest, ...(transfer ? [{ label: `其中給${memberName(doc.members, transfer.to)}`, amount: transfer.amount, strong: true }] : [])];
     });
-    const byDay = $derived([...(shown?.account?.expenses ?? [])].sort((a, b) => (a.expense.day ?? "~").localeCompare(b.expense.day ?? "~")));
+    const byDay = $derived(
+        [...(shown?.account?.expenses ?? [])].sort(
+            (a, b) => (a.expense.day ?? "~").localeCompare(b.expense.day ?? "~") || compareExpenseTime(a.expense, b.expense),
+        ),
+    );
+    const entryMeta = (e: Expense) => joinMeta([e.day && formatDate(e.day), expenseMeta(e, clockText)]);
     const cash = $derived([...(shown?.account?.given ?? []), ...(shown?.account?.received ?? [])]);
 
     // 整個面板的金額一起對齊
@@ -146,12 +152,12 @@
     <div class="line" class:strong><span>{label}</span>{@render money(amount, strong)}</div>
 {/snippet}
 
-{#snippet entries(label: string, list: { title: string; day?: string; amount: number }[])}
+{#snippet entries(label: string, list: { title: string; meta?: string; amount: number }[])}
     {#if list.length}
         <section>
             <h3>{label}</h3>
             {#each list as e, i (i)}
-                <div class="line"><span class="entry"><span>{e.title}</span>{#if e.day}<span class="day">{formatDate(e.day)}</span>{/if}</span>{@render money(e.amount)}</div>
+                <div class="line"><span class="entry"><span>{e.title}</span>{#if e.meta}<span class="day">{e.meta}</span>{/if}</span>{@render money(e.amount)}</div>
             {/each}
         </section>
     {/if}
@@ -194,8 +200,8 @@
 
         {#if shown.account}
             {#if view.kind === "member"}
-                {@render entries("分攤的帳目", byDay.filter((e) => e.spent).map((e) => ({ title: e.expense.title, day: e.expense.day, amount: e.spent })))}
-                {@render entries("付款的帳目", byDay.filter((e) => e.paid).map((e) => ({ title: e.expense.title, day: e.expense.day, amount: e.paid })))}
+                {@render entries("分攤的帳目", byDay.filter((e) => e.spent).map((e) => ({ title: e.expense.title, meta: entryMeta(e.expense), amount: e.spent })))}
+                {@render entries("付款的帳目", byDay.filter((e) => e.paid).map((e) => ({ title: e.expense.title, meta: entryMeta(e.expense), amount: e.paid })))}
                 {#if cash.length}
                     <section>
                         <h3>還錢</h3>

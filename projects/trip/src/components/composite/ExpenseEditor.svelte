@@ -1,11 +1,14 @@
 <script lang="ts">
     import { untrack } from "svelte";
-    import { Button, ChoiceChip, Segmented, SelectField, TextField } from "@toolbox/shared/ui";
+    import { Button, ChoiceChip, ListRow, Segmented, SelectField, TextField } from "@toolbox/shared/ui";
+    import { scrollHide } from "@toolbox/shared/ui/scrollbar";
+    import { normalizeTime } from "@toolbox/shared/ui/timeInput";
     import { searchCurrencies } from "../../lib/currency";
     import type { Expense, TripDoc } from "../../lib/schema";
     import { formatMoney, SPLIT_LABEL } from "../../lib/split";
     import { formatDate } from "../../lib/time";
-    import { draftToExpense, emptyExpenseDraft, EXPENSE_CATEGORIES, expenseToDraft, type SplitMode } from "../../design/splitForm";
+    import { MAX_HOUR } from "../../design/clock.svelte";
+    import { draftToExpense, emptyExpenseDraft, EXPENSE_CATEGORIES, expenseToDraft, shopCandidates, type SplitMode } from "../../design/splitForm";
     import { askDelete } from "../../design/confirmDelete.svelte";
     import { moneyMark, rateName, rateText, usedCurrencies } from "../../design/splitView";
     import { focusInvalid } from "../../design/ui/focusInvalid";
@@ -63,8 +66,68 @@
     // 按過「儲存」以後才顯示錯誤，改好就消失
     let tried = $state(false);
     const error = $derived(tried && !check.ok ? check.error : "");
-    const nameInvalid = $derived(tried && !draft.title.trim());
+    const nameInvalid = $derived(tried && !draft.title.trim() && !draft.shop.trim());
     const amountInvalid = $derived(tried && !(Number(draft.amount) > 0));
+    const timeInvalid = $derived(tried && !!draft.time.trim() && !normalizeTime(draft.time, MAX_HOUR).valid);
+
+    // 店名建議清單：聚焦或輸入時展開，可以從旅程地點選擇，也可以直接輸入文字
+    let shopOpen = $state(false);
+    let shopHi = $state(-1);
+    let shopListEl: HTMLDivElement | undefined = $state();
+    const shopList = $derived(shopOpen ? shopCandidates(doc, draft.day, draft.shop) : []);
+
+    function pickShop(name: string) {
+        draft.shop = name;
+        shopOpen = false;
+        shopHi = -1;
+    }
+
+    function handleShopFocusOut(e: FocusEvent) {
+        const next = e.relatedTarget as Node | null;
+        if (next && (e.currentTarget as HTMLElement).contains(next)) return;
+        shopOpen = false;
+        shopHi = -1;
+    }
+
+    function handleShopKeydown(e: KeyboardEvent) {
+        if (e.isComposing) return;
+        if (e.key === "Escape") {
+            if (shopOpen && shopList.length > 0) {
+                shopOpen = false;
+                shopHi = -1;
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            return;
+        }
+        if (e.key === "ArrowDown") {
+            if (!shopOpen) {
+                shopOpen = true;
+                shopHi = 0;
+            } else if (shopList.length > 0) {
+                shopHi = shopHi < shopList.length - 1 ? shopHi + 1 : 0;
+            }
+            e.preventDefault();
+            requestAnimationFrame(() => shopListEl?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+            return;
+        }
+        if (e.key === "ArrowUp") {
+            if (!shopOpen) {
+                shopOpen = true;
+                shopHi = Math.max(0, shopCandidates(doc, draft.day, draft.shop).length - 1);
+            } else if (shopList.length > 0) {
+                shopHi = shopHi > 0 ? shopHi - 1 : shopList.length - 1;
+            }
+            e.preventDefault();
+            requestAnimationFrame(() => shopListEl?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+            return;
+        }
+        if (e.key === "Enter" && shopOpen && shopHi >= 0 && shopList[shopHi]) {
+            e.preventDefault();
+            e.stopPropagation();
+            pickShop(shopList[shopHi].name);
+        }
+    }
 
     const total = (record: Record<string, string>) => members.reduce((a, m) => a + (Number(record[m.id]) > 0 ? Number(record[m.id]) : 0), 0);
     const rest = $derived(Number(draft.amount) > 0 ? Number(draft.amount) - total(draft.amounts) : 0);
@@ -102,7 +165,7 @@
         void focusInvalid(root);
     }
 
-    const remove = () => void askDelete(expense?.title ?? draft.title, () => ondelete?.());
+    const remove = () => void askDelete(expense?.title ?? (draft.title.trim() || draft.shop.trim()), () => ondelete?.());
 
     function onkeydown(e: KeyboardEvent) {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) submit();
@@ -152,7 +215,61 @@
     <section>
         <div class="cell">
             <span class="lbl">名稱</span>
-            <TextField {phone} label="帳目名稱" placeholder="例如：淺草寺午餐" invalid={nameInvalid} bind:value={draft.title} />
+            <TextField {phone} label="帳目名稱" placeholder={draft.shop.trim() || "例如：淺草寺午餐"} invalid={nameInvalid} bind:value={draft.title} />
+        </div>
+        <div class="cell">
+            <span class="lbl">店名</span>
+            <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+            <div
+                class="shopwrap"
+                onfocusin={() => {
+                    shopOpen = true;
+                    shopHi = -1;
+                }}
+                onfocusout={handleShopFocusOut}
+                onclick={(e) => {
+                    if ((e.target as Element).tagName === "INPUT" && !shopOpen) {
+                        shopOpen = true;
+                        shopHi = -1;
+                    }
+                }}
+            >
+                <TextField
+                    {phone}
+                    label="店名"
+                    placeholder="輸入店名或從旅程地點選擇"
+                    clearable
+                    invalid={nameInvalid}
+                    bind:value={draft.shop}
+                    oninput={() => {
+                        shopOpen = true;
+                        shopHi = -1;
+                    }}
+                    onkeydown={handleShopKeydown}
+                />
+                {#if shopList.length > 0}
+                    <div
+                        class="suglist nest inset-scroll"
+                        bind:this={shopListEl}
+                        use:scrollHide
+                        role="listbox"
+                        aria-label="旅程地點建議"
+                        tabindex="-1"
+                        onmousedown={(e) => e.preventDefault()}
+                    >
+                        {#each shopList as p, i (p.name)}
+                            <ListRow
+                                variant="result"
+                                option
+                                title={p.name}
+                                sub={p.address}
+                                selected={i === shopHi}
+                                onclick={() => pickShop(p.name)}
+                            />
+                        {/each}
+                    </div>
+                {/if}
+            </div>
         </div>
         <div class="two">
             {#if draft.mode !== "aa"}
@@ -224,9 +341,13 @@
                 <SelectField {phone} label="帳目日期" bind:value={draft.day} options={days} />
             </div>
             <div class="cell">
-                <span class="lbl">分類</span>
-                <SelectField {phone} label="帳目分類" bind:value={draft.category} options={categories} />
+                <span class="lbl">時間</span>
+                <TextField {phone} type="time" maxHour={MAX_HOUR} clearable label="帳目時間" placeholder="HH:MM" invalid={timeInvalid} bind:value={draft.time} />
             </div>
+        </div>
+        <div class="cell">
+            <span class="lbl">分類</span>
+            <SelectField {phone} label="帳目分類" bind:value={draft.category} options={categories} />
         </div>
     </section>
 
@@ -304,6 +425,20 @@
         flex-direction: column;
         gap: var(--space-1);
         min-width: 0;
+    }
+    .shopwrap {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        min-width: 0;
+    }
+    .suglist {
+        max-height: 220px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-row);
+        background: var(--card);
+        box-shadow: var(--pop-shadow);
     }
     .lbl {
         font-size: var(--text-xs);

@@ -15,7 +15,6 @@ import {
     Booking,
     Day,
     DayReturn,
-    Expense,
     Item,
     Member,
     PayMethod,
@@ -33,6 +32,8 @@ import {
     AddToPoolEntrySchema,
     DeleteItemTargetSchema,
     docRev,
+    ExpenseCreateInput,
+    ExpenseReplaceInput,
     MoveEntrySchema,
     UpdateDayTargetSchema,
     UpdateItemEntrySchema,
@@ -536,7 +537,7 @@ function createServer(trips: TripAccess[]): McpServer {
         {
             title: "管理成員、花費與結算",
             description:
-                "新增、修改或刪除成員、花費項目（expenses）、結算設定（settlement）與還錢紀錄（transfers，可以用 method 註明還錢方式）。刪除時會在 warnings 列出已刪除內容與可還原的快照編號，請務必提醒使用者。",
+                "新增、修改或刪除成員、花費項目（expenses；可選填 day、time（00:00–29:59）與 shop，省略 title 時以 shop 作為名稱）、結算設定（settlement）與還錢紀錄（transfers，可以用 method 註明還錢方式）。刪除時會在 warnings 列出已刪除內容與可還原的快照編號，請務必提醒使用者。",
             inputSchema: z.object({
                 trip: TRIP_ARG,
                 rev: REV_ARG,
@@ -544,8 +545,8 @@ function createServer(trips: TripAccess[]): McpServer {
                 addMembers: z.array(z.object({ name: Member.shape.name }).strict()).max(50).optional(),
                 updateMembers: z.array(z.object({ id: z.string().min(1), patch: MemberPatchArg }).strict()).max(50).optional(),
                 removeMembers: z.array(z.string().min(1)).max(50).optional(),
-                addExpenses: z.array(Expense.omit({ id: true })).max(50).optional(),
-                replaceExpenses: z.array(Expense).max(50).optional(),
+                addExpenses: z.array(ExpenseCreateInput).max(50).optional(),
+                replaceExpenses: z.array(ExpenseReplaceInput).max(50).optional(),
                 removeExpenses: z.array(z.string().min(1)).max(50).optional(),
                 settlement: z
                     .object({

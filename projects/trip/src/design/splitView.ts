@@ -1,6 +1,7 @@
 // 分帳頁的顯示資料：依日期分組、自己的淨額、總花費、每個人和每個分類的花費、提醒。計算都用 lib/split.ts，這裡只整理成畫面要的樣子。
 import type { Expense, Transfer, TripDoc } from "../lib/schema";
 import { allocate, categoryTotals, formatMoney, fromMinor, moneyParts, paidOut, repaidTo, toMinor, type MemberAccount, type SettlementResult, type SettleReport } from "../lib/split";
+import { parseTime } from "../lib/time";
 import { formatDayLabel } from "./docAdapter";
 
 export interface MoneyValue {
@@ -55,7 +56,35 @@ export interface ExpenseGroup {
     expenses: Expense[];
 }
 
-/** 花費依日期由早到晚分組，沒有日期的放在最後；同一天維持新增的順序 */
+/** 同一天帳目的時間排序：有時間的在前並依早晚排序，沒有時間的排在後面且維持原順序 */
+export function compareExpenseTime(a: Pick<Expense, "time">, b: Pick<Expense, "time">): number {
+    const ta = parseTime(a.time);
+    const tb = parseTime(b.time);
+    if (ta === undefined && tb === undefined) return 0;
+    if (ta === undefined) return 1;
+    if (tb === undefined) return -1;
+    return ta - tb;
+}
+
+/** 以分隔點串接文字：略過空值，前一段以全形「）」結尾時不補空格（例如「3/1（一）· 08:30」） */
+export function joinMeta(parts: (string | false | null | undefined)[]): string {
+    const clean = parts.filter((p): p is string => Boolean(p));
+    let out = "";
+    for (const part of clean) {
+        if (!out) out = part;
+        else out += out.endsWith("）") ? `· ${part}` : ` · ${part}`;
+    }
+    return out;
+}
+
+/** 組合帳目第二行的「時間 · 店名」：沒有填的部分不顯示；店名與名稱相同時不重複顯示 */
+export function expenseMeta(e: Pick<Expense, "title" | "time" | "shop">, formatTime: (t: string) => string = (t) => t): string {
+    const time = e.time ? formatTime(e.time) : "";
+    const shop = e.shop && e.shop.trim() !== e.title.trim() ? e.shop.trim() : "";
+    return joinMeta([time, shop]);
+}
+
+/** 花費依日期由早到晚分組，沒有日期的放在最後；同一天依時間排序，沒有時間的維持新增順序 */
 export function groupExpenses(doc: Pick<TripDoc, "days" | "expenses">): ExpenseGroup[] {
     const byDay = new Map<string, Expense[]>();
     for (const e of doc.expenses) byDay.set(e.day ?? "", [...(byDay.get(e.day ?? "") ?? []), e]);
@@ -63,7 +92,7 @@ export function groupExpenses(doc: Pick<TripDoc, "days" | "expenses">): ExpenseG
         .sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
         .map(([day, expenses]) => {
             const i = doc.days.findIndex((d) => d.date === day);
-            return { day, n: day && i >= 0 ? `D${i + 1}` : "", label: day ? formatDayLabel(day) : "未指定日期", expenses };
+            return { day, n: day && i >= 0 ? `D${i + 1}` : "", label: day ? formatDayLabel(day) : "未指定日期", expenses: [...expenses].sort(compareExpenseTime) };
         });
 }
 
