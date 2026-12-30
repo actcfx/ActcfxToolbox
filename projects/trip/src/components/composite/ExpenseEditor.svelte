@@ -159,6 +159,16 @@
         draft.members = draft.members.includes(id) ? draft.members.filter((x) => x !== id) : [...draft.members, id];
     }
 
+    export function tryLeave(): { ok: true; expense?: Omit<Expense, "id"> & { id?: string } } | { ok: false } {
+        if (!dirty) return { ok: true };
+        if (!check.ok) {
+            tried = true;
+            void focusInvalid(root);
+            return { ok: false };
+        }
+        return { ok: true, expense: check.expense };
+    }
+
     function submit() {
         tried = true;
         if (check.ok) return onsave(check.expense);
@@ -166,6 +176,10 @@
     }
 
     const remove = () => void askDelete(expense?.title ?? (draft.title.trim() || draft.shop.trim()), () => ondelete?.());
+
+    // 讓外層檢查目前是否仍有未儲存且不合法的修改
+    export const isDirty = () => dirty;
+    export const isValid = () => check.ok;
 
     function onkeydown(e: KeyboardEvent) {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) submit();
@@ -539,9 +553,9 @@
         padding: var(--space-2) var(--space-4);
     }
     .bottom {
-        bottom: calc(var(--space-5) * -1);
-        margin-bottom: calc(var(--space-5) * -1);
-        padding: var(--space-3) 0 var(--space-5);
+        bottom: calc(var(--body-b, var(--space-5)) * -1);
+        margin-bottom: calc(var(--body-b, var(--space-5)) * -1);
+        padding: var(--space-3) 0 var(--body-b, var(--space-5));
     }
     /* 捲動到有錯的欄位時，不被固定的按鈕蓋住 */
     .editor :global(.tf) {

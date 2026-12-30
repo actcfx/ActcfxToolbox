@@ -12,6 +12,7 @@
     import { formatDate } from "../../lib/time";
     import { clockText } from "../../design/clock.svelte";
     import { askDelete, confirmDelete } from "../../design/confirmDelete.svelte";
+    import { registerEditing } from "../../design/leaveEdit";
     import { categoryCosts, debtTotals, expenseMeta, expenseWarnings, groupExpenses, joinMeta, memberCosts, missingRates, moneyFit, netLines, openDebts, recordKey, totals } from "../../design/splitView";
     import "../../design/columns.css";
     import CategoryRings from "./CategoryRings.svelte";
@@ -91,13 +92,13 @@
     const categories = $derived(phone ? [] : settling.map((g) => ({ currency: g.currency, costs: categoryCosts(doc, g.currency) })).filter((c) => c.costs.length));
 
     // 電腦：花費明細 ÷ 整頁的比例（記在這台裝置）。最小寬度要放得下金額和刪除按鈕，右邊要放得下欠錢還錢的一列；預設寬度限制在 320 到 400px
-    const LIST_MIN = 320, LIST_MAX = 640, SETTLE_MIN = 400, SPLIT = 12;
+    //   左邊圓角面板內延伸的帳目表單（.beside）與景點池共用 key="beside" 寬度比例（total 都用整頁寬度 boxW / mainW）
+    const LIST_MIN = 320, LIST_MAX = 640, SETTLE_DEFAULT_MIN = 400, BESIDE_MIN = 300, BESIDE_MAX = 560, BESIDE_SETTLE_MIN = 320, SPLIT = 12;
     let boxW = $state(0);
     const between = (v: number, lo: number, hi: number) => Math.min(Math.max(lo, hi), Math.max(lo, v));
     const listStart = $derived(boxW ? between(boxW * 0.28, LIST_MIN, 400) / boxW : 0.28);
     let listR = $state(loadRatio("money", 0));
-    const listMax = $derived(Math.min(LIST_MAX, boxW - SPLIT - SETTLE_MIN));
-    const listW = $derived(between((listR || listStart) * boxW, LIST_MIN, listMax));
+    let besideR = $state(loadRatio("beside", 0.27));
 
     // 目前打開的面板。expense 沒有 id 時是新增
     let panel = $state<null | { kind: "expense"; id?: string } | { kind: "settings"; focusRate: boolean } | { kind: "detail"; view: SplitView }>(null);
@@ -106,14 +107,42 @@
     let opener: Element | null = null;
     let dirty = $state(false);
     let asking = $state(false);
+    let editorRef = $state<ExpenseEditor | undefined>();
     const editing = $derived(panel?.kind === "expense" && panel.id ? doc.expenses.find((e) => panel?.kind === "expense" && e.id === panel.id) : undefined);
     const detail = $derived(panel?.kind === "detail" ? panel.view : undefined);
+    const besidePanel = $derived(!phone && panel?.kind === "expense");
+    const activeExpense = $derived(!phone && panel?.kind === "expense" && panel.id ? panel.id : "");
+    const listMax = $derived(Math.min(LIST_MAX, boxW - SPLIT - (besidePanel ? BESIDE_SETTLE_MIN + BESIDE_MIN : SETTLE_DEFAULT_MIN)));
+    const listW = $derived(between((listR || listStart) * boxW, LIST_MIN, listMax));
+    const besideMax = $derived(Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, boxW - SPLIT - BESIDE_SETTLE_MIN - listW)));
+    const besideW = $derived(between(besideR * boxW, BESIDE_MIN, besideMax));
     const title = $derived(
         panel?.kind === "settings" ? "分帳設定" : !detail ? (editing ? "編輯帳目" : "新增帳目") : detail.kind === "member" ? memberName(doc.members, detail.member) : transferName(detail),
     );
 
+    /** 電腦版離開帳目表單時自動儲存合法修改；有錯則留在表單並標示欄位 */
+    function leaveEditor(): boolean {
+        if (phone || panel?.kind !== "expense" || !editorRef) return true;
+        const res = editorRef.tryLeave();
+        if (!res.ok) return false;
+        if (res.expense) onSaveExpense(res.expense);
+        return true;
+    }
+
+    export function tryLeave(): boolean {
+        return leaveEditor();
+    }
+
     $effect(() => {
-        panelOpen = !!panel;
+        panelOpen = !!panel && !besidePanel;
+    });
+    $effect(() => {
+        if (phone || panel?.kind !== "expense") return;
+        return registerEditing({
+            leave: leaveEditor,
+            blocked: () => !!(editorRef?.isDirty() && !editorRef?.isValid()),
+            active: () => panel?.kind === "expense",
+        });
     });
     // 編輯到一半，帳目被同行的人刪掉或旅程變成唯讀：關閉表單
     $effect(() => {
@@ -122,6 +151,8 @@
 
     function open(next: NonNullable<typeof panel>) {
         if (!popups) return;
+        // 電腦版從正在編輯的帳目切換到其他項目或分帳設定時，先自動儲存或阻擋無效修改
+        if (!phone && panel?.kind === "expense" && !leaveEditor()) return;
         dirty = false;
         asking = false;
         opener = document.activeElement;
@@ -135,12 +166,24 @@
         const back = opener;
         void tick().then(() => !panel && back instanceof HTMLElement && back.isConnected && back.focus({ preventScroll: true }));
     }
-    // 點暗處、按 Esc、往下拉：帳目有修改時先問，才不會誤觸就不見
+    // 手機點暗處、按 Esc、往下拉時有修改先問；電腦版離開帳目表單時沿用自動儲存
     function dismiss() {
-        if (panel?.kind === "expense" && dirty) asking = true;
-        else close();
+        if (panel?.kind === "expense") {
+            if (phone && dirty) {
+                asking = true;
+                return;
+            }
+            if (!phone && !leaveEditor()) return;
+        }
+        close();
     }
-    const editExpense = (id?: string) => open({ kind: "expense", id });
+    const editExpense = (id?: string) => {
+        if (!phone && id && panel?.kind === "expense" && panel.id === id) {
+            dismiss();
+            return;
+        }
+        open({ kind: "expense", id });
+    };
     const openDetail = (view: SplitView) => open({ kind: "detail", view });
     const openSettings = (focusRate = false) => open({ kind: "settings", focusRate });
 
@@ -360,7 +403,9 @@
                         {#snippet actions()}
                             {#if !readonly}<IconButton icon={ic.trash} label="刪除 {e.title}" onclick={() => void askDelete(e.title, () => onDeleteExpense(e.id))} />{/if}
                         {/snippet}
-                        {@render expense(e, actions)}
+                        <div class="expitem" class:dim={!!activeExpense && activeExpense !== e.id}>
+                            {@render expense(e, actions)}
+                        </div>
                     {/if}
                 {/each}
             </div>
@@ -397,6 +442,7 @@
             <SplitDetail {phone} {doc} {readonly} view={detail} {payments} {onSetPayment} {onRecordTransfer} {onDeleteTransfer} {onChangeMethod} onclose={close} />
         {:else if panel}
             <ExpenseEditor
+                bind:this={editorRef}
                 {phone}
                 {doc}
                 expense={editing}
@@ -419,10 +465,10 @@
     {/key}
 {/snippet}
 
-<!-- 電腦的對話框自己處理 Escape（ModalDialog），手機的底部面板沒有，接鍵盤時也要能關閉 -->
+<!-- 電腦的對話框自己處理 Escape（ModalDialog）；手機底部面板（含設定）與電腦 .beside 帳目表單需要自己處理 Escape -->
 <svelte:window
     onkeydown={(e) => {
-        if (!phone || !panel || e.key !== "Escape" || e.defaultPrevented) return;
+        if ((!phone && !besidePanel) || !panel || e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
         dismiss();
     }}
@@ -448,19 +494,37 @@
 {:else}
     <!-- 兩個區塊的底色固定不動，換分頁時只有 .slide 滑進來（Desktop.svelte） -->
     <div class="box" bind:clientWidth={boxW}>
-        <div class="splitwrap" style:--list-w={boxW ? `${listW}px` : undefined}>
-            <section class="panel" aria-label="花費明細">
+        <div class="splitwrap" style:--list-w={boxW ? `${besidePanel ? listW + besideW : listW}px` : undefined}>
+            <section class="panel" class:has-beside={besidePanel} aria-label="花費明細" style:--list-col-w={boxW ? `${listW}px` : undefined}>
                 <div class="slide sidecol inset-scroll" use:scrollHide>
                     {@render heading()}
                     <div class="days">{@render expenses()}</div>
                 </div>
+                {#if besidePanel}
+                    <div class="beside-split">
+                        <Splitter bind:ratio={() => listR || listStart, (v) => (listR = v)} total={boxW} min={LIST_MIN} max={listMax} initial={listStart} key="money" label="調整花費明細的寬度" inset={0} />
+                    </div>
+                    <div class="beside" data-beside="expense" role="region" aria-label={title}>
+                        <div class="beside-head">
+                            <h2>{title}</h2>
+                            <IconButton icon={ic.close} label="關閉" size="sm" filled onclick={dismiss} />
+                        </div>
+                        <div class="beside-body inset-scroll" use:scrollHide>
+                            {@render content()}
+                        </div>
+                    </div>
+                {/if}
             </section>
-            <Splitter bind:ratio={() => listR || listStart, (v) => (listR = v)} total={boxW} min={LIST_MIN} max={listMax} initial={listStart} key="money" label="調整花費明細的寬度" />
+            {#if besidePanel}
+                <Splitter bind:ratio={besideR} total={boxW} min={BESIDE_MIN} max={besideMax} initial={0.27} dir={1} key="beside" label="調整詳細內容的寬度" />
+            {:else}
+                <Splitter bind:ratio={() => listR || listStart, (v) => (listR = v)} total={boxW} min={LIST_MIN} max={listMax} initial={listStart} key="money" label="調整花費明細的寬度" />
+            {/if}
             <section class="panel wide" aria-label="結算">
                 <div class="settle slide maincol inset-scroll" use:scrollHide>{@render settlement()}</div>
             </section>
         </div>
-        {#if panel}
+        {#if panel && !besidePanel}
             <ModalDialog {title} heading={detail ? detailTitle : undefined} onclose={dismiss}>{@render content()}</ModalDialog>
         {/if}
     </div>
@@ -499,9 +563,17 @@
         background: var(--panel);
         overflow: hidden;
     }
+    .panel.has-beside {
+        display: grid;
+        grid-template-columns: var(--list-col-w) 0px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
     /* 結算排成一欄或兩欄，看這個區塊實際的寬度 */
     .wide {
         container: settle / inline-size;
+    }
+    .settle {
+        min-width: 0;
     }
     .settle,
     .list {
@@ -524,6 +596,17 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-5);
+    }
+    .expitem {
+        transition: opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .expitem.dim {
+        opacity: 0.45;
+    }
+    @media (hover: hover) {
+        .expitem.dim:hover {
+            opacity: 1;
+        }
     }
 
     /* 電腦：報表和欠錢還錢。排成一欄時報表在前面 */

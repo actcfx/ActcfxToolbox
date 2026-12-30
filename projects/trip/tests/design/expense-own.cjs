@@ -32,7 +32,7 @@ const NAMES = ['陳美麗（表姊）', '佐藤健太郎', '林', '歐陽娜娜'
             await wait();
             await (phone ? p.locator('nav.tabbar button[aria-label="分帳"]') : p.locator('header button', { hasText: '分帳' })).first().dispatchEvent('click');
             await wait();
-            const dialog = p.locator('[role="dialog"]').filter({ has: p.locator('.editor') });
+            const dialog = phone ? p.locator('[role="dialog"]').filter({ has: p.locator('.editor') }) : p.locator('.beside[data-beside="expense"]');
             const add = async () => {
                 await press(p.getByRole('button', { name: '＋ 新增帳目', exact: true }));
                 await dialog.waitFor();

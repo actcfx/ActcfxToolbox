@@ -105,10 +105,14 @@ const openTrip = require('./lib/open.cjs');
             report(`${kind}: a press on a row chooses it`, (await value()) === 'JPY' && (await closed()));
 
             // ── 結算幣別 ──
-            await p.keyboard.press('Escape');
-            await wait(300);
-            const discard = p.getByRole('button', { name: '捨棄修改', exact: true });
-            if (await discard.count()) await press(discard);
+            if (phone) {
+                await p.keyboard.press('Escape');
+                await wait(300);
+                const discard = p.getByRole('button', { name: '捨棄修改', exact: true });
+                if (await discard.count()) await press(discard);
+            } else {
+                await press(p.locator('.beside[data-beside="expense"]').getByRole('button', { name: '取消', exact: true }));
+            }
             await p.locator('.editor').waitFor({ state: 'detached' });
             await wait(300);
             await press(p.locator('.splitwrap button[aria-label="分帳設定"]'));

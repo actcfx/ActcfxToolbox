@@ -374,7 +374,7 @@
         <div class="demo">{#each DEV_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={devKind === kind} onclick={() => (devKind = kind)} />{/each}</div>
     {/snippet}
     {@render both("DeveloperSheet", "開發者選項", "已連接的 AI 應用程式和 MCP 端點。撤銷前先確認，這裡的授權是範例資料。", devKinds)}
-    {@render both("SplitPanel", "分帳", "左邊是花費明細，右邊是總花費、報表和欠錢還錢；手機排成一欄，沒有報表。這裡不打開對話框和底部面板，詳細、表單和設定在下面。")}
+    {@render both("SplitPanel", "分帳", "左邊是花費明細，右邊是總花費、報表和欠錢還錢；電腦版新增或編輯帳目開在花費明細右側並把結算往右擠，結算詳細與分帳設定使用對話框；手機排成一欄，沒有報表。這裡不打開面板，詳細、表單和設定在下面。")}
     {#snippet detailKinds()}
         <div class="demo">{#each DETAIL_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={detailKind === kind} onclick={() => (detailKind = kind)} />{/each}</div>
     {/snippet}
