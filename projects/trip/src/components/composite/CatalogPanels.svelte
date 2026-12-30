@@ -248,7 +248,7 @@
     const FLOWS: { note: string; small?: boolean; people?: Member[]; group: SettlementResult }[] = [
         { note: "小華還了 500", group: flowGroup([["a", 7506, 4527, -500], ["b", 2523, 4640, 500], ["d", 3069, 3931]]) },
         { note: "還清以後沒有深色的線", group: flowGroup([["a", 7506, 4527, -2979], ["b", 2523, 4640, 2117], ["d", 3069, 3931, 862]]) },
-        { note: "各幣別分開。小明收到的錢比付的多", small: true, group: flowGroup([["a", 0, 400, -500], ["b", 1200, 400, 500], ["c", 0, 400]]) },
+        { note: "獨立結算。小明收到的錢比付的多", small: true, group: flowGroup([["a", 0, 400, -500], ["b", 1200, 400, 500], ["c", 0, 400]]) },
         { note: "金額差很多", small: true, group: flowGroup([["a", 1234567, 1234000], ["b", 0, 467], ["c", 0, 100]]) },
         { note: "一個人", small: true, group: flowGroup([["a", 1200, 1200]]) },
         { note: "還沒有花費", group: flowGroup([["a", 0, 0], ["b", 0, 0]]) },

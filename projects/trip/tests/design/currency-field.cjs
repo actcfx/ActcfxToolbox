@@ -88,7 +88,15 @@ const openTrip = require('./lib/open.cjs');
             await field.press('Tab');
             await wait(200);
             report(`${kind}: Tab takes the first match and moves on`, (await value()) === 'USD' && (await field.evaluate((e) => e !== document.activeElement)));
-            report(`${kind}: the form follows the currency`, (await p.getByLabel('帳目金額').evaluate((e) => e.closest('.field').innerText.trim())) === 'USD $');
+            const fieldOrder = await p.evaluate(() => {
+                const c = document.querySelector('[aria-label="帳目幣別"]').getBoundingClientRect();
+                const a = document.querySelector('[aria-label="帳目金額"]').getBoundingClientRect();
+                return { leftOf: c.right <= a.left + 1 && Math.abs(c.top - a.top) <= 2 };
+            });
+            const amountPrefix = await p.getByLabel('帳目金額').evaluate((e) => e.closest('.field').innerText.trim());
+            const rateFrom = await p.locator('.rate .from').innerText();
+            report(`${kind}: 幣別 is left of 金額 and 金額 has no prefix`, fieldOrder.leftOf && amountPrefix === '', { fieldOrder, amountPrefix });
+            report(`${kind}: the form follows the currency`, rateFrom === 'USD $1 =', rateFrom);
 
             await field.focus();
             await field.press('ArrowDown');

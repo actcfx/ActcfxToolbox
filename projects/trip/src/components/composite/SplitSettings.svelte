@@ -169,7 +169,7 @@
     {#if readonly}
         <div class="rows plain">
             <ListRow title="結算幣別" value={base} />
-            <ListRow title="結算方式" value={byCurrency ? "各幣別分開" : "合併換算"} />
+            <ListRow title="結算方式" value={byCurrency ? "獨立結算" : "合併結算"} />
         </div>
     {:else}
         <section>
@@ -182,8 +182,8 @@
                 <Segmented
                     {size}
                     options={[
-                        { label: "合併換算", on: !byCurrency, pick: () => onUpdateSettlement({ byCurrency: false }) },
-                        { label: "各幣別分開", on: byCurrency, pick: () => onUpdateSettlement({ byCurrency: true }) },
+                        { label: "合併結算", on: !byCurrency, pick: () => onUpdateSettlement({ byCurrency: false }) },
+                        { label: "獨立結算", on: byCurrency, pick: () => onUpdateSettlement({ byCurrency: true }) },
                     ]}
                 />
             </div>

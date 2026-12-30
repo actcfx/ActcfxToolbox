@@ -16,7 +16,7 @@
     import Person from "./Person.svelte";
 
     // 新增和編輯帳目的表單，放在對話框（電腦）或底部面板（手機）裡。欄位的排法和編輯行程相同。
-    //   常用的欄位在前面：名稱、金額和幣別、付款人、分攤。匯率、實扣金額和備註在最下面，匯率和實扣金額只有外幣才有。
+    //   常用的欄位在前面：名稱、幣別和金額、付款人、分攤。匯率、實扣金額和備註在最下面，匯率和實扣金額只有外幣才有。
     //   「各付各的」（aa）是付款人的一個選項：沒有付款人和分攤，改成填每個人自己付的金額，總額是加總。改選一個人就回到原本的分攤方式。
     //   電腦的標題由對話框顯示，按鈕固定在下面；手機的標題固定在最上面，按鈕浮在右下角。
     //   asking：有修改時點暗處或往下拉，外層不關閉面板，改成設定 asking，按鈕換成「捨棄修改」和「儲存帳目」；繼續修改就換回來。
@@ -286,16 +286,16 @@
             </div>
         </div>
         <div class="two">
-            {#if draft.mode !== "aa"}
-                <div class="cell">
-                    <span class="lbl">金額</span>
-                    {@render money("帳目金額", () => draft.amount, (v) => (draft.amount = v), mark, { invalid: amountInvalid })}
-                </div>
-            {/if}
             <div class="cell">
                 <span class="lbl">幣別</span>
                 <SelectField {phone} label="帳目幣別" bind:value={draft.currency} search={(text) => searchCurrencies(text, used)} />
             </div>
+            {#if draft.mode !== "aa"}
+                <div class="cell">
+                    <span class="lbl">金額</span>
+                    {@render money("帳目金額", () => draft.amount, (v) => (draft.amount = v), "", { invalid: amountInvalid })}
+                </div>
+            {/if}
         </div>
     </section>
 

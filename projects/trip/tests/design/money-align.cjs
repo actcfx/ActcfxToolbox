@@ -162,7 +162,7 @@ const LINE = '"Toolbox Latin", "Toolbox Sans TC", "LINE Seed JP", sans-serif';
             report(`${name}: the cards or the people of the diagram have the whole amount in their name`, named >= (phone ? 3 : 6), named);
             if (!phone) {
                 await p.locator('.splitwrap button[aria-label="分帳設定"]').click();
-                await p.getByText('各幣別分開').first().click();
+                await p.getByText('獨立結算').first().click();
                 await p.waitForTimeout(300);
                 await p.keyboard.press('Escape');
                 await p.waitForTimeout(700);
