@@ -2,6 +2,7 @@
 // 三選項「＋ 加入行程」選單（行程 / 交通班次 / 飯店）、離線機場代碼與建議搜尋、同日雙卡片與點擊連接交通列、跨日 D1→D2 投影與從 D2 編輯、
 // 新幹線鐵道欄位與座位、班機原地檢視／編輯／驗證／切換顯示模式、新增多日飯店、以及透過「住宿管理」檢視／編輯／刪除飯店
 const { chromium } = require('playwright');
+const confirmDelete = require('./lib/confirm.cjs');
 const openTrip = require('./lib/open.cjs');
 
 (async () => {
@@ -105,7 +106,7 @@ const openTrip = require('./lib/open.cjs');
     }
 
     async function openAddMenu(page, optionLabel) {
-        await page.locator('.dayhead button', { hasText: '＋ 加入行程' }).first().click();
+        await page.locator('.dayhead button, .day-pane > .fa button', { hasText: '＋ 加入行程' }).first().click();
         await page.waitForTimeout(120);
         const menu = page.locator('[role="menu"][aria-label="新增項目"]');
         await menu.waitFor({ state: 'visible', timeout: 3000 });
@@ -559,18 +560,18 @@ const openTrip = require('./lib/open.cjs');
         await pickSelect(dp, stayModal, '退房日期', 'D2');
         await stayModal.locator('.head button[aria-label="儲存"]').click();
         await dp.waitForTimeout(300);
-        const afterShorten = await stayModal.innerText();
+        const afterShorten = (await stayModal.innerText()) + (await dp.locator('.noticebar').innerText());
+        const pageHasNoReminder = !(await stayModal.innerText()).includes('未安排住宿');
 
         await stayModal.locator('button', { hasText: '＋ 新增飯店' }).click();
         await dp.waitForTimeout(200);
         await stayModal.locator('textarea[aria-label="飯店名稱"]').fill('重疊測試旅館');
         await stayModal.locator('.head button[aria-label="加入"]').click();
         await dp.waitForTimeout(300);
-        const afterOverlap = await stayModal.innerText();
+        const afterOverlap = await dp.locator('.noticebar').innerText();
 
         await stayModal.locator('[aria-label="刪除 重疊測試旅館"]').click();
-        await dp.waitForTimeout(150);
-        await stayModal.locator('button', { hasText: '刪除飯店' }).click();
+        const askedDesktop = await confirmDelete(dp);
         await dp.waitForTimeout(250);
         const afterDelete = await stayModal.innerText();
 
@@ -583,9 +584,11 @@ const openTrip = require('./lib/open.cjs');
         report(
             'desktop: StaySheet uses DetailTools + 刪除飯店, shows nights/warnings, and updates timeline on edit/delete',
             staySheetEditHasTools &&
+                askedDesktop === '刪除「重疊測試旅館」？' &&
                 listInitial.includes('2 晚') &&
                 afterShorten.includes('河原町更名飯店') &&
                 afterShorten.includes('尚有 1 晚未安排住宿') &&
+                pageHasNoReminder &&
                 afterOverlap.includes('住宿日期重疊') &&
                 !afterDelete.includes('重疊測試旅館') &&
                 !d3AfterShorten.includes('辦理退房 15 分'),
@@ -605,7 +608,7 @@ const openTrip = require('./lib/open.cjs');
         const pMenuLabels = await pMenu.locator('[role="menuitem"]').allInnerTexts();
         await pMenu.locator('[role="menuitem"]', { hasText: '交通班次' }).click();
         await mp.waitForTimeout(250);
-        const pFlHead = (await mp.locator('.sheet .formbar h2').innerText()).trim();
+        const pFlHead = (await mp.locator('.sheet .formtitle').innerText()).trim();
         const pDetail = mp.locator('.sheet .detail');
         await pDetail.locator('input[aria-label="航班號碼"]').fill('JL098');
         await pDetail.locator('input[aria-label="出發機場"]').fill('TPE');
@@ -616,7 +619,7 @@ const openTrip = require('./lib/open.cjs');
         await pDetail.locator('[role="listbox"][aria-label="機場建議"] [role="option"]', { hasText: 'HND 羽田機場' }).click();
         await pDetail.locator('input[aria-label="抵達航廈"]').fill('T3');
         await mp.waitForTimeout(200);
-        await mp.locator('.sheet .formbar button[aria-label="加入"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '加入' }).click();
         await mp.waitForTimeout(450);
         const pAfterFlight = await mp.locator('.daylist').innerText();
 
@@ -624,14 +627,14 @@ const openTrip = require('./lib/open.cjs');
         await mp.locator('[data-drag-id="nrt"] .name:visible').last().click();
         await mp.waitForTimeout(550);
         const pNrtView = (await pDetail.innerText()).replace(/\s+/g, ' ');
-        await pDetail.locator('.closebar button[aria-label="編輯"]').click();
+        await mp.locator('.sheet .fa button[aria-label="編輯"]').click();
         await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(400);
 
         const pToInput = pDetail.locator('input[aria-label="抵達機場"]');
         await pToInput.fill('12');
         await pToInput.blur();
-        await pDetail.locator('.editbar button[aria-label="儲存"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '儲存' }).click();
         await mp.waitForTimeout(300);
         const pBlocked = (await mp.locator('.sheet .detail.editing').count()) === 1;
         await pToInput.fill('NRT');
@@ -644,13 +647,13 @@ const openTrip = require('./lib/open.cjs');
         await pDetail.locator('.seg button', { hasText: /^抵達$/ }).click();
         await mp.waitForTimeout(200);
         await pDetail.locator('input[aria-label="航班號碼"]').fill('JX804');
-        await pDetail.locator('.editbar button[aria-label="儲存"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '儲存' }).click();
         await mp.waitForTimeout(450);
         const pAfterSave = (await pDetail.innerText()).replace(/\s+/g, ' ');
-        await pDetail.locator('.closebar button[aria-label="編輯"]').click();
+        await mp.locator('.sheet .fa button[aria-label="編輯"]').click();
         await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(350);
-        await pDetail.locator('.editbar button[aria-label="取消"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '取消' }).click();
         await mp.waitForTimeout(350);
         const pAfterCancel = (await mp.locator('.sheet .detail.editing').count()) === 0 && (await pDetail.count()) === 1;
         await mp.locator('.sheet').evaluate(() => {
@@ -698,7 +701,7 @@ const openTrip = require('./lib/open.cjs');
         await shot(mp, 'phone-shinkansen-edit-dark.png');
         await mp.emulateMedia({ colorScheme: 'light' });
         await mp.waitForTimeout(150);
-        await mp.locator('.sheet .formbar button[aria-label="加入"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '加入' }).click();
         await mp.waitForTimeout(500);
 
         const pRailLeg = mp.locator('.daylist button.travel[title="查看班次詳細資訊"]').first();
@@ -719,14 +722,14 @@ const openTrip = require('./lib/open.cjs');
 
         // 手機新增飯店 + 住宿管理刪除
         await openAddMenu(mp, '飯店');
-        const pStayHead = (await mp.locator('.sheet .formbar h2').innerText()).trim();
+        const pStayHead = (await mp.locator('.sheet .formtitle').innerText()).trim();
         await mp.locator('.sheet .stayform textarea[aria-label="飯店名稱"]').fill('手機測試飯店');
         await mp.emulateMedia({ colorScheme: 'dark' });
         await mp.waitForTimeout(250);
         await shot(mp, 'phone-stay-create-dark.png');
         await mp.emulateMedia({ colorScheme: 'light' });
         await mp.waitForTimeout(150);
-        await mp.locator('.sheet .formbar button[aria-label="加入"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '加入' }).click();
         await mp.waitForTimeout(450);
         const pAfterStay = await mp.locator('.daylist').innerText();
 
@@ -735,7 +738,7 @@ const openTrip = require('./lib/open.cjs');
         await mp.waitForTimeout(450);
         await mp.locator('.daylist .block').first().locator('.name').click();
         await mp.waitForTimeout(450);
-        await pDetail.locator('.closebar button[aria-label="編輯"]').click();
+        await mp.locator('.sheet .fa button[aria-label="編輯"]').click();
         await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(350);
         const pHotelAmText = (await pDetail.innerText()).replace(/\s+/g, ' ');
@@ -744,7 +747,7 @@ const openTrip = require('./lib/open.cjs');
             (await pDetail.locator('input[aria-label="出發時間"]').count()) === 1 &&
             (await pDetail.locator('.footer').count()) === 0;
         await shot(mp, 'phone-hotel-am-edit.png');
-        await pDetail.locator('.editbar button[aria-label="取消"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '取消' }).click();
         await mp.waitForTimeout(300);
         await mp.locator('.sheet').evaluate(() => {
             const btn = document.querySelector('[role="dialog"] button[aria-label="關閉"]') || document.querySelector('.scrim');
@@ -759,8 +762,7 @@ const openTrip = require('./lib/open.cjs');
         await mp.waitForTimeout(300);
         const pStaySheet = await mp.locator('.sheet').innerText();
         await mp.locator('.sheet [aria-label="刪除 手機測試飯店"]').click();
-        await mp.waitForTimeout(150);
-        await mp.locator('.sheet button', { hasText: '刪除飯店' }).click();
+        const askedPhone = await confirmDelete(mp);
         await mp.waitForTimeout(250);
         const pStaySheetAfterDel = await mp.locator('.sheet').innerText();
 
@@ -775,6 +777,7 @@ const openTrip = require('./lib/open.cjs');
                 pStayHead === '新增飯店' &&
                 pAfterStay.includes('入住 手機測試飯店') &&
                 pStaySheet.includes('手機測試飯店') &&
+                askedPhone === '刪除「手機測試飯店」？' &&
                 !pStaySheetAfterDel.includes('手機測試飯店'),
             JSON.stringify({ pFlHead, pStayHead, pHotelAmOk, pRailView }),
         );

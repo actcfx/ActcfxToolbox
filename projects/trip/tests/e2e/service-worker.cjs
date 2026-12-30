@@ -566,11 +566,11 @@ async function network(ctx, on, marked = true) {
     async function editStay(p) {
         await p.locator('.daylist [data-drag-id="sensoji"]').click();
         await wait(400);
-        await p.locator('.sheet .detail .closebar button[aria-label="編輯"]').click();
+        await p.locator('.sheet .fa button[aria-label="編輯"]').click();
         await p.locator('.sheet .detail.editing').waitFor();
         await wait(250);
         await p.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('47');
-        await p.locator('.sheet .detail .editbar button[aria-label="儲存"]').click();
+        await p.locator('.sheet .fa button', { hasText: '儲存' }).click();
         return edited(p);
     }
     const edited = (p) => until(async () => (await p.locator('.daylist [data-drag-id="sensoji"]').innerText()).includes('停留 47 分'), 15000).then(Boolean);

@@ -264,18 +264,27 @@ export const Day = z.object({
     items: z.array(Item).default([]),
 });
 
-export const Member = z.object({ id, name: z.string().min(1), color: z.string().optional() });
+export const PAYMENT_MAX = 500;
+/** 密文的長度上限：500 個字最多 1500 個 byte，加上 IV、驗證碼和開頭的版本 */
+export const PAYMENT_ENC_MAX = 2100;
+export const Member = z.object({
+    id,
+    name: z.string().min(1),
+    color: z.string().optional(),
+    payment: z.string().max(PAYMENT_MAX).optional().describe("收款方式，例如轉帳的帳號。只有還沒有共用的旅程使用，不匯出"),
+    paymentEnc: z.string().max(PAYMENT_ENC_MAX).optional().describe("共用的旅程的收款方式（密文，見 payment.ts），不匯出"),
+});
 
 const amounts = z.record(z.string(), money);
 export const Split = z.discriminatedUnion("mode", [
-    z.object({ mode: z.literal("all"), members: z.array(ref) }).describe("全部均分（members 是建立時的全部成員）"),
-    z.object({ mode: z.literal("some"), members: z.array(ref) }).describe("部分均分"),
-    z.object({ mode: z.literal("aa"), amounts }).describe("AA：各付各的，只記帳，不產生欠款"),
+    z.object({ mode: z.literal("all"), members: z.array(ref) }).describe("大家平分（members 是建立時的全部成員）"),
+    z.object({ mode: z.literal("some"), members: z.array(ref) }).describe("部分人平分"),
+    z.object({ mode: z.literal("aa"), amounts }).describe("各付各的：只記帳，不產生欠款"),
     z.object({
         mode: z.literal("exact"),
         amounts,
         rest: z.enum(["proportional", "equal"]).default("proportional"),
-    }).describe("指定金額：一個人先付，其他人依自己的金額還"),
+    }).describe("各自金額：一個人先付，其他人依自己的金額還"),
 ]);
 
 export const Expense = z.object({
@@ -293,6 +302,8 @@ export const Expense = z.object({
     notes: z.string().optional(),
 });
 
+export const PayMethod = z.enum(["cash", "transfer", "mobile", "other"], "還錢方式只能是 cash（現金）、transfer（轉帳）、mobile（行動支付）或 other（其他）");
+
 export const Transfer = z.object({
     id: z.string().optional(),
     from: ref,
@@ -300,6 +311,7 @@ export const Transfer = z.object({
     amount: money,
     currency,
     date: date.optional(),
+    method: PayMethod.optional().describe("還錢方式：cash 現金、transfer 轉帳、mobile 行動支付、other 其他。不寫帳號"),
 });
 
 export const Settlement = z.object({
@@ -355,6 +367,7 @@ export type Day = z.infer<typeof Day>;
 export type Member = z.infer<typeof Member>;
 export type Split = z.infer<typeof Split>;
 export type Expense = z.infer<typeof Expense>;
+export type PayMethod = z.infer<typeof PayMethod>;
 export type Transfer = z.infer<typeof Transfer>;
 export type Settlement = z.infer<typeof Settlement>;
 export type TripInfo = z.infer<typeof TripInfo>;
@@ -372,9 +385,10 @@ export function validate(data: unknown):
     };
 }
 
-/** 給 AI 和編輯器用的 JSON Schema */
+/** 給 AI 和編輯器用的 JSON Schema。收款方式不匯出，匯入時也不使用，所以不列出 */
 export function jsonSchema() {
-    return z.toJSONSchema(TripDoc, { io: "input" });
+    const members = z.array(Member.omit({ payment: true, paymentEnc: true })).default([]);
+    return z.toJSONSchema(TripDoc.extend({ members }), { io: "input" });
 }
 
 export const CATEGORY_LABEL: Record<z.infer<typeof Category>, string> = {

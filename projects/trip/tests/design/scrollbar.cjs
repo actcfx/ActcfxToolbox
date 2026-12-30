@@ -73,7 +73,7 @@ const offline = require('./lib/offline.cjs');
         const isCode = e.classList.contains('code');
         const pad = isCode ? getComputedStyle(e.querySelector('pre')) : box;
         const bar = e.offsetWidth - e.clientWidth - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
-        return { name: [...e.classList].find((c) => c !== 'placeholder'), left: parseFloat(pad.paddingLeft), right: parseFloat(pad.paddingRight) + bar, over: e.scrollHeight > e.clientHeight, wide: isCode ? 0 : e.scrollWidth - e.clientWidth };
+        return { name: [...e.classList].find((c) => c !== 'placeholder' && c !== 'slide'), left: parseFloat(pad.paddingLeft), right: parseFloat(pad.paddingRight) + bar, over: e.scrollHeight > e.clientHeight, wide: isCode ? 0 : e.scrollWidth - e.clientWidth };
     }));
     const layout = async (browser, engine) => {
         for (const [size, over, options] of [
@@ -107,7 +107,7 @@ const offline = require('./lib/offline.cjs');
             }
             await page.locator('button', { hasText: '分帳' }).first().click();
             await page.waitForTimeout(800);
-            await check('money', ['moneypanel']);
+            await check('money', ['settle', 'sidecol']);
             await page.locator('button', { hasText: '更多' }).first().click();
             await page.waitForTimeout(800);
             await check('more', ['morepanel']);

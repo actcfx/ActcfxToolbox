@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
+const confirmDelete = require('./lib/confirm.cjs');
 
 (async () => {
     const baseUrl = process.argv[2];
@@ -28,8 +29,10 @@ const offline = require('./lib/offline.cjs');
         await p.waitForTimeout(800);
         const detail = p.locator('.detail:visible').last();
         const section = (title) => detail.locator('section').filter({ has: p.locator('h3', { hasText: new RegExp(`^${title}$`) }) }).last();
-        const cards = async (title) => (await section(title).locator('.card .name').allInnerTexts()).map((x) => x.trim());
-        const detailBtn = (label) => detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
+        const cards = async (title) => (await section(title).locator('.partbox .name').allInnerTexts()).map((x) => x.trim());
+        const fold = '完成';
+        const acts = '[data-keep$=":del"]';
+        const detailBtn = (label) => layout === 'phone' ? p.locator('.sheet .fa').getByRole('button', { name: label, exact: true }) : detail.locator(`.closebar button[aria-label="${label}"], .editbar button[aria-label="${label}"]`);
 
         // 名稱（前面有圖示時是圖示）和標籤那行、下面多的幾行的左緣，差多少
         const left = await p.evaluate(() => {
@@ -129,13 +132,13 @@ const offline = require('./lib/offline.cjs');
         const kaminariSel = `.detail.editing [data-edit-part="${kaminariKey}"]`;
         const kaminariBox = section('子行程').locator(`[data-edit-part="${kaminariKey}"]`);
         await kaminariBox.locator('.card').click();
-        const subExpandAnim = await inspectDelayed(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        const subExpandAnim = await inspectDelayed(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', acts]);
         report(`${name}: expanding sub-item delays cat, label-name and acts fade-in`, subExpandAnim.ok, JSON.stringify(subExpandAnim));
         await p.waitForTimeout(700);
-        const subExpandSettled = await inspectOpaque(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        const subExpandSettled = await inspectOpaque(kaminariSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', acts]);
         report(`${name}: expanded sub-item cat, label-name and acts settle at opacity 1`, subExpandSettled.ok, JSON.stringify(subExpandSettled));
         await kaminariBox.locator('textarea[aria-label="集合地點"]').fill('雷門燈籠下');
-        await kaminariBox.locator('button[aria-label="收起"]').click();
+        await kaminariBox.locator(`button[aria-label="${fold}"]`).click();
         const subCollapseAnim = await inspectDelayed(kaminariSel, ['.meta', '.row > .line']);
         report(`${name}: collapsing sub-item delays meta and row line fade-in`, subCollapseAnim.ok, JSON.stringify(subCollapseAnim));
         await p.waitForTimeout(700);
@@ -144,7 +147,7 @@ const offline = require('./lib/offline.cjs');
         await kaminariBox.locator('.card').click();
         await p.waitForTimeout(600);
         await kaminariBox.locator('textarea[aria-label="集合地點"]').fill('');
-        await kaminariBox.locator('button[aria-label="收起"]').click();
+        await kaminariBox.locator(`button[aria-label="${fold}"]`).click();
         await p.waitForTimeout(600);
 
         // 2) 備案（合羽橋道具街，有 meta）展開／收合動畫
@@ -152,12 +155,12 @@ const offline = require('./lib/offline.cjs');
         const kappabashiSel = `.detail.editing [data-edit-part="${kappabashiKey}"]`;
         const kappabashiBox = section('備案').locator(`[data-edit-part="${kappabashiKey}"]`);
         await kappabashiBox.locator('.card').click();
-        const bkExpandAnim = await inspectDelayed(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        const bkExpandAnim = await inspectDelayed(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', acts]);
         report(`${name}: expanding backup delays cat, label-name and acts fade-in`, bkExpandAnim.ok, JSON.stringify(bkExpandAnim));
         await p.waitForTimeout(700);
-        const bkExpandSettled = await inspectOpaque(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', '[data-keep$=":acts"]']);
+        const bkExpandSettled = await inspectOpaque(kappabashiSel, ['[data-keep$=":cat"]', '[data-keep$=":label-name"]', acts]);
         report(`${name}: expanded backup cat, label-name and acts settle at opacity 1`, bkExpandSettled.ok, JSON.stringify(bkExpandSettled));
-        await kappabashiBox.locator('button[aria-label="收起"]').click();
+        await kappabashiBox.locator(`button[aria-label="${fold}"]`).click();
         const bkCollapseAnim = await inspectDelayed(kappabashiSel, ['.meta']);
         report(`${name}: collapsing backup delays meta fade-in`, bkCollapseAnim.ok, JSON.stringify(bkCollapseAnim));
         await p.waitForTimeout(700);
@@ -200,9 +203,15 @@ const offline = require('./lib/offline.cjs');
         await p.locator('.detail.editing:visible').waitFor();
         await p.waitForTimeout(350);
         if (layout === 'desktop') {
-            const card = section('子行程').locator('.card', { hasText: '改名的子行程' });
-            await card.hover();
-            await card.locator('[aria-label="刪除子行程"]').click();
+            // 電腦：打開後在頂列刪除
+            await section('子行程').locator('.card', { hasText: '改名的子行程' }).click();
+            await p.waitForTimeout(400);
+            const del = section('子行程').locator('.partbox.open [aria-label="刪除子行程"]');
+            await del.click();
+            const asked = await confirmDelete(p, '取消');
+            report(`${name}: deleting a sub-item asks; cancel keeps the form`, asked === '刪除「改名的子行程」？' && (await section('子行程').locator('.partbox.open textarea[aria-label="名稱"]').inputValue()) === '改名的子行程', asked);
+            await del.click();
+            await confirmDelete(p);
             await p.waitForTimeout(400);
         } else {
             const cdp = await context.newCDPSession(p);
@@ -216,6 +225,19 @@ const offline = require('./lib/offline.cjs');
             await send('touchEnd', 0);
             await p.waitForTimeout(700);
             await card.locator('[aria-label="刪除子行程"]').tap();
+            const asked = await confirmDelete(p, '取消');
+            report(`${name}: deleting a sub-item asks; cancel keeps the form`, asked === '刪除「改名的子行程」？' && (await card.count()) === 1 && (await p.locator('.detail.editing:visible').count()) === 1, asked);
+            await p.waitForTimeout(500);
+            const again = card.locator('[aria-label="刪除子行程"]');
+            // 取消後卡片收起來時，再滑開一次
+            if (!(await again.isVisible())) {
+                await send('touchStart', 0);
+                for (let i = 1; i <= 10; i++) { await send('touchMove', i * -14); await p.waitForTimeout(16); }
+                await send('touchEnd', 0);
+                await p.waitForTimeout(700);
+            }
+            await again.tap();
+            await confirmDelete(p);
             await p.waitForTimeout(800);
         }
         await detailBtn('儲存').click();
@@ -243,11 +265,13 @@ const offline = require('./lib/offline.cjs');
         await bkEdit.locator('.card').click();
         await p.waitForTimeout(300);
         report(`${name}: backup morphs inline`, (await bkEdit.locator('.card').count()) === 0 && (await bkEdit.locator('textarea[aria-label="名稱"]').inputValue()) === '測試備案');
-        await bkEdit.locator('button[aria-label="收起"]').click();
+        await bkEdit.locator(`button[aria-label="${fold}"]`).click();
         await p.waitForTimeout(300);
         if (layout === 'desktop') {
-            await bkEdit.locator('.card').hover();
+            await bkEdit.locator('.card').click();
+            await p.waitForTimeout(400);
             await bkEdit.locator('[aria-label="刪除備案"]').click();
+            await confirmDelete(p);
             await p.waitForTimeout(400);
         } else {
             const cdp = await context.newCDPSession(p);
@@ -261,6 +285,7 @@ const offline = require('./lib/offline.cjs');
             await send('touchEnd', 0);
             await p.waitForTimeout(700);
             await card.locator('[aria-label="刪除備案"]').tap();
+            await confirmDelete(p);
             await p.waitForTimeout(800);
         }
         await detailBtn('儲存').click();

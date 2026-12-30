@@ -1,5 +1,6 @@
 // 電腦：把行程拖到景點池最下面的空白和空的景點池
 const { chromium } = require('playwright');
+const confirmDelete = require('./lib/confirm.cjs');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
 
@@ -68,6 +69,7 @@ const offline = require('./lib/offline.cjs');
             const c = p.locator('.placelist [data-drag-id]').first();
             await c.hover();
             await c.locator('[aria-label^="刪除"]').click();
+            await confirmDelete(p);
             await p.waitForTimeout(350);
         }
         report('the pool is empty', (await pool(p)).length === 0);

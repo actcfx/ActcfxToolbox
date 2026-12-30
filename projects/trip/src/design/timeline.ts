@@ -581,7 +581,10 @@ export interface Sel {
     // 預約的保留時間（分鐘）；沒有預約、沒有設定或是 0 時沒有這個欄位
     hold?: number;
     tags: { label: string; bg: string }[];
-    // 住宿、交通沒有子行程和備案
+    // 景點池的地點沒有時間，只有停留和等候（分鐘）
+    stayMin?: number;
+    queueMin?: number;
+    // 住宿、交通和景點池的地點沒有子行程和備案
     places: boolean;
     // at：在行程資料裡是第幾個（畫面依時間排，順序可能不同）
     subs: { at: number; time: string; name: string; stay: number; note: string; tags: { label: string; bg: string }[]; booked: boolean; meet: string; via: string }[];

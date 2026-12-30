@@ -18,6 +18,7 @@ import {
     stayToDraft,
     type StayEditorResult,
 } from "../src/design/stayPatch";
+import { newReminders, tripReminders } from "../src/design/stayNotice";
 import { buildDay } from "../src/design/timeline";
 
 function makeIdGen() {
@@ -452,5 +453,72 @@ describe("stayOps pure Yjs mutations", () => {
         um.undo();
         expect(readDoc(ydoc).stays).toHaveLength(1);
         expect(indexIn(list(rootMap(ydoc), "stays"), createdId)).toBe(0);
+    });
+});
+
+describe("住宿的提醒", () => {
+    const sample = () => structuredClone(designSampleDoc());
+
+    it("列出沒有安排住宿的晚上和日期重疊的飯店", () => {
+        const doc = sample();
+        expect(tripReminders(doc)).toEqual([]);
+        const [first, second] = doc.stays;
+        expect(tripReminders({ ...doc, stays: [first] })).toEqual(["尚有 2 晚未安排住宿：D3 3/3、D4 3/4"]);
+        expect(tripReminders({ ...doc, stays: [first, { ...second, checkIn: { ...second.checkIn, date: "2027-03-02" } }] })).toEqual([
+            "「淺草站前飯店」和「新宿東口飯店」的住宿日期重疊",
+        ]);
+    });
+
+    it("只回傳修改後才出現的提醒", () => {
+        let doc = sample();
+        const change = (patch: object) => () => {
+            doc = { ...doc, stays: [{ ...doc.stays[0], ...patch }, ...doc.stays.slice(1)] };
+        };
+        const { checkOut } = doc.stays[0];
+        const late = newReminders(() => doc, change({ plannedCheckOut: "23:00" }));
+        expect(late).toHaveLength(1);
+        expect(late[0]).toContain("23:00");
+        expect(newReminders(() => doc, change({ luggage: { before: true } }))).toEqual([]);
+        expect(newReminders(() => doc, change({ plannedCheckOut: undefined, checkOut }))).toEqual([]);
+    });
+
+    it("預計入住比入住時間早是表單的錯誤，不是提醒", () => {
+        const doc = sample();
+        const early = { ...doc, stays: [{ ...doc.stays[0], plannedCheckIn: "10:00" }, ...doc.stays.slice(1)] };
+        expect(tripReminders(early)).toEqual([]);
+        expect(TripDoc.safeParse(early).success).toBe(true);
+    });
+});
+
+describe("預計入住時間", () => {
+    const form = (checkInTime: string, plannedCheckIn: string) => {
+        const doc = designSampleDoc();
+        const f = new StayForm(stayToDraft(doc.stays[0], doc.places.find((p) => p.id === doc.stays[0].place)));
+        f.checkInTime = checkInTime;
+        f.plannedCheckIn = plannedCheckIn;
+        return f;
+    };
+
+    it("早於入住時間時不能儲存", () => {
+        for (const [checkIn, planned] of [["15:00", "14:59"], ["15:00", "06:00"], ["", "14:00"]]) {
+            const f = form(checkIn, planned);
+            expect([checkIn, planned, f.plannedInEarly, f.valid]).toEqual([checkIn, planned, true, false]);
+        }
+    });
+
+    it("等於或晚於入住時間、沒有填寫、過了半夜才到時可以儲存", () => {
+        for (const [checkIn, planned] of [["15:00", "15:00"], ["15:00", "22:30"], ["15:00", ""], ["15:00", "00:30"], ["15:00", "05:59"], ["", "15:00"]]) {
+            const f = form(checkIn, planned);
+            expect([checkIn, planned, f.plannedInEarly, f.valid]).toEqual([checkIn, planned, false, true]);
+        }
+    });
+
+    it("時間格式錯誤時只算格式的錯誤", () => {
+        const f = form("15:00", "99:99");
+        expect([f.plannedInEarly, f.plannedInValid, f.valid]).toEqual([false, false, false]);
+    });
+
+    it("範例行程的預計入住時間都符合規則", () => {
+        for (const s of designSampleDoc().stays) expect(new StayForm(stayToDraft(s)).plannedInEarly).toBe(false);
     });
 });

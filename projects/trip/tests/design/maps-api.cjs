@@ -576,15 +576,15 @@ const openTrip = require('./lib/open.cjs');
         await pp.waitForTimeout(700);
         await pp.locator('nav button', { hasText: '景點' }).click();
         await pp.waitForTimeout(400);
-        await pp.locator('.poolhead button', { hasText: '＋ 新增地點' }).click();
+        await pp.locator('.fa button', { hasText: '＋ 新增地點' }).click();
         await pp.waitForTimeout(300);
-        const pHeading = (await pp.locator('[role="dialog"] .formbar h2').innerText()).trim();
+        const pHeading = (await pp.locator('[role="dialog"] .formtitle').innerText()).trim();
         const pNoDates = (await pp.locator('nav.dates:visible').count()) === 0;
         await pp.locator('[role="dialog"] .detail.editing textarea[aria-label="行程名稱"]').fill('新宿御苑');
         await pp.waitForTimeout(550);
         await pp.locator('[role="dialog"] .detail.editing [role="listbox"] [role="option"]', { hasText: '新宿御苑' }).click();
         await pp.waitForTimeout(400);
-        await pp.locator('[role="dialog"] .formbar button[aria-label="加入"]').click();
+        await pp.locator('[role="dialog"] .fa button', { hasText: '加入' }).click();
         await pp.waitForTimeout(350);
         const pTopPool = (await pp.locator('.placelist .card').first().innerText()).trim();
         report(

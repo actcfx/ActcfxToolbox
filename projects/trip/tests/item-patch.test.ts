@@ -9,6 +9,7 @@ import {
     hotelToDraft,
     itemToDraft,
     parseCategoryPair,
+    partAskName,
     patchToItemUpdate,
     poolEmptyDraft,
     poolEntryToDraft,
@@ -358,5 +359,16 @@ describe("itemPatch", () => {
         expect(edited.priority).toBe("必去");
         expect(edited.info).toEqual([{ k: "地址", v: "東京都新宿區內藤町 11" }]);
         expect(edited.notes).toEqual([{ kind: "remind", text: "記得帶學生證" }]);
+    });
+
+    it("刪除子行程和備案前的確認：整列空白時不用問，有內容但是沒有名稱時不寫名稱", () => {
+        const sub = { time: "", name: "", stay: 0, note: "", category: "", meet: "", via: "" };
+        expect(partAskName(undefined)).toBeUndefined();
+        expect(partAskName(sub)).toBeUndefined();
+        expect(partAskName({ ...sub, _id: 3 } as typeof sub)).toBeUndefined();
+        expect(partAskName({ ...sub, name: " 雷門 " })).toBe("雷門");
+        expect(partAskName({ ...sub, note: "拍照" })).toBe("");
+        expect(partAskName({ ...sub, stay: 10 })).toBe("");
+        expect(partAskName({ name: "", note: "" })).toBeUndefined();
     });
 });

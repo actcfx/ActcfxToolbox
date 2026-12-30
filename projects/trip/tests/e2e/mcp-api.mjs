@@ -150,12 +150,16 @@ await write("manage_stays_and_bookings", {
     addStays: [{ place: hotel.created?.places?.[0], checkIn: { date: "2027-03-01", time: "15:00" }, checkOut: { date: "2027-03-02", time: "11:00" } }],
 }, (out) => listOf("bookings")[0]?.orderNo === "B1" && itemsOn("2027-03-01").some((i) => i.kind === "checkin" && i.stay === out.created?.stays?.[0]) && itemsOn("2027-03-02").some((i) => i.kind === "checkout"),
 "可以新增訂單和住宿，入住和退房會出現在行程");
+const paid = () => root.get("settlement").toJSON().paid?.[0];
 const people = await write("manage_expenses_and_members", { addMembers: [{ name: "甲" }, { name: "乙" }] },
     (out) => listOf("members").map((m) => m.id).join() === out.created?.members?.join(), "可以新增成員");
 await write("manage_expenses_and_members", {
     addExpenses: [{ title: "晚餐", amount: 3000, currency: "JPY", split: { mode: "all", members: people.created?.members } }],
-    addTransfers: [{ from: people.created?.members?.[1], to: people.created?.members?.[0], amount: 500, currency: "JPY" }],
-}, () => listOf("expenses")[0]?.amount === 3000 && root.get("settlement").toJSON().paid?.[0]?.amount === 500, "可以新增花費和轉帳");
+    addTransfers: [{ from: people.created?.members?.[1], to: people.created?.members?.[0], amount: 500, currency: "JPY", method: "transfer" }],
+}, () => listOf("expenses")[0]?.amount === 3000 && paid()?.amount === 500 && paid().method === "transfer", "可以新增花費和還錢，還錢可以填方式");
+check((await callText(created.view, "get_trip", { detail: "full" })).includes("method: transfer"), "讀得到還錢方式");
+await write("manage_expenses_and_members", { updateTransfers: [{ id: paid().id, patch: { method: "cash" } }] }, () => paid().method === "cash" && paid().amount === 500, "可以修改還錢方式");
+await refused("manage_expenses_and_members", { updateTransfers: [{ id: paid().id, patch: { method: "信用卡" } }] }, /還錢方式只能是 cash/, "還錢方式不對時，說明可以填什麼");
 const removed = await write("delete_items", { items: [{ id: show }] }, () => !itemsOn("2027-03-01").some((i) => i.id === show), "可以刪除行程");
 check(removed.warnings?.some((w) => w.includes("看畫展") && w.includes(`#${removed.snapshotId}`)), "刪除後說明刪了什麼，以及可以還原的快照");
 check((await snapshotTrip(removed.snapshotId)).days?.[0].items.some((i) => i.id === show), "刪除前的快照還有這個行程");

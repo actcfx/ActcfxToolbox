@@ -27,6 +27,7 @@ import {
     reorderDay,
     reorderPool,
     replaceExpense,
+    setTransferMethod,
     swapBackup,
     updateBooking,
     updateDay,
@@ -39,6 +40,8 @@ import {
     updateTrip,
 } from "../src/lib/ops";
 import { writeMigrateLegacyFlights } from "../src/lib/migrateTransit";
+import { withoutPayments } from "../src/lib/payment";
+import { formatMoney } from "../src/lib/split";
 import { TRANSIT_META, transitDisplayName } from "../src/lib/transit";
 import {
     BackupItem,
@@ -50,6 +53,7 @@ import {
     InfoEntry,
     Item,
     Member,
+    PayMethod,
     Place,
     PoolEntry,
     Priority,
@@ -443,6 +447,7 @@ export const MutateCommand = z.discriminatedUnion("kind", [
                 .strict()
                 .optional(),
             addTransfers: z.array(TransferInput).max(MAX_BATCH).optional(),
+            updateTransfers: z.array(z.object({ id: z.string().min(1), patch: z.object({ method: PayMethod.nullable() }).strict() }).strict()).max(MAX_BATCH).optional(),
             removeTransfers: z.array(z.string().min(1)).max(MAX_BATCH).optional(),
         })
         .strict()
@@ -456,6 +461,7 @@ export const MutateCommand = z.discriminatedUnion("kind", [
                 (v.removeExpenses?.length ?? 0) +
                 (v.settlement && Object.keys(v.settlement).length > 0 ? 1 : 0) +
                 (v.addTransfers?.length ?? 0) +
+                (v.updateTransfers?.length ?? 0) +
                 (v.removeTransfers?.length ?? 0);
             return total > 0 && total <= MAX_BATCH;
         }, { message: `成員、花費與結算操作合計必須有 1 到 ${MAX_BATCH} 筆` }),
@@ -507,9 +513,9 @@ export interface MutationOutcome {
 const STAY_PROTECTED_FIELDS = new Set(["start", "place", "kind", "stay", "title"]);
 const BOOKED_PROTECTED_FIELDS = new Set(["start", "end", "endPinned", "booked", "transit", "delay", "endTimezone", "skipped"]);
 
-/** 計算目前行程內容的 12 碼 SHA-256 摘要，作為樂觀鎖定版本號（rev） */
+/** 計算目前行程內容的 12 碼 SHA-256 摘要，作為樂觀鎖定版本號（rev）。AI 讀到的行程沒有收款方式，所以不算進去 */
 export async function docRev(doc: TripDoc): Promise<string> {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(doc)));
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(withoutPayments(doc))));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
 }
 
@@ -1183,13 +1189,17 @@ export function applyTripMutation(doc: Y.Doc, who: string, req: MutateRequest): 
                     }
                 }
                 for (const t of cmd.addTransfers ?? []) {
-                    addTransfer(doc, who, t, `新增還款紀錄 ${t.amount} ${t.currency}`);
+                    addTransfer(doc, who, t, `新增還錢紀錄 ${formatMoney(t.amount, t.currency)}`);
+                }
+                for (const { id, patch } of cmd.updateTransfers ?? []) {
+                    if (!readDoc(doc).settlement.paid.some((x) => x.id === id)) throw new MutateError(400, "not_found", `找不到還錢紀錄：${id}`);
+                    setTransferMethod(doc, who, id, patch.method);
                 }
                 for (const id of cmd.removeTransfers ?? []) {
                     const cur = readDoc(doc);
                     const t = cur.settlement.paid.find((x) => x.id === id);
-                    if (!t) throw new MutateError(400, "not_found", `找不到還款紀錄：${id}`);
-                    deletions.push(`還款紀錄（${t.amount} ${t.currency}）`);
+                    if (!t) throw new MutateError(400, "not_found", `找不到還錢紀錄：${id}`);
+                    deletions.push(`還錢紀錄（${formatMoney(t.amount, t.currency)}）`);
                     removeTransfer(doc, who, id);
                 }
                 break;

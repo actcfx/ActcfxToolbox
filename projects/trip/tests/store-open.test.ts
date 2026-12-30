@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { designSampleDoc } from "../src/design/docAdapter";
 import { readDoc } from "../src/lib/ops";
+import { withoutPayments } from "../src/lib/payment";
 import { TripStore } from "../src/lib/store.svelte";
 import { importPlain, rootMap } from "../src/lib/ydoc";
 import { encodeCurrentTrip } from "../worker/grant-state";
@@ -52,7 +53,7 @@ vi.mock("y-partyserver/provider", () => ({
         connects = 1;
         destroyed = false;
         handlers = new Map<string, Handler>();
-        awareness = { on: () => {}, setLocalStateField: () => {}, getStates: () => new Map() };
+        awareness = { on: () => {}, getLocalState: () => null, setLocalStateField: () => {}, getStates: () => new Map() };
         constructor() {
             fakes.providers.push(this);
         }
@@ -75,7 +76,7 @@ vi.mock("y-partyserver/provider", () => ({
 
 const sample = () => {
     const doc = new Y.Doc();
-    importPlain(doc, designSampleDoc());
+    importPlain(doc, withoutPayments(designSampleDoc()));
     return doc;
 };
 const EDIT = { localId: "room12345678", title: "", key: "room12345678.editsecret1234567890", role: "edit" as const, updated: 0 };

@@ -116,11 +116,11 @@ const openTrip = require('./lib/open.cjs');
 
         await mp.locator('.daylist [data-drag-id="sensoji"]').click();
         await mp.waitForTimeout(400);
-        await mp.locator('.sheet .detail .closebar button[aria-label="編輯"]').click();
+        await mp.locator('.sheet .fa button[aria-label="編輯"]').click();
         await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(250);
         await mp.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('50');
-        await mp.locator('.sheet .detail .editbar button[aria-label="儲存"]').click();
+        await mp.locator('.sheet .fa button', { hasText: '儲存' }).click();
         await mp.waitForTimeout(300);
         await mp.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await mp.waitForTimeout(550);

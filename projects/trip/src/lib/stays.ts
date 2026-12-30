@@ -32,7 +32,7 @@ export function overlappingStays(doc: Pick<TripDoc, "stays">): [Stay, Stay][] {
 }
 
 export interface StayWarning {
-    kind: "early" | "late" | "dates";
+    kind: "late" | "dates";
     message: string;
 }
 
@@ -40,14 +40,6 @@ export function stayWarnings(stay: Stay): StayWarning[] {
     const out: StayWarning[] = [];
     if (stay.checkOut.date <= stay.checkIn.date) {
         out.push({ kind: "dates", message: "退房日期要晚於入住日期" });
-    }
-    const planIn = parseTime(stay.plannedCheckIn);
-    const ruleIn = parseTime(stay.checkIn.time);
-    if (planIn !== undefined && ruleIn !== undefined && planIn < ruleIn) {
-        out.push({
-            kind: "early",
-            message: `預計 ${stay.plannedCheckIn} 抵達，比規定的入住時間 ${stay.checkIn.time} 早，需要先寄放行李或確認可以提早入住`,
-        });
     }
     const planOut = parseTime(stay.plannedCheckOut);
     const ruleOut = parseTime(stay.checkOut.time);
@@ -58,6 +50,15 @@ export function stayWarnings(stay: Stay): StayWarning[] {
         });
     }
     return out;
+}
+
+const DAWN = 6 * 60;
+
+/** 預計入住早於飯店的入住時間。00:00 到 05:59 是半夜才到，算入住日的隔天凌晨 */
+export function plannedCheckInEarly(planned: string, checkIn: string): boolean {
+    const plan = parseTime(planned);
+    const rule = parseTime(checkIn);
+    return plan !== undefined && rule !== undefined && plan >= DAWN && plan < rule;
 }
 
 export interface StayItemPlan {

@@ -5,6 +5,7 @@
     import { toIcs } from "../../lib/ics";
     import { toKml } from "../../lib/links";
     import type { TripDoc } from "../../lib/schema";
+    import { keepPayments } from "../../lib/payment";
     import { diffDocs, parseYaml, stripYamlFence, toYaml, type DiffLine, type ParseError } from "../../lib/yaml";
 
     // 匯入與匯出面板：支援 YAML、複製給 AI 修改、行事曆（.ics）、Google My Maps（.kml），以及匯入前驗證與差異預覽。
@@ -102,8 +103,8 @@
             parseErrors = res.errors;
             return;
         }
-        parsedDoc = res.doc;
-        diffLines = diffDocs(doc, res.doc);
+        parsedDoc = keepPayments(res.doc, doc);
+        diffLines = diffDocs(doc, parsedDoc);
     }
 
     async function applyImport() {
@@ -148,7 +149,7 @@
             <div class="row">
                 <div class="info">
                     <strong>YAML 行程檔</strong>
-                    <p>完整備份行程結構（schemaVersion 2），可隨時匯入還原。</p>
+                    <p>備份行程內容，不含收款方式，可隨時匯入還原。</p>
                 </div>
                 <div class="btns">
                     <Button

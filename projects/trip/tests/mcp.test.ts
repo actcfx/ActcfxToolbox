@@ -25,6 +25,7 @@ vi.mock("partyserver", () => ({
 vi.mock("../worker/room", () => ({ TripRoom: class {}, MAX_MUTATE_BODY: 128 * 1024, sha256: async () => "hash" }));
 
 import { designSampleDoc } from "../src/design/docAdapter";
+import { withoutPayments } from "../src/lib/payment";
 import { parseYaml } from "../src/lib/yaml";
 import { importPlain } from "../src/lib/ydoc";
 import { handleTrip } from "../worker/index";
@@ -137,7 +138,19 @@ describe("MCP 的工具", () => {
         expect(summary.trip.title).toBe(doc.trip.title);
         expect(summary.days).toHaveLength(doc.days.length);
         const full = parseYaml((await call("get_trip", { detail: "full" })).content[0].text);
-        expect(full.ok && full.doc).toEqual(doc);
+        expect(full.ok && full.doc).toEqual(withoutPayments(doc));
+    });
+
+    it("每個讀取的工具都不回傳成員的收款方式", async () => {
+        expect(doc.members.some((m) => m.payment)).toBe(true);
+        const calls = [["get_trip", {}], ["get_trip", { detail: "full" }], ["get_day", { day: 1 }], ["get_pool", {}], ["list_trips", {}]] as const;
+        for (const [name, args] of calls) {
+            const text = JSON.stringify(await call(name, args));
+            expect(text).not.toContain("0000-0000");
+            expect(text).not.toContain("payment");
+        }
+        const { tools } = await rpc("tools/list");
+        expect(JSON.stringify(tools)).not.toContain("收款方式");
     });
 
     it("get_day 接受日期、第幾天和數字；找不到時列出可以用的日期", async () => {

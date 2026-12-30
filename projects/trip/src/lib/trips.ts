@@ -9,6 +9,8 @@ export interface TripEntry {
     key?: string;
     viewKey?: string;
     role?: "edit" | "view";
+    /** 已經有 key，但是這台裝置的內容還沒有換成加密的收款方式：下次打開時先換好才連線 */
+    unsealed?: boolean;
     updated: number;
 }
 

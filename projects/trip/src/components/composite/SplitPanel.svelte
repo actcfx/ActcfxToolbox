@@ -1,32 +1,53 @@
 <script lang="ts">
-    import { Avatar, Button, ChoiceChip, IconButton, Segmented, SelectField, Tag, TextField } from "@toolbox/shared/ui";
+    import { Button, IconButton, ListRow } from "@toolbox/shared/ui";
+    import { tick, type Snippet } from "svelte";
+    import { loadRatio, ModalDialog, Splitter } from "@toolbox/shared/ui/desktop";
+    import { BottomSheet, SwipeRow } from "@toolbox/shared/ui/phone";
     import { ic } from "@toolbox/shared/icons";
-    import { COMMON_CURRENCIES } from "../../lib/options";
-    import type { Expense, Transfer, TripDoc } from "../../lib/schema";
-    import { expenseTotal, formatMoney, memberName, settle, SPLIT_LABEL } from "../../lib/split";
-    import { formatTimestampDate, localDate } from "../../lib/time";
-    import {
-        draftToExpense,
-        emptyExpenseDraft,
-        EXPENSE_CATEGORIES,
-        expenseToDraft,
-        type ExpenseDraft,
-        type SplitMode,
-    } from "../../design/splitForm";
+    import { scrollHide } from "@toolbox/shared/ui/scrollbar";
+    import type { UpdateSettlementResult } from "../../lib/ops";
+    import type { PaymentView } from "../../lib/payment";
+    import type { Expense, PayMethod, Transfer, TripDoc } from "../../lib/schema";
+    import { expenseTotal, formatMoney, memberName, PAY_METHOD_LABEL, settle, SPLIT_LABEL } from "../../lib/split";
+    import { formatDate } from "../../lib/time";
+    import { askDelete, confirmDelete } from "../../design/confirmDelete.svelte";
+    import { categoryCosts, debtTotals, expenseWarnings, groupExpenses, memberCosts, missingRates, moneyFit, netLines, openDebts, recordKey, totals } from "../../design/splitView";
+    import "../../design/columns.css";
+    import CategoryRings from "./CategoryRings.svelte";
+    import CostFlow from "./CostFlow.svelte";
+    import DebtCard from "./DebtCard.svelte";
+    import ExpenseEditor from "./ExpenseEditor.svelte";
+    import FloatingActions from "./FloatingActions.svelte";
+    import Money from "./Money.svelte";
+    import Payers from "./Payers.svelte";
+    import Person from "./Person.svelte";
+    import SplitDetail, { type SplitView } from "./SplitDetail.svelte";
+    import SplitSettings from "./SplitSettings.svelte";
 
-    // 分帳與結算面板：管理成員、結算幣別與匯率、花費明細（全部均分／部分均分／AA／指定金額）、淨額結算與還款紀錄。
+    // 分帳頁：結算和花費明細。
+    //   電腦：左邊窄欄是花費明細，右邊寬欄是結算，各自捲動，拖動中間的邊界可以調整寬度；「新增帳目」固定在明細的標題列。容器比較窄時（元件總覽）上下排。
+    //     結算的最上面是總花費和分帳設定，下面的左半是報表（每個人的花費、分類），右半是欠錢還錢和還錢紀錄；寬度不夠，或右半沒有內容時排成一欄。
+    //   手機（phone = true）：一欄，結算在前面（自己的淨額、分帳設定、欠錢還錢、每個人的花費、還錢紀錄），沒有報表；「新增帳目」浮在分頁列上面。
+    //   點欠錢還錢、還錢紀錄和每個人的花費看詳細（SplitDetail），「還錢」只在詳細裡。詳細、新增和編輯帳目、分帳設定用對話框（電腦）或底部面板（手機）。panelOpen 告訴外層面板是不是開著；
+    //   popups = false 時不打開面板（元件總覽）。
     let {
         phone = false,
         doc,
         readonly,
         me,
+        payments = {},
+        popups = true,
+        panelOpen = $bindable(false),
         onAddMember,
         onRemoveMember,
+        onRenameMember,
+        onSetPayment,
         onSaveExpense,
         onDeleteExpense,
         onUpdateSettlement,
         onRecordTransfer,
         onDeleteTransfer,
+        onChangeMethod,
         onUpdateRate,
         onRefreshRates,
     }: {
@@ -34,1038 +55,670 @@
         doc: TripDoc;
         readonly: boolean;
         me?: string;
+        /** 成員 id → 收款方式 */
+        payments?: Record<string, PaymentView>;
+        popups?: boolean;
+        panelOpen?: boolean;
         onAddMember: (name: string) => void;
         onRemoveMember: (id: string) => void;
+        onRenameMember: (id: string, name: string) => void;
+        onSetPayment: (id: string, text: string) => void;
         onSaveExpense: (exp: Omit<Expense, "id"> & { id?: string }) => void;
         onDeleteExpense: (id: string) => void;
-        onUpdateSettlement: (patch: { currency?: string; byCurrency?: boolean }) => void;
+        onUpdateSettlement: (patch: { currency?: string; byCurrency?: boolean }) => UpdateSettlementResult | undefined;
         onRecordTransfer: (t: Omit<Transfer, "id">) => void;
         onDeleteTransfer: (id: string) => void;
+        /** key 是還錢紀錄的編號（recordKey）；null 是清除 */
+        onChangeMethod: (key: string, method: PayMethod | null) => void;
         onUpdateRate: (currency: string, rate: number | null) => void;
-        onRefreshRates: () => Promise<{ ok: boolean; updated?: string; error?: string }>;
+        onRefreshRates: (extra?: string[]) => Promise<{ ok: boolean; updated?: string; error?: string }>;
     } = $props();
 
     const report = $derived(settle(doc));
-    const baseCurrency = $derived(doc.settlement.currency || "TWD");
+    const base = $derived(doc.settlement.currency || "TWD");
     const byCurrency = $derived(doc.settlement.byCurrency);
-    const ratesDate = $derived(formatTimestampDate(doc.trip.ratesUpdated));
+    const mine = $derived(doc.members.find((m) => m.id === me)?.id);
+    const nets = $derived(mine ? netLines(report, mine) : []);
+    const spent = $derived(totals(doc, report));
+    const groups = $derived(groupExpenses(doc));
+    const missing = $derived(missingRates(doc, report));
+    const warnings = $derived(expenseWarnings(doc, report));
+    const owed = $derived(debtTotals(report));
+    // 還沒有帳目和還錢時，每個人都是 0，不列出
+    const settling = $derived(doc.expenses.length || doc.settlement.paid.length ? report.groups : []);
+    // 電腦的報表。沒有花費的幣別不列出分類
+    const categories = $derived(phone ? [] : settling.map((g) => ({ currency: g.currency, costs: categoryCosts(doc, g.currency) })).filter((c) => c.costs.length));
 
-    const currencyOptions = $derived.by(() => {
-        const set = new Set<string>([
-            ...COMMON_CURRENCIES,
-            doc.trip.currency,
-            baseCurrency,
-            ...doc.expenses.map((e) => e.currency),
-        ]);
-        return [...set].filter(Boolean).map((c) => ({ value: c, label: c }));
-    });
+    // 電腦：花費明細 ÷ 整頁的比例（記在這台裝置）。最小寬度要放得下金額和刪除按鈕，右邊要放得下欠錢還錢的一列；預設寬度限制在 320 到 400px
+    const LIST_MIN = 320, LIST_MAX = 640, SETTLE_MIN = 400, SPLIT = 12;
+    let boxW = $state(0);
+    const between = (v: number, lo: number, hi: number) => Math.min(Math.max(lo, hi), Math.max(lo, v));
+    const listStart = $derived(boxW ? between(boxW * 0.28, LIST_MIN, 400) / boxW : 0.28);
+    let listR = $state(loadRatio("money", 0));
+    const listMax = $derived(Math.min(LIST_MAX, boxW - SPLIT - SETTLE_MIN));
+    const listW = $derived(between((listR || listStart) * boxW, LIST_MIN, listMax));
 
-    const foreignCurrencies = $derived.by(() => {
-        const set = new Set<string>([
-            doc.trip.currency,
-            ...doc.expenses.map((e) => e.currency),
-            ...doc.settlement.paid.map((t) => t.currency),
-            ...Object.keys(doc.trip.rates),
-        ]);
-        set.delete(baseCurrency);
-        return [...set].filter((c) => /^[A-Z]{3}$/.test(c)).sort();
-    });
-
-    const dayOptions = $derived([
-        { value: "", label: "不指定" },
-        ...doc.days.map((d, i) => ({ value: d.date, label: `D${i + 1} ${d.date}` })),
-    ]);
-
-    const categoryOptions = $derived([
-        { value: "", label: "未分類" },
-        ...EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c })),
-    ]);
-
-    let newMemberName = $state("");
-    let memberNotice = $state("");
-    let rateDrafts = $state<Record<string, string>>({});
-    let rateBusy = $state(false);
-    let rateMsg = $state("");
-    let rateErr = $state("");
-
-    let formOpen = $state(false);
-    let draft = $state<ExpenseDraft | null>(null);
-    let formErr = $state("");
+    // 目前打開的面板。expense 沒有 id 時是新增
+    let panel = $state<null | { kind: "expense"; id?: string } | { kind: "settings"; focusRate: boolean } | { kind: "detail"; view: SplitView }>(null);
+    // 每次打開都是新的內容：關閉的動畫還沒結束就再打開時，不留著上一次的輸入
+    let turn = $state(0);
+    let opener: Element | null = null;
+    let dirty = $state(false);
+    let asking = $state(false);
+    const editing = $derived(panel?.kind === "expense" && panel.id ? doc.expenses.find((e) => panel?.kind === "expense" && e.id === panel.id) : undefined);
+    const detail = $derived(panel?.kind === "detail" ? panel.view : undefined);
+    const title = $derived(
+        panel?.kind === "settings" ? "分帳設定" : !detail ? (editing ? "編輯帳目" : "新增帳目") : detail.kind === "member" ? memberName(doc.members, detail.member) : transferName(detail),
+    );
 
     $effect(() => {
-        const next: Record<string, string> = {};
-        for (const c of foreignCurrencies) {
-            const v = doc.trip.rates[c];
-            next[c] = v !== undefined ? String(v) : "";
-        }
-        rateDrafts = next;
+        panelOpen = !!panel;
+    });
+    // 編輯到一半，帳目被同行的人刪掉或旅程變成唯讀：關閉表單
+    $effect(() => {
+        if (panel?.kind === "expense" && (readonly || (panel.id && !editing))) panel = null;
     });
 
-    function memberUsedInExpensesOrPaid(id: string): boolean {
-        for (const e of doc.expenses) {
-            if (e.paidBy && id in e.paidBy) return true;
-            if ((e.split.mode === "all" || e.split.mode === "some") && e.split.members.includes(id)) return true;
-            if ((e.split.mode === "aa" || e.split.mode === "exact") && id in e.split.amounts) return true;
-        }
-        for (const t of doc.settlement.paid) {
-            if (t.from === id || t.to === id) return true;
-        }
-        return false;
+    function open(next: NonNullable<typeof panel>) {
+        if (!popups) return;
+        dirty = false;
+        asking = false;
+        opener = document.activeElement;
+        turn++;
+        panel = next;
     }
-
-    function submitMember() {
-        const name = newMemberName.trim();
-        if (!name || readonly) return;
-        onAddMember(name);
-        newMemberName = "";
-        memberNotice = "";
+    // 關閉後，游標回到打開面板的卡片或按鈕
+    function close() {
+        if (!panel) return;
+        panel = null;
+        const back = opener;
+        void tick().then(() => !panel && back instanceof HTMLElement && back.isConnected && back.focus({ preventScroll: true }));
     }
-
-    function tryRemoveMember(id: string) {
-        if (readonly) return;
-        if (memberUsedInExpensesOrPaid(id)) {
-            memberNotice = `「${memberName(doc.members, id)}」已有帳目或還款紀錄，無法移除。`;
-            return;
-        }
-        memberNotice = "";
-        onRemoveMember(id);
+    // 點暗處、按 Esc、往下拉：帳目有修改時先問，才不會誤觸就不見
+    function dismiss() {
+        if (panel?.kind === "expense" && dirty) asking = true;
+        else close();
     }
+    const editExpense = (id?: string) => open({ kind: "expense", id });
+    const openDetail = (view: SplitView) => open({ kind: "detail", view });
+    const openSettings = (focusRate = false) => open({ kind: "settings", focusRate });
 
-    function commitRate(code: string, submitted?: string) {
-        if (readonly) return;
-        const raw = (submitted ?? rateDrafts[code] ?? "").trim();
-        if (!raw) {
-            onUpdateRate(code, null);
-            return;
-        }
-        const n = Number(raw);
-        if (Number.isFinite(n) && n > 0) {
-            onUpdateRate(code, n);
-        }
-    }
+    const transferName = (t: { from: string; to: string }) => `${memberName(doc.members, t.from)} → ${memberName(doc.members, t.to)}`;
 
-    async function handleRefreshRates() {
-        if (rateBusy || readonly) return;
-        rateBusy = true;
-        rateMsg = "";
-        rateErr = "";
-        try {
-            const res = await onRefreshRates();
-            if (res.ok) {
-                const label = formatTimestampDate(res.updated);
-                rateMsg = label ? `已更新匯率（${label}）` : "已更新匯率";
-            } else {
-                rateErr = res.error ?? "無法取得最新匯率";
-            }
-        } finally {
-            rateBusy = false;
-        }
-    }
-
-    function openNewExpense() {
-        if (readonly) return;
-        const pref = me && doc.members.some((m) => m.id === me) ? me : doc.members[0]?.id;
-        draft = emptyExpenseDraft(doc, pref);
-        formErr = "";
-        formOpen = true;
-    }
-
-    function openEditExpense(e: Expense) {
-        if (readonly) return;
-        draft = expenseToDraft(e, doc.members);
-        formErr = "";
-        formOpen = true;
-    }
-
-    function closeForm() {
-        formOpen = false;
-        draft = null;
-        formErr = "";
-    }
-
-    function submitExpense() {
-        if (!draft || readonly) return;
-        const res = draftToExpense(draft, doc.members);
-        if (!res.ok) {
-            formErr = res.error;
-            return;
-        }
-        onSaveExpense(res.expense);
-        closeForm();
-    }
-
-    function removeEditingExpense() {
-        if (!draft?.id || readonly) return;
-        onDeleteExpense(draft.id);
-        closeForm();
-    }
-
-    function setSplitMode(mode: SplitMode) {
-        if (!draft) return;
-        draft = {
-            ...draft,
-            mode,
-            members: draft.members.length ? draft.members : doc.members.map((m) => m.id),
-        };
-    }
-
-    function toggleSomeMember(id: string) {
-        if (!draft) return;
-        const has = draft.members.includes(id);
-        const next = has ? draft.members.filter((x) => x !== id) : [...draft.members, id];
-        draft = { ...draft, members: next };
-    }
-
-    function markPaid(from: string, to: string, amount: number, currency: string) {
-        if (readonly) return;
-        const todayIso = localDate();
-        onRecordTransfer({ from, to, amount, currency, date: todayIso });
-    }
-
-    function payerSummary(e: Expense): string {
-        if (e.split.mode === "aa") return "各付各的";
-        const entries = Object.entries(e.paidBy ?? {});
-        if (!entries.length) return "未填付款人";
-        return entries.map(([id]) => memberName(doc.members, id)).join("、");
-    }
-
-    const aaSum = $derived.by(() => {
-        if (!draft || draft.mode !== "aa") return 0;
-        return Object.values(draft.amounts).reduce((sum, raw) => {
-            const n = Number(raw);
-            return sum + (Number.isFinite(n) && n > 0 ? n : 0);
-        }, 0);
+    // 各付各的已經寫在標籤上，不列出付款人
+    const payers = (e: Expense): string[] => (e.split.mode === "aa" ? [] : Object.keys(e.paidBy ?? {}));
+    const unpaidBy = (e: Expense) => (e.split.mode === "aa" ? "" : "未填付款人");
+    // 同一區的金額上下對齊
+    const listFit = $derived(moneyFit(doc.expenses.map((e) => ({ amount: expenseTotal(e), currency: e.currency }))));
+    const debtFit = $derived(moneyFit([...settling.flatMap((g) => g.transfers.map((t) => ({ amount: t.amount, currency: g.currency }))), ...doc.settlement.paid]));
+    const costFit = $derived(moneyFit(settling.flatMap((g) => memberCosts(g).flatMap((c) => [c.share, c.unpaid].map((amount) => ({ amount, currency: g.currency }))))));
+    const expenseRow = (e: Expense) => ({
+        variant: "entry" as const,
+        title: e.title,
+        // 只標出和預設（大家平分）不同的分攤方式
+        tags: e.split.mode === "all" ? [] : [{ label: SPLIT_LABEL[e.split.mode], bg: "var(--tag-other)" }],
+        strong: true,
+        onclick: readonly ? undefined : () => editExpense(e.id),
     });
 </script>
 
-<div class="splitwrap" class:phone>
-    <section class="card">
-        <div class="cardhead">
-            <div>
-                <h2>分帳總覽與設定</h2>
-                <p class="sub">
-                    {#if byCurrency}
-                        共 {doc.expenses.length} 筆帳目（各幣別分開結算）
-                    {:else}
-                        總花費 <strong>{formatMoney(report.total, baseCurrency)}</strong>・共 {doc.expenses.length} 筆帳目
-                    {/if}
-                </p>
-            </div>
-        </div>
+{#snippet adjust()}<div class="set"><IconButton icon={ic.adjust} label="分帳設定" size={phone ? "lg" : "sm"} filled onclick={() => openSettings()} /></div>{/snippet}
 
-        <div class="settinggrid">
-            <div class="fieldblock">
-                <span class="flabel">結算幣別</span>
-                <SelectField
-                    {phone}
-                    label="結算幣別"
-                    disabled={readonly}
-                    value={baseCurrency}
-                    options={currencyOptions}
-                    onchange={(v) => onUpdateSettlement({ currency: v })}
-                />
-            </div>
-            <div class="fieldblock">
-                <span class="flabel">結算方式</span>
-                <Segmented
-                    width="100%"
-                    options={[
-                        { label: "合併換算", on: !byCurrency, pick: () => !readonly && onUpdateSettlement({ byCurrency: false }) },
-                        { label: "各幣別分開", on: byCurrency, pick: () => !readonly && onUpdateSettlement({ byCurrency: true }) },
-                    ]}
-                />
-            </div>
-        </div>
+<!-- 第一個金額的右邊是「分帳設定」 -->
+{#snippet amount(text: string, many: boolean, first: boolean)}
+    <div class="amount">
+        <span class="big" class:many>{text}</span>
+        {#if first}{@render adjust()}{/if}
+    </div>
+{/snippet}
 
-        {#if !byCurrency}
-            <div class="subsection">
-                <div class="subhead">
-                    <h3>匯率換算（換算成 {baseCurrency}）</h3>
-                    {#if !readonly}
-                        <Button variant="soft" size="sm" label={rateBusy ? "更新中…" : "更新匯率"} disabled={rateBusy} onclick={() => void handleRefreshRates()} />
-                    {/if}
-                </div>
-                {#if rateMsg}<p class="okmsg">{rateMsg}</p>{/if}
-                {#if rateErr}<p class="errmsg">{rateErr}</p>{/if}
-                {#if foreignCurrencies.length === 0}
-                    <p class="hint">目前沒有需要換算的外幣。</p>
-                {:else}
-                    <div class="rategrid">
-                        {#each foreignCurrencies as code (code)}
-                            <div class="raterow">
-                                <span class="ratecode">1 {code} =</span>
-                                <div class="rateinput">
-                                    <TextField
-                                        {phone}
-                                        type="number"
-                                        inputmode="decimal"
-                                        step={0.0001}
-                                        min={0}
-                                        disabled={readonly}
-                                        label="{code} 匯率"
-                                        unit={baseCurrency}
-                                        placeholder="未設定"
-                                        clearable={!readonly}
-                                        value={rateDrafts[code] ?? ""}
-                                        oninput={(v) => {
-                                            rateDrafts = { ...rateDrafts, [code]: v };
-                                        }}
-                                        onchange={(v) => commitRate(code, v)}
-                                    />
-                                </div>
-                            </div>
-                        {/each}
-                    </div>
-                {/if}
-                {#if ratesDate}
-                    <p class="hint">最後更新：{ratesDate}</p>
-                {/if}
-            </div>
+{#snippet hero()}
+    <div class="hero">
+        {#if !mine || !settling.length}
+            <span class="what">總花費</span>
+            {#each spent.length ? spent : [formatMoney(0, base)] as s, i (s)}{@render amount(s, spent.length > 1, i === 0)}{/each}
+        {:else}
+            {#each nets as n, i (n.label)}
+                <span class="what">你{n.label}</span>
+                {#each n.money as m, j (m)}{@render amount(m, byCurrency, i === 0 && j === 0)}{/each}
+            {:else}
+                {@render amount("已結清", false, true)}
+            {/each}
+            {#if spent.length}<span class="what total">總花費 {spent.join(" · ")}</span>{/if}
         {/if}
+    </div>
+{/snippet}
 
-        <div class="subsection">
-            <h3>成員（{doc.members.length}）</h3>
-            <div class="memberchips">
-                {#each doc.members as m (m.id)}
-                    <span class="mchip">
-                        <Avatar name={[...m.name][0] || "人"} color={m.color || "#6aa7c9"} />
-                        <span>{m.name}</span>
-                        {#if !readonly}
-                            <button
-                                type="button"
-                                class="mremove"
-                                aria-label="移除成員 {m.name}"
-                                onclick={() => tryRemoveMember(m.id)}
-                            >×</button>
-                        {/if}
-                    </span>
-                {/each}
-            </div>
-            {#if memberNotice}<p class="errmsg">{memberNotice}</p>{/if}
-            {#if !readonly}
-                <div class="memberadd">
-                    <div class="flex1">
-                        <TextField
-                            {phone}
-                            label="新成員名稱"
-                            placeholder="輸入成員名稱"
-                            bind:value={newMemberName}
-                            onkeydown={(e) => {
-                                if (e.key === "Enter" && !e.isComposing) submitMember();
-                            }}
-                        />
-                    </div>
-                    <Button variant="soft" size={phone ? "md" : "sm"} label="新增" onclick={submitMember} />
-                </div>
-            {/if}
+<!-- 電腦：總花費橫跨整個上面。各幣別分開時，金額並排 -->
+{#snippet total()}
+    <div class="hero top">
+        <span class="what">總花費</span>
+        <div class="amount">
+            <div class="sums">{#each spent.length ? spent : [formatMoney(0, base)] as s, i (s + i)}<span class="big" class:many={spent.length > 1}>{s}</span>{/each}</div>
+            {@render adjust()}
         </div>
+    </div>
+{/snippet}
+
+{#snippet alerts()}
+    {#if missing.length || warnings.length}
+        <div class="rows" class:plain={readonly}>
+            {#each missing as m (m.currency)}
+                <ListRow tone="warn" icon={ic.warn} title="缺少 {m.currency} 匯率" sub="{m.count} 筆沒有算進結算" chevron={!readonly} onclick={readonly ? undefined : () => openSettings(true)} />
+            {/each}
+            {#each warnings as w, i (i)}
+                <ListRow tone="warn" icon={ic.warn} title={w.title} sub={w.message} chevron={!readonly} onclick={readonly ? undefined : () => editExpense(w.expense)} />
+            {/each}
+        </div>
+    {/if}
+{/snippet}
+
+<!-- 頭像 美 → 頭像 華 -->
+{#snippet pair(t: { from: string; to: string })}
+    <span class="pair"><Person members={doc.members} id={t.from} /><span class="t">{" → "}</span><Person members={doc.members} id={t.to} /></span>
+{/snippet}
+
+<!-- 結算的卡片。手機左右滑沒有動作，整張卡片跟著手指動一點，和其他卡片一樣 -->
+{#snippet card(key: string, row: Snippet)}
+    {#if phone}<SwipeRow {key} enabled={false} radius="var(--radius-m)">{@render row()}</SwipeRow>{:else}{@render row()}{/if}
+{/snippet}
+
+<!-- 電腦的報表。各幣別分開時，每個幣別一組 -->
+{#snippet reports()}
+    <section>
+        <h3>每個人的花費</h3>
+        {#each settling as g (g.currency)}
+            {@render currency(g.currency)}
+            <CostFlow members={doc.members} group={g} small={settling.length > 1} onopen={(member) => openDetail({ kind: "member", currency: g.currency, member })} />
+        {/each}
     </section>
+    {#if categories.length}
+        <section>
+            <h3>分類</h3>
+            {#each categories as c (c.currency)}
+                {@render currency(c.currency)}
+                <CategoryRings costs={c.costs} currency={c.currency} />
+            {/each}
+        </section>
+    {/if}
+{/snippet}
 
-    <section class="card">
-        <div class="cardhead">
-            <h2>結算與轉帳</h2>
-        </div>
+{#snippet currency(code: string)}{#if byCurrency}<h4>{code}</h4>{/if}{/snippet}
 
-        {#if report.warnings.length > 0}
-            <div class="warnbox">
-                {#each report.warnings as w, i (i)}
-                    <p>{w.message}</p>
+<!-- 手機。花費是自己分攤的部分；欠是現在還要給別人的錢 -->
+{#snippet costs()}
+    <section>
+        <h3>每個人的花費</h3>
+        {#each settling as g (g.currency)}
+            {@render currency(g.currency)}
+            <div class="sidelist costs">
+                {#each memberCosts(g) as c (c.member)}
+                    {#snippet row()}
+                        <ListRow
+                            variant="entry"
+                            title={memberName(doc.members, c.member)}
+                            strong
+                            onclick={() => openDetail({ kind: "member", currency: g.currency, member: c.member })}
+                        >
+                            {#snippet lead()}<Person members={doc.members} id={c.member} face />{/snippet}
+                            {#snippet sub()}花費 <Money amount={c.share} currency={g.currency} fit={costFit} bare />{/snippet}
+                            {#snippet value()}<span class:none={!c.unpaid}>欠 <Money amount={c.unpaid} currency={g.currency} fit={costFit} bare /></span>{/snippet}
+                        </ListRow>
+                    {/snippet}
+                    {@render card(`cost:${g.currency}:${c.member}`, row)}
                 {/each}
-            </div>
-        {/if}
-
-        {#each report.groups as g (g.currency)}
-            <div class="groupblock">
-                <div class="subhead">
-                    <h3>{g.currency} 結算</h3>
-                </div>
-                <div class="balancelist">
-                    {#each g.balances as b (b.member)}
-                        <div class="balancerow">
-                            <span class="bname">{memberName(doc.members, b.member)}</span>
-                            <span class="bmeta">已付 {formatMoney(b.paid, g.currency)}・應付 {formatMoney(b.spent, g.currency)}</span>
-                            <span class="bnet" class:pos={b.net > 0} class:neg={b.net < 0}>
-                                {#if b.net > 0}
-                                    應收 {formatMoney(b.net, g.currency)}
-                                {:else if b.net < 0}
-                                    應付 {formatMoney(-b.net, g.currency)}
-                                {:else}
-                                    已結清
-                                {/if}
-                            </span>
-                        </div>
-                    {/each}
-                </div>
-
-                {#if g.transfers.length > 0}
-                    <div class="transferlist">
-                        {#each g.transfers as t, i (i + ":" + t.from + ":" + t.to)}
-                            <div class="transferrow">
-                                <span class="ttext">
-                                    <strong>{memberName(doc.members, t.from)}</strong> → <strong>{memberName(doc.members, t.to)}</strong>
-                                    <span class="tamt">{formatMoney(t.amount, g.currency)}</span>
-                                </span>
-                                {#if !readonly}
-                                    <Button
-                                        variant="soft"
-                                        size="sm"
-                                        label="標記已還"
-                                        onclick={() => markPaid(t.from, t.to, t.amount, g.currency)}
-                                    />
-                                {/if}
-                            </div>
-                        {/each}
-                    </div>
-                {:else}
-                    <p class="hint">目前沒有需要轉帳的項目。</p>
-                {/if}
             </div>
         {/each}
-
-        {#if doc.settlement.paid.length > 0}
-            <div class="subsection">
-                <h3>已還款紀錄</h3>
-                <div class="transferlist">
-                    {#each doc.settlement.paid as t, i (t.id ?? i)}
-                        <div class="transferrow paid">
-                            <span class="ttext">
-                                {memberName(doc.members, t.from)} → {memberName(doc.members, t.to)}
-                                <strong>{formatMoney(t.amount, t.currency)}</strong>
-                                {#if t.date}<span class="tdate">{t.date}</span>{/if}
-                            </span>
-                            {#if !readonly && t.id}
-                                <Button variant="plain" size="sm" label="取消" onclick={() => onDeleteTransfer(t.id!)} />
-                            {/if}
-                        </div>
-                    {/each}
-                </div>
-            </div>
-        {/if}
     </section>
+{/snippet}
 
-    <section class="card">
-        <div class="cardhead">
-            <h2>花費明細（{doc.expenses.length}）</h2>
-            {#if !readonly && !formOpen}
-                <Button variant="primary" size={phone ? "md" : "sm"} label="＋ 新增帳目" onclick={openNewExpense} />
-            {/if}
+{#snippet debts()}
+    <section>
+        <!-- 右邊是全部還沒還的錢 -->
+        <div class="sumhead"><h3>欠錢還錢</h3><span class="owed">{#each owed as m (m.currency)}<Money amount={m.amount} currency={m.currency} />{/each}</span></div>
+        <div class="sidelist">
+            {#each settling as g (g.currency)}
+                {#each openDebts(doc, g) as t (t.from + ":" + t.to)}
+                    {#snippet row()}
+                        <DebtCard members={doc.members} debt={t} fit={debtFit} onclick={() => openDetail({ kind: "transfer", currency: g.currency, from: t.from, to: t.to })} />
+                    {/snippet}
+                    {@render card(`transfer:${g.currency}:${t.from}:${t.to}`, row)}
+                {/each}
+            {/each}
         </div>
+    </section>
+{/snippet}
 
-        {#if formOpen && draft}
-            <div class="formcard" role="form" aria-label={draft.id ? "編輯帳目" : "新增帳目"}>
-                <div class="formrow2">
-                    <div class="flex2">
-                        <span class="flabel">名稱</span>
-                        <TextField {phone} label="帳目名稱" placeholder="例如：淺草寺午餐" bind:value={draft.title} />
-                    </div>
-                    <div class="flex1">
-                        <span class="flabel">幣別</span>
-                        <SelectField {phone} label="帳目幣別" bind:value={draft.currency} options={currencyOptions} />
-                    </div>
-                </div>
+{#snippet paid()}
+    <section>
+        <h3>還錢紀錄</h3>
+        <div class="sidelist">
+            {#each doc.settlement.paid as t, i (recordKey(t, i))}
+                {#snippet row()}
+                    <ListRow variant="entry" title={transferName(t)} sub={[t.date && formatDate(t.date), t.method && PAY_METHOD_LABEL[t.method]].filter(Boolean).join(" · ")} strong chevron onclick={() => openDetail({ kind: "record", key: recordKey(t, i), from: t.from, to: t.to })}>
+                        {#snippet name()}{@render pair(t)}{/snippet}
+                        {#snippet value()}<Money amount={t.amount} currency={t.currency} fit={debtFit} />{/snippet}
+                    </ListRow>
+                {/snippet}
+                {@render card("record:" + recordKey(t, i), row)}
+            {/each}
+        </div>
+    </section>
+{/snippet}
 
-                {#if draft.mode !== "aa"}
-                    <div class="fieldblock">
-                        <span class="flabel">金額</span>
-                        <TextField
-                            {phone}
-                            type="number"
-                            inputmode="decimal"
-                            step={0.01}
-                            min={0}
-                            label="帳目金額"
-                            unit={draft.currency}
-                            placeholder="0"
-                            bind:value={draft.amount}
-                        />
-                    </div>
-                {/if}
-
-                <div class="fieldblock">
-                    <span class="flabel">分攤方式</span>
-                    <div class="chiprow">
-                        {#each ["all", "some", "aa", "exact"] as const as mode (mode)}
-                            <ChoiceChip
-                                label={mode === "aa" ? "AA" : SPLIT_LABEL[mode]}
-                                on={draft.mode === mode}
-                                onclick={() => setSplitMode(mode)}
-                            />
-                        {/each}
-                    </div>
-                </div>
-
-                {#if draft.mode !== "aa"}
-                    <div class="fieldblock">
-                        <div class="subhead">
-                            <span class="flabel">付款人</span>
-                            <Button
-                                variant="plain"
-                                size="sm"
-                                label={draft.multiPayer ? "改回單人付款" : "多人付款"}
-                                onclick={() => {
-                                    if (!draft) return;
-                                    draft = { ...draft, multiPayer: !draft.multiPayer };
-                                }}
-                            />
-                        </div>
-                        {#if !draft.multiPayer}
-                            <div class="chiprow">
-                                {#each doc.members as m (m.id)}
-                                    <ChoiceChip
-                                        label={m.name}
-                                        on={draft.payerId === m.id}
-                                        onclick={() => {
-                                            if (!draft) return;
-                                            draft = { ...draft, payerId: m.id };
-                                        }}
-                                    />
-                                {/each}
-                            </div>
-                        {:else}
-                            <div class="memberamounts">
-                                {#each doc.members as m (m.id)}
-                                    <div class="marow">
-                                        <span class="mname">{m.name}</span>
-                                        <div class="flex1">
-                                            <TextField
-                                                {phone}
-                                                type="number"
-                                                inputmode="decimal"
-                                                step={0.01}
-                                                min={0}
-                                                label="{m.name} 付款金額"
-                                                unit={draft.currency}
-                                                placeholder="0"
-                                                value={draft.paidBy[m.id] ?? ""}
-                                                oninput={(v) => {
-                                                    if (!draft) return;
-                                                    draft = { ...draft, paidBy: { ...draft.paidBy, [m.id]: v } };
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                        {/if}
+{#snippet settlement()}
+    {#if phone}
+        {@render hero()}
+        {@render alerts()}
+        {#if owed.length}{@render debts()}{/if}
+        {#if settling.length}{@render costs()}{/if}
+        {#if doc.settlement.paid.length}{@render paid()}{/if}
+    {:else}
+        {@render total()}
+        {@render alerts()}
+        {#if settling.length}
+            <div class="cols">
+                <div class="col">{@render reports()}</div>
+                {#if owed.length || doc.settlement.paid.length}
+                    <div class="col">
+                        {#if owed.length}{@render debts()}{/if}
+                        {#if doc.settlement.paid.length}{@render paid()}{/if}
                     </div>
                 {/if}
-
-                {#if draft.mode === "some"}
-                    <div class="fieldblock">
-                        <span class="flabel">分攤成員</span>
-                        <div class="chiprow">
-                            {#each doc.members as m (m.id)}
-                                <ChoiceChip
-                                    label={m.name}
-                                    on={draft.members.includes(m.id)}
-                                    onclick={() => toggleSomeMember(m.id)}
-                                />
-                            {/each}
-                        </div>
-                    </div>
-                {:else if draft.mode === "aa" || draft.mode === "exact"}
-                    <div class="fieldblock">
-                        <div class="subhead">
-                            <span class="flabel">{draft.mode === "aa" ? `各人金額（合計 ${formatMoney(aaSum, draft.currency)}）` : "各人指定金額"}</span>
-                            {#if draft.mode === "exact"}
-                                <Segmented
-                                    width="148px"
-                                    options={[
-                                        { label: "按比例", on: draft.rest === "proportional", pick: () => draft && (draft = { ...draft, rest: "proportional" }) },
-                                        { label: "平分", on: draft.rest === "equal", pick: () => draft && (draft = { ...draft, rest: "equal" }) },
-                                    ]}
-                                />
-                            {/if}
-                        </div>
-                        <div class="memberamounts">
-                            {#each doc.members as m (m.id)}
-                                <div class="marow">
-                                    <span class="mname">{m.name}</span>
-                                    <div class="flex1">
-                                        <TextField
-                                            {phone}
-                                            type="number"
-                                            inputmode="decimal"
-                                            step={0.01}
-                                            min={0}
-                                            label="{m.name} 金額"
-                                            unit={draft.currency}
-                                            placeholder="0"
-                                            value={draft.amounts[m.id] ?? ""}
-                                            oninput={(v) => {
-                                                if (!draft) return;
-                                                draft = { ...draft, amounts: { ...draft.amounts, [m.id]: v } };
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            {/each}
-                        </div>
-                    </div>
-                {/if}
-
-                <div class="formrow2">
-                    <div class="flex1">
-                        <span class="flabel">日期</span>
-                        <SelectField {phone} label="帳目日期" bind:value={draft.day} options={dayOptions} />
-                    </div>
-                    <div class="flex1">
-                        <span class="flabel">分類</span>
-                        <SelectField {phone} label="帳目分類" bind:value={draft.category} options={categoryOptions} />
-                    </div>
-                </div>
-
-                {#if draft.currency !== baseCurrency}
-                    <div class="formrow2">
-                        <div class="flex1">
-                            <span class="flabel">自訂匯率（選填）</span>
-                            <TextField
-                                {phone}
-                                type="number"
-                                inputmode="decimal"
-                                step={0.0001}
-                                min={0}
-                                label="自訂匯率"
-                                unit={baseCurrency}
-                                placeholder="使用預設匯率"
-                                bind:value={draft.rate}
-                            />
-                        </div>
-                        <div class="flex1">
-                            <span class="flabel">實扣金額（選填）</span>
-                            <TextField
-                                {phone}
-                                type="number"
-                                inputmode="decimal"
-                                step={0.01}
-                                min={0}
-                                label="實扣金額"
-                                unit={baseCurrency}
-                                placeholder="信用卡帳單"
-                                bind:value={draft.settledAmount}
-                            />
-                        </div>
-                    </div>
-                {/if}
-
-                <div class="fieldblock">
-                    <span class="flabel">備註（選填）</span>
-                    <TextField {phone} label="帳目備註" placeholder="補充說明" bind:value={draft.notes} />
-                </div>
-
-                {#if formErr}<p class="errmsg">{formErr}</p>{/if}
-
-                <div class="formactions">
-                    {#if draft.id}
-                        <Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除" onclick={removeEditingExpense} />
-                    {/if}
-                    <span class="spacer"></span>
-                    <Button variant="soft" size={phone ? "md" : "sm"} label="取消" onclick={closeForm} />
-                    <Button variant="primary" size={phone ? "md" : "sm"} label="儲存" onclick={submitExpense} />
-                </div>
             </div>
         {/if}
+    {/if}
+{/snippet}
 
-        {#if doc.expenses.length === 0}
-            <p class="hint">尚無帳目紀錄。</p>
-        {:else}
-            <div class="expenselist">
-                {#each doc.expenses as e (e.id)}
-                    <div class="exprow">
-                        {#if !readonly}
-                            <button type="button" class="expmain" onclick={() => openEditExpense(e)}>
-                                <span class="exptitle">
-                                    <strong>{e.title}</strong>
-                                    <Tag label={e.split.mode === "aa" ? "AA" : SPLIT_LABEL[e.split.mode]} bg="var(--tag-other)" size="sm" />
-                                </span>
-                                <span class="expmeta">
-                                    {payerSummary(e)}{e.day ? `・${e.day}` : ""}{e.category ? `・${e.category}` : ""}
-                                </span>
-                            </button>
-                        {:else}
-                            <div class="expmain static">
-                                <span class="exptitle">
-                                    <strong>{e.title}</strong>
-                                    <Tag label={e.split.mode === "aa" ? "AA" : SPLIT_LABEL[e.split.mode]} bg="var(--tag-other)" size="sm" />
-                                </span>
-                                <span class="expmeta">
-                                    {payerSummary(e)}{e.day ? `・${e.day}` : ""}{e.category ? `・${e.category}` : ""}
-                                </span>
-                            </div>
-                        {/if}
-                        <div class="expright bare-ib">
-                            <span class="expamt">{formatMoney(expenseTotal(e), e.currency)}</span>
-                            {#if !readonly}
-                                <IconButton
-                                    icon={ic.trash}
-                                    label="刪除 {e.title}"
-                                    size="sm"
-                                    onclick={() => onDeleteExpense(e.id)}
-                                />
-                            {/if}
-                        </div>
-                    </div>
+{#snippet heading()}
+    <div class={phone ? "listhead" : "sidehead stay"}>
+        <h2>花費明細 <span class="count">{doc.expenses.length}</span></h2>
+        {#if !readonly && !phone}<Button size="sm" label="＋ 新增帳目" onclick={() => editExpense()} />{/if}
+    </div>
+{/snippet}
+
+{#snippet expense(e: Expense, actions?: Snippet)}
+    <ListRow {...expenseRow(e)} {actions}>
+        {#snippet sub()}{#if payers(e).length}<Payers members={doc.members} ids={payers(e)} note={e.category} />{:else}{[unpaidBy(e), e.category].filter(Boolean).join(" · ")}{/if}{/snippet}
+        {#snippet value()}<Money amount={expenseTotal(e)} currency={e.currency} fit={listFit} />{/snippet}
+    </ListRow>
+{/snippet}
+
+{#snippet expenses()}
+    {#each groups as g (g.day)}
+        <section class="day">
+            <h3>{#if g.n}<span class="dx">{g.n}</span>{/if}{g.label}</h3>
+            <div class="sidelist">
+                {#each g.expenses as e (e.id)}
+                    {#if phone}
+                        <SwipeRow key={"expense:" + e.id} enabled={!readonly} what={e.title} radius="var(--radius-m)" cover="var(--card)" onedit={() => editExpense(e.id)} ondelete={() => onDeleteExpense(e.id)} confirmDelete={() => confirmDelete(e.title)}>
+                            {@render expense(e)}
+                        </SwipeRow>
+                    {:else}
+                        {#snippet actions()}
+                            {#if !readonly}<IconButton icon={ic.trash} label="刪除 {e.title}" onclick={() => void askDelete(e.title, () => onDeleteExpense(e.id))} />{/if}
+                        {/snippet}
+                        {@render expense(e, actions)}
+                    {/if}
                 {/each}
             </div>
+        </section>
+    {:else}
+        <p class="empty">還沒有帳目</p>
+    {/each}
+{/snippet}
+
+<!-- 詳細的標題：有頭像 -->
+{#snippet detailTitle()}
+    {#if detail?.kind === "member"}<Person members={doc.members} id={detail.member} />{:else if detail}{@render pair(detail)}{/if}
+{/snippet}
+
+{#snippet content()}
+    {#key turn}
+        {#if panel?.kind === "settings"}
+            <SplitSettings
+                {phone}
+                {doc}
+                {readonly}
+                missing={missing.map((m) => m.currency)}
+                focusRate={panel.focusRate}
+                {onAddMember}
+                {onRemoveMember}
+                {onRenameMember}
+                {payments}
+                {onSetPayment}
+                {onUpdateSettlement}
+                {onUpdateRate}
+                {onRefreshRates}
+            />
+        {:else if detail}
+            <SplitDetail {phone} {doc} {readonly} view={detail} {payments} {onSetPayment} {onRecordTransfer} {onDeleteTransfer} {onChangeMethod} onclose={close} />
+        {:else if panel}
+            <ExpenseEditor
+                {phone}
+                {doc}
+                expense={editing}
+                payer={mine}
+                bind:asking
+                bind:dirty
+                onsave={(e) => {
+                    onSaveExpense(e);
+                    close();
+                }}
+                oncancel={close}
+                ondelete={editing
+                    ? () => {
+                          onDeleteExpense(editing.id);
+                          close();
+                      }
+                    : undefined}
+            />
         {/if}
-    </section>
-</div>
+    {/key}
+{/snippet}
+
+<!-- 電腦的對話框自己處理 Escape（ModalDialog），手機的底部面板沒有，接鍵盤時也要能關閉 -->
+<svelte:window
+    onkeydown={(e) => {
+        if (!phone || !panel || e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        dismiss();
+    }}
+/>
+
+{#if phone}
+    <div class="splitwrap phone">
+        <div class="settle">{@render settlement()}</div>
+        <div class="list">
+            {@render heading()}
+            {@render expenses()}
+        </div>
+        {#if !readonly}<FloatingActions><Button variant="floating" size="lg" label="＋ 新增帳目" onclick={() => editExpense()} /></FloatingActions>{/if}
+        {#if panel}
+            <BottomSheet label={title} onclose={dismiss}>
+                <div data-modal="true">
+                    {#if detail}<h2 class="sheettitle">{@render detailTitle()}</h2>{:else if panel.kind === "settings"}<h2 class="sheettitle">{title}</h2>{/if}
+                    {@render content()}
+                </div>
+            </BottomSheet>
+        {/if}
+    </div>
+{:else}
+    <!-- 兩個區塊的底色固定不動，換分頁時只有 .slide 滑進來（Desktop.svelte） -->
+    <div class="box" bind:clientWidth={boxW}>
+        <div class="splitwrap" style:--list-w={boxW ? `${listW}px` : undefined}>
+            <section class="panel" aria-label="花費明細">
+                <div class="slide sidecol inset-scroll" use:scrollHide>
+                    {@render heading()}
+                    <div class="days">{@render expenses()}</div>
+                </div>
+            </section>
+            <Splitter bind:ratio={() => listR || listStart, (v) => (listR = v)} total={boxW} min={LIST_MIN} max={listMax} initial={listStart} key="money" label="調整花費明細的寬度" />
+            <section class="panel wide" aria-label="結算">
+                <div class="settle slide maincol inset-scroll" use:scrollHide>{@render settlement()}</div>
+            </section>
+        </div>
+        {#if panel}
+            <ModalDialog {title} heading={detail ? detailTitle : undefined} onclose={dismiss}>{@render content()}</ModalDialog>
+        {/if}
+    </div>
+{/if}
 
 <style>
-    .splitwrap {
-        width: 100%;
-        max-width: 760px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-        box-sizing: border-box;
-    }
-    .card {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-        padding: var(--space-4);
-        border-radius: var(--radius-m);
-        background: var(--panel);
-        box-shadow: var(--card-shadow);
-        box-sizing: border-box;
-    }
-    .splitwrap:not(.phone) .card {
-        background: var(--chip);
-        box-shadow: none;
-    }
-    .cardhead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-        flex-wrap: wrap;
-    }
-    .cardhead h2 {
-        margin: 0;
-        font-size: var(--text-m);
-        font-weight: var(--bold);
-    }
-    .sub {
-        margin: var(--space-row) 0 0;
-        font-size: var(--text-xs);
-        color: var(--ink2);
-    }
-    .subhead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-        flex-wrap: wrap;
-    }
-    h3 {
-        margin: 0;
-        font-size: var(--text-xs);
-        font-weight: var(--bold);
-        color: var(--ink2);
-    }
-    .settinggrid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-2);
-    }
-    .phone .settinggrid {
-        grid-template-columns: 1fr;
-    }
-    .subsection {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--sep);
-    }
-    .fieldblock {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-    }
-    .flabel {
-        font-size: var(--text-xs);
-        font-weight: var(--bold);
-        color: var(--ink2);
-    }
-    .rategrid {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-    }
-    .raterow {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-    }
-    .ratecode {
-        flex: none;
-        width: 72px;
-        font-size: var(--text-xs);
-        font-weight: var(--bold);
-        font-variant-numeric: tabular-nums;
-    }
-    .rateinput {
-        flex: 1;
+    .box {
+        container-type: inline-size;
+        height: 100%;
         min-width: 0;
+        --row-bg: var(--fill);
     }
-    .memberchips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-    }
-    .mchip {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-1);
-        padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
-        border-radius: var(--radius-full);
-        corner-shape: round;
-        background: var(--panel);
-        font-size: var(--text-xs);
-        font-weight: var(--bold);
-    }
-    .phone .mchip {
-        background: var(--chip);
-    }
-    .mremove {
-        border: 0;
-        background: transparent;
-        color: var(--ink2);
+    .splitwrap {
+        display: grid;
+        /* 中間是拖動邊界的 Splitter（寬 12px，剛好是間距） */
+        grid-template-columns: var(--list-w, clamp(320px, 28%, 400px)) auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        height: 100%;
+        color: var(--ink);
         font-size: var(--text-s);
         line-height: var(--line-s);
-        padding: 0 var(--space-1);
-        cursor: pointer;
     }
-    .mremove:hover {
-        color: var(--warn);
-    }
-    .memberadd {
+    .splitwrap.phone {
         display: flex;
-        align-items: center;
-        gap: var(--space-2);
-    }
-    .flex1 {
+        flex-direction: column;
         flex: 1;
-        min-width: 0;
+        gap: var(--space-8);
+        height: auto;
+        --row-bg: var(--card);
     }
-    .flex2 {
-        flex: 2;
-        min-width: 0;
-    }
-    .warnbox {
+    .panel {
         display: flex;
         flex-direction: column;
-        gap: var(--space-1);
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-s);
-        background: var(--warn-bg, rgba(229, 72, 77, 0.12));
-        color: var(--warn);
-        font-size: var(--text-xs);
-    }
-    .warnbox p {
-        margin: 0;
-    }
-    .groupblock {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-    }
-    .groupblock + .groupblock {
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--sep);
-    }
-    .balancelist {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-    }
-    .balancerow {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-        flex-wrap: wrap;
-        padding: var(--space-2) var(--space-2);
-        border-radius: var(--radius-s);
-        background: var(--panel);
-        font-size: var(--text-xs);
-    }
-    .phone .balancerow {
-        background: var(--chip);
-    }
-    .bname {
-        font-weight: var(--bold);
-    }
-    .bmeta {
-        color: var(--ink2);
-        font-size: var(--text-xs);
-        flex: 1;
-        min-width: 140px;
-    }
-    .bnet {
-        font-weight: var(--bold);
-        font-variant-numeric: tabular-nums;
-        color: var(--ink2);
-    }
-    .bnet.pos {
-        color: var(--sec);
-    }
-    .bnet.neg {
-        color: var(--warn);
-    }
-    .transferlist {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-    }
-    .transferrow {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-        padding: var(--space-2) var(--space-2);
-        border-radius: var(--radius-s);
-        background: var(--panel);
-        font-size: var(--text-xs);
-    }
-    .phone .transferrow {
-        background: var(--chip);
-    }
-    .transferrow.paid {
-        opacity: 0.78;
-    }
-    .ttext {
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-        flex-wrap: wrap;
-    }
-    .tamt {
-        font-weight: var(--bold);
-        font-variant-numeric: tabular-nums;
-        color: var(--sec);
-    }
-    .tdate {
-        font-size: var(--text-xs);
-        color: var(--ink2);
-    }
-    .formcard {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: var(--space-3);
+        min-height: 0;
         border-radius: var(--radius-m);
         background: var(--panel);
-        box-shadow: var(--card-shadow);
-    }
-    .formrow2 {
-        display: flex;
-        gap: var(--space-2);
-        flex-wrap: wrap;
-    }
-    .chiprow {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-1);
-    }
-    .memberamounts {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-    }
-    .marow {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-    }
-    .mname {
-        flex: none;
-        width: 72px;
-        font-size: var(--text-xs);
-        font-weight: var(--bold);
         overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
-    .formactions {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        padding-top: var(--space-1);
+    /* 結算排成一欄或兩欄，看這個區塊實際的寬度 */
+    .wide {
+        container: settle / inline-size;
     }
-    .spacer {
-        flex: 1;
-    }
-    .expenselist {
+    .settle,
+    .list {
         display: flex;
         flex-direction: column;
-        gap: var(--space-2);
+        gap: var(--space-5);
     }
-    .exprow {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-s);
-        background: var(--panel);
+    .phone > .list {
+        margin-bottom: calc(var(--space-4) * -1);
     }
-    .phone .exprow {
-        background: var(--chip);
+    .phone > .settle {
+        gap: var(--space-3);
     }
-    .expmain {
+    .panel > .settle {
         flex: 1;
+        min-height: 0;
+    }
+    .days {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+    }
+
+    /* 電腦：報表和欠錢還錢。排成一欄時報表在前面 */
+    .cols {
+        flex: 1 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-10);
+    }
+    .col {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-10);
         min-width: 0;
+    }
+
+    /* 手機：自己的淨額，整頁最大的字 */
+    .hero {
         display: flex;
         flex-direction: column;
-        gap: var(--space-1);
-        border: 0;
-        background: transparent;
-        color: var(--ink);
-        text-align: left;
-        padding: 0;
-        cursor: pointer;
-    }
-    .expmain.static {
-        cursor: default;
-    }
-    .exptitle {
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-        flex-wrap: wrap;
-        font-size: var(--text-s);
-    }
-    .expmeta {
-        font-size: var(--text-xs);
-        color: var(--ink2);
-    }
-    .expright {
-        flex: none;
-        display: flex;
-        align-items: center;
-        gap: var(--space-1);
-    }
-    .expamt {
-        font-size: var(--text-s);
-        font-weight: var(--bold);
         font-variant-numeric: tabular-nums;
     }
-    .hint {
-        margin: 0;
-        font-size: var(--text-xs);
+    .what {
         color: var(--ink2);
     }
-    .okmsg {
-        margin: 0;
-        font-size: var(--text-xs);
-        color: var(--sec);
+    .big {
+        font-size: var(--text-h1);
+        line-height: var(--line-h1);
+        font-weight: var(--bold);
+        overflow-wrap: anywhere;
     }
-    .errmsg {
+    .big.many {
+        font-size: var(--text-h2);
+        line-height: var(--line-h2);
+    }
+    .amount {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+    }
+    .amount > .big {
+        min-width: 0;
+    }
+    /* 按鈕比字高時，不撐開這一行 */
+    .set {
+        flex: none;
+        margin-block: calc(var(--space-2) * -1);
+    }
+    .amount + .what {
+        margin-top: var(--space-1);
+    }
+    .total {
+        margin-top: var(--space-1);
+    }
+    /* 電腦的總花費：整頁最大的字，下面有一條細線 */
+    .hero.top {
+        padding-bottom: var(--space-5);
+        border-bottom: 1px solid var(--sep);
+    }
+    .sums {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-6);
+        min-width: 0;
+    }
+    .top .big:not(.many) {
+        font-size: calc(var(--text-h1) * 1.25);
+        line-height: calc(var(--line-h1) * 1.25);
+    }
+
+    section:not(.panel) {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+    }
+    .rows {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-row);
+    }
+    /* 不能點，所以沒有底色，文字和其他內容對齊 */
+    .rows.plain {
+        --row-bg: transparent;
+        margin-inline: calc(var(--space-4) * -1);
+    }
+    .pair {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+    }
+    /* 沒有要付的金額 */
+    .none {
+        color: var(--ink2);
+    }
+    /* 灰底按鈕的底色是後面的底色加深（淺色）或加亮（深色），放在頁面、區塊和電腦的卡片上都看得出來 */
+    .set {
+        --behind: var(--panel);
+        --sub: color-mix(in srgb, var(--behind), var(--tint-ink) var(--if-light, 8%) var(--if-dark, 10%));
+        --sub-hover: color-mix(in srgb, var(--behind), var(--tint-ink) var(--if-light, 15%) var(--if-dark, 18%));
+        --sub-press: color-mix(in srgb, var(--behind), var(--tint-ink) var(--if-light, 21%) var(--if-dark, 28%));
+    }
+    .phone .set {
+        --behind: var(--bg);
+    }
+    .listhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+    }
+    h2,
+    h3,
+    h4,
+    p {
         margin: 0;
-        font-size: var(--text-xs);
-        color: var(--warn);
+    }
+    .listhead h2,
+    .sheettitle {
+        font-size: var(--text-l);
+        line-height: var(--line-l);
+        font-weight: var(--bold);
+    }
+    h3 {
+        font-size: var(--text-s);
+        font-weight: var(--regular);
+        color: var(--ink2);
+    }
+    .sumhead {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 var(--space-3);
+    }
+    .owed {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-4);
+        color: var(--ink);
+        font-weight: var(--bold);
+    }
+    /* 幣別 */
+    h4 {
+        font-size: var(--text-s);
+        font-weight: var(--bold);
+    }
+    * + h4 {
+        margin-top: var(--space-2);
+    }
+    .listhead .count {
+        font-size: var(--text-s);
+        color: var(--ink2);
+    }
+    .day h3 {
+        font-weight: var(--bold);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+    }
+    .dx {
+        margin-right: var(--space-2);
+        color: var(--accent-text);
+    }
+    .empty {
+        margin: auto;
+        padding: var(--space-10) 0;
+        color: var(--ink2);
+    }
+    .sheettitle {
+        margin-bottom: var(--space-3);
+    }
+
+    /* 寬度夠時左右各半，中間的細線到最下面 */
+    @container settle (min-width: 760px) {
+        .cols:has(> .col + .col) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0;
+        }
+        .col:not(:last-child) {
+            padding-right: var(--space-6);
+        }
+        .col + .col {
+            padding-left: var(--space-6);
+            border-left: 1px solid var(--sep);
+        }
+    }
+    /* 元件總覽的窄框：上下排，高度依內容 */
+    @container (max-width: 640px) {
+        .splitwrap {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-3);
+            height: auto;
+        }
+        .splitwrap > :global(.split) {
+            display: none;
+        }
     }
 </style>

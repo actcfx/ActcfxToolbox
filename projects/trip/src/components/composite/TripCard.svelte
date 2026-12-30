@@ -1,8 +1,10 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import { RowActions } from "@toolbox/shared/ui";
+    import { IconButton, RowActions } from "@toolbox/shared/ui";
     import { SwipeRow } from "@toolbox/shared/ui/phone";
+    import { ic } from "@toolbox/shared/icons";
     import TimelineRow from "./TimelineRow.svelte";
+    import { askDelete, confirmDelete } from "../../design/confirmDelete.svelte";
     import type { Row } from "../../design/timeline";
 
     // 行程卡（共用元件）：行程表的每一組（行程本身和它的附屬行程）、景點池的每一個景點都用這一個，改這裡就全部一起改。
@@ -20,17 +22,17 @@
         showActions = true,
         canDelete = true,
         dragId,
-        landId,
         keepPrefix,
         shell = false,
+        shadow = shell,
         gap = 0,
         cover = "var(--bg)",
         collapse = true,
-        onband,
         oncopy,
         ondelay,
         onedit,
         ondelete,
+        askName,
         row,
         placeholder = false,
         slotMode = undefined,
@@ -47,35 +49,39 @@
         showActions?: boolean;
         canDelete?: boolean;
         dragId?: string;
-        // 不能拖、但可以放下新卡片的列表（行程資訊的子行程、備案）：放下的動畫用它找到新的卡片
-        landId?: string;
         // 卡片原地變形為表單時，傳給 TimelineRow 的 data-keep 前綴
         keepPrefix?: string;
         shell?: boolean;
+        // 可以拖的卡片才有陰影。只能點的（行程資訊的子行程、備案）沒有，底色由外層畫
+        shadow?: boolean;
         gap?: number;
         // 手機：卡片的底色（蓋住列和列之間的空隙）
         cover?: string;
         collapse?: boolean;
-        onband?: (x: number) => void;
         oncopy?: () => void;
         // 只有可以延誤的行程才有（timeline.ts 的 delayable）：電腦在複製左邊，手機往右滑
         ondelay?: () => void;
         onedit?: () => void;
         ondelete?: () => void;
+        // 刪除前先確認，對話框寫這個名稱（空白時寫「這個」和 what）；沒有給時直接刪除
+        askName?: string;
         row?: Row;
         // 放的位置（拖移時的虛線框）：和行程卡一樣的圓角和大小，只有虛線框和淡淡的底色（ui/reorder.ts 放進來、決定位置和高度）
         placeholder?: boolean;
         // 放的位置放在列表的資料裡時（列表自己畫）：sort 排序（灰色、排序圖示）、add 加入（黃色、「+」）；slotLabel 是下面的提示
         slotMode?: "sort" | "add";
         slotLabel?: string;
-        // 點整張卡片即進入編輯頁（滑過與按下卡片時連動高亮編輯圖示）
+        // 點整張卡片即進入編輯頁：右邊固定有筆的按鈕。電腦有 actions 時是滑過才出現的編輯和刪除；滑過和按下卡片時編輯圖示一起變色
         clickEdit?: boolean;
         children?: Snippet<[Snippet]>;
     } = $props();
+
+    const ask = $derived(askName === undefined ? undefined : () => confirmDelete(askName, what));
+    const del = () => (askName === undefined ? ondelete?.() : void askDelete(askName, () => ondelete?.(), what));
 </script>
 
 {#snippet act()}
-    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} {ondelete} /></span>{/if}
+    {#if !phone && actions && showActions}<span class="cact"><RowActions {what} editOnly={!canDelete} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} ondelete={del} /></span>{/if}
 {/snippet}
 
 {#snippet inner()}
@@ -85,6 +91,11 @@
         <!-- 只有一列（景點池）：編輯和刪除放在這一列的右邊 -->
         {#if !phone && actions && showActions}
             <TimelineRow {row} {phone} {keepPrefix}>{#snippet actions()}{@render act()}{/snippet}</TimelineRow>
+        {:else if clickEdit}
+            <div class="editrow">
+                <TimelineRow {row} {phone} {keepPrefix} />
+                <span class="pen bare-ib" data-keep={keepPrefix ? keepPrefix + ":edit" : undefined}><IconButton icon={ic.edit} label={`編輯${what}`} size={phone ? "md" : "sm"} onclick={onedit} /></span>
+            </div>
         {:else}
             <TimelineRow {row} {phone} {keepPrefix} />
         {/if}
@@ -95,12 +106,12 @@
     <div class="card placeholder" data-drop-slot data-mode={slotMode} data-label={slotLabel} aria-hidden="true"></div>
 {:else if phone}
     <div class="card phone" class:shell>
-        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? "var(--radius-m)" : "0"} shadow={shell} {collapse} {onband} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} {ondelete}>
+        <SwipeRow {key} enabled={actions} {canDelete} {what} {dragId} {gap} {cover} radius={shell ? "var(--radius-m)" : "0"} {shadow} {collapse} oncopy={canDelete ? oncopy : undefined} {ondelay} {onedit} {ondelete} confirmDelete={ask}>
             {@render inner()}
         </SwipeRow>
     </div>
 {:else}
-    <div class="card desk" class:shell class:clickedit={clickEdit} data-drag-id={dragId} data-land-id={landId} style:gap="{gap}px">
+    <div class="card desk" class:shell class:flat={!shadow} class:clickedit={clickEdit} data-drag-id={dragId} style:gap="{gap}px">
         {@render inner()}
     </div>
 {/if}
@@ -178,6 +189,10 @@
             box-shadow calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out),
             transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
+    .desk.shell.flat {
+        background: none;
+        box-shadow: none;
+    }
     .phone.shell {
         border-radius: var(--radius-m);
     }
@@ -219,6 +234,27 @@
         --tint: var(--tint-press);
         --edit-color: var(--ink);
         --edit-op: 0.6;
+    }
+    /* 筆放在文字的右邊，不蓋住文字；和這一列用同樣的底色 */
+    .editrow {
+        display: flex;
+    }
+    .editrow > :global(.row) {
+        flex: 1;
+        min-width: 0;
+        padding-right: 0;
+    }
+    .pen {
+        flex: none;
+        display: flex;
+        align-items: center;
+        padding-right: var(--space-1);
+        background: color-mix(in srgb, var(--fill), var(--tint-ink) var(--tint, 0%));
+        transition: background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .desk .pen :global(.ib) {
+        color: var(--edit-color, var(--ink2));
+        opacity: var(--edit-op, 1);
     }
     /* 編輯和刪除：放安全區的那一層（TimelineRow 的 .act）和裡面的按鈕，
        只有滑鼠在這張卡片上面（或用鍵盤選到）才出現，拖動中不出現；不然右邊的字會被安全區的底色蓋住 */

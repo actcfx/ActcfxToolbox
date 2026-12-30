@@ -417,7 +417,7 @@ describe("worker/maps NAVITIME Japan transit fallback & directions helpers", () 
                     line: "東海道新幹線",
                     from: "東京",
                     to: "品川",
-                    note: "往 新大阪・約 ¥870",
+                    note: "往 新大阪・約 JPY ¥870.00",
                 },
                 {
                     mode: "train",
@@ -434,7 +434,7 @@ describe("worker/maps NAVITIME Japan transit fallback & directions helpers", () 
                     line: "東京メトロ銀座線",
                     from: "渋谷",
                     to: "表参道",
-                    note: "約 ¥180",
+                    note: "約 JPY ¥180.00",
                     link: { kind: "direct", station: "渋谷" },
                 },
                 { mode: "walk", minutes: 2 },

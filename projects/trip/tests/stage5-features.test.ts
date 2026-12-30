@@ -355,6 +355,16 @@ describe("mapData", () => {
 });
 
 describe("splitForm", () => {
+    it("換算後的自訂匯率顯示 6 位有效數字，沒有修改時存回原本的數字", () => {
+        const members = [{ id: "a", name: "甲" }];
+        const rate = 32.5 / 0.21;
+        const draft = expenseToDraft({ id: "e", title: "漫遊", amount: 30, currency: "USD", paidBy: { a: 30 }, split: { mode: "all", members: ["a"] }, rate }, members);
+        expect(draft.rate).toBe("154.762");
+        expect(draftToExpense(draft, members)).toMatchObject({ ok: true, expense: { rate } });
+        expect(draftToExpense({ ...draft, rate: "155" }, members)).toMatchObject({ ok: true, expense: { rate: 155 } });
+        expect(draftToExpense({ ...draft, rate: "" }, members)).not.toHaveProperty("expense.rate");
+    });
+
     it("round-trips all, some, aa, exact (proportional & equal), and multi-payer expenses", () => {
         const doc = designSampleDoc();
         const empty = emptyExpenseDraft(doc, "m2");
@@ -382,7 +392,7 @@ describe("splitForm", () => {
         expect(someBack.paidBy).toEqual({ m1: "1000", m2: "500" });
 
         const aaRes = draftToExpense(
-            { ...empty, title: "伴手禮", mode: "aa", amounts: { m1: "800", m2: "1200" } },
+            { ...empty, title: "伴手禮", mode: "aa", own: { m1: "800", m2: "1200" }, amounts: { m1: "1" } },
             doc.members,
         );
         expect(aaRes.ok).toBe(true);
@@ -390,6 +400,10 @@ describe("splitForm", () => {
         expect(aaRes.expense.amount).toBeUndefined();
         expect(aaRes.expense.paidBy).toBeUndefined();
         expect(aaRes.expense.split).toEqual({ mode: "aa", amounts: { m1: 800, m2: 1200 } });
+        // 再打開時金額在 own，存回去的內容相同
+        const aaBack = expenseToDraft({ id: "e_aa", ...aaRes.expense }, doc.members);
+        expect(aaBack).toMatchObject({ mode: "aa", own: { m1: "800", m2: "1200" }, amounts: {} });
+        expect(draftToExpense(aaBack, doc.members)).toEqual({ ok: true, expense: { id: "e_aa", ...aaRes.expense } });
 
         const exactRes = draftToExpense(
             { ...empty, title: "晚餐", amount: "5000", mode: "exact", amounts: { m1: "2000", m2: "2500" }, rest: "equal" },
@@ -406,7 +420,7 @@ describe("splitForm", () => {
         expect(draftToExpense(base, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "0" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", mode: "some", members: [] }, doc.members).ok).toBe(false);
-        expect(draftToExpense({ ...base, title: "測試", mode: "aa", amounts: {} }, doc.members).ok).toBe(false);
+        expect(draftToExpense({ ...base, title: "測試", mode: "aa", own: {}, amounts: { m1: "5" } }, doc.members)).toEqual({ ok: false, error: "請至少填寫一位成員的金額" });
         expect(draftToExpense({ ...base, title: "測試", amount: "100", currency: "jp" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", rate: "-1" }, doc.members).ok).toBe(false);
     });
@@ -541,8 +555,10 @@ describe("ItemDetail", () => {
         const editing = render(ItemDetail, {
             props: { sel, form },
         });
-        for (const label of ["刪除資訊", "刪除注意事項", "編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
+        for (const label of ["刪除資訊", "刪除注意事項", "編輯子行程", "編輯備案"]) {
             expect(editing.body).toContain(`aria-label="${label}"`);
         }
+        // 子行程和備案的刪除在打開之後的欄位裡（tests/design/detail-parts.cjs）
+        for (const label of ["刪除子行程", "刪除備案"]) expect(editing.body).not.toContain(`aria-label="${label}"`);
     });
 });

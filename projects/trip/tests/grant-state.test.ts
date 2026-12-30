@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { designSampleDoc } from "../src/design/docAdapter";
 import { addItem, readDoc, removeItem } from "../src/lib/ops";
+import { withoutPayments } from "../src/lib/payment";
 import { sampleTrip } from "../src/lib/sample";
 import type { TripDoc } from "../src/lib/schema";
 import { toYaml } from "../src/lib/yaml";
@@ -59,7 +60,7 @@ describe("AI 的讀取授權拿到的內容", () => {
         for (const text of ["draft", "其他欄位", "其他資料"]) expect(sent.includes(text)).toBe(false);
 
         expect(readDoc(decode(encodeCurrentTrip(new Y.Doc())))).toEqual(readDoc(new Y.Doc()));
-        const broken = from(sampleTrip());
+        const broken = from(withoutPayments(sampleTrip()));
         rootMap(broken).set("pool", [null, "x"]);
         expect(readDoc(decode(encodeCurrentTrip(broken)))).toEqual(readDoc(broken));
     });

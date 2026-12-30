@@ -6,6 +6,7 @@
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
     import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { createPlaceLookup } from "../../design/placeLookup.svelte";
+    import { askDelete } from "../../design/confirmDelete.svelte";
     import { CAT_TO_ZH } from "../../design/docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
     import TripCard from "./TripCard.svelte";
@@ -15,8 +16,10 @@
     import type { TransitMode, TransitShow } from "../../lib/schema";
     import { exclusiveField } from "../../design/ui/exclusiveField";
     import { focusInvalid } from "../../design/ui/focusInvalid";
+    import DetailTools from "./DetailTools.svelte";
     import {
         backupToDraft,
+        partAskName,
         resultToBackupDraft,
         resultToSubDraft,
         shownMinutes,
@@ -441,18 +444,20 @@
                     {/if}
                     <h2>{heading}</h2>
                 </div>
-                <div class="headacts">
-                    {#if !isChild}
-                        <Button variant="plain" size={phone ? "md" : "sm"} label="取消" onclick={oncancel} />
-                    {/if}
-                    <Button
-                        variant="primary"
-                        size={phone ? "md" : "sm"}
-                        label={isCreate ? "加入" : "儲存"}
-                        disabled={!canSave && fieldsValid}
-                        onclick={submit}
-                    />
-                </div>
+                {#if !phone}
+                    <div class="headacts">
+                        {#if !isChild}
+                            <Button variant="plain" size="sm" label="取消" onclick={oncancel} />
+                        {/if}
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            label={isCreate ? "加入" : "儲存"}
+                            disabled={!canSave && fieldsValid}
+                            onclick={submit}
+                        />
+                    </div>
+                {/if}
             </div>
 
     <section>
@@ -601,6 +606,7 @@
                             cover="var(--panel)"
                             row={subRowOf(s)}
                             onedit={() => openEditSub(s._id)}
+                            askName={partAskName(s)}
                             ondelete={() => removeSub(s._id)}
                         />
                     {/each}
@@ -625,6 +631,7 @@
                             cover="var(--panel)"
                             row={backupRowOf(b)}
                             onedit={() => openEditBackup(b._id)}
+                            askName={partAskName(b)}
                             ondelete={() => removeBackup(b._id)}
                         />
                     {/each}
@@ -902,12 +909,15 @@
                           : draft.mode === "backup-edit"
                             ? "刪除備案"
                             : "刪除行程"}
-                    onclick={ondelete}
+                    onclick={() => void askDelete(isChild ? name : draft.name, () => ondelete?.(), isSub ? "子行程" : isBackup ? "備案" : "")}
                 />
             {/if}
         </div>
     {/if}
         </div>
+        {#if phone}
+            <DetailTools phone editing saveLabel={isCreate ? "加入" : "儲存"} saveDisabled={!canSave && fieldsValid} onsave={submit} oncancel={isChild ? undefined : oncancel} />
+        {/if}
     {/if}
 </div>
 
@@ -933,6 +943,14 @@
     /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
     .editor :global(.tf) {
         scroll-margin-top: calc(var(--control-l) + var(--space-8));
+    }
+    /* 手機的按鈕在右下角，標題跟著內容捲動 */
+    .phone :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
+    .phone .head {
+        position: static;
+        background: none;
     }
     .head {
         position: sticky;

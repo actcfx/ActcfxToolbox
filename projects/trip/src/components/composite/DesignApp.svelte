@@ -127,6 +127,7 @@
     {#if stateKind === "home"}
         <div class="homepage">
             <TripHome
+                covered={creating}
                 {phone}
                 entries={tripEntries()}
                 channel={appVersion.channel}

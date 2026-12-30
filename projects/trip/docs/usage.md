@@ -13,22 +13,35 @@
     - `travelSync.svelte.ts`：查詢交通時間、快取和寫回結果。也記住每一段路上次用的交通方式（先看同一天，再看其他天），地點移走再移回來時沿用；只在旅程打開的期間有效，不存進行程。查詢失敗的結果只寫進行程，不留在快取。
     - `view.svelte.ts`：給畫面讀取的資料。
     - `session.ts`：首頁和旅程的切換、建立、移除、共用、快照和復原。
-    - `expenses.ts`、`places.ts`：分帳、地點搜尋。
+    - `expenses.ts`、`places.ts`：分帳（花費、成員、匯率、還錢）、地點搜尋。
     - `items.ts`、`stays.ts`、`pool.ts`、`travelEdit.ts`：每天的行程、住宿、景點池、交通編輯。
     - `dragPreview.ts`：拖曳時的預覽。
 - 編輯流程（打開、儲存、取消、刪除、放回景點池、交通編輯）在 `src/design/editFlow.svelte.ts`，電腦版和手機版共用；面板的樣子、手勢和拖曳留在 `Desktop.svelte` 和 `Phone.svelte`。
-- 每個修改都是一個 Yjs transaction，並寫一筆變更紀錄。行程和景點池的修改在 `src/design/state/`；成員、花費、匯率和 YAML 匯入使用 `src/lib/ops.ts`。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`，旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
+- 刪除前的確認在 `src/design/confirmDelete.svelte.ts`：元件呼叫 `askDelete(名稱, 刪除的函式)` 或 `await confirmDelete(名稱)`，`Desktop.svelte` 和 `Phone.svelte` 只負責顯示對話框。新增刪除功能時也用它。
+- 飯店的預計入住時間早於入住時間時，只有表單會擋下來（`src/lib/stays.ts` 的 `plannedCheckInEarly`）。資料格式和 MCP 不檢查，所以以前的行程可以正常打開。
+- 每個修改都是一個 Yjs transaction，並寫一筆變更紀錄。行程和景點池的修改在 `src/design/state/`；成員、花費、匯率和 YAML 匯入使用 `src/lib/ops.ts`。時間推算在 `schedule.ts`，住宿在 `stays.ts`，分帳在 `split.ts`（金額的文字也用這裡的 `formatMoney`），旅途中的提醒在 `timeline.ts` 和 `alerts.ts`，行事曆在 `ics.ts`，地圖網址和 KML 在 `links.ts`。
 - 資料先存在瀏覽器的 IndexedDB；在伺服器建立的行程（Durable Object `TripRoom`，`projects/trip/worker/room.ts`）用 WebSocket 即時同步，並每 10 分鐘（有修改時）存一次快照。快照有以前刪除的內容，所以只有可編輯 key 可以讀取。WebSocket 3 秒內沒有完成同步時（例如 AI 聊天服務內建的瀏覽器不能用 WebSocket），會改用 HTTP（`/trip/api/room/<id>/state`）讀一次目前的內容，WebSocket 會繼續重試。唯讀連結一律用 HTTP 讀取內容，WebSocket 只用來通知行程有修改，每次連上時都會重新讀取一次。在伺服器建立的行程最多等 IndexedDB 2 秒，打不開或太慢時會直接連線，較晚讀到的內容再合併進來；只存在這台裝置的行程會等到 IndexedDB 讀完才顯示。可編輯 key 和唯讀 key 只把 SHA-256 存在伺服器上。
 - Google Maps：瀏覽器用的 key 放在 `projects/trip/.env` 的 `PUBLIC_GOOGLE_MAPS_KEY`（範本 `.env.example`；僅需啟用 Maps JavaScript API，並限制 HTTP referrer）。伺服器用的 key 見[使用說明](../../../docs/USAGE.md#cloudflare-部署設定一次性)的「祕密值」（需啟用 Routes API 與 Places API (New)，負責路線計算、地點搜尋與網址解析）。沒有 key 時，地圖會改用真實經緯度等比例投影並提供地點清單與 Google／Apple 地圖連結，交通時間用直線距離估計。
-- 共用的 key 和連結：key 是 `<tripId>.<secret>`，分成可編輯和唯讀兩種，伺服器只存 SHA-256。唯讀 key 由伺服器從可編輯 key 計算（HMAC-SHA-256，[key.ts](../worker/key.ts) 的 `viewSecretOf`），所以拿同一個可編輯連結的裝置都有同一個唯讀連結，也不能從唯讀 key 反推可編輯 key。
+- 共用的 key 和連結：key 是 `<tripId>.<secret>`，分成可編輯和唯讀兩種，伺服器只存 SHA-256。唯讀 key 由伺服器從可編輯 key 計算（HMAC-SHA-256，[viewSecret.ts](../src/lib/viewSecret.ts) 的 `viewSecretOf`，瀏覽器和伺服器共用），所以拿同一個可編輯連結的裝置都有同一個唯讀連結，也不能從唯讀 key 反推可編輯 key。
     - `POST /trip/api/trips` 建立行程，回傳可編輯和唯讀的 key。
     - `POST /trip/api/room/<id>/view-key` 取得唯讀 key，每次都相同，回傳 `{ "view": "<tripId>.<secret>" }`。header 是 `x-trip-key: <可編輯的 secret>`，不接受網址裡的 key。唯讀 key、錯誤的 key 和 AI 的授權都會得到 403。
     - 打開共用面板或「匯入與匯出」時，可以編輯的裝置會自動取得唯讀 key。取得以後，關閉旅程以前不會再送出請求。取得以前，「匯入與匯出」不顯示「複製訂閱網址」。
     - 建立行程時的唯讀 key 和計算出來的不同時，兩個都有效，畫面只顯示計算出來的。
     - 行事曆訂閱網址是 `/trip/api/cal/<key>.ics`。畫面上的網址只放唯讀 key，因為拿到網址的人也會拿到裡面的 key。伺服器也接受放了可編輯 key 的網址，但是不要把這種網址交給別人。
+- 成員的收款方式（例如銀行帳號）：有可編輯或唯讀連結的人都讀得到，伺服器只存密文。加密的是一整串文字，畫面才切成銀行代號和帳戶（[paymentText.ts](../src/design/paymentText.ts)）。程式在 [payment.ts](../src/lib/payment.ts)（加密）、[paymentDoc.ts](../src/lib/paymentDoc.ts)（Yjs 文件）和 `store.svelte.ts`。
+    - 只存在這台裝置的旅程存在 `members[].payment`（原本的文字）。共用的旅程只用 `members[].paymentEnc`（`enc:v1:<base64url(IV + 密文)>`），解開的文字只留在記憶體。
+    - 加密用 AES-GCM-256，金鑰用 HKDF-SHA-256 從唯讀的密鑰計算，所以可以編輯的裝置離線時也能用。密文綁定旅程和成員，複製到別的成員或旅程就解不開。不要修改 `viewSecretOf` 和金鑰的計算方式，否則已經存下來的內容會讀不到。
+    - 開始共用時，先把全部的收款方式換成密文，並清掉 Yjs 歷史和 IndexedDB 裡原本的文字，才開始連線。有填過收款方式的旅程，復原紀錄會在這時清空。換到一半就關閉網頁時，旅程清單的 `unsealed` 會留著，下次打開時先完成才連線。
+    - 不是 https 的網址（localhost 除外）沒有 `crypto.subtle`：不能讀取，也不能儲存；旅程有收款方式時不能開始共用。
+    - 讀不到時（上面的情況、建立行程時隨機產生的舊唯讀 key、內容損壞）顯示「無法讀取收款方式」，存下來的內容不會改變。可以加密的裝置可以在分帳設定填新的內容。
+    - 伺服器不接受 `members[].payment`：儲存、存快照和回傳以前都會拿掉（`room.ts`）。唯讀連結的 `/state` 有密文。
+    - 匯出的檔案（YAML、行事曆、KML）和「複製給 AI」都沒有收款方式。匯入 YAML 時一律保留原本的，檔案裡寫的不使用；要刪除時在分帳設定清空。快照的差異只寫「收款方式」。
+    - 保護的範圍是伺服器儲存的資料外洩。裝置連線時會把連結的密鑰傳給伺服器，所以改過的伺服器程式可以解密；拿到連結的人也都讀得到。密文的長度看得出原本的文字大約多長。
 - MCP（讓 AI 應用程式讀取與修改行程）：端點是 `POST /trip/api/mcp`，程式在 [mcp.ts](../worker/mcp.ts)（時間表整理在 [view.ts](../worker/view.ts)，寫入驗證與保護規則在 [mutate.ts](../worker/mutate.ts)），使用官方 SDK `@modelcontextprotocol/server`。只支援在伺服器建立的行程（雲端共用）：
     - 讀取工具（4 個）：`list_trips`（可以存取的行程：id、名稱、日期與 `access` 讀寫權限）、`get_trip`（整個行程的摘要或完整 YAML，附 `rev`）、`get_day`（一天的細節，附 `rev`）、`get_pool`（景點池，附 `rev`）。時間和「來不及」「勉強」用畫面的 `docToDesignView` 和 `buildDay` 計算，所以和畫面上一樣。
     - 寫入工具（9 個，只有連線中至少一個行程有修改權限時才會註冊）：`add_to_pool`、`add_items`、`update_items`、`move_items`、`delete_items`、`update_trip`、`manage_places`、`manage_stays_and_bookings`、`manage_expenses_and_members`。所有寫入都支援批次、選填 `rev` 樂觀鎖定（衝突回傳 `409` 與最新 `rev`）與 `summary`；`TripRoom` 會在暫存文件試跑驗證成功後才建立寫入前快照（`AI 修改前備份`）、以單一 Yjs transaction 寫入一筆合併變更紀錄（作者標註 `<應用程式名稱>（AI）` 或 `本機 MCP（AI）`），並立刻寫入 SQLite `doc` 資料表。
+    - 成員的收款方式不提供給 AI，密文也不提供：授權讀取的 `/state`、讀取工具和 YAML 都去掉，寫入工具也不能填，修改成員時會保留原本的內容。`rev` 不包括收款方式。
+    - 還錢方式（`settlement.paid[].method`，可以不填）只有 `cash`（現金）、`transfer`（轉帳）、`mobile`（行動支付）、`other`（其他），不記帳號，匯出的 YAML 和 JSON Schema 都有。`manage_expenses_and_members` 用 `addTransfers` 新增時可以填，用 `updateTransfers`（`{ id, patch: { method } }`，`null` 是清除）修改；其他值會回傳錯誤，並說明可以填什麼。讀到不認得的值時（比較新的版本寫的）當成沒有填，其他內容照常顯示。
     - 保護與提醒：`booked`（已預約）與 `flight`（班機）項目的時間、狀態、移動、互換備案與刪除預設受保護，須帶入 `force: true` 才會放行並在 `warnings` 提醒核對時間；住宿自動產生的入住／退房項目禁止直接改時間、移動或刪除（須透過 `manage_stays_and_bookings`）；仍被住宿使用的地點不可刪除；一般刪除會直接執行，並在回應 `warnings` 列出已刪除內容與可還原的寫入前快照編號（`snapshotId`）。
     - 一個連線可以存取好幾個行程。這時其他工具要用 `trip` 指定行程的 id，沒有指定時會回傳可以選的行程。只有一個可以存取的行程時不用填。一個行程讀不到時，其他行程不受影響。
     - 有設定 `OAUTH_KV` 時，非本機與本機都可以透過 OAuth token 連接 MCP 端點；沒有設定 `OAUTH_KV` 時，OAuth 網址回傳 404，非本機的 `/trip/api/mcp` 也回傳 404。直接用行程 key 呼叫 `/trip/api/mcp` 仍然只在本機接受（可編輯 key 開放全部 13 個工具，唯讀 key 只有 4 個讀取工具）。
@@ -93,4 +106,4 @@
         5. 問題修正後，刪除 `TRIP_OFFLINE` 並重新部署，裝置會自動重新安裝。
     - 不要直接刪除 `sw.js` 或這個功能的程式：找不到 `sw.js` 時，瀏覽器會繼續使用已經安裝的 Service Worker。要移除功能時，先部署緊急停用的版本。
     - 主畫面的 App：manifest 是 [manifest.webmanifest](../public/manifest.webmanifest)，由 [AppManifest.astro](../src/components/composite/AppManifest.astro) 換掉入口網站的。裡面不寫 `start_url`，瀏覽器會使用加入主畫面時的網址，所以在共用的旅程頁（`#/k/`）加入時，會直接打開那份旅程。iOS 的主畫面 App 和 Safari 分開儲存資料，只存在 Safari 的旅程（`#/t/`）在 App 裡看不到，要先開啟共用。第一次打開時要有網路。
-- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。離線使用的測試是 `projects/trip/tests/e2e/service-worker.cjs`，使用建置後的檔案，並自己開伺服器模擬斷線和部署新版（用法在檔案開頭）。其他畫面測試使用開發伺服器，所以不會受到 Service Worker 影響；用建置後的網站執行時，要在 `newContext` 加上 `serviceWorkers: "block"`，否則 Playwright 可能攔截不到請求。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，唯讀 key 的測試是 `projects/trip/tests/e2e/view-key-api.mjs`，MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。
+- 測試：`npm test -w @toolbox/trip`（單元測試，vitest）。離線使用的測試是 `projects/trip/tests/e2e/service-worker.cjs`，使用建置後的檔案，並自己開伺服器模擬斷線和部署新版（用法在檔案開頭）。其他畫面測試使用開發伺服器，所以不會受到 Service Worker 影響；用建置後的網站執行時，要在 `newContext` 加上 `serviceWorkers: "block"`，否則 Playwright 可能攔截不到請求。後端同步測試是 `projects/trip/tests/e2e/sync-api.mjs`，唯讀 key 的測試是 `projects/trip/tests/e2e/view-key-api.mjs`，收款方式加密的測試是 `projects/trip/tests/e2e/payment-share.cjs`（用瀏覽器共用旅程，並搜尋傳送的內容和伺服器的檔案），MCP 測試是 `projects/trip/tests/e2e/mcp-api.mjs`（讀取、全部的寫入工具、修改前的快照，以及應該被拒絕的修改），AI 授權的測試是 `projects/trip/tests/e2e/grants-api.mjs`（讀取和修改的授權），OAuth 的測試是 `projects/trip/tests/e2e/oauth-api.mjs`，包括只能修改選了「可以修改」的行程（都需要 `npx wrangler dev`；OAuth 的測試還需要 `OAUTH_KV`、`OAUTH_LIMIT` 和網路連線），介面與互動的端對端測試在 `projects/trip/tests/design/`，用 `lib/open.cjs` 從首頁進入旅程。

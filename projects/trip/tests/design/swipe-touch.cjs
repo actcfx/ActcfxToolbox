@@ -1,6 +1,8 @@
-// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑打開延誤（不能延誤的整張卡片有橡皮筋、放開彈回）、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
+// 用真正的觸控事件（CDP）測試：往左滑打開、斜著往上滑交給頁面捲動、往右滑打開延誤；沒有動作的方向，每一種卡片都是整張跟著手指動一點、放開彈回，距離相同、並排純 transform 按鈕不重疊於卡片背後、超過按鈕寬度或全滑刪除時無縫隙
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
+const confirmDelete = require('./lib/confirm.cjs');
+const openReadonly = require('./lib/readonly.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -193,9 +195,144 @@ const openTrip = require('./lib/open.cjs');
     await page.waitForTimeout(650);
     const pDel = await poolSr.locator('.sw.del').boundingBox();
     await drag(pDel.x + pDel.width / 2, pDel.y + pDel.height / 2, 0, 0, 1);
+    await confirmDelete(page);
     await page.waitForTimeout(1100);
     const poolLeft = await page.locator('.placelist [data-drag-id="墨田水族館"]').count();
     report('real pool swipe delete removes item cleanly', poolLeft === 0, `count=${poolLeft}`);
+
+    // ── 沒有動作的方向：行程表、景點、分帳、唯讀，同樣的手指距離都移動同樣的距離，放開後回到 0 ──
+    // wrap 是看得到的整張卡片；parts 是卡片裡的每一組，不能各自移動
+    const band = async (pg, send, name, loc, dx = 120) => {
+        await loc.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await pg.waitForTimeout(250);
+        const b = await loc.boundingBox();
+        const x = dx > 0 ? b.x + 60 : b.x + b.width - 60;
+        const y = b.y + Math.min(b.height / 2, 30);
+        const rect = () =>
+            loc.evaluate((e) => {
+                const card = e.closest('[data-band]') ?? e.closest('.sr') ?? e;
+                const parts = [card, ...card.querySelectorAll('.sr, .slide')].map((q) => q.getBoundingClientRect().left);
+                return { left: card.getBoundingClientRect().left, parts, acts: [...card.querySelectorAll('.acts')].filter((a) => getComputedStyle(a).visibility === 'visible').length };
+            });
+        const from = await rect();
+        await send('touchStart', x, y);
+        for (let i = 1; i <= 12; i++) {
+            await send('touchMove', x + (dx * i) / 12, y);
+            await pg.waitForTimeout(16);
+        }
+        await pg.waitForTimeout(60);
+        const at = await rect();
+        await send('touchEnd');
+        await pg.waitForTimeout(700);
+        const end = await rect();
+        const moved = at.parts.map((l, i) => l - from.parts[i]);
+        return { name, moved: Math.round(moved[0] * 10) / 10, whole: moved.every((m) => Math.abs(m - moved[0]) <= 0.5), acts: at.acts, back: Math.abs(end.left - from.left) < 0.1 };
+    };
+    const same = (label, list) => {
+        const want = list[0].moved;
+        report(label, Math.abs(want) > 10 && list.every((r) => Math.abs(r.moved - want) <= 1 && r.whole && r.back && !r.acts), JSON.stringify(list));
+    };
+    const tabTo = async (pg, name) => {
+        await pg.locator(`nav.tabbar button[aria-label="${name}"]`).dispatchEvent('click');
+        await pg.waitForTimeout(800);
+    };
+    const settle = (pg) => pg.locator('.settle section .sidelist .lr');
+    const collect = async (pg, send, ro) => {
+        const r = [];
+        await tabTo(pg, '行程');
+        const all = pg.getByRole('button', { name: '總覽', exact: true });
+        await all.tap();
+        await pg.waitForTimeout(700);
+        // 沒有延誤的那一組
+        const group = (text) => pg.locator('.sr:not(:has(.acts.lead))', { hasText: text }).last();
+        for (const [name, text] of [['hotel', '淺草站前飯店'], ['booked', '午餐訂位']]) r.push(await band(pg, send, name, group(text)));
+        if (ro) r.push(await band(pg, send, 'flexible', group('淺草寺')));
+        await tabTo(pg, '景點');
+        r.push(await band(pg, send, 'pool', pg.locator('.placelist .sr').first()));
+        await tabTo(pg, '分帳');
+        r.push(await band(pg, send, 'debt', settle(pg).first()));
+        r.push(await band(pg, send, 'person', pg.locator('.costs .lr').first()));
+        r.push(await band(pg, send, 'record', settle(pg).last()));
+        r.push(await band(pg, send, 'expense', pg.locator('.day .lr').first()));
+        return r;
+    };
+    same('right swipe without an action: every card moves the same distance and returns', await collect(page, touch, false));
+
+    // 編輯行程時的子行程
+    await tabTo(page, '行程');
+    await page.locator('.group', { hasText: '淺草寺' }).first().locator('.name').first().tap();
+    await page.waitForTimeout(700);
+    await page.locator('.sheet .fa button[aria-label="編輯"]').tap();
+    await page.waitForTimeout(700);
+    const part = await band(page, touch, 'part', page.locator('.sheet .partbox').first());
+    const plain = await band(page, touch, 'pool again', page.locator('.sheet .partbox').nth(1));
+    same('right swipe on a sub-item in the form', [part, plain]);
+    await page.locator('.sheet .fa').getByRole('button', { name: '取消', exact: true }).tap();
+    await page.waitForTimeout(600);
+    await page.locator('.sheet .fa button[aria-label="關閉"]').tap();
+    await page.locator('.sheet').waitFor({ state: 'detached' });
+
+    // 收回打開的卡片時，整張卡片不會越過原本的位置
+    await tabTo(page, '分帳');
+    const row = page.locator('.day .sr').first();
+    await row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const rb = await row.boundingBox();
+    await drag(rb.x + rb.width - 30, rb.y + 30, -200, 0);
+    await page.waitForTimeout(700);
+    await touch('touchStart', rb.x + 40, rb.y + 30);
+    let over = 0;
+    for (let i = 1; i <= 14; i++) {
+        await touch('touchMove', rb.x + 40 + i * 20, rb.y + 30);
+        await page.waitForTimeout(16);
+        over = Math.max(over, (await row.boundingBox()).x - rb.x, (await row.locator('.slide').boundingBox()).x - rb.x);
+    }
+    await touch('touchEnd');
+    await page.waitForTimeout(700);
+    report('closing an opened row does not move the card past its place', over <= 0.5 && Math.abs((await row.locator('.slide').boundingBox()).x - rb.x) < 0.5, over);
+
+    // 唯讀：兩個方向都沒有動作
+    const options = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true };
+    const ro = await openReadonly(b, page, process.argv[2], options, 'm1');
+    ro.on('pageerror', (e) => errs.push(e.message));
+    await ro.waitForTimeout(900);
+    const roCdp = await ro.context().newCDPSession(ro);
+    const roTouch = (type, x, y) => roCdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    same('read-only, right', await collect(ro, roTouch, true));
+    const left = [];
+    await tabTo(ro, '景點');
+    left.push(await band(ro, roTouch, 'pool', ro.locator('.placelist .sr').first(), -120));
+    await tabTo(ro, '分帳');
+    left.push(await band(ro, roTouch, 'expense', ro.locator('.day .lr').first(), -120));
+    left.push(await band(ro, roTouch, 'debt', settle(ro).first(), -120));
+    same('read-only, left', left);
+    // 在空白的地方左右滑沒有動作
+    await tabTo(ro, '行程');
+    await ro.getByRole('button', { name: 'D2 3/2（二）', exact: true }).tap();
+    await ro.waitForTimeout(700);
+    const chosen = () => ro.locator('button[aria-current], button[aria-pressed="true"], button[aria-selected="true"]').allInnerTexts();
+    const was = JSON.stringify(await chosen());
+    const gap = await ro.evaluate(() => {
+        for (let y = 200; y < innerHeight - 100; y += 4) {
+            const e = document.elementFromPoint(200, y);
+            if (e && !e.closest('.rows, .sr, button, nav, header')) return y;
+        }
+        return 0;
+    });
+    for (const dx of [-18, 18]) {
+        await roTouch('touchStart', 200, gap);
+        for (let i = 1; i <= 9; i++) await roTouch('touchMove', 200 + i * dx, gap);
+        await roTouch('touchEnd');
+        await ro.waitForTimeout(700);
+    }
+    report('a swipe outside the cards does nothing', gap > 0 && JSON.stringify(await chosen()) === was, `y=${gap} ${was}`);
+    await ro.context().close();
+
+    // 減少動態效果：不移動
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await tabTo(page, '分帳');
+    const still = await band(page, touch, 'expense', page.locator('.day .lr').first());
+    report('reduced motion: no movement', still.moved === 0 && still.back, JSON.stringify(still));
+    await page.emulateMedia({ reducedMotion: null });
 
     // 未傳 ondelete 時（例如 /components/shared/ 的 SwipeRow 示範）：收起後須恢復原本高度與位移，不可卡在 height: 0px
     const compUrl = new URL('/components/shared/', process.argv[2]).toString();

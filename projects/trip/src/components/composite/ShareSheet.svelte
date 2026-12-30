@@ -124,6 +124,8 @@
 
     function applyNickname() {
         onSetNickname(nickDraft);
+        // 已經選了成員，名稱顯示在上面的標籤
+        if (me && !me.startsWith("name:")) nickDraft = "";
     }
 </script>
 
@@ -146,7 +148,7 @@
                     <div class="peerlist">
                         {#each peers as p (p.clientId)}
                             <span class="peerchip">
-                                <Avatar name={[...p.name][0] || "訪"} color={p.color} />
+                                <Avatar name={p.name || "訪客"} color={p.color} />
                                 <span>{p.name}</span>
                             </span>
                         {/each}
@@ -285,7 +287,7 @@
                     {phone}
                     bind:value={nickDraft}
                     label="自訂顯示名稱"
-                    placeholder="輸入你的名稱（不選成員時使用）"
+                    placeholder="輸入你的名稱"
                     onkeydown={(e) => e.key === "Enter" && applyNickname()}
                 />
             </div>

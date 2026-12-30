@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { diffDocs, parseYaml, toYaml } from "../src/lib/yaml";
+import { withoutPayments } from "../src/lib/payment";
 import { sampleTrip } from "../src/lib/sample";
 import { jsonSchema } from "../src/lib/schema";
 
 describe("yaml", () => {
     it("round-trips: export then import gives the same data", () => {
-        const doc = sampleTrip();
+        const doc = withoutPayments(sampleTrip());
         doc.days[2].items[2].travel = {
             mode: "transit",
             minutes: 25,

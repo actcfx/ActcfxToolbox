@@ -35,6 +35,7 @@ import {
     updateTravel,
 } from "./order.svelte";
 import { StayForm } from "./stayForm.svelte";
+import { newReminders } from "./stayNotice";
 import type { StayEditorResult } from "./stayPatch";
 import type { TravelEditorResult, TravelMode } from "./travelPatch";
 
@@ -70,7 +71,8 @@ export interface EditPanel {
     /** 刪除行程（包含動畫） */
     remove: (di: number, id: string) => void;
     /** 顯示給使用者的通知（例如編輯中項目被其他裝置刪除或權限變為唯讀） */
-    onNotice?: (message: string) => void;
+    /** remind：提醒（黃色圖示），不是失敗的通知 */
+    onNotice?: (message: string, remind?: boolean) => void;
 }
 
 const PENDING_EDIT_PREFIX = "trip:pending-edit:";
@@ -150,6 +152,11 @@ export function createEditFlow(panel: EditPanel) {
     const stayFormOf = () => (target?.kind === "stay-create" ? target.form : null);
     const anyFormOf = () => formOf() ?? stayFormOf();
 
+    function addStay(res: StayEditorResult): void {
+        const reminders = newReminders(rawTripDoc, () => createStay(res));
+        if (reminders.length) panel.onNotice?.(reminders.join("\n"), true);
+    }
+
     /** 把原地編輯的內容寫進資料：既有項目只寫入改過的欄位，是一個復原步驟。回傳行程現在是哪一天 */
     function persist(): number {
         const cur = target;
@@ -157,7 +164,7 @@ export function createEditFlow(panel: EditPanel) {
         if (cur.kind === "stay-create") {
             if (!cur.form.dirty || !cur.form.valid) return -1;
             const res = cur.form.result();
-            createStay(res);
+            addStay(res);
             return rawTripDoc()?.days.findIndex((d) => d.date === res.checkInDate) ?? -1;
         }
         const form = formOf();
@@ -608,7 +615,7 @@ export function createEditFlow(panel: EditPanel) {
         saveStayCreate(res: StayEditorResult): void {
             if (target?.kind !== "stay-create") return;
             target = null;
-            createStay(res);
+            addStay(res);
             // 跳到入住的那一天
             const di = rawTripDoc()?.days.findIndex((d) => d.date === res.checkInDate) ?? -1;
             if (di >= 0) panel.day = di;

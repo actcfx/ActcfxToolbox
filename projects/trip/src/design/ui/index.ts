@@ -16,6 +16,7 @@ export { default as DayHeading } from "../../components/composite/DayHeading.sve
 export { default as TimelineBlock } from "../../components/composite/TimelineBlock.svelte";
 export { default as ItemDetail } from "../../components/composite/ItemDetail.svelte";
 export { default as DelayDialog } from "../../components/composite/DelayDialog.svelte";
+export { default as DeleteDialog } from "../../components/composite/DeleteDialog.svelte";
 export { default as ItemEditor } from "../../components/composite/ItemEditor.svelte";
 export { default as AddMenuButton } from "../../components/composite/AddMenuButton.svelte";
 export { default as StayEditor } from "../../components/composite/StayEditor.svelte";
@@ -28,6 +29,14 @@ export { default as TripForm } from "../../components/composite/TripForm.svelte"
 export { default as TripHome } from "../../components/composite/TripHome.svelte";
 export { default as StateCard } from "../../components/composite/StateCard.svelte";
 export { default as HistorySheet } from "../../components/composite/HistorySheet.svelte";
+export { default as ExpenseEditor } from "../../components/composite/ExpenseEditor.svelte";
+export { default as SplitSettings } from "../../components/composite/SplitSettings.svelte";
+export { default as Money } from "../../components/composite/Money.svelte";
+export { default as CostFlow } from "../../components/composite/CostFlow.svelte";
+export { default as DebtCard } from "../../components/composite/DebtCard.svelte";
+export { default as CategoryRings } from "../../components/composite/CategoryRings.svelte";
+export { default as Payers } from "../../components/composite/Payers.svelte";
+export { default as ReceiptFoot } from "../../components/composite/ReceiptFoot.svelte";
 export { default as SplitPanel } from "../../components/composite/SplitPanel.svelte";
 export { default as DataSheet } from "../../components/composite/DataSheet.svelte";
 export { default as DeveloperSheet } from "../../components/composite/DeveloperSheet.svelte";

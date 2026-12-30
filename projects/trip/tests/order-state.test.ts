@@ -90,6 +90,25 @@ describe("行程狀態：開啟行程", () => {
         expect(order.canUndo()).toBe(false);
     });
 
+    it("收款方式：去掉前後空白，沒有改變或太長時不寫入，清空就是刪除，可以復原", async () => {
+        await open();
+        const id = order.rawMembers()[0].id;
+        const payment = () => {
+            const { payment: text } = order.rawMembers()[0];
+            expect(order.memberPayments()[id]).toEqual(text ? { text } : undefined);
+            return text;
+        };
+        order.setMemberPayment(id, "  測試帳號 0000\n ");
+        expect(payment()).toBe("測試帳號 0000");
+        order.setMemberPayment(id, "測試帳號 0000 ");
+        order.setMemberPayment(id, "0".repeat(501));
+        expect(payment()).toBe("測試帳號 0000");
+        order.setMemberPayment(id, " ");
+        expect(payment()).toBeUndefined();
+        order.undo();
+        expect(payment()).toBe("測試帳號 0000");
+    });
+
     it("建立、切換、回到首頁和刪除旅程", async () => {
         await open();
         const first = order.activeEntry()!.localId;
@@ -316,6 +335,16 @@ describe("行程狀態：移動、新增、刪除", () => {
 
 describe("行程狀態：景點池", () => {
     beforeEach(() => open());
+
+    it("景點池的詳細內容和編輯表單的內容相同，沒有時間", () => {
+        const id = poolIds()[0];
+        const draft = order.draftForPoolEdit(id)!;
+        const detail = order.poolDetail(id)!;
+        expect(detail.sel).toMatchObject({ name: draft.name, start: "", end: "" });
+        expect(detail.sel.info.map(({ k, v }) => ({ k, v }))).toEqual(draft.info.map(({ k, v }) => ({ k, v })));
+        expect(detail.place?.id).toBe(poolEntry(id)!.place);
+        expect(order.poolDetail("沒有這個地點")).toBeNull();
+    });
 
     it("從景點池排入行程，一次復原就回到兩邊原本的內容", () => {
         const [pool, day] = [poolIds(), dayIds(0)];
@@ -677,6 +706,12 @@ describe("行程狀態：分帳", () => {
         await open((url) => (url.includes("/rates") ? { rates: { JPY: 0.2, USD: 33 }, updated: "2027-03-01T00:00:00Z" } : undefined));
         const id = order.addTripMember(" 新成員 ")!;
         expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "新成員" });
+        order.renameTripMember(id, " 改名 ");
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "改名" });
+        order.renameTripMember(id, "  ");
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "改名" });
+        order.undo();
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "新成員" });
         order.removeTripMember(id);
         expect(order.rawMembers().some((m) => m.id === id)).toBe(false);
 
@@ -693,6 +728,27 @@ describe("行程狀態：分帳", () => {
         expect(order.tripMeta()?.rates?.JPY).toBe(0.5);
         expect(await order.refreshExchangeRates()).toMatchObject({ ok: true });
         expect(order.tripMeta()?.rates?.JPY).toBe(0.2);
+    });
+
+    it("更換結算幣別：缺少匯率時回傳原因且不修改，有匯率時換算，一次復原全部恢復", async () => {
+        await open((url) => (url.includes("/rates") ? { rates: { JPY: 0.2, CHF: 36 }, updated: "2027-03-01T00:00:00Z" } : undefined));
+        const settlement = () => order.rawTripDoc()!.settlement.currency;
+        const before = plain();
+        expect(order.setSettlementOptions({ currency: "CHF" })).toEqual({ ok: false, reason: "missing_rate" });
+        expect(plain()).toEqual(before);
+
+        // 更新匯率時一起取得等待中的幣別
+        await order.refreshExchangeRates();
+        expect(order.tripMeta()?.rates?.CHF).toBeUndefined();
+        await order.refreshExchangeRates(["CHF"]);
+        expect(order.tripMeta()?.rates?.CHF).toBe(36);
+
+        const withRate = plain();
+        expect(order.setSettlementOptions({ currency: "CHF" })).toEqual({ ok: true });
+        expect(settlement()).toBe("CHF");
+        expect(order.tripMeta()?.rates?.TWD).toBeCloseTo(1 / 36, 10);
+        order.undo();
+        expect(plain()).toEqual(withRate);
     });
 });
 

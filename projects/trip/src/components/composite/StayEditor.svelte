@@ -5,6 +5,7 @@
     import DetailTools from "./DetailTools.svelte";
     import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import { stayWarnings } from "../../lib/stays";
+    import { askDelete } from "../../design/confirmDelete.svelte";
     import { INFO_OPTIONS, NOTE_OPTIONS } from "../../design/partOptions";
     import { createPlaceLookup } from "../../design/placeLookup.svelte";
     import { StayForm } from "../../design/stayForm.svelte";
@@ -16,7 +17,7 @@
     } from "../../design/stayPatch";
     import { focusInvalid } from "../../design/ui/focusInvalid";
 
-    // 飯店住宿編輯與新增表單：支援外部傳入 StayForm（獨立於 .formbar 下）或 draft（嵌入 StaySheet／元件列表，自帶 sticky .head 與 DetailTools）。
+    // 飯店住宿編輯與新增表單：支援外部傳入 StayForm（獨立於 .formbar 下）或 draft（嵌入 StaySheet／元件列表，自帶 sticky .head 與 DetailTools）。手機的「取消」和「儲存／加入」都浮在底部面板的右下角。
     let {
         form: formProp,
         draft,
@@ -79,15 +80,14 @@
     });
 
     const dateOpts = $derived(stayDateOptions(days, f.checkInDate, f.checkOutDate));
-    const warnings = $derived(
+    // 只顯示錯誤；提醒在儲存後用通知顯示（stayNotice.ts）
+    const dateErrors = $derived(
         stayWarnings({
             id: f.stayId || "preview",
             place: f.placeId || "preview",
             checkIn: { date: f.checkInDate, time: f.checkInTime || "15:00" },
             checkOut: { date: f.checkOutDate, time: f.checkOutTime || "11:00" },
-            ...(f.plannedCheckIn ? { plannedCheckIn: f.plannedCheckIn } : {}),
-            ...(f.plannedCheckOut ? { plannedCheckOut: f.plannedCheckOut } : {}),
-        }),
+        }).filter((w) => w.kind === "dates"),
     );
 
     function handleNameInput(v: string) {
@@ -131,7 +131,7 @@
     {#if embedded}
         <div class="head">
             <h2>{f.isCreate ? "新增飯店" : "編輯飯店"}</h2>
-            <DetailTools form={f} onsave={submit} {oncancel} />
+            {#if !phone}<DetailTools form={f} onsave={submit} {oncancel} />{/if}
         </div>
     {/if}
 
@@ -221,7 +221,7 @@
                     type="time"
                     clearable
                     placeholder={f.checkInTime || "15:00"}
-                    invalid={!f.plannedInValid}
+                    invalid={!f.plannedInValid || f.plannedInEarly}
                     label="預計入住時間"
                 />
             </div>
@@ -239,11 +239,12 @@
                 />
             </div>
         </div>
-        {#each warnings as w (w.kind)}
-            <p class="warnline" class:err={w.kind === "dates"} role={w.kind === "dates" ? "alert" : "status"}>
-                {w.message}
-            </p>
+        {#each dateErrors as w (w.kind)}
+            <p class="warnline" role="alert">{w.message}</p>
         {/each}
+        {#if f.plannedInEarly}
+            <p class="warnline" role="alert">預計入住時間不能早於入住時間</p>
+        {/if}
     </section>
 
     <section>
@@ -298,10 +299,11 @@
 
     {#if !f.isCreate && ondelete}
         <div class="footer end">
-            <Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除飯店" onclick={ondelete} />
+            <Button variant="soft" tone="warn" size={phone ? "md" : "sm"} label="刪除飯店" onclick={() => void askDelete(draft?.name || f.name, () => ondelete?.())} />
         </div>
     {/if}
 </div>
+{#if phone}<DetailTools phone form={f} onsave={submit} {oncancel} />{/if}
 
 <style>
     .detail :global(.tf) {
@@ -322,6 +324,14 @@
     }
     .embedded :global(.tf) {
         scroll-margin-top: calc(var(--control-l) + var(--space-8));
+    }
+    /* 手機的按鈕在右下角，標題跟著內容捲動 */
+    .phone :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
+    .phone .head {
+        position: static;
+        background: none;
     }
     .head {
         position: sticky;

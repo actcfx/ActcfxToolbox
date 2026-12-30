@@ -411,6 +411,58 @@ describe("AI 的讀取授權與唯讀隔離", () => {
     });
 });
 
+describe("成員的收款方式", () => {
+    it("只保留密文，沒有加密的內容不儲存也不送出；密文只給可編輯和唯讀的 key", async () => {
+        const t = await newTrip();
+        const room = open(t.id);
+        const [PLAIN, ENC] = ["帳號 1234-5678-9012", "enc:v1:Q0lQSEVSVEVYVA"];
+        const trip = sampleTrip();
+        const write = () => importPlain(room.document, { ...trip, members: trip.members.map((m) => ({ ...m, payment: PLAIN, paymentEnc: ENC })) });
+        const raw = (r: Response) => r.arrayBuffer().then((b) => Buffer.from(b));
+        const grant = async (perm: string) => ((await (await as(t.id, t.edit, "/grants", { method: "POST", body: JSON.stringify({ client: "AI", host: "a.com", perm }) })).json()) as { secret: string }).secret;
+        const [reader, writer] = [await grant("read"), await grant("write")];
+        write();
+        await room.onSave();
+        write();
+        room.onCustomMessage({ state: { role: "edit" } } as never, "snapshot");
+        write();
+        const mutate = await send(`/room/${t.id}/mutate`, { method: "POST", headers: { "x-trip-grant": writer }, body: JSON.stringify({ command: { kind: "add_to_pool", entries: [{ name: "AI 景點" }] } }) });
+        expect(mutate.status).toBe(200);
+        const db = stores.get(t.id)!;
+        const stored = [...db.prepare("SELECT data FROM doc").all(), ...db.prepare("SELECT data FROM snapshots").all()].map((r) => Buffer.from(r.data as Uint8Array));
+        expect(stored).toHaveLength(4);
+        for (const data of stored) expect([data.includes(PLAIN), data.includes(ENC)]).toEqual([false, true]);
+
+        write();
+        const edit = await raw(await as(t.id, t.edit, "/state"));
+        write();
+        const outputs: [Buffer, boolean][] = [
+            [edit, true],
+            [await raw(await as(t.id, t.view, "/state")), true],
+            [await raw(await send(`/room/${t.id}/state`, { headers: { "x-trip-grant": reader } })), false],
+            [await raw(mutate), false],
+            [await raw(await send(`/yaml/${t.id}.${t.view}`)), false],
+            [await raw(await send(`/yaml/${t.id}.${t.edit}`)), false],
+            [await raw(await send(`/cal/${t.id}.${t.view}.ics`)), false],
+        ];
+        for (const [data, sealed] of outputs) {
+            expect(data.length).toBeGreaterThan(50);
+            expect([data.includes(PLAIN), data.includes("1234-5678"), data.includes(ENC)]).toEqual([false, false, sealed]);
+        }
+    });
+
+    it("載入以前存下來的內容時，也拿掉沒有加密的", async () => {
+        const t = await newTrip();
+        const doc = new Y.Doc();
+        importPlain(doc, sampleTrip());
+        expect(Buffer.from(Y.encodeStateAsUpdate(doc)).includes("000-000000")).toBe(true);
+        stores.get(t.id)!.prepare("INSERT INTO doc (id, data, updated) VALUES (1, ?, 0)").run(Y.encodeStateAsUpdate(doc));
+        live.delete(t.id);
+        expect(Buffer.from(await (await as(t.id, t.edit, "/state")).arrayBuffer()).includes("000-000000")).toBe(false);
+        expect(Buffer.from(stores.get(t.id)!.prepare("SELECT data FROM doc").get()!.data as Uint8Array).includes("000-000000")).toBe(false);
+    });
+});
+
 describe("建立授權的內容大小", () => {
     it("超過上限時停止讀取並回傳 413，不相信 content-length", async () => {
         const t = await newTrip();
