@@ -119,9 +119,9 @@ describe("ics", () => {
         };
         const doc = sampleTrip();
         const items = doc.days[0].items;
-        items[0].flight = "arrive";
+        items[0].transit = { mode: "flight", show: "arrive", number: "JX800", from: "TPE", to: "NRT", toTerminal: "T2", arriveDate: "2027-03-01", arriveTime: "12:00" };
         items[1].start = undefined;
-        const name = items[0].title!;
+        const name = "成田機場第 2 航廈";
         expect([start(doc, name), start(doc, "入住"), start(doc, "淺草寺")]).toEqual(["20270301T030000Z", "20270301T050000Z", "20270301T052300Z"]);
         items[0].delay = 40;
         expect([start(doc, name), start(doc, "入住"), start(doc, "淺草寺")]).toEqual(["20270301T034000Z", "20270301T054000Z", "20270301T060300Z"]);

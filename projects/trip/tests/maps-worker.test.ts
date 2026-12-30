@@ -256,7 +256,11 @@ describe("worker/maps Places normalization & client helper", () => {
                 throw new Error("offline");
             }),
         );
-        expect(await getMapsConfig()).toEqual({ routes: false, places: false });
+        expect(await getMapsConfig()).toEqual({ routes: false, places: false, offline: true });
+
+        // 恢復網路後會再查詢一次
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({ routes: true, places: true })));
+        expect(await getMapsConfig()).toEqual({ routes: true, places: true });
     });
 
     it("accepts address-only waypoints in /trip/api/route and rejects empty or 1-char addresses", async () => {
@@ -413,7 +417,7 @@ describe("worker/maps NAVITIME Japan transit fallback & directions helpers", () 
                     line: "東海道新幹線",
                     from: "東京",
                     to: "品川",
-                    note: "往 新大阪・約 ¥870",
+                    note: "往 新大阪・約 JPY ¥870.00",
                 },
                 {
                     mode: "train",
@@ -430,7 +434,7 @@ describe("worker/maps NAVITIME Japan transit fallback & directions helpers", () 
                     line: "東京メトロ銀座線",
                     from: "渋谷",
                     to: "表参道",
-                    note: "約 ¥180",
+                    note: "約 JPY ¥180.00",
                     link: { kind: "direct", station: "渋谷" },
                 },
                 { mode: "walk", minutes: 2 },

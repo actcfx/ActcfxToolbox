@@ -9,6 +9,7 @@ import {
     hotelToDraft,
     itemToDraft,
     parseCategoryPair,
+    partAskName,
     patchToItemUpdate,
     poolEmptyDraft,
     poolEntryToDraft,
@@ -109,8 +110,8 @@ describe("itemPatch", () => {
         expect(pFixed.hold).toBe(15);
         expect(pFixed.queueMin).toBe(20);
         expect(pFixed.stayMin).toBe(45);
-        expect(pFixed.leadMin).toBe(10);
-        expect(pFixed.clear).toEqual({ name: "買御守", minutes: 10 });
+        expect(pFixed.leadMin).toBeUndefined();
+        expect(pFixed.clear).toBeUndefined();
         expect(pFixed.detail).toEqual({
             cat: "景點・必去",
             subs: [["08:30", "本堂", 0, "參觀", { meet: "正門", via: "現場" }, "景點"]],
@@ -143,7 +144,7 @@ describe("itemPatch", () => {
 
         const flight: Item = {
             id: "nrt",
-            flight: "arrive",
+            transit: { mode: "flight", show: "arrive", to: "NRT", toTerminal: "T2", arriveTime: "12:00" },
             time: "12:00",
             end: "",
             name: "成田機場第 2 航廈",
@@ -152,7 +153,9 @@ describe("itemPatch", () => {
             fixed: true,
         };
         const dFlight = itemToDraft(flight, 0, "12:00");
-        expect(dFlight.mode).toBe("flight");
+        expect(dFlight.mode).toBe("transit");
+        expect(dFlight.transitMode).toBe("flight");
+        expect(dFlight.transitShow).toBe("arrive");
         expect(dFlight.start).toBe("12:00");
         expect(dFlight.clearName).toBe("入關");
         expect(dFlight.clearMin).toBe("60");
@@ -168,11 +171,11 @@ describe("itemPatch", () => {
                 lead: 120,
                 category: "",
                 priority: "",
-                flight: "depart",
+                transit: { mode: "flight", show: "depart", from: "HND", departTime: "14:00" },
             },
             "14:00",
         );
-        expect(pFlight.flight).toBe("depart");
+        expect(pFlight.transit).toMatchObject({ mode: "flight", show: "depart", from: "HND", departTime: "14:00" });
         expect(pFlight.fixed).toBe(false);
         expect(pFlight.pinned).toBe(true);
         expect(pFlight.leadMin).toBe(120);
@@ -351,10 +354,21 @@ describe("itemPatch", () => {
         expect(edited.name).toBe("新宿御苑");
         expect(edited.duration).toBe("90");
         expect(edited.queue).toBe("15");
-        expect(edited.lead).toBe("10");
+        expect(edited.lead).toBe("");
         expect(edited.category).toBe("景點");
         expect(edited.priority).toBe("必去");
         expect(edited.info).toEqual([{ k: "地址", v: "東京都新宿區內藤町 11" }]);
         expect(edited.notes).toEqual([{ kind: "remind", text: "記得帶學生證" }]);
+    });
+
+    it("刪除子行程和備案前的確認：整列空白時不用問，有內容但是沒有名稱時不寫名稱", () => {
+        const sub = { time: "", name: "", stay: 0, note: "", category: "", meet: "", via: "" };
+        expect(partAskName(undefined)).toBeUndefined();
+        expect(partAskName(sub)).toBeUndefined();
+        expect(partAskName({ ...sub, _id: 3 } as typeof sub)).toBeUndefined();
+        expect(partAskName({ ...sub, name: " 雷門 " })).toBe("雷門");
+        expect(partAskName({ ...sub, note: "拍照" })).toBe("");
+        expect(partAskName({ ...sub, stay: 10 })).toBe("");
+        expect(partAskName({ name: "", note: "" })).toBeUndefined();
     });
 });

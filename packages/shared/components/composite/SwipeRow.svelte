@@ -13,9 +13,12 @@
     //   - 往左滑到底（超過寬度的 60%／三個按鈕為 70%）是刪除：刪除按鈕（含延伸底條）純靠 transform 滑到最左側蓋住複製和編輯，放開後整列滑出去、高度收起來，再呼叫 ondelete
     //   - 往右滑（有給 ondelay 時）：左邊拉出延誤（棕）；往左、往右各自停在自己的位置，同一次滑動不會從一邊直接滑到另一邊
     //   - 往右滑到底（和刪除同一個門檻）：放開後卡片彈回原位並直接呼叫 ondelay。超過按鈕寬度時圖示和文字先留在左邊，過了門檻滑到卡片旁邊，表示放開就會觸發
-    //   - 往右滑沒有動作時：整張卡片跟著手指移動（越拉越難拉，iOS 的橡皮筋），放開後彈回；onband 有給時由外層移動（例如行程卡片整張一起動）
+    //   - 往那個方向滑沒有動作時：整張看得到的卡片跟著手指移動一點（越拉越難拉，iOS 的橡皮筋），放開後彈回。沒有編輯和刪除（enabled = false）也一樣，但是不會出現按鈕
+    //     這一列只是卡片的一部分時（例如行程表的一組），整張卡片的元素標上 data-band
     //   - 放開手指：從手指的位置和速度接著動（spring.ts，和其他動畫同一條曲線）；快速往左甩就打開、往右甩就收回
     //   - 手指用 touch events：判斷是往左右滑之後擋掉頁面的捲動；直向比較多就交給頁面捲動
+    //   - 按鈕只有在卡片停在打開的位置、整顆按鈕都看得到時才有作用（ready）：手指還在滑、打開或收回的動畫還沒停時是 inert，點不到也不能取得游標
+    //   - confirmDelete：刪除前先問。按刪除按鈕時卡片停在打開的位置，滑到底時停在滑出去的位置；取消就回到原位
     //   - 同一時間只能滑開一個（swipe.key）；滑開時點一下只收回，不打開詳情
     let {
         key,
@@ -28,11 +31,11 @@
         radius = "0",
         shadow = false,
         collapse: canCollapse = true,
-        onband,
         oncopy,
         ondelay,
         onedit,
         ondelete,
+        confirmDelete,
         children,
     }: {
         key: string;
@@ -45,11 +48,11 @@
         radius?: string;
         shadow?: boolean;
         collapse?: boolean;
-        onband?: (x: number) => void;
         oncopy?: () => void;
         ondelay?: () => void;
         onedit?: () => void;
         ondelete?: () => void;
+        confirmDelete?: () => Promise<boolean>;
         children: Snippet;
     } = $props();
 
@@ -70,6 +73,9 @@
     let full = $state(false);
     let leadFull = $state(false);
     let moving = $state(false);
+    let asking = false;
+    // 停在打開的位置，右邊（key）或左邊（leadKey）的按鈕才有作用
+    const ready = $derived(moving || deleting ? "" : swipe.key);
     const finger = tracker();
 
     let pos = 0;
@@ -103,8 +109,7 @@
 
     function paint(x: number) {
         pos = x;
-        const t = x + (onband ? 0 : band);
-        const r = t ? snap(t) : 0;
+        const r = x ? snap(x) : 0;
         const tr = r ? `translate3d(${r}px, 0, 0)` : "";
         if (slide) slide.style.transform = tr;
         if (acts) {
@@ -132,20 +137,22 @@
         });
         if (on) navigator.vibrate?.(10);
     }
+    // 陰影、圓角和底色都在整張卡片上，所以移動整張卡片
     function paintBand(x: number) {
         band = x;
-        if (onband) onband(x);
-        else paint(pos);
+        const card = wrap?.closest<HTMLElement>("[data-band]") ?? wrap;
+        if (card) card.style.transform = x ? `translate3d(${snap(x)}px, 0, 0)` : "";
     }
     function animate(to: number, v: number, done?: () => void) {
         running?.stop();
         moving = true;
-        const stop = springTo(pos, to, v, paint, () => {
-            if (running?.stop === stop) running = null;
+        const run = { to, stop: () => {} };
+        running = run;
+        run.stop = springTo(pos, to, v, paint, () => {
+            if (running === run) running = null;
             if (!drag) moving = false;
             done?.();
         });
-        running = { to, stop };
     }
     // 停下來的位置：刪除中滑出去、打開、收回
     const base = $derived(deleting ? -rowW : swipe.key === key ? -width : ondelay && swipe.key === leadKey ? LEAD_W : 0);
@@ -160,8 +167,10 @@
 
     // iOS 的橡皮筋：拉越遠越難拉（c = 0.55）
     const rubber = (x: number, d: number) => (1 - 1 / ((Math.abs(x) * 0.55) / d + 1)) * d * Math.sign(x);
+    // 整張卡片一起動：用畫面的寬度算，寬度不同的卡片也移動一樣的距離
+    const bounce = (x: number) => (reducedMotion() ? 0 : rubber(x, window.innerWidth));
 
-    let drag: { x0: number; y0: number; start: number; on: boolean; dead: boolean; moved: boolean; w: number; min: number; max: number } | null = null;
+    let drag: { x0: number; y0: number; start: number; on: boolean; dead: boolean; moved: boolean; open: boolean; w: number; min: number; max: number } | null = null;
     let frame = 0;
     let pendX = 0;
     let pendBand = 0;
@@ -169,7 +178,7 @@
     function startDrag(x: number, y: number) {
         // 用手指滑完不會有那一下點擊，所以「擋掉放開後的點擊」在下一次按下時就清掉，不然下一次點一下會被擋掉
         suppress = false;
-        if (!enabled || deleting || !slide) return;
+        if (deleting || !slide) return;
         collapseAnim?.cancel();
         collapseAnim = null;
         const w = slide.clientWidth;
@@ -181,9 +190,9 @@
         finger.reset();
         // 可以刪除的、往右有延誤的：可以一直拖到底；只能編輯的：打開的位置再過去就有阻力
         // 從打開的位置開始滑：只能收回，不會直接滑到另一邊
-        const min = swipe.key === leadKey ? 0 : canDelete ? -w : -width;
-        const max = ondelay && swipe.key !== key ? w : 0;
-        drag = { x0: x, y0: y, start: pos + band, on: false, dead: false, moved: false, w, min, max };
+        const min = !enabled || swipe.key === leadKey ? 0 : canDelete ? -w : -width;
+        const max = enabled && ondelay && swipe.key !== key ? w : 0;
+        drag = { x0: x, y0: y, start: pos + band, on: false, dead: false, moved: false, open: swipe.key === key || swipe.key === leadKey, w, min, max };
     }
     // 回傳 true：這是往左右滑（要擋掉頁面的捲動）
     function moveDrag(x: number, y: number) {
@@ -215,12 +224,10 @@
         if (raw > 0 && drag.max) {
             pendBand = 0;
             pendX = raw > drag.max ? drag.max + rubber(raw - drag.max, drag.w) : raw;
-        } else if (raw > 0) {
+        } else if (raw > 0 || !drag.min) {
+            // 把打開的收回去時，停在原位就好，整張卡片不跟著動
             pendX = 0;
-            pendBand = rubber(raw, drag.w);
-        } else if (!drag.min) {
-            pendX = 0;
-            pendBand = rubber(raw, drag.w);
+            pendBand = drag.open ? 0 : bounce(raw);
         } else {
             pendBand = 0;
             pendX = raw < drag.min ? drag.min + rubber(raw - drag.min, drag.w) : raw;
@@ -235,7 +242,7 @@
             });
         }
         // 超過刪除的位置時，刪除按鈕撐滿整列（Android 會輕輕震動一下）
-        const f = canDelete && pendX < -drag.w * FULL;
+        const f = enabled && canDelete && pendX < -drag.w * FULL;
         if (f !== full) {
             full = f;
             if (f) navigator.vibrate?.(10);
@@ -258,9 +265,10 @@
             if (band) bandStop = springTo(band, 0, v, paintBand);
             if (full) {
                 // 往左滑到底：整列滑出去，再收起來刪掉（先開始動畫，再改狀態，避免畫面跳一下）
-                animate(-rowW, v, collapse);
+                animate(-rowW, v, confirmDelete ? undefined : collapse);
                 deleting = true;
                 if (swipe.key === key) swipe.key = "";
+                if (confirmDelete) void ask(collapse);
             } else if (leadFull) {
                 // 往右滑到底：卡片彈回原位，直接打開延誤。圖示和文字跟著卡片一起出去
                 dockStop();
@@ -339,7 +347,25 @@
         a.onfinish = () => void finishDelete(a, h, m, ms);
     }
 
-    function del() {
+    // 刪除前先問：確認後才執行 yes，取消就回到原位
+    async function ask(yes: () => void) {
+        if (asking || !confirmDelete) return;
+        asking = true;
+        const ok = await confirmDelete();
+        asking = false;
+        if (!alive) return;
+        if (ok) return yes();
+        deleting = false;
+        full = false;
+        if (swipe.key === key) swipe.key = "";
+    }
+
+    function press() {
+        if (ready !== key) return;
+        if (confirmDelete) void ask(slideOut);
+        else slideOut();
+    }
+    function slideOut() {
         if (deleting) return;
         const w = rowW || slide?.clientWidth || 360;
         rowW = w;
@@ -349,11 +375,16 @@
         swipe.key = "";
     }
 
+    function act(side: string, run?: () => void) {
+        if (ready !== side) return;
+        swipe.key = "";
+        run?.();
+    }
+
     // 拖完放開時會再觸發一次點擊；滑開時點一下也只收回，不打開詳情
     let suppress = false;
     function clickCapture(e: MouseEvent) {
-        if (!enabled) return;
-        if (suppress || swipe.key) {
+        if (suppress || (enabled && swipe.key)) {
             e.stopPropagation();
             e.preventDefault();
             if (!suppress) swipe.key = "";
@@ -422,17 +453,17 @@
             style:--w="{width}px"
             style:--bw="{btnW}px"
             style:--del-shift="{-(count - 1) * btnW}px"
-            aria-hidden={swipe.key !== key}
+            inert={ready !== key}
             bind:this={acts}
         >
-            {#if oncopy}<button class="sw copy" aria-label={"複製" + what} tabindex={swipe.key === key ? 0 : -1} onclick={() => ((swipe.key = ""), oncopy?.())}><span class="swi"><Icon d={ic.copy} size={20} /><span class="t">複製</span></span></button>{/if}
-            <button class="sw edit" aria-label={"編輯" + what} tabindex={swipe.key === key ? 0 : -1} onclick={() => ((swipe.key = ""), onedit?.())}><span class="swi"><Icon d={ic.edit} size={20} /><span class="t">編輯</span></span>{#if !canDelete}<span class="tail" aria-hidden="true"></span>{/if}</button>
-            {#if canDelete}<button class="sw del" aria-label={"刪除" + what} tabindex={swipe.key === key ? 0 : -1} onclick={del}><span class="swi"><Icon d={ic.trash} size={20} /><span class="t">刪除</span></span><span class="tail" aria-hidden="true"></span></button>{/if}
+            {#if oncopy}<button class="sw copy" aria-label={"複製" + what} onclick={() => act(key, oncopy)}><span class="swi"><Icon d={ic.copy} size={20} /><span class="t">複製</span></span></button>{/if}
+            <button class="sw edit" aria-label={"編輯" + what} onclick={() => act(key, onedit)}><span class="swi"><Icon d={ic.edit} size={20} /><span class="t">編輯</span></span>{#if !canDelete}<span class="tail" aria-hidden="true"></span>{/if}</button>
+            {#if canDelete}<button class="sw del" data-danger aria-label={"刪除" + what} onclick={press}><span class="swi"><Icon d={ic.trash} size={20} /><span class="t">刪除</span></span><span class="tail" aria-hidden="true"></span></button>{/if}
         </div>
         {#if ondelay}
             <!-- 並排在卡片左側外面（right: 100%），和右側的按鈕一樣只做平移 -->
-            <div class="acts lead" class:moving style:--w="{LEAD_W}px" style:--bw="{LEAD_W}px" aria-hidden={swipe.key !== leadKey} bind:this={lead}>
-                <button class="sw delay" aria-label={"延誤" + what} tabindex={swipe.key === leadKey ? 0 : -1} onclick={() => ((swipe.key = ""), ondelay?.())}><span class="swi"><Icon d={ic.clock} size={20} /><span class="t">延誤</span></span><span class="tail" aria-hidden="true"></span></button>
+            <div class="acts lead" class:moving style:--w="{LEAD_W}px" style:--bw="{LEAD_W}px" inert={ready !== leadKey} bind:this={lead}>
+                <button class="sw delay" aria-label={"延誤" + what} onclick={() => act(leadKey, ondelay)}><span class="swi"><Icon d={ic.clock} size={20} /><span class="t">延誤</span></span><span class="tail" aria-hidden="true"></span></button>
             </div>
         {/if}
     {/if}

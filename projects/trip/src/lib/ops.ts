@@ -3,6 +3,7 @@
 import * as Y from "yjs";
 import {
     SCHEMA_VERSION,
+    PayMethod,
     TripDoc,
     type Booking,
     type Day,
@@ -18,9 +19,14 @@ import {
     type TripInfo,
 } from "./schema";
 import { findIn, indexIn, list, logArray, mapFrom, mergeMap, nested, newId, patchYMap, rootMap, toPlain, type LogEntry } from "./ydoc";
-import { dateRange, parseTime } from "./time";
+import { dateRange, localDate, parseTime } from "./time";
 import { stayItemPlan } from "./stays";
 import { placeMap, scheduleDay } from "./schedule";
+import { foldClear, writeFold } from "./clear";
+import { migrateLegacyFlights } from "./migrateTransit";
+import { categoryOf } from "./tagOf";
+import { fromMinor, toMinor } from "./split";
+import { keepPayments } from "./payment";
 
 /** 本機操作的 origin；UndoManager 只追蹤這個 origin */
 export const LOCAL_ORIGIN = { local: true };
@@ -32,13 +38,14 @@ type Patch<T> = { [K in keyof T]?: T[K] | null };
 
 /** 讀出目前的行程（補上預設值）。資料有錯時盡量讀出能用的部分。 */
 export function readDoc(doc: Y.Doc): TripDoc {
-    const raw = toPlain(doc) as Record<string, unknown>;
+    const raw = migrateLegacyFlights(toPlain(doc)) as Record<string, unknown>;
+    dropUnknownMethods(raw);
     const r = TripDoc.safeParse(raw);
-    if (r.success) return r.data;
-    const today = new Date().toISOString().slice(0, 10);
+    if (r.success) return foldClear(r.data);
+    const today = localDate();
     const trip = { title: "未命名旅程", start: today, end: today, timezone: "Asia/Taipei", currency: "TWD", rates: {}, dayStart: "09:00", ...(raw.trip as object) } as TripInfo;
     const arr = <T>(k: string) => (Array.isArray(raw[k]) ? (raw[k] as T[]) : []);
-    return {
+    return foldClear({
         schemaVersion: SCHEMA_VERSION,
         trip,
         members: arr<Member>("members"),
@@ -49,17 +56,42 @@ export function readDoc(doc: Y.Doc): TripDoc {
         days: arr<Day>("days").map((d) => ({ ...d, items: Array.isArray(d.items) ? d.items : [] })),
         expenses: arr<Expense>("expenses"),
         settlement: { currency: trip.currency, byCurrency: false, paid: [], ...(raw.settlement as object) },
-    };
+    });
+}
+
+/** 比較新的版本可能有其他的還錢方式：當成沒有填寫，整份行程才讀得到。文件裡的內容不變 */
+function dropUnknownMethods(raw: Record<string, unknown>) {
+    const s = raw.settlement as { paid?: unknown } | undefined;
+    if (!Array.isArray(s?.paid)) return;
+    const known = (t: Transfer | null) => t?.method === undefined || PayMethod.safeParse(t.method).success;
+    if (!s.paid.every(known)) raw.settlement = { ...s, paid: s.paid.map((t: Transfer) => (known(t) ? t : { ...t, method: undefined })) };
+}
+
+let batchDepth = 0;
+
+function pushLog(doc: Y.Doc, who: string, summary: string) {
+    const log = logArray(doc);
+    log.push([{ at: new Date().toISOString(), who, summary } satisfies LogEntry]);
+    if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG);
 }
 
 export function commit(doc: Y.Doc, who: string, summary: string, fn: () => void, origin: object = LOCAL_ORIGIN) {
     doc.transact(() => {
         fn();
-        if (summary) {
-            const log = logArray(doc);
-            log.push([{ at: new Date().toISOString(), who, summary } satisfies LogEntry]);
-            if (log.length > MAX_LOG) log.delete(0, log.length - MAX_LOG);
+        if (summary && batchDepth === 0) pushLog(doc, who, summary);
+    }, origin);
+}
+
+/** 把多個操作放進同一個 Yjs transaction，只寫一筆合併後的變更紀錄 */
+export function batchCommit(doc: Y.Doc, who: string, summary: string, fn: () => void, origin: object = LOCAL_ORIGIN) {
+    doc.transact(() => {
+        batchDepth++;
+        try {
+            fn();
+        } finally {
+            batchDepth--;
         }
+        if (summary && batchDepth === 0) pushLog(doc, who, summary);
     }, origin);
 }
 
@@ -143,7 +175,7 @@ export function restoreDocSnapshot(doc: Y.Doc, who: string, snap: TripDoc, snaps
 
 export function importDocYaml(doc: Y.Doc, who: string, next: TripDoc) {
     commit(doc, who, "匯入 YAML 行程", () => {
-        mergeMap(rootMap(doc), next as unknown as Record<string, unknown>);
+        mergeMap(rootMap(doc), keepPayments(next, readDoc(doc)) as unknown as Record<string, unknown>);
     });
 }
 
@@ -171,7 +203,8 @@ export function addMember(doc: Y.Doc, who: string, name: string): string {
 }
 
 export function updateMember(doc: Y.Doc, who: string, id: string, patch: Patch<Member>) {
-    commit(doc, who, `修改成員 ${patch.name ?? id}`, () => {
+    // 收款方式的內容不寫進變更紀錄
+    commit(doc, who, "payment" in patch || "paymentEnc" in patch ? "修改收款方式" : `修改成員 ${patch.name ?? id}`, () => {
         const m = findIn(list(root(doc), "members"), id);
         if (m) patchMap(m, patch);
     });
@@ -226,6 +259,19 @@ export function removePlace(doc: Y.Doc, who: string, id: string) {
                 if (it.get("place") === id) {
                     it.delete("place");
                     if (!it.get("title")) it.set("title", name);
+                }
+                const tr = it.get("transit");
+                if (tr instanceof Y.Map) {
+                    if (tr.get("fromPlace") === id) tr.delete("fromPlace");
+                    if (tr.get("toPlace") === id) tr.delete("toPlace");
+                } else if (tr && typeof tr === "object") {
+                    const obj = tr as Record<string, unknown>;
+                    if (obj.fromPlace === id || obj.toPlace === id) {
+                        const next = { ...obj };
+                        if (next.fromPlace === id) delete next.fromPlace;
+                        if (next.toPlace === id) delete next.toPlace;
+                        it.set("transit", next);
+                    }
                 }
                 for (const parts of [it.get("subs"), it.get("backups")]) {
                     if (!(parts instanceof Y.Array)) continue;
@@ -338,7 +384,10 @@ export function updateItem(doc: Y.Doc, who: string, date: string, id: string, pa
     commit(doc, who, summary ?? `修改 ${date} 的「${itemName(doc, date, id)}」`, () => {
         const d = dayMap(doc, date);
         const m = d && findIn(itemsOf(d), id);
-        if (m) patchMap(m, patch);
+        if (m) {
+            writeFold(doc, m);
+            patchMap(m, patch);
+        }
     });
 }
 
@@ -407,13 +456,18 @@ export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, ba
 
     const curPlace = m.get("place") as string | undefined;
     const curTitle = m.get("title") as string | undefined;
-    const curCat = m.get("category") as string | undefined;
-    const curDur = m.get("duration") as number | undefined;
     const curLabel = itemName(doc, date, id);
 
     commit(doc, who, `${date}：把「${curLabel}」換成備案「${nextName}」`, () => {
+        writeFold(doc, m);
+        const curCat = m.get("category") as NonNullable<Place["category"]> | undefined;
+        const curNoCat = m.get("noCategory") as boolean | undefined;
+        const curDur = m.get("duration") as number | undefined;
         const placeRec = curPlace ? findIn(list(root(doc), "places"), curPlace) : undefined;
-        const prevCat = curCat ?? (placeRec?.get("category") as string | undefined);
+        const prevCat = categoryOf(
+            { category: curCat, noCategory: curNoCat },
+            placeRec ? { category: placeRec.get("category") as NonNullable<Place["category"]> | undefined } : undefined,
+        );
         const prevDur = curDur ?? (placeRec?.get("duration") as number | undefined);
         const prevBackup: Record<string, unknown> = {
             id: newId("bk"),
@@ -433,8 +487,15 @@ export function swapBackup(doc: Y.Doc, who: string, date: string, id: string, ba
             m.delete("place");
             m.set("title", nextName);
         }
-        if (nextCat) m.set("category", nextCat);
-        else m.delete("category");
+        if (nextCat) {
+            m.set("category", nextCat);
+            m.delete("noCategory");
+        } else {
+            m.delete("category");
+            const nextPlaceRec = nextPlace ? findIn(list(root(doc), "places"), nextPlace) : undefined;
+            if (nextPlaceRec?.get("category")) m.set("noCategory", true);
+            else m.delete("noCategory");
+        }
         if (nextDur !== undefined) m.set("duration", nextDur);
         else m.delete("duration");
         if (nextNote && !m.get("notes")) m.set("notes", nextNote);
@@ -590,8 +651,75 @@ export function removeExpense(doc: Y.Doc, who: string, id: string) {
     });
 }
 
-export function updateSettlement(doc: Y.Doc, who: string, patch: { currency?: string; byCurrency?: boolean }) {
-    commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+export type UpdateSettlementResult = { ok: true } | { ok: false; reason: "missing_rate" };
+
+export function updateSettlement(doc: Y.Doc, who: string, patch: { currency?: string; byCurrency?: boolean }): UpdateSettlementResult {
+    const rawSettlement = root(doc).get("settlement");
+    const sRead = rawSettlement instanceof Y.Map ? rawSettlement : undefined;
+    const rawTrip = root(doc).get("trip");
+    const tRead = rawTrip instanceof Y.Map ? rawTrip : undefined;
+    const oldCurrency = (sRead?.get("currency") as string | undefined) || (tRead?.get("currency") as string | undefined);
+    const newCurrency = patch.currency;
+
+    if (!newCurrency || newCurrency === oldCurrency) {
+        commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+        return { ok: true };
+    }
+
+    const rawRates = tRead?.get("rates");
+    const rawRatesObj =
+        rawRates instanceof Y.Map
+            ? (rawRates.toJSON() as Record<string, unknown>)
+            : rawRates && typeof rawRates === "object"
+              ? (rawRates as Record<string, unknown>)
+              : {};
+    const oldRates: Record<string, number> = {};
+    for (const [code, val] of Object.entries(rawRatesObj)) {
+        if (typeof val === "number" && Number.isFinite(val) && val > 0) oldRates[code] = val;
+    }
+
+    const r = oldRates[newCurrency];
+    if (r === undefined) {
+        const hasRates = Object.keys(oldRates).length > 0;
+        const rawExpenses = root(doc).get("expenses");
+        const hasExpenseOverride =
+            rawExpenses instanceof Y.Array &&
+            rawExpenses.toArray().some((m) => m instanceof Y.Map && (m.get("rate") !== undefined || m.get("settledAmount") !== undefined));
+        if (hasRates || hasExpenseOverride) return { ok: false, reason: "missing_rate" };
+        commit(doc, who, "修改結算設定", () => patchMap(nested(root(doc), "settlement"), patch));
+        return { ok: true };
+    }
+
+    commit(doc, who, "修改結算設定", () => {
+        const s = nested(root(doc), "settlement");
+        const t = nested(root(doc), "trip");
+        patchMap(s, patch);
+        // 保留未四捨五入的匯率，避免來回切換結算幣別時累積誤差
+        const nextRates: Record<string, number> = {};
+        for (const [code, val] of Object.entries(oldRates)) {
+            if (code !== oldCurrency && code !== newCurrency) nextRates[code] = val / r;
+        }
+        if (oldCurrency) nextRates[oldCurrency] = 1 / r;
+        t.set("rates", nextRates);
+        for (const m of list(root(doc), "expenses")) {
+            if (!(m instanceof Y.Map)) continue;
+            if (m.get("currency") === newCurrency) {
+                m.delete("rate");
+                m.delete("settledAmount");
+                continue;
+            }
+            const rate = m.get("rate");
+            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+                m.set("rate", rate / r);
+            }
+            const settledAmount = m.get("settledAmount");
+            if (typeof settledAmount === "number" && Number.isFinite(settledAmount)) {
+                const converted = fromMinor(toMinor(settledAmount / r, newCurrency), newCurrency);
+                m.set("settledAmount", Object.is(converted, -0) ? 0 : converted);
+            }
+        }
+    });
+    return { ok: true };
 }
 
 export function addTransfer(doc: Y.Doc, who: string, t: Omit<Transfer, "id">, summary: string) {
@@ -603,8 +731,19 @@ export function addTransfer(doc: Y.Doc, who: string, t: Omit<Transfer, "id">, su
     });
 }
 
+/** 還錢方式：null 是清除。key 是紀錄的 id；舊的紀錄沒有 id，用 #順序（splitView 的 recordKey） */
+export function setTransferMethod(doc: Y.Doc, who: string, key: string, method: PayMethod | null, summary = "修改還錢方式") {
+    const now = (rootMap(doc).toJSON().settlement?.paid ?? []) as Transfer[];
+    const at = now.findIndex((t, i) => (t.id ?? `#${i}`) === key);
+    if (at < 0 || (now[at].method ?? null) === method) return;
+    commit(doc, who, summary, () => {
+        const { method: _old, ...rest } = now[at];
+        nested(root(doc), "settlement").set("paid", now.map((t, i) => (i !== at ? t : method ? { ...rest, method } : rest)));
+    });
+}
+
 export function removeTransfer(doc: Y.Doc, who: string, id: string) {
-    commit(doc, who, "取消一筆還款紀錄", () => {
+    commit(doc, who, "取消一筆還錢紀錄", () => {
         const s = nested(root(doc), "settlement");
         const paid = ((s.get("paid") as Transfer[]) ?? []).filter((t) => t.id !== id);
         s.set("paid", paid);

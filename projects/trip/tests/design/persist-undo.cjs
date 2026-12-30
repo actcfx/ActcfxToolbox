@@ -64,11 +64,12 @@ const openTrip = require('./lib/open.cjs');
 
         // 編輯「淺草寺」停留時間並測試全域 Ctrl+Z / Ctrl+Shift+Z（同時確認搜尋輸入框內不會誤觸全域復原）
         await dp.locator('.col [data-drag-id="sensoji"] [aria-label="編輯行程"]').click({ force: true });
+        await dp.locator('.pane .detail.editing').waitFor();
         await dp.waitForTimeout(200);
-        const durIn = dp.locator('.editor input[aria-label="停留時間"]');
+        const durIn = dp.locator('.pane .detail.editing input[aria-label="停留時間"]');
         await durIn.click();
         await durIn.fill('45');
-        await dp.locator('.editor button', { hasText: '儲存' }).click();
+        await dp.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await dp.waitForTimeout(300);
         const stayAfterSave = await dp.locator('.col [data-drag-id="sensoji"]').innerText();
         report('desktop: edited stay 45m saved', stayAfterSave.includes('停留 45 分'));
@@ -115,10 +116,11 @@ const openTrip = require('./lib/open.cjs');
 
         await mp.locator('.daylist [data-drag-id="sensoji"]').click();
         await mp.waitForTimeout(400);
-        await mp.locator('.sheet .detail [aria-label="編輯行程"]').click();
+        await mp.locator('.sheet .fa button[aria-label="編輯"]').click();
+        await mp.locator('.sheet .detail.editing').waitFor();
         await mp.waitForTimeout(250);
-        await mp.locator('.sheet .editor input[aria-label="停留時間"]').fill('50');
-        await mp.locator('.sheet .editor button', { hasText: '儲存' }).click();
+        await mp.locator('.sheet .detail.editing input[aria-label="停留時間"]').fill('50');
+        await mp.locator('.sheet .fa button', { hasText: '儲存' }).click();
         await mp.waitForTimeout(300);
         await mp.locator('.scrim').click({ position: { x: 20, y: 20 } });
         await mp.waitForTimeout(550);

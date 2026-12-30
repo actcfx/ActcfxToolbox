@@ -1,6 +1,10 @@
 <script lang="ts">
+    import { onMount } from "svelte";
+    import { initOffline } from "../../design/offline.svelte";
+    import { editingBlocked, flushEditingOnUnload, isEditingInPlace } from "../../design/leaveEdit";
     import Desktop from "./Desktop.svelte";
     import Phone from "./Phone.svelte";
+    import StateCard from "./StateCard.svelte";
     import TripForm from "./TripForm.svelte";
     import TripHome from "./TripHome.svelte";
     import { Button } from "@toolbox/shared/ui";
@@ -31,6 +35,8 @@
 
     // 依網址決定畫面：沒有 hash 是首頁（旅程清單），#/k/<key> 是共用連結，#/t/<localId> 是這台裝置上的旅程
     if (typeof window !== "undefined") void initSession();
+
+    onMount(initOffline);
 
     // 監聽網址 hash 變化，支援在同一個分頁切換或開啟共用連結
     $effect(() => {
@@ -76,10 +82,26 @@
     const createBlank = async (o: { title: string; start: string; end: string }) => void (await createLocalTrip({ ...o, template: "blank" }));
     const createSample = async () => void (await createLocalTrip({ title: "", start: "", end: "", template: "sample" }));
 
+    // 重新整理或關閉分頁：先儲存正在編輯的內容；內容有錯時由瀏覽器詢問
+    $effect(() => {
+        const ask = (e: BeforeUnloadEvent) => {
+            if (editingBlocked()) e.preventDefault();
+            else flushEditingOnUnload();
+        };
+        const save = () => flushEditingOnUnload();
+        window.addEventListener("beforeunload", ask);
+        window.addEventListener("pagehide", save);
+        return () => {
+            window.removeEventListener("beforeunload", ask);
+            window.removeEventListener("pagehide", save);
+        };
+    });
+
     // 全域復原／重做快捷鍵（Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z、Ctrl+Y）；唯讀、輸入欄位或開啟對話框時保留原本行為
     $effect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!(e.metaKey || e.ctrlKey) || e.altKey || isReadOnly()) return;
+            // 正在編輯行程時不復原，輸入框自己的復原照常可以用
+            if (!(e.metaKey || e.ctrlKey) || e.altKey || isReadOnly() || isEditingInPlace()) return;
             if (document.querySelector('[role="dialog"][data-modal]')) return;
             const target = e.target as HTMLElement | null;
             if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
@@ -105,6 +127,7 @@
     {#if stateKind === "home"}
         <div class="homepage">
             <TripHome
+                covered={creating}
                 {phone}
                 entries={tripEntries()}
                 channel={appVersion.channel}
@@ -137,30 +160,23 @@
         {/key}
     {:else if stateKind === "invalid-link" || stateKind === "denied"}
         <div class="statepage" class:phone>
-            <div class="statecard">
-                <h1>無法開啟這份旅程連結</h1>
-                <p>連結可能缺少金鑰、已被更改，或伺服器上沒有這份共用旅程。</p>
-                <div class="stateactions">
+            <StateCard title="無法開啟這份旅程連結" text="連結可能缺少金鑰、已被更改，或伺服器上沒有這份共用旅程。">
+                {#snippet actions()}
                     <Button variant="primary" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
-                </div>
-            </div>
+                {/snippet}
+            </StateCard>
         </div>
     {:else if stateKind === "waiting-sync"}
         {@const emptySynced = isStoreSynced()}
         <div class="statepage" class:phone>
-            <div class="statecard">
-                <h1>{emptySynced ? "這份共用旅程目前沒有內容" : "正在同步雲端旅程…"}</h1>
-                <p>
-                    {emptySynced
-                        ? "已連線到雲端房間，但建立者尚未上傳旅程資料。"
-                        : "正在從雲端房間載入最新旅程資料，請稍候。"}
-                </p>
-                {#if emptySynced || waitTimedOut}
-                    <div class="stateactions">
-                        <Button variant="soft" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
-                    </div>
-                {/if}
-            </div>
+            {#snippet back()}
+                <Button variant="soft" size={phone ? "lg" : "md"} label="回到旅程清單" onclick={() => goHome(false)} />
+            {/snippet}
+            <StateCard
+                title={emptySynced ? "這份共用旅程目前沒有內容" : "正在同步雲端旅程…"}
+                text={emptySynced ? "已連線到雲端房間，但建立者尚未上傳旅程資料。" : "正在從雲端房間載入最新旅程資料，請稍候。"}
+                actions={emptySynced || waitTimedOut ? back : undefined}
+            />
         </div>
     {/if}
 {/if}
@@ -190,31 +206,5 @@
         box-sizing: border-box;
         background: var(--bg);
         color: var(--ink);
-    }
-    .statecard {
-        width: 100%;
-        max-width: 420px;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: var(--space-6);
-        border-radius: var(--radius-l);
-        background: var(--panel);
-        box-shadow: var(--card-shadow);
-    }
-    .statecard h1 {
-        margin: 0;
-        font-size: var(--text-l);
-        font-weight: var(--bold);
-    }
-    .statecard p {
-        margin: 0;
-        font-size: var(--text-s);
-        line-height: var(--line-s);
-        color: var(--ink2);
-    }
-    .stateactions {
-        display: flex;
-        margin-top: var(--space-1);
     }
 </style>

@@ -1,4 +1,4 @@
-// 電腦版換分頁（行程、分帳、更多）：新面板固定不動（不會閃），只有裡面的內容滑進來 8px、從模糊變清楚並淡入，舊內容同時往反方向離開，往後從右邊、往前從左邊；剛選中的分頁，按下的底色留到滑塊抵達；減少動態效果時不播放
+// 電腦版換分頁（行程、分帳、更多）：新面板固定不動（不會閃），只有裡面的內容滑進來 8px、從模糊變清楚並淡入，舊內容同時往反方向離開，往後從右邊、往前從左邊；剛選中的分頁，按下的底色留到滑塊抵達；換分頁、換日期時舊頁的大小和位置不變，動畫中切回來也正常；減少動態效果時不播放
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
 const offline = require('./lib/offline.cjs');
@@ -34,11 +34,11 @@ const offline = require('./lib/offline.cjs');
             reducedMotion === 'reduce' ? r.length === 0 : r.map((x) => x[0]).sort().join() === panels && r.every((x) => x[1] === from && x[2] === 375 && x[3]);
         const nav = 'nav button';
         let r = await act(nav, '分帳');
-        report(`${reducedMotion}: trip -> money`, is(r, 'moneypanel', '8px'), r);
+        report(`${reducedMotion}: trip -> money`, is(r, 'moneypanel,moneypanel', '8px'), r);
         r = await act(nav, '更多');
         report(`${reducedMotion}: money -> more`, is(r, 'more', '8px'), r);
         r = await act(nav, '分帳');
-        report(`${reducedMotion}: more -> money`, is(r, 'moneypanel', '-8px'), r);
+        report(`${reducedMotion}: more -> money`, is(r, 'moneypanel,moneypanel', '-8px'), r);
         r = await act(nav, '行程');
         report(`${reducedMotion}: money -> trip, pool, dates and day move together`, is(r, 'pool,trip,trip', '-8px'), r);
         r = await act('nav.dates button, .dates button', 'D2');
@@ -63,7 +63,7 @@ const offline = require('./lib/offline.cjs');
             await page.mouse.move(2, 2);
             await page.waitForTimeout(800);
         }
-        // 舊內容同時離開：固定在原本的位置，往反方向滑、變模糊並淡出；結束後只剩一份
+        // 舊內容同時離開：留在原本的位置，往反方向滑、變模糊並淡出；結束後只剩一份
         await page.locator('nav.nav button', { hasText: '分帳' }).first().click();
         await page.waitForTimeout(600);
         const out = await page.evaluate(async () => {
@@ -74,12 +74,53 @@ const offline = require('./lib/offline.cjs');
             const old = document.querySelector('.moneypanel');
             const s = old ? getComputedStyle(old) : null;
             const r = old?.getBoundingClientRect();
-            const res = old ? { pos: s.position, top: Math.round(r.top - before.top), w: Math.round(r.width - before.width), tx: Math.round(new DOMMatrix(s.transform).m41), op: +(+s.opacity).toFixed(2), blur: s.filter } : null;
+            const res = old ? { top: Math.round(r.top - before.top), w: Math.round(r.width - before.width), h: Math.round(r.height - before.height), tx: Math.round(new DOMMatrix(s.transform).m41), op: +(+s.opacity).toFixed(2), blur: s.filter } : null;
             await new Promise((r) => setTimeout(r, 450));
             return { res, left: document.querySelectorAll('.moneypanel').length };
         });
         if (reducedMotion === 'reduce') report(`${reducedMotion}: old content leaves at once`, out.res === null && out.left === 0, out);
-        else report(`${reducedMotion}: old content stays in place, slides back, blurs and fades`, out.res && out.res.pos === 'absolute' && out.res.top === 0 && out.res.w === 0 && out.res.tx <= 0 && out.res.tx >= -8 && out.res.op < 1 && out.res.blur.startsWith('blur') && out.left === 0, out);
+        else report(`${reducedMotion}: old content stays in place, slides back, blurs and fades`, out.res && out.res.top === 0 && out.res.w === 0 && out.res.h === 0 && out.res.tx <= 0 && out.res.tx >= -8 && out.res.op < 1 && out.res.blur.startsWith('blur') && out.left === 0, out);
+        // 新頁放進來以後，舊頁的大小和位置不變（不能被新頁擠成一半）；動畫中切回來時，頁面維持原本的大小，而且可以點
+        const sizes = await page.evaluate(async () => {
+            const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            const frame = () => new Promise((r) => requestAnimationFrame(r));
+            const btn = (q, text) => [...document.querySelectorAll(q)].find((x) => x.textContent.includes(text));
+            const TAB = 'nav.nav button', DATE = 'nav.dates button';
+            const page = () => [...document.querySelectorAll('.app > .main, .app > .moneypanel, .app > .morepanel')];
+            const day = () => [...document.querySelectorAll('.pagebox')];
+            const box = (e) => (({ left, top, width, height }) => [left, top, width, height].map(Math.round))(e.getBoundingClientRect());
+            const out = { first: {}, back: {} };
+            // [選擇器, 找頁面的函式, 目前, 換到]
+            const steps = [[TAB, page, '更多', '分帳'], [TAB, page, '分帳', '行程'], [DATE, day, 'D2', 'D3'], [DATE, day, 'D3', '總覽'], [DATE, day, '總覽', 'D1'], [TAB, page, '行程', '更多'], [TAB, page, '更多', '行程']];
+            for (const [q, find, from, to] of steps) {
+                if (q === DATE) {
+                    btn(q, from).click();
+                    await wait(700);
+                }
+                const old = find()[0];
+                const was = box(old);
+                btn(q, to).click();
+                await frame();
+                // 第一個影格：舊頁只有動畫的位移（最多 8px）
+                const now = old.isConnected ? box(old) : null;
+                out.first[`${from}→${to}`] = now && { x: now[0] - was[0], y: now[1] - was[1], w: now[2] - was[2], h: now[3] - was[3] };
+                await wait(700);
+            }
+            for (const [q, find, from, to] of [[DATE, day, 'D1', 'D2'], [TAB, page, '行程', '分帳'], [TAB, page, '行程', '更多']]) {
+                btn(q, from).click();
+                await wait(700);
+                const was = box(find()[0]);
+                btn(q, to).click();
+                await wait(120);
+                btn(q, from).click();
+                await wait(900);
+                const left = find();
+                out.back[`${from}→${to}→${from}`] = { pages: left.length, same: box(left[0]).join() === was.join(), click: getComputedStyle(left[0]).pointerEvents, op: getComputedStyle(left[0]).opacity };
+            }
+            return out;
+        });
+        report(`${reducedMotion}: old page keeps its size and position`, Object.values(sizes.first).every((d) => (reducedMotion === 'reduce' ? !d : d && Math.abs(d.x) <= 8 && !d.y && !d.w && !d.h)), sizes.first);
+        report(`${reducedMotion}: switching back during the animation keeps one full page`, Object.values(sizes.back).every((d) => d.pages === 1 && d.same && d.click !== 'none' && d.op === '1'), sizes.back);
         report(`${reducedMotion}: no page errors`, errs.length === 0, errs);
         await page.close();
     }

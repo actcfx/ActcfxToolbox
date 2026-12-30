@@ -1,6 +1,7 @@
 // 刪除行程時前後兩段交通時間融合動畫，以及串接地圖服務前的「計算中」等待狀態：電腦（單日、景點池加入、快速連刪、第一筆／最後一筆邊界、總覽）與手機（深色模式全滑刪除接續融合與計算中、景點池維持原刪除收合）
 const { chromium } = require('playwright');
 const openTrip = require('./lib/open.cjs');
+const confirmDelete = require('./lib/confirm.cjs');
 (async () => {
     const out = process.argv[3];
     const b = await chromium.launch();
@@ -63,6 +64,7 @@ const openTrip = require('./lib/open.cjs');
     await in1Card.hover();
     await dp.waitForTimeout(100);
     await in1Card.locator('[aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp, '刪除', { wait: false });
     await dp.waitForTimeout(120);
 
     const mid = await dp.evaluate(() => {
@@ -182,9 +184,11 @@ const openTrip = require('./lib/open.cjs');
     await dp.locator('.col [data-drag-id="ueno"]').hover();
     await dp.waitForTimeout(80);
     await dp.locator('.col [data-drag-id="ueno"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp);
     await dp.waitForTimeout(120);
     await dp.locator('.col [data-drag-id="ameyoko"]').hover();
     await dp.locator('.col [data-drag-id="ameyoko"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp);
     // 兩次刪除的動畫（時間都乘上 MOTION_SCALE 1.5）全部播完再檢查
     await dp.waitForTimeout(1400);
     const d2Res = await dp.evaluate(() => {
@@ -205,6 +209,7 @@ const openTrip = require('./lib/open.cjs');
     await dp.waitForTimeout(600);
     await dp.locator('.col [data-drag-id="nrt"]').hover();
     await dp.locator('.col [data-drag-id="nrt"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp);
     await dp.waitForTimeout(1000);
     const nrtLeftover = await dp.locator('.col [data-travel-merge], .col .compact.loading').count();
     const nrtLeft = await dp.locator('.col [data-drag-id="nrt"]').count();
@@ -214,6 +219,7 @@ const openTrip = require('./lib/open.cjs');
     await dp.waitForTimeout(600);
     await dp.locator('.col [data-drag-id="flight"]').hover();
     await dp.locator('.col [data-drag-id="flight"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp);
     await dp.waitForTimeout(1000);
     const flLeftover = await dp.locator('.col [data-travel-merge], .col .compact.loading').count();
     const flLeft = await dp.locator('.col [data-drag-id="flight"]').count();
@@ -225,6 +231,7 @@ const openTrip = require('./lib/open.cjs');
     await ovCard.hover();
     await dp.waitForTimeout(80);
     await ovCard.locator('[aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(dp);
     await dp.waitForTimeout(100);
     const ovMid = await dp.locator('.column[data-day="2"] [data-travel-merge]').count();
     await dp.waitForTimeout(1000);
@@ -255,6 +262,7 @@ const openTrip = require('./lib/open.cjs');
     };
 
     await swipeFull(page.locator('.daylist [data-drag-id="in1"]'));
+    await confirmDelete(page, '刪除', { wait: false });
     let appeared = false;
     for (let i = 0; i < 40; i++) {
         if ((await page.locator('.daylist [data-travel-merge]').count()) > 0) {
@@ -320,6 +328,7 @@ const openTrip = require('./lib/open.cjs');
     await page.locator('nav.tabbar button[aria-label="景點"]').dispatchEvent('click');
     await page.waitForTimeout(700);
     await swipeFull(page.locator('.placelist [data-drag-id="上野公園"]'));
+    await confirmDelete(page);
     await page.waitForTimeout(900);
     const uenoLeft = await page.locator('.placelist [data-drag-id="上野公園"]').count();
     report('phone pool card delete still collapses and removes item', uenoLeft === 0, uenoLeft);

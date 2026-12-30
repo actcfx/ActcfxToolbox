@@ -2,30 +2,31 @@
 export { dragging, ensureRoom, type SessionState } from "./state/base.svelte";
 export { syncTravelCacheFromActiveDoc } from "./state/travelSync.svelte";
 export {
-    placeDetails, rawMembers, rawTripDoc, shownDays, shownPlaces, tripExpenses, tripInfo, tripMembers, tripMeta,
+    memberPayments, placeDetails, rawMembers, rawTripDoc, shownDays, shownPlaces, tripExpenses, tripInfo, tripMembers, tripMeta,
     tripSettlement,
 } from "./state/view.svelte";
 export {
     activeEntry, canRedo, canUndo, changeLog, createLocalTrip, deleteLocalTrip, effectiveSessionState, getStore,
-    goHome, handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadSnapshots, meValue,
-    previewSnapshotDiff, redo, restoreSnapshot, saveSnapshotNow, sessionReady,
+    goHome, handleHashChange, importTripYaml, initSession, isReadOnly, isShared, isStoreSynced, loadGrants, loadSnapshots, loadViewKey, meValue,
+    previewSnapshotDiff, redo, restoreSnapshot, revokeGrant, saveSnapshotNow, sessionReady,
     setActiveItemPresence, setMe, setNickname, shareLinks, startShare, switchTrip, syncPeers, syncStatus,
     tripEntries, undo, whoName,
 } from "./state/session";
+export type { GrantInfo } from "../lib/store.svelte";
 export {
-    addTripMember, deleteExpense, deleteTransfer, recordTransfer, refreshExchangeRates, removeTripMember,
-    saveExpense, setSettlementOptions, updateTripRate,
+    addTripMember, changeTransferMethod, deleteExpense, deleteTransfer, recordTransfer, refreshExchangeRates, removeTripMember, renameTripMember,
+    saveExpense, setMemberPayment, setSettlementOptions, updateTripRate,
 } from "./state/expenses";
 export { isPlacesAvailable, resolvePlace, searchPlaces } from "./state/places";
 export {
-    autoStartOf, createItem, delayDraft, draftForCreate, draftForFlightCreate, draftForItem, draftForPart, duplicateItem, moveItem, moveToDay, removeItem,
+    autoStartOf, createItem, delayDraft, draftForCreate, draftForItem, draftForPart, draftForTransitCreate, duplicateItem, moveItem, moveToDay, removeItem,
     setDelay, updateHotel, updateItem, updatePart, type PartKind,
 } from "./state/items";
 export { createStay, deleteStay, draftForStayCreate, updateStay } from "./state/stays";
 export {
     addPlace, createPoolPlace, draftForPoolCreate, draftForPoolEdit, duplicatePlace, movePlace, movePoolToDay,
     movePoolToPart,
-    poolRowOf, removePlace, toPool, updatePoolPlace,
+    poolDetail, poolRowOf, removePlace, toPool, updatePoolPlace,
 } from "./state/pool";
 export {
     autoCalcTravel, detailForTravel, draftForTravel, resetTravel, travelHint, updateTravel,

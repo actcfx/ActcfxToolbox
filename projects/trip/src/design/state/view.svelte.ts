@@ -19,6 +19,8 @@ export const shownDays = (): Day[] => designView?.days ?? [];
 export const shownPlaces = (): Row[] => designView?.pool ?? [];
 export const rawTripDoc = (): TripDoc | undefined => session.store?.data;
 export const rawMembers = () => session.store?.data?.members ?? [];
+/** 成員 id → 解開的收款方式 */
+export const memberPayments = () => session.store?.payments ?? {};
 export const tripExpenses = () => session.store?.data?.expenses ?? [];
 export const tripSettlement = () => session.store?.data?.settlement ?? { currency: "TWD", byCurrency: false, paid: [] };
 export const tripMeta = () => session.store?.data?.trip;

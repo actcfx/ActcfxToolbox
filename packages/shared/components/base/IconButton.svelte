@@ -1,10 +1,12 @@
 <script lang="ts">
     import Icon from "./Icon.svelte";
+    import { ic } from "../../icons";
 
     // 只有圖示的按鈕：預設中性灰；tone="primary" 黃底深色（主要動作，例如手機的共用）；filled 有灰底
     // 尺寸：sm 灰底（詳情的 ×、手機詳情的編輯和刪除、日期列的箭頭）、md（電腦頂欄）、lg（手機頂欄，手指按得到的 44px）
     // 卡片和每一列的編輯、刪除不用這個，用 RowActions
     // 提供 href 時以連結呈現（例如頂欄回到首頁），外觀相同
+    // 垃圾桶有 data-danger：在底部面板裡，整顆都看得到時才有作用（ui/whole.ts）
     // 滑過、按下（依「狀態」看板）：黃底用色階；灰底深一階；透明的出現灰底；圖示變深
     // 放在卡片上時沒有灰底，只有圖示變深、按下時變淡（和 RowActions 一樣）：外層加上 .bare-ib（tokens.css）
     let {
@@ -30,7 +32,7 @@
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </a>
 {:else}
-    <button class="ib" class:filled class:md={size === "md"} class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} aria-label={label} title={label} {disabled} {onclick}>
+    <button class="ib" class:filled class:md={size === "md"} class:lg={size === "lg"} class:primary={tone === "primary"} style:width={box} style:height={box} aria-label={label} title={label} data-danger={icon === ic.trash ? "" : undefined} {disabled} {onclick}>
         <Icon d={icon} size={glyph} style="transform: rotate({turn}deg)" />
     </button>
 {/if}
@@ -60,6 +62,9 @@
         transition:
             background-color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out),
             color calc(0.15s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .ib:hover {
+        text-decoration: none;
     }
     @media (hover: hover) {
         .ib:hover {

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { flushSync } from "svelte";
     import Icon from "./Icon.svelte";
     import { ic } from "../../icons";
     import { displayDate, formatDateInput, parseDateInput, weekdayOf } from "../../ui/dateInput";
@@ -17,7 +18,7 @@
     //     電腦可以直接打 20261221、1221 或 12/21，也可以按日曆圖示選；手機（phone）點一下開啟系統的日期選擇器。
     //     min、max 用 ISO 日期。
     //   type="code" 是程式碼（YAML）：等寬字體、不換行，名稱、字串、數值和註解有不同的顏色；高度是 rows 行，可以往下拉高。
-    //   type="password" 不顯示內容，瀏覽器可以記住並自動填入密碼。
+    //   type="password" 預設不顯示內容，按右邊的眼睛按鈕顯示或隱藏；圖示是按下去的動作。瀏覽器可以記住並自動填入密碼。
     //   readonly 只能看和複製：點一下選取全部的字（例如共用連結）。
     //   時間和數字輸入錯誤時，打過的字會留著，value 就是那些字，所以表單用同一個規則檢查就知道不能儲存；
     //     刪掉錯的字再離開，會恢復原本的值。
@@ -27,6 +28,7 @@
         type = "text",
         label,
         placeholder = "",
+        prefix = "",
         unit = "",
         icon = "",
         phone = false,
@@ -57,6 +59,8 @@
         type?: "text" | "password" | "search" | "time" | "date" | "number" | "textarea" | "code";
         label: string;
         placeholder?: string;
+        // prefix 在字的前面（例如幣別 JPY ¥），unit 在後面（例如「分」）
+        prefix?: string;
         unit?: string;
         icon?: string;
         phone?: boolean;
@@ -105,11 +109,14 @@
     let dateSaved = "";
     let pickerEl: HTMLInputElement | undefined = $state();
     let areaEl: HTMLTextAreaElement | undefined = $state();
+    let inputEl: HTMLInputElement | undefined = $state();
+    let revealed = $state(false);
 
     const isTime = $derived(type === "time");
     const isNumber = $derived(type === "number");
     const isDate = $derived(type === "date");
     const isCode = $derived(type === "code");
+    const isPassword = $derived(type === "password");
     // 上色的文字；換行統一成 \n，和 textarea 一樣
     const codeTokens = $derived(isCode ? highlightYaml(value.replace(/\r\n?/g, "\n")) : []);
     // 輸入錯誤時 value 是空的，欄位保留打過的字；外面給了新的值就改顯示新的
@@ -118,7 +125,7 @@
     const isMultiline = $derived(type === "textarea" || isCode || isAutoExpand);
     const isNumericField = $derived(isTime || isNumber);
     // 數字也用 text：type="number" 有錯時讀不到打過的字，看起來和空白一樣
-    const htmlType = $derived(isTime || isDate || isNumber ? "text" : type);
+    const htmlType = $derived(isTime || isDate || isNumber || (isPassword && revealed) ? "text" : type);
     const displayValue = $derived(
         isDate ? dateText : isTime && timeEditing ? timeDraft : isNumber && numEditing ? numDraft : value,
     );
@@ -517,6 +524,15 @@
         el.focus();
     }
 
+    // 換 type 時瀏覽器可能會移動游標，所以放回原本的位置。沒有在輸入時不處理，手機才不會打開鍵盤
+    function toggleReveal() {
+        const el = inputEl;
+        const typing = !!el && el === document.activeElement;
+        const [start, end, direction] = [el?.selectionStart ?? null, el?.selectionEnd ?? null, el?.selectionDirection ?? undefined];
+        flushSync(() => (revealed = !revealed));
+        if (typing) el.setSelectionRange(start, end, direction);
+    }
+
     function clear() {
         if (disabled) return;
         inputWarn = "";
@@ -558,6 +574,7 @@
         class:disabled
         class:readonly
         class:date={isDate}
+        class:password={isPassword}
         class:invalid={isInvalid}
         role={type === "search" ? "search" : undefined}
         onmousedown={onPressField}
@@ -636,11 +653,19 @@
             {#if leadIcon}
                 <span class="ico"><span class="icocenter"><Icon d={leadIcon} size={16} /></span></span>
             {/if}
+            {#if prefix}
+                <span class="unit">{prefix}</span>
+            {/if}
+            <!-- 密碼顯示時是一般的文字欄位，所以關掉拼字檢查和自動大寫 -->
             <input
+                bind:this={inputEl}
                 {id}
                 {name}
                 type={htmlType}
-                autocomplete={type === "password" ? "current-password" : undefined}
+                autocomplete={isPassword ? "current-password" : undefined}
+                autocapitalize={isPassword ? "off" : undefined}
+                autocorrect={isPassword ? "off" : undefined}
+                spellcheck={isPassword ? "false" : undefined}
                 aria-label={label}
                 aria-invalid={isInvalid || undefined}
                 placeholder={effectivePlaceholder}
@@ -675,6 +700,20 @@
             {/if}
             {#if unit || (isDate && value)}
                 <span class="unit">{unit || weekdayOf(value)}</span>
+            {/if}
+            {#if isPassword}
+                <span class="clearwrap">
+                    <button
+                        type="button"
+                        class="clear"
+                        aria-label={revealed ? "隱藏密碼" : "顯示密碼"}
+                        {disabled}
+                        onmousedown={(e) => e.preventDefault()}
+                        onclick={toggleReveal}
+                    >
+                        <Icon d={revealed ? ic.eyeSlash : ic.eye} size={16} />
+                    </button>
+                </span>
             {/if}
             {#if isDate && !readonly}
                 <!-- 系統的日期選擇器：電腦由日曆按鈕打開（隱藏在按鈕底下，選擇器才會出現在旁邊）；手機蓋住整個欄位，點哪裡都打開 -->
@@ -916,13 +955,15 @@
     /* 程式碼 */
     .code {
         --code-line: var(--line-s);
+        /* --scroll-w 不會繼承，用另一個變數傳給裡面的 pre 和 textarea */
+        --code-bar: var(--scroll-w);
         --scroll-inset: var(--space-2);
         flex: 1;
         min-width: 0;
         box-sizing: border-box;
         height: calc(var(--rows) * var(--code-line) + 2 * var(--space-2));
         min-height: calc(var(--code-line) + 2 * var(--space-2));
-        overflow: auto;
+        overflow-x: auto;
         resize: vertical;
         border-radius: inherit;
     }
@@ -940,7 +981,7 @@
         grid-area: 1 / 1;
         box-sizing: border-box;
         margin: 0;
-        padding: var(--space-2);
+        padding: var(--space-2) calc(var(--space-3) - var(--code-bar)) var(--space-2) var(--space-3);
         font-family: var(--font-mono);
         font-size: inherit;
         line-height: var(--code-line);
@@ -1006,6 +1047,13 @@
     input[type="search"]::-webkit-search-cancel-button {
         -webkit-appearance: none;
         appearance: none;
+    }
+    /* Edge 內建的顯示密碼按鈕。分開寫：瀏覽器不認得其中一個時，另一個仍然有效 */
+    .password input::-ms-reveal {
+        display: none;
+    }
+    .password input::-ms-clear {
+        display: none;
     }
     input::placeholder,
     textarea::placeholder {

@@ -3,7 +3,10 @@
     import { ic } from "@toolbox/shared/icons";
     import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
     import type { Stay, TripDoc } from "../../lib/schema";
-    import { missingNights, overlappingStays, stayWarnings } from "../../lib/stays";
+    import { onMount } from "svelte";
+    import { stayWarnings } from "../../lib/stays";
+    import { askDelete } from "../../design/confirmDelete.svelte";
+    import { newReminders, tripReminders } from "../../design/stayNotice";
     import {
         stayEmptyDraft,
         stayNightCount,
@@ -12,9 +15,10 @@
         type StayEditorDraft,
         type StayEditorResult,
     } from "../../design/stayPatch";
+    import FloatingActions from "./FloatingActions.svelte";
     import StayEditor from "./StayEditor.svelte";
 
-    // 住宿管理面板：顯示所有住宿清單、未安排住宿夜晚與日期重疊警告，並提供新增、編輯與刪除飯店功能。
+    // 住宿管理面板：顯示所有住宿清單，並提供新增、編輯與刪除飯店功能。未安排的夜晚、日期重疊和退房時間的提醒用通知顯示（onNotice）。
     let {
         phone = false,
         doc,
@@ -23,6 +27,7 @@
         onCreate,
         onUpdate,
         onDelete,
+        onNotice,
         onPlaceSearch,
         onPlaceResolve,
     }: {
@@ -33,20 +38,18 @@
         onCreate: (res: StayEditorResult) => void;
         onUpdate: (stayId: string, res: StayEditorResult) => void;
         onDelete: (stayId: string) => void;
+        onNotice?: (message: string, remind?: boolean) => void;
         onPlaceSearch?: (query: string) => Promise<PlaceCandidate[] | PlaceSearchResponse>;
         onPlaceResolve?: (input: { url?: string; placeId?: string }) => Promise<PlaceCandidate | null>;
     } = $props();
 
     type EditState = null | { kind: "create" } | { kind: "edit"; stayId: string };
     let editing = $state<EditState>(null);
-    let confirmId = $state("");
 
     const placeById = $derived(new Map(doc.places.map((p) => [p.id, p])));
     const sortedStays = $derived(
         [...doc.stays].sort((a, b) => a.checkIn.date.localeCompare(b.checkIn.date) || a.checkIn.time.localeCompare(b.checkIn.time)),
     );
-    const missing = $derived(missingNights(doc));
-    const overlaps = $derived(overlappingStays(doc));
 
     const editDraft = $derived.by((): StayEditorDraft | null => {
         if (!editing || readonly) return null;
@@ -72,28 +75,34 @@
         return p?.address?.trim() || p?.info?.find((f) => f.k === "地址" && f.v.trim())?.v.trim() || "";
     }
 
+    function remind(messages: string[]) {
+        if (messages.length) onNotice?.(messages.join("\n"), true);
+    }
+    onMount(() => {
+        if (!readonly) remind(tripReminders(doc));
+    });
+
+    function create() {
+        editing = { kind: "create" };
+    }
+
     function handleSave(res: StayEditorResult) {
         if (!editing) return;
         const cur = editing;
         editing = null;
-        if (cur.kind === "create") {
-            onCreate(res);
-        } else {
-            onUpdate(cur.stayId, res);
-        }
+        remind(
+            newReminders(
+                () => doc,
+                () => (cur.kind === "create" ? onCreate(res) : onUpdate(cur.stayId, res)),
+            ),
+        );
     }
 
     function handleDeleteFromEditor() {
         if (!editing || editing.kind !== "edit") return;
         const id = editing.stayId;
         editing = null;
-        confirmId = "";
         onDelete(id);
-    }
-
-    function handleConfirmDelete(stayId: string) {
-        confirmId = "";
-        onDelete(stayId);
     }
 </script>
 
@@ -112,34 +121,9 @@
     {/key}
 {:else}
     <div class="staysheet" class:phone>
-        {#if missing.length > 0 || overlaps.length > 0}
-            <div class="alerts">
-                {#if missing.length > 0}
-                    <p class="alertmsg" role="status">
-                        尚有 {missing.length} 晚未安排住宿：{missing.map(formatDate).join("、")}
-                    </p>
-                {/if}
-                {#each overlaps as [a, b] (`${a.id}:${b.id}`)}
-                    <p class="alertmsg" role="status">
-                        住宿日期重疊：{stayName(a)}（{formatDate(a.checkIn.date)}–{formatDate(a.checkOut.date)}）與 {stayName(b)}（{formatDate(b.checkIn.date)}–{formatDate(b.checkOut.date)}）
-                    </p>
-                {/each}
-            </div>
-        {/if}
-
         <div class="listhead">
             <h3>已安排住宿（{sortedStays.length}）</h3>
-            {#if !readonly}
-                <Button
-                    variant="primary"
-                    size={phone ? "md" : "sm"}
-                    label="＋ 新增飯店"
-                    onclick={() => {
-                        confirmId = "";
-                        editing = { kind: "create" };
-                    }}
-                />
-            {/if}
+            {#if !readonly && !phone}<Button size="sm" label="＋ 新增飯店" onclick={create} />{/if}
         </div>
 
         {#if sortedStays.length === 0}
@@ -149,7 +133,7 @@
                 {#each sortedStays as st (st.id)}
                     {@const nights = stayNightCount(st.checkIn.date, st.checkOut.date)}
                     {@const addr = stayAddress(st)}
-                    {@const warns = stayWarnings(st)}
+                    {@const errors = stayWarnings(st).filter((w) => w.kind === "dates")}
                     <div class="staycard">
                         <div class="stayrow">
                             <div class="staymain">
@@ -181,7 +165,7 @@
                                 {#if addr}
                                     <span class="meta">{addr}</span>
                                 {/if}
-                                {#each warns as w (w.kind)}
+                                {#each errors as w (w.kind)}
                                     <span class="warnline">{w.message}</span>
                                 {/each}
                             </div>
@@ -191,34 +175,25 @@
                                         icon={ic.edit}
                                         label={`編輯 ${stayName(st)}`}
                                         size={phone ? "md" : "sm"}
-                                        onclick={() => {
-                                            confirmId = "";
-                                            editing = { kind: "edit", stayId: st.id };
-                                        }}
+                                        onclick={() => (editing = { kind: "edit", stayId: st.id })}
                                     />
                                     <IconButton
                                         icon={ic.trash}
                                         label={`刪除 ${stayName(st)}`}
                                         size={phone ? "md" : "sm"}
-                                        onclick={() => (confirmId = confirmId === st.id ? "" : st.id)}
+                                        onclick={() => void askDelete(stayName(st), () => onDelete(st.id))}
                                     />
                                 </div>
                             {/if}
                         </div>
-                        {#if confirmId === st.id && !readonly}
-                            <div class="confirmrow">
-                                <span class="warnmsg">確定刪除「{stayName(st)}」及對應的入住項目？</span>
-                                <div class="confirmbtns">
-                                    <Button size="sm" variant="soft" label="取消" onclick={() => (confirmId = "")} />
-                                    <Button size="sm" variant="soft" tone="warn" label="確定刪除" onclick={() => handleConfirmDelete(st.id)} />
-                                </div>
-                            </div>
-                        {/if}
                     </div>
                 {/each}
             </div>
         {/if}
     </div>
+    {#if phone && !readonly}
+        <FloatingActions sheet><Button variant="floating" size="lg" label="＋ 新增飯店" onclick={create} /></FloatingActions>
+    {/if}
 {/if}
 
 <style>
@@ -227,19 +202,6 @@
         flex-direction: column;
         gap: var(--space-3);
         color: var(--ink);
-    }
-    .alerts {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-m);
-        background: color-mix(in srgb, var(--warn) 12%, var(--card));
-    }
-    .alertmsg {
-        margin: 0;
-        font-size: var(--text-s);
-        color: var(--warn);
     }
     .listhead {
         display: flex;
@@ -311,23 +273,6 @@
         flex: none;
         display: flex;
         align-items: center;
-        gap: var(--space-1);
-    }
-    .confirmrow {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--sep);
-    }
-    .warnmsg {
-        font-size: var(--text-xs);
-        color: var(--warn);
-    }
-    .confirmbtns {
-        display: flex;
         gap: var(--space-1);
     }
 </style>

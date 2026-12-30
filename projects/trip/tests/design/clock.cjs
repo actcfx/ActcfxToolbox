@@ -37,7 +37,7 @@ const offline = require('./lib/offline.cjs');
                 const t = (s) => el.querySelector(s)?.textContent.trim().replace(/\s+/g, '') ?? '';
                 return [t('.time') + t('.w1 .nextday'), t('.end') + t('.w2 .nextday')].join(' ');
             });
-        const input = (label) => p.locator(`.editor input[aria-label="${label}"]:visible`).first();
+        const input = (label) => p.locator(`.detail.editing input[aria-label="${label}"]:visible`).first();
         const type = async (label, keys) => {
             await input(label).click();
             await p.keyboard.type(keys);
@@ -59,12 +59,12 @@ const offline = require('./lib/offline.cjs');
         await type('開始時間', '2200');
         if (kind === 'desktop') {
             await type('結束時間', '0600');
-            report('desktop: 22:00 to 06:00 is refused', (await p.locator('.editor', { hasText: '不可早於開始時間' }).count()) === 1);
+            report('desktop: 22:00 to 06:00 is refused', (await p.locator('.detail.editing', { hasText: '不可早於開始時間' }).count()) === 1);
         }
         const end = await type('結束時間', '0100');
         report(`${kind}: end 01:00 after 22:00 becomes 25:00`, end === '25:00', end);
         await shot('editor');
-        await p.locator('.editor button', { hasText: '儲存' }).click();
+        await p.locator('.pane .detail .editbar button[aria-label="儲存"]').click();
         await p.waitForTimeout(900);
 
         if (kind === 'phone') await p.setViewportSize(options.viewport);
@@ -96,8 +96,8 @@ const offline = require('./lib/offline.cjs');
         await shot('24');
         await p.locator('[data-drag-id="ueno"] .name:visible').first().click();
         await p.waitForTimeout(900);
-        const range = (await p.locator('.detail .range:visible').first().innerText()).trim();
-        report(`${kind}: the details use the same clock`, range === '22:00–01:00 隔天', range);
+        const range = (await p.locator('.detail .range:visible').first().innerText()).replace(/\s+/g, ' ').trim();
+        report(`${kind}: the details use the same clock`, range.startsWith('22:00 – 01:00 隔天') || range.startsWith('22:00–01:00 隔天'), range);
         await shot('24-detail');
         await context.close();
     }

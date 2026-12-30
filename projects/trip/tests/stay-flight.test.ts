@@ -4,12 +4,13 @@ import { TripDoc } from "../src/lib/schema";
 import { LOCAL_ORIGIN, readDoc } from "../src/lib/ops";
 import { importPlain, indexIn, list, rootMap } from "../src/lib/ydoc";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
-import { flightEmptyDraft } from "../src/design/itemPatch";
+import { transitEmptyDraft } from "../src/design/itemPatch";
 import {
     applyCreateStayInDoc,
     applyDeleteStayInDoc,
     applyUpdateStayInDoc,
 } from "../src/design/stayOps";
+import { StayForm } from "../src/design/stayForm.svelte";
 import {
     stayDateOptions,
     stayEmptyDraft,
@@ -17,6 +18,7 @@ import {
     stayToDraft,
     type StayEditorResult,
 } from "../src/design/stayPatch";
+import { newReminders, tripReminders } from "../src/design/stayNotice";
 import { buildDay } from "../src/design/timeline";
 
 function makeIdGen() {
@@ -49,7 +51,7 @@ function makeBlankThreeDayDoc(): Y.Doc {
                     {
                         id: "dep-fl",
                         title: "關西機場第 1 航廈",
-                        flight: "depart",
+                        transit: { mode: "flight", show: "depart", from: "KIX", fromTerminal: "T1", departDate: "2027-04-01", departTime: "18:00" },
                         start: "18:00",
                         duration: 0,
                         leadTime: 150,
@@ -67,23 +69,31 @@ function makeBlankThreeDayDoc(): Y.Doc {
 }
 
 describe("flight and stay helpers", () => {
-    it("creates expected flightEmptyDraft defaults for arrive and depart", () => {
-        const arr = flightEmptyDraft(0, "arrive");
-        expect(arr.mode).toBe("flight-create");
+    it("creates expected transitEmptyDraft defaults for arrive, depart, and both", () => {
+        const arr = transitEmptyDraft(0, "flight", "2027-04-01", "arrive");
+        expect(arr.mode).toBe("transit-create");
         expect(arr.dayIndex).toBe(0);
-        expect(arr.flight).toBe("arrive");
+        expect(arr.transitMode).toBe("flight");
+        expect(arr.transitShow).toBe("arrive");
         expect(arr.start).toBe("12:00");
         expect(arr.booked).toBe(true);
         expect(arr.clearName).toBe("入關");
         expect(arr.clearMin).toBe("60");
         expect(arr.lead).toBe("150");
 
-        const dep = flightEmptyDraft(2, "depart");
-        expect(dep.mode).toBe("flight-create");
+        const dep = transitEmptyDraft(2, "flight", "2027-04-03", "depart");
+        expect(dep.mode).toBe("transit-create");
         expect(dep.dayIndex).toBe(2);
-        expect(dep.flight).toBe("depart");
+        expect(dep.transitShow).toBe("depart");
         expect(dep.start).toBe("18:00");
         expect(dep.booked).toBe(false);
+
+        const rail = transitEmptyDraft(1, "shinkansen", "2027-04-02", "both");
+        expect(rail.transitMode).toBe("shinkansen");
+        expect(rail.transitShow).toBe("both");
+        expect(rail.departTime).toBe("10:00");
+        expect(rail.arriveTime).toBe("12:00");
+        expect(rail.lead).toBe("15");
     });
 
     it("computes stayEmptyDraft, stayToDraft, stayDateOptions, and stayNightCount", () => {
@@ -153,6 +163,65 @@ describe("flight and stay helpers", () => {
         expect(stayNightCount("2027-04-01", "2027-04-03")).toBe(2);
         expect(stayNightCount("2027-04-02", "2027-04-02")).toBe(0);
     });
+
+    it("StayForm manages validation, dirty state, place lookup, info/notes, and check-in date adjustment", () => {
+        const days = [
+            { n: "D1", label: "4/1（四）", date: "2027-04-01" },
+            { n: "D2", label: "4/2（五）", date: "2027-04-02" },
+            { n: "D3", label: "4/3（六）", date: "2027-04-03" },
+        ];
+        const opts = stayDateOptions(days, "2027-04-01", "2027-04-02");
+        const f = new StayForm(stayEmptyDraft(days, 0));
+        expect(f.isCreate).toBe(true);
+        expect(f.dirty).toBe(false);
+        expect(f.valid).toBe(false);
+        expect(f.nameInvalid).toBe(false);
+        expect(f.datesValid).toBe(true);
+        expect(f.timesValid).toBe(true);
+
+        // Blank info row does not trigger dirty
+        const infoId1 = f.add("info");
+        expect(f.info.find((x) => x._id === infoId1)?.k).toBe("地址");
+        expect(f.dirty).toBe(false);
+
+        f.attention++;
+        expect(f.nameInvalid).toBe(true);
+        f.applyPlace({ googlePlaceId: "gp-stay", name: "河原町飯店", address: "京都市中京區", openHours: "24h" });
+        expect(f.nameInvalid).toBe(false);
+        expect(f.dirty).toBe(true);
+        expect(f.valid).toBe(true);
+        expect(f.info.find((x) => x.k === "地址")?.v).toBe("京都市中京區");
+        const infoId2 = f.add("info");
+        expect(f.info.find((x) => x._id === infoId2)?.k).toBe("訂單");
+        const noteId = f.add("notes");
+        f.notes.find((x) => x._id === noteId)!.text = "可寄放行李";
+        f.remove("info", infoId2);
+
+        // Moving check-in past check-out advances check-out
+        f.setCheckInDate("2027-04-02", opts.checkOut);
+        expect(f.checkInDate).toBe("2027-04-02");
+        expect(f.checkOutDate).toBe("2027-04-03");
+
+        // Invalid time blocks save
+        f.checkInTime = "29:99";
+        expect(f.checkInTimeValid).toBe(false);
+        expect(f.timesValid).toBe(false);
+        expect(f.valid).toBe(false);
+        f.checkInTime = "15:00";
+        expect(f.valid).toBe(true);
+
+        // Editing name clears resolved place
+        f.name = "自訂飯店名";
+        expect(f.place).toBeUndefined();
+        expect(f.result()).toMatchObject({
+            name: "自訂飯店名",
+            checkInDate: "2027-04-02",
+            checkOutDate: "2027-04-03",
+            checkInTime: "15:00",
+            checkOutTime: "11:00",
+            notes: [{ kind: "info", text: "可寄放行李" }],
+        });
+    });
 });
 
 describe("stayOps pure Yjs mutations", () => {
@@ -185,7 +254,7 @@ describe("stayOps pure Yjs mutations", () => {
         });
 
         // 入住項目排在起飛班機之前，且不會建立重複的 kind: "checkout" 項目
-        expect(doc.days[0].items.map((x) => x.kind ?? x.flight)).toEqual(["checkin", "depart"]);
+        expect(doc.days[0].items.map((x) => x.kind ?? x.transit?.show)).toEqual(["checkin", "depart"]);
         const allCheckouts = doc.days.flatMap((d) => d.items.filter((x) => x.kind === "checkout"));
         expect(allCheckouts).toHaveLength(0);
 
@@ -384,5 +453,72 @@ describe("stayOps pure Yjs mutations", () => {
         um.undo();
         expect(readDoc(ydoc).stays).toHaveLength(1);
         expect(indexIn(list(rootMap(ydoc), "stays"), createdId)).toBe(0);
+    });
+});
+
+describe("住宿的提醒", () => {
+    const sample = () => structuredClone(designSampleDoc());
+
+    it("列出沒有安排住宿的晚上和日期重疊的飯店", () => {
+        const doc = sample();
+        expect(tripReminders(doc)).toEqual([]);
+        const [first, second] = doc.stays;
+        expect(tripReminders({ ...doc, stays: [first] })).toEqual(["尚有 2 晚未安排住宿：D3 3/3、D4 3/4"]);
+        expect(tripReminders({ ...doc, stays: [first, { ...second, checkIn: { ...second.checkIn, date: "2027-03-02" } }] })).toEqual([
+            "「淺草站前飯店」和「新宿東口飯店」的住宿日期重疊",
+        ]);
+    });
+
+    it("只回傳修改後才出現的提醒", () => {
+        let doc = sample();
+        const change = (patch: object) => () => {
+            doc = { ...doc, stays: [{ ...doc.stays[0], ...patch }, ...doc.stays.slice(1)] };
+        };
+        const { checkOut } = doc.stays[0];
+        const late = newReminders(() => doc, change({ plannedCheckOut: "23:00" }));
+        expect(late).toHaveLength(1);
+        expect(late[0]).toContain("23:00");
+        expect(newReminders(() => doc, change({ luggage: { before: true } }))).toEqual([]);
+        expect(newReminders(() => doc, change({ plannedCheckOut: undefined, checkOut }))).toEqual([]);
+    });
+
+    it("預計入住比入住時間早是表單的錯誤，不是提醒", () => {
+        const doc = sample();
+        const early = { ...doc, stays: [{ ...doc.stays[0], plannedCheckIn: "10:00" }, ...doc.stays.slice(1)] };
+        expect(tripReminders(early)).toEqual([]);
+        expect(TripDoc.safeParse(early).success).toBe(true);
+    });
+});
+
+describe("預計入住時間", () => {
+    const form = (checkInTime: string, plannedCheckIn: string) => {
+        const doc = designSampleDoc();
+        const f = new StayForm(stayToDraft(doc.stays[0], doc.places.find((p) => p.id === doc.stays[0].place)));
+        f.checkInTime = checkInTime;
+        f.plannedCheckIn = plannedCheckIn;
+        return f;
+    };
+
+    it("早於入住時間時不能儲存", () => {
+        for (const [checkIn, planned] of [["15:00", "14:59"], ["15:00", "06:00"], ["", "14:00"]]) {
+            const f = form(checkIn, planned);
+            expect([checkIn, planned, f.plannedInEarly, f.valid]).toEqual([checkIn, planned, true, false]);
+        }
+    });
+
+    it("等於或晚於入住時間、沒有填寫、過了半夜才到時可以儲存", () => {
+        for (const [checkIn, planned] of [["15:00", "15:00"], ["15:00", "22:30"], ["15:00", ""], ["15:00", "00:30"], ["15:00", "05:59"], ["", "15:00"]]) {
+            const f = form(checkIn, planned);
+            expect([checkIn, planned, f.plannedInEarly, f.valid]).toEqual([checkIn, planned, false, true]);
+        }
+    });
+
+    it("時間格式錯誤時只算格式的錯誤", () => {
+        const f = form("15:00", "99:99");
+        expect([f.plannedInEarly, f.plannedInValid, f.valid]).toEqual([false, false, false]);
+    });
+
+    it("範例行程的預計入住時間都符合規則", () => {
+        for (const s of designSampleDoc().stays) expect(new StayForm(stayToDraft(s)).plannedInEarly).toBe(false);
     });
 });

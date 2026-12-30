@@ -10,7 +10,6 @@ export interface Sql {
 
 // 去掉容易看錯的 i、l、o、0、1
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
-export const CODE_RE = /^[a-hjkmnp-z2-9]{6}$/;
 
 function newCode(): string {
     let code = "";
@@ -45,6 +44,18 @@ export class LinkTable {
         while (this.#sql.exec("SELECT 1 FROM links WHERE code = ?", code).toArray().length) code = newCode();
         this.#sql.exec("INSERT INTO links (code, kind, value, hash, created, expires) VALUES (?, ?, ?, ?, ?, ?)", code, kind, value, hash, now, expires);
         return code;
+    }
+
+    /**
+     * 用自訂的代碼新增網址。代碼已經有其他內容時不覆蓋，回傳 false；原本就是這個網址時也算成功。
+     * 過期的題目在刪除之前仍然占用代碼。
+     */
+    addCustom(code: string, url: string, now: number): boolean {
+        const old = this.#sql.exec("SELECT kind, value FROM links WHERE code = ?", code).toArray()[0];
+        if (old) return old.kind === "url" && old.value === url;
+        // hash 欄位不放網址的 SHA-256：同一個網址可以有很多個自訂的代碼，find 也只會找到隨機的代碼
+        this.#sql.exec("INSERT INTO links (code, kind, value, hash, created) VALUES (?, 'url', ?, ?, ?)", code, url, `code:${code}`, now);
+        return true;
     }
 
     /** 過期的內容當成沒有 */

@@ -4,16 +4,19 @@
     import { reflow } from "@toolbox/shared/ui/motion";
     import { copyLater, copyText } from "@toolbox/shared/ui/copy";
     import { ApiError, createLink, listLinks, messageOf, removeLink, savedPassword, savePassword, shortUrl, type Link } from "../../lib/links";
-    import { cleanUrl } from "../../lib/url";
+    import { cleanCode, codeError } from "../../lib/code";
+    import { cleanUrl, isShortUrl } from "../../lib/url";
 
-    // 短網址：輸入密碼後，貼上網址就建立短網址並複製。下面是建立過的短網址，新的在前。
+    // 短網址：輸入密碼後，貼上網址就建立短網址並複製，也可以自訂代碼。下面是建立過的短網址，新的在前。
     //   screen：checking 是用記住的密碼登入中，這時不顯示表單，畫面才不會閃一下。
     const narrow = matchMedia("(max-width: 760px)");
     let phone = $state(narrow.matches);
     let password = $state(savedPassword());
     let screen = $state<"checking" | "login" | "open">(savedPassword() ? "checking" : "login");
     let url = $state("");
+    let code = $state("");
     let error = $state("");
+    let codeHint = $state("");
     let busy = $state(false);
     let links = $state.raw<Link[]>([]);
     let copied = $state("");
@@ -42,6 +45,7 @@
     };
     /** 密碼失效（例如在伺服器換過）時，回到輸入密碼的畫面 */
     function fail(e: unknown) {
+        if (e instanceof ApiError && e.status === 409) return void (codeHint = messageOf(e));
         error = messageOf(e);
         if (!(e instanceof ApiError) || e.status !== 401) return;
         savePassword("");
@@ -79,15 +83,18 @@
         e.preventDefault();
         if (busy || !url.trim()) return;
         const href = cleanUrl(url);
-        if (!href) return void (error = "請輸入 http 或 https 開頭的網址");
-        if (href.startsWith(shortUrl(""))) return void (error = "已是短網址");
+        const custom = cleanCode(code);
+        error = !href ? "請輸入 http 或 https 開頭的網址" : isShortUrl(href, location.host) ? "已是短網址" : "";
+        codeHint = custom && codeError(custom);
+        if (error || codeHint) return;
         busy = true;
         try {
-            const made = createLink(password, href);
+            const made = createLink(password, href, custom);
             const ok = await copyLater(made.then((l) => shortUrl(l.code)));
             const link = await made;
             if (!links.some((l) => l.code === link.code)) links = [link, ...links];
             url = "";
+            code = "";
             if (ok) done(link.code);
         } catch (e) {
             fail(e);
@@ -115,8 +122,11 @@
         <div class="content page-in">
             <section class="panel">
                 {#if screen === "open"}
-                    <form bind:this={form} onsubmit={shorten}>
+                    <form class="make" bind:this={form} onsubmit={shorten}>
                         <div class="grow"><TextField id="url" label="網址" placeholder="貼上網址" inputmode="url" {phone} bind:value={url} invalid={!!error} hint={error} oninput={() => (error = "")} /></div>
+                        <div class="code"><TextField id="code" label="自訂代碼" placeholder="自訂代碼（可留空）" inputmode="url" {phone} bind:value={code} invalid={!!codeHint} hint={codeHint} oninput={() => (codeHint = "")} /></div>
+                        <!-- 有兩個欄位時，要有送出按鈕，按 Enter 才會送出 -->
+                        <input type="submit" hidden />
                         <Button label="縮短並複製" size={phone ? "lg" : "md"} disabled={busy || !url.trim()} onclick={submit} />
                     </form>
                 {:else}
@@ -187,6 +197,10 @@
         flex: 1;
         min-width: 0;
     }
+    .code {
+        flex: none;
+        width: 208px;
+    }
     .rows {
         --row-bg: var(--fill);
         display: grid;
@@ -215,6 +229,18 @@
     :global(.phone) .content {
         gap: var(--space-5);
         padding: var(--space-2) var(--space-4) var(--space-16);
+    }
+    /* 手機：網址自己一行，代碼和按鈕在下一行 */
+    :global(.phone) .make {
+        flex-wrap: wrap;
+    }
+    :global(.phone) .make .grow {
+        flex-basis: 100%;
+    }
+    :global(.phone) .code {
+        flex: 1;
+        width: auto;
+        min-width: 0;
     }
     :global(.phone) .panel,
     :global(.phone) .rows {

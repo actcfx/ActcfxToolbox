@@ -1,15 +1,17 @@
 // 行程編輯表單的資料轉換與純邏輯：方便元件與 Vitest 單元測試共用。
+import type { Transit, TransitMode, TransitShow } from "../lib/schema";
+import { cleanTransit, TRANSIT_META, transitDisplayName, transitHasArrive, transitHasDepart } from "../lib/transit";
 import type { Backup, Detail, Item, Sub } from "./types";
 import { toMin } from "./timeline";
 import { calcDurationMin, calcEndTime, parseTimeMin } from "@toolbox/shared/ui/timeInput";
 
 export type ItemEditorMode =
     | "create"
-    | "flight-create"
+    | "transit-create"
     | "edit"
     | "hotel-am"
     | "hotel-pm"
-    | "flight"
+    | "transit"
     | "sub-create"
     | "sub-edit"
     | "backup-create"
@@ -34,6 +36,13 @@ export interface BackupDraft {
     note: string;
     category?: string;
     stay?: number;
+}
+
+/** 刪除前確認時寫的名稱：沒有名稱但是有其他內容時是空字串，整列都空白時是 undefined（不用問） */
+export function partAskName(row: SubDraft | BackupDraft | undefined): string | undefined {
+    const name = row?.name.trim() ?? "";
+    const used = Object.entries(row ?? {}).some(([k, v]) => k !== "_id" && k !== "at" && !!v);
+    return name || used ? name : undefined;
 }
 
 export interface InfoDraft {
@@ -69,8 +78,25 @@ export interface ItemEditorDraft {
     note?: string;
     meet?: string;
     via?: string;
-    flight?: "arrive" | "depart";
+    transitMode?: TransitMode;
+    transitShow?: TransitShow;
+    transitLine?: string;
+    transitTrainType?: string;
+    transitNo?: string;
+    transitCar?: string;
+    transitSeat?: string;
+    transitFrom?: string;
+    transitFromTerminal?: string;
+    transitFromPlace?: string;
+    transitTo?: string;
+    transitToTerminal?: string;
+    transitToPlace?: string;
+    departDate?: string;
+    departTime?: string;
+    arriveDate?: string;
+    arriveTime?: string;
     checkout?: boolean;
+    stayKind?: "checkin" | "checkout";
 }
 
 export interface ResolvedPlaceData {
@@ -105,16 +131,26 @@ export interface ItemEditorResult {
     note?: string;
     meet?: string;
     via?: string;
-    flight?: "arrive" | "depart";
+    transit?: Transit;
+    fromPlaceData?: ResolvedPlaceData;
+    toPlaceData?: ResolvedPlaceData;
     place?: ResolvedPlaceData;
 }
 
 /** 這種表單畫面上的分鐘欄位（還沒有轉成數字）：任何一個有錯就不能儲存 */
-export function shownMinutes(d: Pick<ItemEditorDraft, "mode" | "flight" | "start" | "booked" | "duration" | "queue" | "lead" | "hold" | "clearMin">): string[] {
+export function shownMinutes(
+    d: Pick<ItemEditorDraft, "mode" | "transitMode" | "transitShow" | "start" | "booked" | "duration" | "queue" | "lead" | "hold" | "clearMin">,
+): string[] {
     switch (d.mode) {
-        case "flight":
-        case "flight-create":
-            return [d.flight === "arrive" ? d.clearMin : d.lead];
+        case "transit":
+        case "transit-create": {
+            const show = d.transitShow ?? "arrive";
+            const mode = d.transitMode ?? "flight";
+            const out: string[] = [];
+            if (show === "depart" || show === "both") out.push(d.lead);
+            if ((show === "arrive" || show === "both") && TRANSIT_META[mode].hasClear) out.push(d.clearMin);
+            return out;
+        }
         case "hotel-am":
         case "hotel-pm":
             return [];
@@ -125,10 +161,10 @@ export function shownMinutes(d: Pick<ItemEditorDraft, "mode" | "flight" | "start
             return [d.duration];
         case "pool-create":
         case "pool-edit":
-            return [d.duration, d.queue, d.lead];
+            return [d.duration, d.queue];
         default:
             // 沒有預約時，保留時間的欄位不在畫面上
-            return [d.duration, d.queue, d.lead, d.clearMin, ...(d.start && d.booked ? [d.hold] : [])];
+            return [d.duration, d.queue, ...(d.start && d.booked ? [d.hold] : [])];
     }
 }
 
@@ -243,22 +279,32 @@ export function clearOf(name?: string, minutes?: number): Item["clear"] {
  */
 export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, effStart: string): Partial<Item> {
     const name = res.name.trim();
-    if (res.flight) {
-        const time = parseTimeMin(res.start) !== null ? res.start : existing?.time || "12:00";
+    if (res.transit) {
+        const tr = cleanTransit(res.transit)!;
+        const meta = TRANSIT_META[tr.mode];
+        const hasDep = transitHasDepart(tr);
+        const hasArr = transitHasArrive(tr);
+        const displayName = transitDisplayName(tr, name);
+        const time = hasDep
+            ? tr.departTime || (parseTimeMin(res.start) !== null ? res.start : existing?.time || "18:00")
+            : tr.arriveTime || (parseTimeMin(res.start) !== null ? res.start : existing?.time || "12:00");
+        const end = tr.show === "both" || tr.show === "depart" ? tr.arriveTime || "" : "";
         return {
-            name,
-            place: name,
-            flight: res.flight,
+            name: displayName,
+            place: displayName,
+            transit: tr,
+            departTime: hasDep ? tr.departTime || time : undefined,
+            arriveTime: hasArr ? tr.arriveTime || time : tr.arriveTime || undefined,
             time,
-            end: "",
+            end,
             endPinned: false,
-            fixed: res.flight === "arrive",
+            fixed: tr.show === "arrive",
             pinned: true,
             hold: undefined,
             queueMin: undefined,
             stayMin: undefined,
-            leadMin: res.flight === "depart" ? minutesOf(res.lead) : undefined,
-            clear: res.flight === "arrive" ? clearOf(res.clearName || "入關", res.clearMin) : undefined,
+            leadMin: hasDep ? minutesOf(res.lead) : undefined,
+            clear: hasArr && meta.hasClear ? clearOf(res.clearName || meta.clearName || "入關", res.clearMin) : undefined,
             detail: draftPartsToDetail("交通", { info: res.info, notes: res.notes }),
         };
     }
@@ -297,8 +343,7 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
         hold,
         queueMin: minutesOf(res.queue),
         stayMin: dur,
-        leadMin: minutesOf(res.lead),
-        clear: clearOf(res.clearName, res.clearMin),
+        leadMin: undefined,
         cat,
         detail: draftPartsToDetail(cat, res),
     };
@@ -307,36 +352,85 @@ export function patchToItemUpdate(existing: Item | null, res: ItemEditorResult, 
 /**
  * 將現有 Item 轉成編輯表單初始值。
  */
-export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detail): ItemEditorDraft {
-    const isFlight = !!it.flight;
-    const isFixed = !!it.fixed || !!it.pinned || isFlight;
+export function itemToDraft(it: Item, di: number, autoStart: string, det?: Detail, dayDate = ""): ItemEditorDraft {
+    const tr = it.transit;
+    const isTransit = !!tr;
+    const meta = tr ? TRANSIT_META[tr.mode] : undefined;
+    const isFixed = !!it.fixed || !!it.pinned || isTransit;
     const resolvedDet = it.detail || det;
     const stayMin = it.stayMin || (it.time && it.end ? Math.max(0, toMin(it.end) - toMin(it.time)) : 0);
-    const useEnd = !!it.endPinned && !!it.end && !isFlight;
+    const useEnd = !!it.endPinned && !!it.end && !isTransit;
     const cat = parseCategoryPair(it.cat !== undefined ? it.cat : resolvedDet?.cat);
     const parts = detailToDraftParts(resolvedDet);
 
+    if (tr && meta) {
+        const hasDep = transitHasDepart(tr);
+        const hasArr = transitHasArrive(tr);
+        const depTime = tr.departTime ?? (hasDep ? it.departTime || it.time || "" : "");
+        const arrTime = tr.arriveTime ?? (hasArr ? it.arriveTime || it.time || "" : it.end || "");
+        const depDate = tr.departDate ?? (hasDep ? dayDate : "");
+        const arrDate = tr.arriveDate ?? (hasArr ? dayDate : "");
+        return {
+            mode: "transit",
+            dayIndex: di,
+            name: it.name,
+            autoStart: autoStart || it.time || "",
+            start: hasDep ? depTime : arrTime,
+            booked: tr.show === "arrive",
+            hold: "",
+            end: tr.show === "both" ? arrTime : "",
+            duration: "",
+            queue: "",
+            lead: it.leadMin ? String(it.leadMin) : "",
+            clearName: it.clear?.name ?? meta.clearName ?? "",
+            clearMin: it.clear ? String(it.clear.minutes) : "",
+            category: "交通",
+            priority: "",
+            subs: [],
+            backups: [],
+            info: parts.info,
+            notes: parts.notes,
+            transitMode: tr.mode,
+            transitShow: tr.show,
+            transitLine: tr.line ?? "",
+            transitTrainType: tr.trainType ?? "",
+            transitNo: tr.number ?? "",
+            transitCar: tr.car ?? "",
+            transitSeat: tr.seat ?? "",
+            transitFrom: tr.from ?? "",
+            transitFromTerminal: tr.fromTerminal ?? "",
+            transitFromPlace: tr.fromPlace ?? "",
+            transitTo: tr.to ?? "",
+            transitToTerminal: tr.toTerminal ?? "",
+            transitToPlace: tr.toPlace ?? "",
+            departDate: depDate,
+            departTime: depTime,
+            arriveDate: arrDate,
+            arriveTime: arrTime,
+        };
+    }
+
     return {
-        mode: isFlight ? "flight" : "edit",
+        mode: "edit",
         dayIndex: di,
         name: it.name,
         autoStart: autoStart || it.time || "",
         start: isFixed ? it.time : "",
-        booked: !!it.fixed && !isFlight,
-        hold: it.fixed && !isFlight ? String(it.hold ?? 10) : "10",
+        booked: !!it.fixed,
+        hold: it.fixed ? String(it.hold ?? 10) : "10",
         end: useEnd ? it.end : "",
         duration: useEnd ? "" : stayMin ? String(stayMin) : "",
-        queue: it.queueMin ? String(it.queueMin) : "",
-        lead: it.leadMin ? String(it.leadMin) : "",
-        clearName: it.clear?.name ?? (isFlight ? "入關" : ""),
-        clearMin: it.clear ? String(it.clear.minutes) : "",
+        queue: (it.queueMin ?? 0) + (it.leadMin ?? 0) ? String((it.queueMin ?? 0) + (it.leadMin ?? 0)) : "",
+        lead: "",
+        clearName: "",
+        clearMin: "",
         category: cat.category,
         priority: cat.priority,
-        subs: isFlight ? [] : parts.subs,
-        backups: isFlight ? [] : parts.backups,
+        subs: parts.subs,
+        backups: parts.backups,
         info: parts.info,
         notes: parts.notes,
-        flight: it.flight,
+        ...(it.stayKind ? { stayKind: it.stayKind } : {}),
     };
 }
 
@@ -397,30 +491,56 @@ export function emptyDraft(di: number, autoStart: string): ItemEditorDraft {
 }
 
 /**
- * 產生新增班機表單的預設初始值。
+ * 產生新增交通班次表單的預設初始值。
  */
-export function flightEmptyDraft(dayIndex: number, flight: "arrive" | "depart" = "arrive"): ItemEditorDraft {
+export function transitEmptyDraft(
+    dayIndex: number,
+    mode: TransitMode = "flight",
+    dayDate = "",
+    show: TransitShow = "arrive",
+): ItemEditorDraft {
+    const meta = TRANSIT_META[mode];
+    const hasDep = show === "depart" || show === "both";
+    const hasArr = show === "arrive" || show === "both";
+    const departTime = show === "both" ? "10:00" : show === "depart" ? "18:00" : "";
+    const arriveTime = show === "both" ? "12:00" : show === "arrive" ? "12:00" : "";
     return {
-        mode: "flight-create",
+        mode: "transit-create",
         dayIndex,
         name: "",
         autoStart: "",
-        start: flight === "arrive" ? "12:00" : "18:00",
-        booked: flight === "arrive",
+        start: hasDep ? departTime : arriveTime,
+        booked: show === "arrive",
         hold: "",
-        end: "",
+        end: show === "both" ? arriveTime : "",
         duration: "",
         queue: "",
-        lead: "150",
-        clearName: "入關",
-        clearMin: "60",
+        lead: meta.leadPlaceholder,
+        clearName: meta.clearName ?? "",
+        clearMin: meta.clearPlaceholder ?? "",
         category: "",
         priority: "",
         subs: [],
         backups: [],
         info: [],
         notes: [],
-        flight,
+        transitMode: mode,
+        transitShow: show,
+        transitLine: "",
+        transitTrainType: "",
+        transitNo: "",
+        transitCar: "",
+        transitSeat: "",
+        transitFrom: "",
+        transitFromTerminal: "",
+        transitFromPlace: "",
+        transitTo: "",
+        transitToTerminal: "",
+        transitToPlace: "",
+        departDate: hasDep ? dayDate : "",
+        departTime,
+        arriveDate: hasArr ? dayDate : "",
+        arriveTime,
     };
 }
 
@@ -572,7 +692,7 @@ export function poolEntryToDraft(input: {
         end: "",
         duration: input.duration !== undefined && input.duration > 0 ? String(Math.round(input.duration)) : "",
         queue: input.queue !== undefined && input.queue > 0 ? String(Math.round(input.queue)) : "",
-        lead: input.leadTime !== undefined && input.leadTime > 0 ? String(Math.round(input.leadTime)) : "",
+        lead: "",
         clearName: "",
         clearMin: "",
         category: input.category || "",

@@ -13,6 +13,7 @@ import {
     travelResultToDocTravel,
 } from "../src/design/docAdapter";
 import { modeTravelKey, travelKey } from "../src/design/travel";
+import { buildDay, statsOf } from "../src/design/timeline";
 import { itemToDraft, type ItemEditorResult } from "../src/design/itemPatch";
 import type { TravelEditorResult } from "../src/design/travelPatch";
 
@@ -48,7 +49,8 @@ describe("docAdapter", () => {
         expect(d2.items.map((x) => x.id)).toEqual(["ueno", "ameyoko", "lunch"]);
         expect(d2.items[0].warn).toBe("+30");
         expect(d2.items[2].fixed).toBe(true);
-        expect(d2.items[2].leadMin).toBe(10);
+        expect(d2.items[2].queueMin).toBe(10);
+        expect(d2.items[2].leadMin).toBeUndefined();
 
         expect([d3.count, d3.depart, d3.backTime]).toEqual([1, "11:15", "16:35"]);
         expect(d3.items[0].pinned).toBe(true);
@@ -104,12 +106,12 @@ describe("docAdapter", () => {
 
     it("keeps durations correct when a name contains a duration", () => {
         const doc = designSampleDoc();
-        const it1 = doc.days[1].items[1];
-        it1.clear = { name: "30 分鐘按摩", minutes: 60 };
-        const [, after] = docToDesignView(doc).days[1].items.slice(0, 2);
-        expect(after.clear).toEqual({ name: "30 分鐘按摩", minutes: 60 });
-        expect(endOfViewItem(after)).toBe("12:32");
-        expect(itemToDraft(after, 1, "", after.detail)).toMatchObject({ clearName: "30 分鐘按摩", clearMin: "60" });
+        const flight = doc.days[0].items[0];
+        flight.clear = { name: "30 分鐘通關", minutes: 60 };
+        const after = docToDesignView(doc).days[0].items[0];
+        expect(after.clear).toEqual({ name: "30 分鐘通關", minutes: 60 });
+        expect(endOfViewItem(after)).toBe("13:00");
+        expect(itemToDraft(after, 0, "", after.detail)).toMatchObject({ clearName: "30 分鐘通關", clearMin: "60" });
     });
 
     it("converts item and travel editor results back through docToDesignView", () => {
@@ -269,7 +271,7 @@ describe("docAdapter", () => {
             priority: "must",
             duration: 90,
             queue: 15,
-            leadTime: 10,
+            leadTime: 0,
             info: [{ k: "地址", v: "東京都新宿區內藤町 11" }],
             tips: [{ kind: "reminder", text: "早上去" }],
         });
@@ -292,5 +294,36 @@ describe("docAdapter", () => {
             category: "food",
             duration: 45,
         });
+    });
+
+    it("clamps endPinned end time to startT when previous item finishes late and keeps overrun warn non-clickable", () => {
+        const doc = designSampleDoc();
+        const d4 = doc.days[3];
+        // 江之島延後 120 分鐘（13:22 → 15:22），橫濱紅磚倉庫（交通 35 分）開始變成 15:57，超過鎖定的結束時間 15:20（超過 37 分）
+        d4.items[1].duration = 210;
+        const view = docToDesignView(doc);
+        const yokohama = view.days[3].items.find((x) => x.id === "yokohama")!;
+        const popup = view.days[3].items.find((x) => x.id === "popup_shop")!;
+
+        expect(yokohama.time).toBe("15:57");
+        expect(yokohama.end).toBe("15:57");
+        expect(yokohama.stayMin).toBeUndefined();
+        expect(yokohama.warn).toBe("+37");
+        // 原宿交通 43 分 → 16:40，不得因為 15:20 往回跳
+        expect(popup.time).toBe("16:40");
+
+        const late = { "D4:yokohama": true };
+        const built = buildDay(view.days[3], () => () => {}, { late, toggleLate: () => {} });
+        const yRow = built.rows.find((r) => r.id === "yokohama" && r.kind === "plain")!;
+        const pRow = built.rows.find((r) => r.id === "popup_shop" && r.kind === "plain")!;
+        expect(yRow.warn).toBe("+37");
+        expect(yRow.onWarn).toBeUndefined();
+        expect(yRow.lateKey).toBeUndefined();
+        expect(yRow.delayed).toBeUndefined();
+        // 不重複把 +37 往後加到原宿，也不影響回飯店摘要時間
+        expect(pRow.warn).toBe("+10");
+        expect(pRow.delayed).toBeUndefined();
+        const backStat = statsOf(view.days[3], late).find((s) => s.label.startsWith("回飯店"));
+        expect(backStat?.old).toBeUndefined();
     });
 });

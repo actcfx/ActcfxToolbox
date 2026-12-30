@@ -2,7 +2,7 @@
 export { default as Avatar } from "../components/base/Avatar.svelte";
 export { default as Icon } from "../components/base/Icon.svelte";
 export { default as Tag } from "../components/base/Tag.svelte";
-export { default as MetaLine } from "../components/composite/MetaLine.svelte";
+export { default as MetaLine, flushMetaLines } from "../components/composite/MetaLine.svelte";
 export { default as Button } from "../components/base/Button.svelte";
 export { default as IconButton } from "../components/base/IconButton.svelte";
 export { default as ChoiceChip } from "../components/base/ChoiceChip.svelte";
@@ -19,3 +19,4 @@ export { default as NavBar } from "../components/composite/NavBar.svelte";
 export { default as IndexRail, type RailGroup, type RailItem } from "../components/composite/IndexRail.svelte";
 export { default as ThemeToggle } from "../components/composite/ThemeToggle.svelte";
 export { default as TopBar } from "../components/composite/TopBar.svelte";
+export { underWhite } from "./contrast";

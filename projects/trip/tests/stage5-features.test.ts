@@ -1,11 +1,14 @@
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import ItemDetail from "../src/components/composite/ItemDetail.svelte";
 import MapView from "../src/components/composite/MapView.svelte";
 import { designSampleDoc, docToDesignView } from "../src/design/docAdapter";
 import { buildDayMapData, buildOverviewMapData, layoutMapPins, padBelowButton, projectStopsToBox, stackPins, type MapDataset, type MapStop } from "../src/design/mapData";
 import { filterPoolRows, poolFilterOptions } from "../src/design/poolFilter";
-import { buildDay } from "../src/design/timeline";
+import { ItemForm } from "../src/design/itemForm.svelte";
+import { itemToDraft } from "../src/design/itemPatch";
+import { buildDay, detailOf } from "../src/design/timeline";
 import { TripDoc } from "../src/lib/schema";
 import { settle } from "../src/lib/split";
 import {
@@ -13,8 +16,9 @@ import {
     emptyExpenseDraft,
     expenseToDraft,
     mergeFetchedRates,
+    shopCandidates,
 } from "../src/design/splitForm";
-import { importDocYaml, LOCAL_ORIGIN, readDoc } from "../src/lib/ops";
+import { addExpense, importDocYaml, LOCAL_ORIGIN, readDoc, replaceExpense } from "../src/lib/ops";
 import { stripYamlFence, toYaml, parseYaml } from "../src/lib/yaml";
 import { importPlain, rootMap } from "../src/lib/ydoc";
 
@@ -56,6 +60,56 @@ describe("mapData", () => {
         const nonHotels = d.stops.filter((s) => s.kind === "stop");
         expect(nonHotels.map((s) => s.id)).toEqual(["noc1", "sensoji"]);
         expect(d.missingCoords).toBe(1);
+    });
+
+    it("buildDayMapData includes same-day check-in hotel in chronological polyline and navUrl and deduplicates consecutive identical places", () => {
+        const doc = designSampleDoc();
+        const ptOf = (id: string) => {
+            const p = doc.places.find((x) => x.id === id)!;
+            return { lat: p.lat!, lng: p.lng! };
+        };
+        const expectedD1 = [
+            ptOf("p_nrt"),
+            ptOf("p_hotel_asakusa"),
+            ptOf("p_sensoji"),
+            ptOf("p_skytree"),
+            ptOf("p_hotel_asakusa"),
+        ];
+
+        const fromSchema = buildDayMapData(doc, 0);
+        expect(fromSchema.polylines[0].points).toEqual(expectedD1);
+        const navParams = new URL(fromSchema.navUrl!).searchParams;
+        expect(navParams.get("origin")).toBe(`${expectedD1[0].lat},${expectedD1[0].lng}`);
+        expect(navParams.get("waypoints")).toBe(
+            expectedD1.slice(1, -1).map((p) => `${p.lat},${p.lng}`).join("|"),
+        );
+        expect(navParams.get("destination")).toBe(`${expectedD1[4].lat},${expectedD1[4].lng}`);
+
+        const fromDesign = buildDayMapData(doc, 0, { designDay: docToDesignView(doc).days[0] });
+        expect(fromDesign.polylines[0].points).toEqual(expectedD1);
+        expect(fromDesign.navUrl).toBe(fromSchema.navUrl);
+
+        // 換飯店當天（D3）：早上飯店 → 入住新飯店 → 晚餐 → 回新飯店
+        const d3 = buildDayMapData(doc, 2);
+        expect(d3.polylines[0].points).toEqual([
+            ptOf("p_hotel_asakusa"),
+            ptOf("p_hotel_shinjuku"),
+            ptOf("p_ichiran"),
+            ptOf("p_hotel_shinjuku"),
+        ]);
+
+        // 總覽地圖也沿用同一套時間順序
+        const ov = buildOverviewMapData(doc, -1);
+        expect(ov.polylines.find((pl) => pl.dayIndex === 0)?.points).toEqual(expectedD1);
+
+        // 連續相同地點（即使 id 不同，只要座標與名稱相同）只保留一個
+        const dedupDoc = designSampleDoc();
+        const asakusa = dedupDoc.places.find((x) => x.id === "p_hotel_asakusa")!;
+        dedupDoc.places.push({ id: "p_hotel_dup", name: asakusa.name, category: "hotel", lat: asakusa.lat, lng: asakusa.lng });
+        dedupDoc.days[1].items.unshift({ id: "in_dup", kind: "checkin", place: "p_hotel_dup" });
+        const dedup = buildDayMapData(dedupDoc, 1);
+        expect(dedup.polylines[0].points[0]).toEqual(ptOf("p_hotel_asakusa"));
+        expect(dedup.polylines[0].points[1]).toEqual(ptOf("p_ueno"));
     });
 
     it("buildOverviewMapData relabels stops by day number and merges polylines", () => {
@@ -302,6 +356,16 @@ describe("mapData", () => {
 });
 
 describe("splitForm", () => {
+    it("換算後的自訂匯率顯示 6 位有效數字，沒有修改時存回原本的數字", () => {
+        const members = [{ id: "a", name: "甲" }];
+        const rate = 32.5 / 0.21;
+        const draft = expenseToDraft({ id: "e", title: "漫遊", amount: 30, currency: "USD", paidBy: { a: 30 }, split: { mode: "all", members: ["a"] }, rate }, members);
+        expect(draft.rate).toBe("154.762");
+        expect(draftToExpense(draft, members)).toMatchObject({ ok: true, expense: { rate } });
+        expect(draftToExpense({ ...draft, rate: "155" }, members)).toMatchObject({ ok: true, expense: { rate: 155 } });
+        expect(draftToExpense({ ...draft, rate: "" }, members)).not.toHaveProperty("expense.rate");
+    });
+
     it("round-trips all, some, aa, exact (proportional & equal), and multi-payer expenses", () => {
         const doc = designSampleDoc();
         const empty = emptyExpenseDraft(doc, "m2");
@@ -329,7 +393,7 @@ describe("splitForm", () => {
         expect(someBack.paidBy).toEqual({ m1: "1000", m2: "500" });
 
         const aaRes = draftToExpense(
-            { ...empty, title: "伴手禮", mode: "aa", amounts: { m1: "800", m2: "1200" } },
+            { ...empty, title: "伴手禮", mode: "aa", own: { m1: "800", m2: "1200" }, amounts: { m1: "1" } },
             doc.members,
         );
         expect(aaRes.ok).toBe(true);
@@ -337,6 +401,10 @@ describe("splitForm", () => {
         expect(aaRes.expense.amount).toBeUndefined();
         expect(aaRes.expense.paidBy).toBeUndefined();
         expect(aaRes.expense.split).toEqual({ mode: "aa", amounts: { m1: 800, m2: 1200 } });
+        // 再打開時金額在 own，存回去的內容相同
+        const aaBack = expenseToDraft({ id: "e_aa", ...aaRes.expense }, doc.members);
+        expect(aaBack).toMatchObject({ mode: "aa", own: { m1: "800", m2: "1200" }, amounts: {} });
+        expect(draftToExpense(aaBack, doc.members)).toEqual({ ok: true, expense: { id: "e_aa", ...aaRes.expense } });
 
         const exactRes = draftToExpense(
             { ...empty, title: "晚餐", amount: "5000", mode: "exact", amounts: { m1: "2000", m2: "2500" }, rest: "equal" },
@@ -350,12 +418,71 @@ describe("splitForm", () => {
     it("rejects invalid drafts with readable errors", () => {
         const doc = designSampleDoc();
         const base = emptyExpenseDraft(doc);
-        expect(draftToExpense(base, doc.members).ok).toBe(false);
+        expect(draftToExpense(base, doc.members)).toEqual({ ok: false, error: "請輸入名稱或店名" });
+        expect(draftToExpense({ ...base, title: "測試", amount: "100", time: "30:00" }, doc.members)).toEqual({ ok: false, error: "時間須為 00:00–29:59" });
         expect(draftToExpense({ ...base, title: "測試", amount: "0" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", mode: "some", members: [] }, doc.members).ok).toBe(false);
-        expect(draftToExpense({ ...base, title: "測試", mode: "aa", amounts: {} }, doc.members).ok).toBe(false);
+        expect(draftToExpense({ ...base, title: "測試", mode: "aa", own: {}, amounts: { m1: "5" } }, doc.members)).toEqual({ ok: false, error: "請至少填寫一位成員的金額" });
         expect(draftToExpense({ ...base, title: "測試", amount: "100", currency: "jp" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", rate: "-1" }, doc.members).ok).toBe(false);
+    });
+
+    it("handles legacy, time-only, shop-only, and cleared time/shop drafts", () => {
+        const doc = designSampleDoc();
+        const base = emptyExpenseDraft(doc);
+
+        // 舊資料沒有時間與店名，往返後不額外寫入
+        const legacy = { id: "e_old", title: "伴手禮", amount: 500, currency: "JPY", paidBy: { m1: 500 }, split: { mode: "all" as const, members: ["m1", "m2"] } };
+        const legacyBack = draftToExpense(expenseToDraft(legacy, doc.members), doc.members);
+        expect(legacyBack.ok).toBe(true);
+        if (legacyBack.ok) {
+            expect(legacyBack.expense).not.toHaveProperty("time");
+            expect(legacyBack.expense).not.toHaveProperty("shop");
+        }
+
+        // 只填時間（含 30 小時制純數字輸入）
+        const timeOnly = draftToExpense({ ...base, title: "宵夜", amount: "1000", time: "2530" }, doc.members);
+        expect(timeOnly.ok).toBe(true);
+        if (timeOnly.ok) {
+            expect(timeOnly.expense.time).toBe("25:30");
+            expect(timeOnly.expense).not.toHaveProperty("shop");
+        }
+
+        // 只填店名：名稱留空時以店名當作名稱，再打開編輯時名稱欄位維持空白
+        const shopOnly = draftToExpense({ ...base, title: "", amount: "2000", shop: "淺草今半" }, doc.members);
+        expect(shopOnly.ok).toBe(true);
+        if (!shopOnly.ok) return;
+        expect(shopOnly.expense.title).toBe("淺草今半");
+        expect(shopOnly.expense.shop).toBe("淺草今半");
+        const reopened = expenseToDraft({ id: "e_shop", ...shopOnly.expense }, doc.members);
+        expect(reopened.title).toBe("");
+        expect(reopened.shop).toBe("淺草今半");
+        const renamed = draftToExpense({ ...reopened, shop: "淺草今半 本店" }, doc.members);
+        expect(renamed.ok && renamed.expense.title).toBe("淺草今半 本店");
+
+        // 清除時間和店名
+        const cleared = draftToExpense({ ...reopened, title: "聚餐", time: "", shop: "" }, doc.members);
+        expect(cleared.ok).toBe(true);
+        if (cleared.ok) {
+            expect(cleared.expense).not.toHaveProperty("time");
+            expect(cleared.expense).not.toHaveProperty("shop");
+        }
+    });
+
+    it("shopCandidates puts selected day places first, deduplicates by name, and filters by keyword", () => {
+        const doc = {
+            places: [
+                { id: "p1", name: "上野公園", address: "Tokyo Taito" },
+                { id: "p2", name: "淺草今半", address: "Asakusa" },
+                { id: "p3", name: "上野公園", address: "重複地點" },
+            ],
+            days: [
+                { date: "2027-03-01", items: [{ id: "i1", place: "p2" }] },
+            ],
+        };
+        expect(shopCandidates(doc, "2027-03-01", "").map((c) => c.name)).toEqual(["淺草今半", "上野公園"]);
+        expect(shopCandidates(doc, "", "asakusa").map((c) => c.name)).toEqual(["淺草今半"]);
+        expect(shopCandidates(doc, "", "上野").map((c) => c.name)).toEqual(["上野公園"]);
     });
 
     it("mergeFetchedRates filters to common + relevant currencies and excludes base", () => {
@@ -402,6 +529,49 @@ describe("yaml fence & importDocYaml", () => {
 
         um.redo();
         expect(readDoc(ydoc).trip.title).toBe("匯入後東京五日遊");
+        um.destroy();
+    });
+
+    it("addExpense and replaceExpense sync time/shop and support undo/redo", () => {
+        const ydoc = new Y.Doc();
+        const peer = new Y.Doc();
+        const um = new Y.UndoManager(rootMap(ydoc), { trackedOrigins: new Set([LOCAL_ORIGIN]), captureTimeout: 0 });
+        importPlain(ydoc, designSampleDoc());
+        Y.applyUpdate(peer, Y.encodeStateAsUpdate(ydoc));
+        ydoc.on("update", (u) => Y.applyUpdate(peer, u));
+
+        const id = addExpense(ydoc, "測試者", {
+            title: "宵夜拉麵",
+            amount: 1200,
+            currency: "JPY",
+            paidBy: { m1: 1200 },
+            split: { mode: "all", members: ["m1", "m2"] },
+            day: "2027-03-01",
+            time: "25:30",
+            shop: "一蘭拉麵",
+        });
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
+
+        replaceExpense(ydoc, "測試者", {
+            id,
+            title: "宵夜拉麵",
+            amount: 1200,
+            currency: "JPY",
+            paidBy: { m1: 1200 },
+            split: { mode: "all", members: ["m1", "m2"] },
+            day: "2027-03-01",
+            time: "26:00",
+        });
+        const updated = readDoc(peer).expenses.find((e) => e.id === id)!;
+        expect(updated.time).toBe("26:00");
+        expect(updated.shop).toBeUndefined();
+
+        um.undo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
+        um.undo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toBeUndefined();
+        um.redo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
         um.destroy();
     });
 });
@@ -468,5 +638,30 @@ describe("designSampleDoc full scenario coverage", () => {
         const report = settle(doc);
         expect(report.warnings).toEqual([]);
         expect(report.total).toBe(13098);
+    });
+});
+
+describe("ItemDetail", () => {
+    it("hides edit/delete row actions while viewing and exposes them in edit mode", () => {
+        const view = docToDesignView(designSampleDoc());
+        const sel = detailOf(view.days[0], [], "sensoji")!;
+        const viewing = render(ItemDetail, {
+            props: { sel },
+        });
+        expect(viewing.body).toContain("資訊");
+        expect(viewing.body).toContain("注意事項");
+        for (const label of ["新增資訊", "編輯資訊", "刪除資訊", "新增注意事項", "編輯注意事項", "刪除注意事項", "編輯子行程", "刪除子行程", "編輯備案", "刪除備案"]) {
+            expect(viewing.body).not.toContain(`aria-label="${label}"`);
+        }
+
+        const form = new ItemForm(itemToDraft(view.days[0].items.find((x) => x.id === "sensoji")!, 0, "14:23"));
+        const editing = render(ItemDetail, {
+            props: { sel, form },
+        });
+        for (const label of ["刪除資訊", "刪除注意事項", "編輯子行程", "編輯備案"]) {
+            expect(editing.body).toContain(`aria-label="${label}"`);
+        }
+        // 子行程和備案的刪除在打開之後的欄位裡（tests/design/detail-parts.cjs）
+        for (const label of ["刪除子行程", "刪除備案"]) expect(editing.body).not.toContain(`aria-label="${label}"`);
     });
 });

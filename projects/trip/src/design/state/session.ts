@@ -1,7 +1,8 @@
 // 開啟、切換、建立和刪除行程，以及共用、快照、復原和 YAML 匯入。
 import { getMapsConfig } from "../../lib/mapsApi";
 import { createTrip, importDocYaml } from "../../lib/ops";
-import { type Peer, type SnapshotMeta, type SyncStatus, TripStore } from "../../lib/store.svelte";
+import { leaveEditing } from "../leaveEdit";
+import { type GrantInfo, type Peer, type SnapshotMeta, type SyncStatus, TripStore } from "../../lib/store.svelte";
 import {
     entryFromKey,
     findEntry,
@@ -117,6 +118,7 @@ function closeTrip(state: SessionState): void {
 
 /** 回到首頁（旅程清單）。push：留下瀏覽紀錄，可以用上一頁回到剛才的旅程 */
 export function goHome(push = true): void {
+    if (!leaveEditing()) return;
     setHashSilently("", push);
     closeTrip("home");
 }
@@ -160,15 +162,22 @@ async function routeFromHash(isInitial: boolean): Promise<TripStore | undefined>
 /** 依網址打開旅程或首頁；多次呼叫只執行一次初始化。 */
 export function initSession(): Promise<TripStore | undefined> {
     if (initPromise) return initPromise;
-    void getMapsConfig().then((c) => {
-        session.routesApiAvailable = c.routes;
-        session.placesApiAvailable = c.places;
-    });
+    const loadConfig = () =>
+        void getMapsConfig().then((c) => {
+            session.routesApiAvailable = c.routes;
+            session.placesApiAvailable = c.places;
+        });
+    loadConfig();
+    // 離線時打開的旅程，恢復網路後不用重新整理就能搜尋地點和計算交通時間
+    if (typeof window !== "undefined") window.addEventListener("online", loadConfig);
     initPromise = routeFromHash(true);
     return initPromise;
 }
 
 export async function handleHashChange(): Promise<void> {
+    // 瀏覽器的上一頁：正在編輯的內容有錯時，留在這份旅程
+    const entry = session.store?.entry;
+    if (entry && !leaveEditing()) return setHashSilently(entry.key ? `#/k/${entry.key}` : `#/t/${entry.localId}`, true);
     await routeFromHash(false);
 }
 
@@ -214,6 +223,10 @@ export function setActiveItemPresence(itemId?: string): void {
 
 export async function startShare(): Promise<void> {
     await ensureRoom();
+}
+
+export async function loadViewKey(): Promise<void> {
+    await session.store?.loadViewKey();
 }
 
 export async function switchTrip(localId: string): Promise<void> {
@@ -265,6 +278,14 @@ export async function deleteLocalTrip(localId: string): Promise<void> {
     } catch {
         // 忽略清除本機資料庫錯誤
     }
+}
+
+export async function loadGrants(): Promise<GrantInfo[]> {
+    return session.store?.grants() ?? [];
+}
+
+export async function revokeGrant(grantId: string): Promise<boolean> {
+    return (await session.store?.revokeGrant(grantId)) ?? false;
 }
 
 export async function loadSnapshots(): Promise<SnapshotMeta[]> {

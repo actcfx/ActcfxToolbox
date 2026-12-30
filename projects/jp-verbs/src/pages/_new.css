@@ -5,11 +5,11 @@
 /* 頂欄下緣的位置。窄的時候區段導航換到第二列，所以比較高（TopBar 在頂欄寬 840px 以下換成兩列；
    加上左右留白和捲軸，視窗最寬大約 895px）；手機的頂欄是 60px 加上分頁列 40px。 */
 :root {
-    --bar-bottom: 64px;
+    --bar-bottom: 68px;
 }
 @media (max-width: 900px) {
     :root {
-        --bar-bottom: 96px;
+        --bar-bottom: 100px;
     }
 }
 @media (max-width: 760px) {

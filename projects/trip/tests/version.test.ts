@@ -94,22 +94,32 @@ describe("versioning", () => {
         ).toBe("v0.3.2-dev");
     });
 
-    it("resets minor and patch on main releases and advances prereleases cleanly", () => {
+    it("keeps the major from version.json and shares one minor count between main and prereleases", () => {
         expect(
             computeVersion({
                 branch: "main",
-                tags: ["v0.1.0-alpha", "v0.3.0-beta", "v1.0.0"],
-                aheadCount: 0,
-                fallback: { major: 1, minor: 0 },
+                tags: ["v0.1.0-alpha", "v0.7.0-alpha", "v0.7.0"],
+                aheadCount: 3,
+                fallback: { major: 0, minor: 0 },
             }),
         ).toMatchObject({
-            major: 1,
-            minor: 0,
+            major: 0,
+            minor: 7,
             patch: 0,
             channel: "release",
-            version: "1.0.0",
-            tag: "v1.0.0",
+            version: "0.7.0",
+            tag: "v0.7.0",
         });
+
+        // 修改 version.json 的 major 後，minor 重新計算
+        expect(
+            computeVersion({
+                branch: "feat/next",
+                tags: ["v0.7.0-alpha", "v0.7.0"],
+                aheadCount: 2,
+                fallback: { major: 1, minor: 0 },
+            }).tag,
+        ).toBe("v1.0.2-dev");
 
         expect(
             computeVersion({
@@ -121,7 +131,7 @@ describe("versioning", () => {
         ).toBe("v1.1.0-alpha");
     });
 
-    it("supports shallow clones using version.json fallback and prefers higher git tags", () => {
+    it("supports shallow clones using version.json and never takes the major from git tags", () => {
         expect(
             computeVersion({
                 branch: "alpha",
@@ -134,11 +144,11 @@ describe("versioning", () => {
         expect(
             computeVersion({
                 branch: "alpha",
-                tags: ["v2.0.0", "v2.2.0-alpha"],
+                tags: ["v1.11.0-alpha", "v2.0.0", "v2.2.0-alpha"],
                 aheadCount: 0,
                 fallback: { major: 1, minor: 9 },
             }).tag,
-        ).toBe("v2.2.0-alpha");
+        ).toBe("v1.11.0-alpha");
 
         expect(
             computeVersion({
@@ -176,14 +186,32 @@ describe("versioning", () => {
             tag: "v0.3.0-beta",
         });
         expect(nextReleaseVersion(cur, "main")).toEqual({
-            major: 1,
-            minor: 0,
+            major: 0,
+            minor: 2,
             patch: 0,
             channel: "release",
-            version: "1.0.0",
-            tag: "v1.0.0",
+            version: "0.2.0",
+            tag: "v0.2.0",
         });
         expect(() => nextReleaseVersion(cur, "invalid")).toThrow();
+    });
+
+    it("follows the release sequence with suffixes and a manual major", () => {
+        const allTags = ["v0.6.0-alpha"];
+        const publish = (major: number, minor: number, target: string) => {
+            const { tag } = nextReleaseVersion({ major, minor, allTags }, target);
+            allTags.push(tag);
+            return tag;
+        };
+        expect(publish(0, 6, "alpha")).toBe("v0.7.0-alpha");
+        expect(publish(0, 7, "main")).toBe("v0.7.0");
+        expect(publish(0, 7, "alpha")).toBe("v0.8.0-alpha");
+        expect(publish(0, 8, "beta")).toBe("v0.9.0-beta");
+        // 直接在 main 修正：v0.7.0 已經存在，也不使用 alpha 和 beta 用過的 minor
+        expect(publish(0, 7, "main")).toBe("v0.10.0");
+        expect(publish(1, 0, "alpha")).toBe("v1.1.0-alpha");
+        expect(publish(1, 1, "main")).toBe("v1.1.0");
+        expect(nextReleaseVersion({ major: 0, minor: 7, allTags: ["v0.7.0-alpha", "v0.7.0"] }, "main").tag).toBe("v0.8.0");
     });
 
     it("handles concurrent CI auto-tag builds and shared allTags without double-bumping", () => {
@@ -218,7 +246,18 @@ describe("versioning", () => {
                 fallback: { major: 0, minor: 0 },
                 pendingCi: true,
             }).tag,
-        ).toBe("v1.0.0");
+        ).toBe("v0.1.0");
+
+        expect(
+            computeVersion({
+                branch: "main",
+                tags: ["v0.1.0-alpha", "v0.1.0"],
+                allTags: ["v0.1.0-alpha", "v0.1.0", "v0.2.0-beta"],
+                exactTags: ["v0.1.0-alpha", "v0.1.0"],
+                fallback: { major: 0, minor: 0 },
+                pendingCi: true,
+            }).tag,
+        ).toBe("v0.1.0");
 
         expect(
             computeVersion({

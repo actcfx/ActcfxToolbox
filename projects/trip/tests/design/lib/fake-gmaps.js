@@ -21,6 +21,16 @@
             this.points.push(p);
             return this;
         }
+        contains(p) {
+            if (!this.points.length) return false;
+            const latOf = (q) => (typeof q.lat === "function" ? q.lat() : q.lat);
+            const lngOf = (q) => (typeof q.lng === "function" ? q.lng() : q.lng);
+            const lat = latOf(p);
+            const lng = lngOf(p);
+            const lats = this.points.map(latOf);
+            const lngs = this.points.map(lngOf);
+            return lat >= Math.min(...lats) && lat <= Math.max(...lats) && lng >= Math.min(...lngs) && lng <= Math.max(...lngs);
+        }
     }
 
     class Map {
@@ -135,6 +145,17 @@
         }
         getCenter() {
             return back(this.center);
+        }
+        getBounds() {
+            const { w, h } = this.size;
+            if (!w || !h) return undefined;
+            const k = 2 ** this.zoom;
+            const sw = back({ x: this.center.x - w / 2 / k, y: this.center.y + h / 2 / k });
+            const ne = back({ x: this.center.x + w / 2 / k, y: this.center.y - h / 2 / k });
+            return new LatLngBounds().extend(sw).extend(ne);
+        }
+        panTo(p) {
+            this.setCenter(p);
         }
         setZoom(z) {
             this.zoom = Math.max(2, Math.min(21, z));

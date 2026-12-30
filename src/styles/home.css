@@ -26,10 +26,6 @@ a {
     text-decoration: none;
 }
 
-a:hover {
-    text-decoration: underline;
-}
-
 .site-head {
     width: 100%;
     max-width: 1120px;

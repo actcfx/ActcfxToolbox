@@ -5,8 +5,8 @@
 
     // 導航與分頁列：切換主要頁面（行程、景點、地圖、分帳、更多）。
     // 分段控制（Segmented）只用來切換同一份內容的顯示方式；換頁用 NavBar。
-    //   電腦（預設）：圓角底軌，選中為白底滑塊（glide）與實心圖示。放在頂欄中間時由 TopBar 傳 flush：滑塊的上下和兩端頂滿底軌，不露出灰邊。
-    //   手機（phone = true）：獨立固定在畫面底部，不和頂欄放在一起。以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊滑塊與 24px 圖示。
+    //   電腦（預設）：.nav.nest 圓角底軌（外框留白 4px、圓角 12px），選中為白底滑塊（glide）與實心圖示。flushPhone 只給章節連結在手機（760px 以下）使用。
+    //   手機（phone = true）：獨立固定在畫面底部，不和頂欄放在一起。以 GlassSurface 包裝的懸浮毛玻璃膠囊（nav.tabbar），選中為淡色膠囊與 24px 圖示。膠囊平常由分頁自己畫，滑塊只在切換時出現（glide 的 mask）。
     //     位置由元件自己決定，頁面不用再包一層；頁面內容的底部留 120px 加安全區。底部面板開著時傳 behind，暫停背景模糊。
     type Item = {
         label: string;
@@ -20,13 +20,13 @@
         items,
         label = "分頁",
         phone = false,
-        flush = false,
+        flushPhone = false,
         behind = false,
     }: {
         items: Item[];
         label?: string;
         phone?: boolean;
-        flush?: boolean;
+        flushPhone?: boolean;
         behind?: boolean;
     } = $props();
     const sections = $derived(items.length > 0 && items.every(item => item.href?.startsWith("#")));
@@ -90,9 +90,9 @@
         class={phone ? "tabbar" : "nav nest"}
         bind:this={barNode}
         class:sections
-        class:flush={flush && !phone}
+        class:flush-phone={flushPhone && !phone}
         aria-label={label}
-        use:glide={undefined}
+        use:glide={phone ? { mask: true } : undefined}
         style:grid-template-columns={phone ? `repeat(${items.length}, minmax(0, 1fr))` : undefined}
     >
         {#each items as t (t.label)}
@@ -148,6 +148,9 @@
         visibility: hidden;
     }
     a.item {
+        text-decoration: none;
+    }
+    a.item:hover {
         text-decoration: none;
     }
     @media (max-width: 760px) {
@@ -224,17 +227,17 @@
         position: absolute;
         inset: calc(var(--nest-gap) * -1) 0;
     }
-    /* 頂欄裡的分頁：底軌和分頁一樣高、圓角一樣。--nav-item-height 和 --nav-edge 由頂欄設定，分頁和旁邊的按鈕一樣高。
-       外框往四周多出 --nav-edge，不畫底色（content-box）：滑塊的陰影和鍵盤的外框（4px）不會被裁掉，
-       上面的 ::before 也讓按得到的範圍比看起來高。多出的部分由頂欄的 .navigation 抵銷 */
-    .nav.flush {
-        --nest-gap: var(--nav-edge);
-        --nest-radius: calc(var(--radius-s) + var(--nest-gap) * var(--corner-scale));
-        background-clip: content-box;
-    }
-    .nav.flush .item {
-        height: var(--nav-item-height);
-        padding-inline: var(--space-3);
+    /* 日語動詞新頁面在手機（760px 以下）的章節列：底軌和分頁一樣高，外圍留白由頂欄設定（觸控範圍 48px） */
+    @media (max-width: 760px) {
+        .nav.flush-phone {
+            --nest-gap: var(--nav-edge);
+            --nest-radius: calc(var(--radius-s) + var(--nest-gap) * var(--corner-scale));
+            background-clip: content-box;
+        }
+        .nav.flush-phone .item {
+            height: var(--nav-item-height);
+            padding-inline: var(--space-3);
+        }
     }
     @media (hover: hover) {
         .nav .item:hover {
@@ -244,8 +247,7 @@
         .nav .item.on:hover {
             background: transparent;
         }
-        /* 頂欄裡（flush）的滑塊直接貼著頂欄的底色，滑過的淺灰和它幾乎一樣，所以維持原本的顏色。用 :where 不加權重，按下的規則才蓋得過去 */
-        .nav:where(:not(.flush)):has(.item.on:hover) {
+        .nav:has(.item.on:hover) {
             --glide-bg: var(--chip-on-hover);
         }
     }
@@ -298,5 +300,19 @@
     /* 按下：按鈕自己的底色（和行程卡按下一樣深，不疊遮罩） */
     .tabbar .item:active {
         background: color-mix(in srgb, var(--tint-ink) var(--tint-press), transparent);
+    }
+    /* 選中：沒有滑動時由分頁自己畫淡色膠囊；按下時混進一樣多的顏色 */
+    .tabbar .item.on {
+        background: var(--tab-on);
+    }
+    .tabbar .item.on:active {
+        background: color-mix(in srgb, var(--tint-ink) var(--tint-press), var(--tab-on));
+    }
+    /* 滑動時（data-glide 由 glide 設定）：底色直接換，不播放漸變。滑塊抵達之前，剛選中的分頁沒有底色，按下的顏色也不留下來 */
+    .tabbar:global([data-glide]) .item {
+        transition: color calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .tabbar:global([data-glide="run"]) .item.on {
+        background: transparent;
     }
 </style>

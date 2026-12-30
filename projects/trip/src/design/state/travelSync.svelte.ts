@@ -1,5 +1,6 @@
 // 交通時間：查詢結果的快取、每一段路上次用的交通方式、向伺服器查詢路線、把結果寫回行程，以及清除過期的結果。
 import { untrack } from "svelte";
+import { transitAirportCoords, transitHasArrive, transitHasDepart } from "../../lib/transit";
 import { parseTime, zonedToEpoch } from "../../lib/time";
 import { fetchRouteApiWithStatus, getMapsConfig } from "../../lib/mapsApi";
 import type { TripStore } from "../../lib/store.svelte";
@@ -138,6 +139,9 @@ async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEd
     if (store.readonly) {
         return { mode, source: "unavailable", reason: "唯讀模式無法查詢路線", key: edge.key };
     }
+    if (cfg.offline) {
+        return { mode, source: "unavailable", reason: "無法連線，連上網路後再重新計算", key: edge.key };
+    }
     if (!cfg.routes) {
         return { mode, source: "unavailable", reason: "尚未設定路線查詢 API，無法自動計算", key: edge.key };
     }
@@ -145,9 +149,15 @@ async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEd
     const places = new Map(doc.places.map((p) => [p.id, p]));
     const fromPlace = (edge.fromPlaceId ? places.get(edge.fromPlaceId) : undefined) ?? doc.places.find((p) => p.name === edge.from);
     const toPlace = (edge.toPlaceId ? places.get(edge.toPlaceId) : undefined) ?? doc.places.find((p) => p.name === edge.to);
-    const fromItem = edge.fromItemId ? doc.days[edge.di]?.items.find((x) => x.id === edge.fromItemId) : undefined;
+    const fromItem = edge.fromItemId ? doc.days[edge.fromDayIndex ?? edge.di]?.items.find((x) => x.id === edge.fromItemId) : undefined;
     const toItem = edge.toItemId ? doc.days[edge.di]?.items.find((x) => x.id === edge.toItemId) : undefined;
-    const pointOf = (p?: SchemaPlace, it?: SchemaItem) => {
+    const fromLeg: "depart" | "arrive" | undefined = fromItem?.transit
+        ? (transitHasArrive(fromItem.transit) ? "arrive" : "depart")
+        : undefined;
+    const toLeg: "depart" | "arrive" | undefined = toItem?.transit
+        ? (transitHasDepart(toItem.transit) ? "depart" : "arrive")
+        : undefined;
+    const pointOf = (p?: SchemaPlace, it?: SchemaItem, leg?: "depart" | "arrive") => {
         const placeId = p?.googlePlaceId?.trim();
         const hasCoords =
             p &&
@@ -165,12 +175,18 @@ async function resolveEdgeTravel(store: TripStore, doc: TripDoc, edge: PendingEd
         if (hasCoords) {
             out.lat = p!.lat;
             out.lng = p!.lng;
+        } else if (!placeId && it?.transit?.mode === "flight") {
+            const ac = transitAirportCoords(it.transit, leg);
+            if (ac) {
+                out.lat = ac.lat;
+                out.lng = ac.lng;
+            }
         }
         if (addr.length >= 2) out.address = addr;
         return out.placeId || (out.lat !== undefined && out.lng !== undefined) || out.address ? out : null;
     };
-    const origin = pointOf(fromPlace, fromItem);
-    const destination = pointOf(toPlace, toItem);
+    const origin = pointOf(fromPlace, fromItem, fromLeg);
+    const destination = pointOf(toPlace, toItem, toLeg);
     if (!origin && !destination) {
         return { mode, source: "unavailable", reason: "起點與終點缺少地址或座標，無法計算路線", key: edge.key };
     }

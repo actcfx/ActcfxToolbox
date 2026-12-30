@@ -7,6 +7,8 @@ export const shared = $state({
     day: 0,
     // 打開資訊的行程（電腦的右邊面板或浮窗、手機的底部面板）
     item: "",
+    // 打開詳情的景點池地點；和 item 不會同時有
+    pool: "",
     // 景點池的篩選：分類、優先度（空的是「全部」）
     filter: { cat: [], pri: [] } as PoolFilter,
     poolQuery: "",

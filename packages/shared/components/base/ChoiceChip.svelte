@@ -1,4 +1,6 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
+
     // 單一選項（日期、總覽、開關）：預設選中是白底黑字、粗體、淡陰影；tone="accent" 選中為主色黃底黑字；沒選是灰底灰字
     let {
         label,
@@ -6,6 +8,7 @@
         size = "md",
         tone = "default",
         touch = false,
+        lead,
         onclick,
     }: {
         label: string;
@@ -14,11 +17,13 @@
         tone?: "default" | "accent";
         // 和欄位排在同一列時：外觀不變，點擊範圍的高度是 44px
         touch?: boolean;
+        // 放在字的前面（例如頭像）。有 lead 時，太長的字會截斷，不會超出外層
+        lead?: Snippet;
         onclick?: () => void;
     } = $props();
 </script>
 
-<button type="button" class="chip" class:on class:sm={size === "sm"} class:accent={tone === "accent"} class:touch aria-pressed={on} {onclick}><span class="w" data-text={label}><span class="t">{label}</span></span></button>
+<button type="button" class="chip" class:on class:sm={size === "sm"} class:accent={tone === "accent"} class:touch class:led={!!lead} aria-pressed={on} title={lead ? label : undefined} {onclick}>{@render lead?.()}<span class="w" data-text={label}><span class="t">{label}</span></span></button>
 
 <style>
     /* 字變粗時寬度不變：先用看不見的粗體字撐出寬度（::after，高 0），切換時按鈕不會變寬、後面的選項不會移動，
@@ -76,6 +81,22 @@
         color: var(--ink);
         font-weight: var(--bold);
         box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.14);
+    }
+    .led {
+        min-width: 0;
+        max-width: 100%;
+        gap: var(--space-2);
+        padding-left: var(--space-2);
+    }
+    .led .w {
+        min-width: 0;
+        grid-template-columns: minmax(0, auto);
+    }
+    .led .w::after,
+    .led .t {
+        max-width: 100%;
+        overflow-x: clip;
+        text-overflow: ellipsis;
     }
     /* 滑過、按下：沒選的灰底深一階、字變深；選中的白底變淺灰 */
     .chip {

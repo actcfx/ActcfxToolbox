@@ -8,17 +8,25 @@ const BAD = ["a", "-5", "1.5", "1e3"];
 
 describe("表單的分鐘欄位", () => {
     const shown = (mode: ItemEditorMode, x: Partial<ItemEditorDraft> = {}) =>
-        shownMinutes({ mode, start: "14:30", booked: true, duration: "停留", queue: "排隊", lead: "提前", hold: "保留", clearMin: "結束後", ...x });
+        shownMinutes({ mode, start: "14:30", booked: true, duration: "停留", queue: "等候", lead: "提前", hold: "保留", clearMin: "結束後", ...x });
 
     it("只檢查畫面上有的欄位", () => {
         for (const mode of ["create", "edit"] as const) {
-            expect(shown(mode)).toEqual(["停留", "排隊", "提前", "結束後", "保留"]);
-            expect(shown(mode, { booked: false })).toEqual(["停留", "排隊", "提前", "結束後"]);
-            expect(shown(mode, { start: "" })).toEqual(["停留", "排隊", "提前", "結束後"]);
+            expect(shown(mode)).toEqual(["停留", "等候", "保留"]);
+            expect(shown(mode, { booked: false })).toEqual(["停留", "等候"]);
+            expect(shown(mode, { start: "" })).toEqual(["停留", "等候"]);
         }
-        for (const mode of ["pool-create", "pool-edit"] as const) expect(shown(mode)).toEqual(["停留", "排隊", "提前"]);
+        for (const mode of ["pool-create", "pool-edit"] as const) expect(shown(mode)).toEqual(["停留", "等候"]);
         for (const mode of ["sub-create", "sub-edit", "backup-create", "backup-edit"] as const) expect(shown(mode)).toEqual(["停留"]);
-        for (const mode of ["flight", "flight-create"] as const) expect([shown(mode, { flight: "arrive" }), shown(mode, { flight: "depart" })]).toEqual([["結束後"], ["提前"]]);
+        for (const mode of ["transit", "transit-create"] as const) {
+            expect([
+                shown(mode, { transitMode: "flight", transitShow: "arrive" }),
+                shown(mode, { transitMode: "flight", transitShow: "depart" }),
+                shown(mode, { transitMode: "flight", transitShow: "both" }),
+                shown(mode, { transitMode: "shinkansen", transitShow: "both" }),
+                shown(mode, { transitMode: "ferry", transitShow: "both" }),
+            ]).toEqual([["結束後"], ["提前"], ["提前", "結束後"], ["提前"], ["提前", "結束後"]]);
+        }
         for (const mode of ["hotel-am", "hotel-pm"] as const) expect(shown(mode)).toEqual([]);
     });
 

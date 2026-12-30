@@ -4,16 +4,22 @@
     import { minutesOk } from "@toolbox/shared/ui/numberInput";
     import { calcDurationMin, calcEndTime, normalizeTime, parseTimeMin, rollPastMidnight } from "@toolbox/shared/ui/timeInput";
     import { clockText, fieldTime, MAX_HOUR } from "../../design/clock.svelte";
-    import { isGoogleMapsUrl, type PlaceCandidate, type PlaceSearchResponse } from "../../lib/mapsApi";
+    import type { PlaceCandidate, PlaceSearchResponse } from "../../lib/mapsApi";
+    import { createPlaceLookup } from "../../design/placeLookup.svelte";
+    import { askDelete } from "../../design/confirmDelete.svelte";
     import { CAT_TO_ZH } from "../../design/docAdapter";
     import ItemEditor from "./ItemEditor.svelte";
     import TripCard from "./TripCard.svelte";
     import { catTag, priorityTag, remindTag, tipTag } from "../../design/tags";
     import { durText, type Row, type RowKind } from "../../design/timeline";
+    import { cleanTransit } from "../../lib/transit";
+    import type { TransitMode, TransitShow } from "../../lib/schema";
     import { exclusiveField } from "../../design/ui/exclusiveField";
     import { focusInvalid } from "../../design/ui/focusInvalid";
+    import DetailTools from "./DetailTools.svelte";
     import {
         backupToDraft,
+        partAskName,
         resultToBackupDraft,
         resultToSubDraft,
         shownMinutes,
@@ -65,7 +71,8 @@
     let note = $state(draft.note || "");
     let meet = $state(draft.meet || "");
     let via = $state(draft.via || "");
-    let flight = $state<"arrive" | "depart" | undefined>(draft.flight);
+    let transitMode = $state<TransitMode>(draft.transitMode ?? "flight");
+    let transitShow = $state<TransitShow>(draft.transitShow ?? "arrive");
     let triedSave = $state(false);
 
     let rowUid = 0;
@@ -89,18 +96,7 @@
     let rootEl: HTMLDivElement | undefined = $state();
     let savedScroll = 0;
 
-    let resolvedPlace = $state<PlaceCandidate | null>(null);
-    let suggestions = $state<PlaceCandidate[]>([]);
-    let placeBusy = $state(false);
-    let placeHint = $state("");
-    let placeHintTone = $state<"muted" | "error">("muted");
-    let searchDisabled = $state(false);
-    let searchTimer = 0;
-    let placeReqSeq = 0;
-
-    $effect(() => () => clearTimeout(searchTimer));
-
-    const isFlight = $derived(draft.mode === "flight" || draft.mode === "flight-create");
+    const isFlight = $derived(draft.mode === "transit" || draft.mode === "transit-create");
     const isHotelAm = $derived(draft.mode === "hotel-am");
     const isHotelPm = $derived(draft.mode === "hotel-pm");
     const isRegular = $derived(draft.mode === "create" || draft.mode === "edit");
@@ -110,7 +106,7 @@
     const isChild = $derived(isSub || isBackup);
     const isCreate = $derived(
         draft.mode === "create" ||
-            draft.mode === "flight-create" ||
+            draft.mode === "transit-create" ||
             draft.mode === "sub-create" ||
             draft.mode === "backup-create" ||
             draft.mode === "pool-create",
@@ -129,7 +125,7 @@
     const flightTimeValid = $derived(!isFlight || (parseTimeMin(start) !== null && normalizeTime(start, MAX_HOUR).valid));
     const hotelTimeValid = $derived(!isHotelAm || (parseTimeMin(start) !== null && normalizeTime(start).valid));
     const nameInvalid = $derived(triedSave && !name.trim());
-    const minutesValid = $derived(shownMinutes({ mode: draft.mode, flight, start, booked, duration, queue, lead, hold, clearMin }).every(minutesOk));
+    const minutesValid = $derived(shownMinutes({ mode: draft.mode, transitMode, transitShow, start, booked, duration, queue, lead, hold, clearMin }).every(minutesOk));
     // 每個欄位的內容都正確；名稱空白另外檢查
     const fieldsValid = $derived(startValid && endValid && flightTimeValid && hotelTimeValid && minutesValid);
     const canSave = $derived(!!name.trim() && fieldsValid);
@@ -137,8 +133,8 @@
     const heading = $derived(
         draft.mode === "create"
             ? "新增行程"
-            : draft.mode === "flight-create"
-              ? "新增班機"
+            : draft.mode === "transit-create"
+              ? "新增交通班次"
               : draft.mode === "pool-create"
                 ? "新增地點"
                 : draft.mode === "pool-edit"
@@ -151,8 +147,8 @@
                         ? "新增備案"
                         : draft.mode === "backup-edit"
                           ? "編輯備案"
-                          : draft.mode === "flight"
-                            ? "編輯班機"
+                          : draft.mode === "transit"
+                            ? "編輯交通班次"
                             : draft.mode === "hotel-am"
                               ? draft.checkout
                                   ? "退房飯店"
@@ -336,7 +332,6 @@
     }
 
     function applyResolvedPlace(cand: PlaceCandidate) {
-        resolvedPlace = cand;
         name = cand.name;
         if (cand.category && !isHotelAm && !isHotelPm && !isFlight) {
             const zh = CAT_TO_ZH[cand.category];
@@ -348,119 +343,14 @@
         if (cand.openHours) upsertInfoRow("營業時間", cand.openHours);
     }
 
-    function handleNameInput(v: string) {
-        clearTimeout(searchTimer);
-        if (resolvedPlace && v.trim() !== resolvedPlace.name) {
-            resolvedPlace = null;
-        }
-        suggestions = [];
-        if (isChild) return;
-
-        const q = v.trim();
-        if (!q) {
-            placeBusy = false;
-            placeHint = "";
-            placeHintTone = "muted";
-            return;
-        }
-        if (isGoogleMapsUrl(q)) {
-            if (!onPlaceResolve) return;
-            const seq = ++placeReqSeq;
-            placeBusy = true;
-            placeHintTone = "muted";
-            placeHint = "正在解析 Google 地圖連結…";
-            searchTimer = window.setTimeout(() => {
-                onPlaceResolve({ url: q })
-                    .then((cand) => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        if (cand) {
-                            applyResolvedPlace(cand);
-                            placeHintTone = "muted";
-                            placeHint = "已從 Google 地圖帶入地點資訊";
-                        } else {
-                            placeHintTone = "error";
-                            placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                        }
-                    })
-                    .catch(() => {
-                        if (seq !== placeReqSeq) return;
-                        placeBusy = false;
-                        placeHintTone = "error";
-                        placeHint = "無法解析這個地圖連結，可直接手動輸入名稱";
-                    });
-            }, 180);
-            return;
-        }
-
-        placeBusy = false;
-        placeHint = "";
-        placeHintTone = "muted";
-        if (q.length < 2 || !onPlaceSearch || searchDisabled) return;
-        const seq = ++placeReqSeq;
-        searchTimer = window.setTimeout(() => {
-            if (seq !== placeReqSeq || name.trim() !== q) return;
-            placeHintTone = "muted";
-            placeHint = "正在搜尋 Google 地圖…";
-            onPlaceSearch(q)
-                .then((raw) => {
-                    if (seq !== placeReqSeq || name.trim() !== q) return;
-                    const res: PlaceSearchResponse = Array.isArray(raw) ? { status: "ok", places: raw } : raw;
-                    if (res.status === "disabled") {
-                        searchDisabled = true;
-                        suggestions = [];
-                        placeHint = "";
-                        placeHintTone = "muted";
-                        return;
-                    }
-                    if (res.status === "error") {
-                        suggestions = [];
-                        placeHintTone = "error";
-                        placeHint = res.message || "搜尋失敗，請稍後再試或直接手動輸入";
-                        return;
-                    }
-                    if (res.places.length > 0) {
-                        suggestions = res.places;
-                        placeHint = "";
-                        placeHintTone = "muted";
-                    } else {
-                        suggestions = [];
-                        placeHintTone = "muted";
-                        placeHint = "Google 地圖查無相符地點，可直接手動輸入";
-                    }
-                })
-                .catch(() => {
-                    if (seq !== placeReqSeq) return;
-                    suggestions = [];
-                    placeHintTone = "error";
-                    placeHint = "搜尋失敗，請稍後再試或直接手動輸入";
-                });
-        }, 350);
-    }
-
-    async function pickSuggestion(cand: PlaceCandidate) {
-        suggestions = [];
-        applyResolvedPlace(cand);
-        placeHintTone = "muted";
-        if (!onPlaceResolve) {
-            placeHint = "已從 Google 地圖帶入地點資訊";
-            return;
-        }
-        const seq = ++placeReqSeq;
-        placeBusy = true;
-        placeHint = "正在帶入詳細資訊…";
-        try {
-            const full = await onPlaceResolve({ placeId: cand.googlePlaceId });
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            if (full) applyResolvedPlace(full);
-            placeHint = "已從 Google 地圖帶入地點資訊";
-        } catch {
-            if (seq !== placeReqSeq) return;
-            placeBusy = false;
-            placeHint = "已套用基本地點資訊";
-        }
-    }
+    const lookup = createPlaceLookup({
+        onApply: applyResolvedPlace,
+        getValue: () => name,
+        enabled: () => !isChild,
+        onSearch: onPlaceSearch ? (query) => onPlaceSearch(query) : undefined,
+        onResolve: onPlaceResolve ? (input) => onPlaceResolve(input) : undefined,
+    });
+    $effect(() => () => lookup.destroy());
 
     function addInfo() {
         const defaultKey = isFlight ? (infoItems.some((f) => f.k === "航班") ? "訂單" : "航班") : "營業時間";
@@ -487,10 +377,10 @@
             hold: start && booked && isRegular ? (posInt(hold) ?? 10) : undefined,
             end: isPool ? "" : effEnd,
             duration: !isPool && end ? undefined : posInt(duration),
-            queue: posInt(queue),
-            lead: posInt(lead),
-            clearName: clearName.trim(),
-            clearMin: posInt(clearMin),
+            queue: isFlight ? undefined : posInt(queue),
+            lead: isFlight ? posInt(lead) : undefined,
+            clearName: isFlight ? clearName.trim() : undefined,
+            clearMin: isFlight ? posInt(clearMin) : undefined,
             category,
             priority,
             subs: isRegular
@@ -510,8 +400,19 @@
             note: isChild ? note.trim() : undefined,
             meet: isSub ? meet.trim() : undefined,
             via: isSub ? via.trim() : undefined,
-            flight,
-            ...(resolvedPlace && !isChild ? { place: resolvedPlace } : {}),
+            ...(isFlight
+                ? {
+                      transit: cleanTransit({
+                          mode: transitMode,
+                          show: transitShow,
+                          from: transitShow === "depart" || transitShow === "both" ? draft.transitFrom : undefined,
+                          to: transitShow === "arrive" || transitShow === "both" ? draft.transitTo : undefined,
+                          departTime: transitShow === "depart" || transitShow === "both" ? start : undefined,
+                          arriveTime: transitShow === "arrive" || transitShow === "both" ? start : draft.arriveTime,
+                      }),
+                  }
+                : {}),
+            ...(lookup.resolvedPlace && !isChild ? { place: lookup.resolvedPlace } : {}),
         });
     }
     function backOrSave() {
@@ -543,18 +444,20 @@
                     {/if}
                     <h2>{heading}</h2>
                 </div>
-                <div class="headacts">
-                    {#if !isChild}
-                        <Button variant="plain" size={phone ? "md" : "sm"} label="取消" onclick={oncancel} />
-                    {/if}
-                    <Button
-                        variant="primary"
-                        size={phone ? "md" : "sm"}
-                        label={isCreate ? "加入" : "儲存"}
-                        disabled={!canSave && fieldsValid}
-                        onclick={submit}
-                    />
-                </div>
+                {#if !phone}
+                    <div class="headacts">
+                        {#if !isChild}
+                            <Button variant="plain" size="sm" label="取消" onclick={oncancel} />
+                        {/if}
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            label={isCreate ? "加入" : "儲存"}
+                            disabled={!canSave && fieldsValid}
+                            onclick={submit}
+                        />
+                    </div>
+                {/if}
             </div>
 
     <section>
@@ -567,15 +470,15 @@
             placeholder={isFlight ? "例如：成田機場第 2 航廈（可搜尋或貼上地圖網址）" : isHotelAm || isHotelPm ? "輸入飯店名稱" : "輸入地點名稱或貼上 Google 地圖網址"}
             invalid={nameInvalid}
             clearable
-            oninput={handleNameInput}
+            oninput={(v) => lookup.handleInput(v)}
         />
-        {#if placeHint}
-            <p class="placehint" class:err={placeHintTone === "error"} role={placeHintTone === "error" ? "alert" : "status"}>{placeHint}</p>
+        {#if lookup.hint}
+            <p class="placehint" class:err={lookup.hintTone === "error"} role={lookup.hintTone === "error" ? "alert" : "status"}>{lookup.hint}</p>
         {/if}
-        {#if suggestions.length > 0 && !placeBusy}
+        {#if lookup.suggestions.length > 0 && !lookup.busy}
             <div class="suglist nest" role="listbox" aria-label="地點搜尋建議">
-                {#each suggestions as s (s.googlePlaceId)}
-                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void pickSuggestion(s)} />
+                {#each lookup.suggestions as s (s.googlePlaceId)}
+                    <ListRow variant="result" option title={s.name} sub={s.address} onclick={() => void lookup.pickSuggestion(s)} />
                 {/each}
             </div>
         {/if}
@@ -667,28 +570,9 @@
         </section>
 
         <section>
-            <div class="row2">
-                <div class="col">
-                    <span class="lbl">排隊時間</span>
-                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="排隊時間" />
-                </div>
-                <div class="col">
-                    <span class="lbl">提前抵達</span>
-                    <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
-                </div>
-            </div>
-        </section>
-
-        <section>
-            <div class="row2">
-                <div class="col">
-                    <span class="lbl">結束後行程</span>
-                    <TextField {phone} wrap bind:value={clearName} placeholder="例如：逛藥妝" label="結束後行程" clearable />
-                </div>
-                <div class="col">
-                    <span class="lbl">結束後行程時間</span>
-                    <TextField {phone} bind:value={clearMin} type="number" min={0} unit="分" align="right" placeholder="0" label="結束後行程時間" />
-                </div>
+            <div class="col">
+                <span class="lbl">等候時間</span>
+                <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="等候時間" />
             </div>
         </section>
 
@@ -722,6 +606,7 @@
                             cover="var(--panel)"
                             row={subRowOf(s)}
                             onedit={() => openEditSub(s._id)}
+                            askName={partAskName(s)}
                             ondelete={() => removeSub(s._id)}
                         />
                     {/each}
@@ -746,6 +631,7 @@
                             cover="var(--panel)"
                             row={backupRowOf(b)}
                             onedit={() => openEditBackup(b._id)}
+                            askName={partAskName(b)}
                             ondelete={() => removeBackup(b._id)}
                         />
                     {/each}
@@ -754,18 +640,14 @@
         </section>
     {:else if isPool}
         <section>
-            <div class="row3">
+            <div class="row2">
                 <div class="col">
                     <span class="lbl">停留時間</span>
                     <TextField {phone} bind:value={duration} type="number" min={0} unit="分" align="right" placeholder="0" label="停留時間" />
                 </div>
                 <div class="col">
-                    <span class="lbl">排隊時間</span>
-                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="排隊時間" />
-                </div>
-                <div class="col">
-                    <span class="lbl">提前抵達</span>
-                    <TextField {phone} bind:value={lead} type="number" min={0} unit="分" align="right" placeholder="0" label="提前抵達" />
+                    <span class="lbl">等候時間</span>
+                    <TextField {phone} bind:value={queue} type="number" min={0} unit="分" align="right" placeholder="0" label="等候時間" />
                 </div>
             </div>
             <div class="row2">
@@ -899,29 +781,29 @@
                 options={[
                     {
                         label: "降落",
-                        on: flight === "arrive",
+                        on: transitShow === "arrive",
                         pick: () => {
-                            if (draft.mode === "flight-create" && flight !== "arrive" && start === "18:00") {
+                            if (draft.mode === "transit-create" && transitShow !== "arrive" && start === "18:00") {
                                 start = "12:00";
                             }
-                            flight = "arrive";
+                            transitShow = "arrive";
                         },
                     },
                     {
                         label: "起飛",
-                        on: flight === "depart",
+                        on: transitShow === "depart",
                         pick: () => {
-                            if (draft.mode === "flight-create" && flight !== "depart" && start === "12:00") {
+                            if (draft.mode === "transit-create" && transitShow !== "depart" && start === "12:00") {
                                 start = "18:00";
                             }
-                            flight = "depart";
+                            transitShow = "depart";
                         },
                     },
                 ]}
             />
             <div class="row2">
                 <div class="col">
-                    <span class="lbl">{flight === "arrive" ? "降落時間" : "起飛時間"}</span>
+                    <span class="lbl">{transitShow === "arrive" ? "降落時間" : "起飛時間"}</span>
                     <TextField
                         {phone}
                         bind:value={start}
@@ -929,10 +811,10 @@
                         maxHour={MAX_HOUR}
                         tone="accent"
                         invalid={!flightTimeValid}
-                        label={flight === "arrive" ? "降落時間" : "起飛時間"}
+                        label={transitShow === "arrive" ? "降落時間" : "起飛時間"}
                     />
                 </div>
-                {#if flight === "arrive"}
+                {#if transitShow === "arrive"}
                     <div class="col">
                         <span class="lbl">入關時間</span>
                         <TextField {phone} bind:value={clearMin} type="number" min={0} unit="分" align="right" placeholder="60" label="入關時間" />
@@ -1027,12 +909,15 @@
                           : draft.mode === "backup-edit"
                             ? "刪除備案"
                             : "刪除行程"}
-                    onclick={ondelete}
+                    onclick={() => void askDelete(isChild ? name : draft.name, () => ondelete?.(), isSub ? "子行程" : isBackup ? "備案" : "")}
                 />
             {/if}
         </div>
     {/if}
         </div>
+        {#if phone}
+            <DetailTools phone editing saveLabel={isCreate ? "加入" : "儲存"} saveDisabled={!canSave && fieldsValid} onsave={submit} oncancel={isChild ? undefined : oncancel} />
+        {/if}
     {/if}
 </div>
 
@@ -1058,6 +943,14 @@
     /* 捲動到有錯的欄位時，固定在上面的標題列不蓋住欄位和它的名稱 */
     .editor :global(.tf) {
         scroll-margin-top: calc(var(--control-l) + var(--space-8));
+    }
+    /* 手機的按鈕在右下角，標題跟著內容捲動 */
+    .phone :global(.tf) {
+        scroll-margin: var(--space-4) 0;
+    }
+    .phone .head {
+        position: static;
+        background: none;
     }
     .head {
         position: sticky;

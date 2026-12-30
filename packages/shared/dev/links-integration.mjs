@@ -12,7 +12,16 @@ export default function links({ slug } = {}) {
             "astro:config:setup": ({ command, updateConfig, addMiddleware }) => {
                 if (command !== "dev") return;
                 // IP addresses always work; other devices can also use this computer's name or its Tailscale name
-                updateConfig({ server: { allowedHosts: [name, `${name}.local`, ".ts.net"] } });
+                updateConfig({
+                    server: { allowedHosts: [name, `${name}.local`, ".ts.net"] },
+                    vite: {
+                        server: {
+                            watch: {
+                                ignored: ["**/.claude/**"],
+                            },
+                        },
+                    },
+                });
                 if (!slug) return;
                 addMiddleware({ order: "pre", entrypoint: new URL("./base-middleware.mjs", import.meta.url) });
                 updateConfig({

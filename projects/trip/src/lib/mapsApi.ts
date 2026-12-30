@@ -32,6 +32,7 @@ export interface MapsConfig {
     routes: boolean;
     places: boolean;
     jpTransit?: boolean;
+    offline?: boolean;
 }
 
 export interface PlaceSearchResponse {
@@ -64,6 +65,11 @@ export function getMapsConfig(): Promise<MapsConfig> {
     if (!configPromise) {
         configPromise = fetch(`${API}/config`)
             .then(async (r) => {
+                if (r.status >= 500) {
+                    // 伺服器錯誤視同暫時無法連線，不快取以便下次重試
+                    configPromise = null;
+                    return { routes: false, places: false, offline: true };
+                }
                 if (!r.ok) return { routes: false, places: false };
                 const data = (await r.json()) as { routes?: boolean; places?: boolean; jpTransit?: boolean };
                 return {
@@ -72,7 +78,11 @@ export function getMapsConfig(): Promise<MapsConfig> {
                     ...(data.jpTransit ? { jpTransit: true } : {}),
                 };
             })
-            .catch(() => ({ routes: false, places: false }));
+            .catch(() => {
+                // 沒有網路時標記為離線且不快取，下一次再查詢
+                configPromise = null;
+                return { routes: false, places: false, offline: true };
+            });
     }
     return configPromise;
 }

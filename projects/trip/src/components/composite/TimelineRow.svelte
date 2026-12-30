@@ -12,7 +12,8 @@
     //   c 有結束時間、沒有小字：兩個時間上下排，名稱跨兩列置中
     // 列高和兩行之間的距離由 padding 和 row-gap 決定，不靠行高
     // actions：右邊的編輯和刪除（由外層放進來，只放在一組的主行程那一列）
-    let { row: r, phone = false, actions }: { row: Row; phone?: boolean; actions?: Snippet } = $props();
+    // plain：只能看、不能點的列（手機行程資訊的子行程和備案），沒有底色；左右的留白不變，文字和卡片裡的對齊
+    let { row: r, phone = false, plain = false, keepPrefix, actions }: { row: Row; phone?: boolean; plain?: boolean; keepPrefix?: string; actions?: Snippet } = $props();
 
     // 小字那行：標籤（類別、必去／想去）＋小字；下面多的幾行（lines）也算
     const hasMeta = $derived(r.meta.length > 0 || (r.tags?.length ?? 0) > 0);
@@ -30,7 +31,7 @@
         if (r.delayed) return r.onWarn ? "點一下換回原本的時間" : "班機延誤後的時間";
         if (r.missed) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，超過預約的保留時間，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，超過預約的保留時間`;
         if (r.tight) return r.onWarn ? `延後後會晚 ${r.missBy} 分鐘到，還在預約的保留時間內，點一下切換延後時間` : `會晚 ${r.missBy} 分鐘到，還在預約的保留時間內`;
-        return "會晚到（分鐘），點一下看延後的時間";
+        return r.onWarn ? "會晚到（分鐘），點一下看延後的時間" : "超過原本設定的結束時間（分鐘）";
     }
 
     function onWarn(e: Event) {
@@ -46,9 +47,11 @@
     }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
     class="row {r.kind}"
     class:phone
+    class:plain
     class:a={hasLine}
     class:c={!hasLine && !!r.end}
     class:notime={!r.time && !r.end && !r.icon && !r.keepTime && !r.timeLoading}
@@ -57,13 +60,13 @@
     class:fixed={r.fixed}
     class:delayed={r.delayed}
     style:opacity={r.op}
-    role="button"
-    tabindex="0"
-    onclick={r.onPick}
-    onkeydown={onKey}
+    role={plain ? undefined : "button"}
+    tabindex={plain ? undefined : 0}
+    onclick={plain ? undefined : r.onPick}
+    onkeydown={plain ? undefined : onKey}
 >
     <!-- 彈性時間被吃光：名稱和時間都畫掉 -->
-    <span class="time" class:strike={r.strike}>
+    <span class="time" class:strike={r.strike} data-keep={keepPrefix && r.time ? keepPrefix + ":time" : undefined} data-text={keepPrefix && r.time ? "" : undefined}>
         {#if r.icon && !r.time}
             <!-- 沒有時間：用看不見的「00:00」撐出時間的寬度，圖示放在正中間 -->
             <span class="slot"><span aria-hidden="true" class="ghost">00:00</span><span class="mid"><Icon d={r.icon} size={12} /></span></span>
@@ -84,7 +87,7 @@
         {#if w1Text}{@render warnItem(w1Text, !!r.delayed)}{/if}
         {#if r.delayed && newStart.day}<span class="nextday">{newStart.day}</span>{/if}
     </span>
-    <span class="name" class:iconed={!!(r.icon && r.time)}>
+    <span class="name" class:iconed={!!(r.icon && r.time)} data-keep={keepPrefix ? keepPrefix + ":name" : undefined} data-text={keepPrefix ? "" : undefined}>
         {#if r.icon && r.time}<span class="nicon" class:small={!!r.gap}><Icon d={r.icon} size={r.gap ? 16 : 20} /></span>{/if}<span class="ntext" class:strike={r.strike}>{r.name}</span>{#if r.nameAfter}<span class="after">{r.nameAfter}</span>{/if}
     </span>
     <span class="end">{end.text}</span>
@@ -93,9 +96,9 @@
         {#if w2Text}{@render warnItem(w2Text, !!r.delayed)}{/if}
         {#if r.delayed && newEnd.day}<span class="nextday">{newEnd.day}</span>{/if}
     </span>
-    {#if hasMeta}<span class="meta"><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
-    {#each r.lines ?? [] as ln (ln.k)}
-        <span class="line">{ln.k}　{#if ln.link}<a href="#top" class="v link">{ln.v}</a>{:else}<span class="v">{ln.v}</span>{/if}</span>
+    {#if hasMeta}<span class="meta" data-keep={keepPrefix ? keepPrefix + ":meta" : undefined} data-after={keepPrefix ? "" : undefined}><MetaLine tags={r.tags ?? []} items={r.meta.map((text) => ({ text }))} gap={8} fit /></span>{/if}
+    {#each r.lines ?? [] as ln, i (ln.k)}
+        <span class="line" data-keep={keepPrefix ? `${keepPrefix}:line:${i}` : undefined} data-after={keepPrefix ? "" : undefined}>{ln.k}　{#if ln.link}<a href="#top" class="v link">{ln.v}</a>{:else}<span class="v">{ln.v}</span>{/if}</span>
     {/each}
     {#if actions}<span class="act">{@render actions()}</span>{/if}
 </div>
@@ -241,6 +244,11 @@
     .notime .meta,
     .notime .line {
         margin-left: 0;
+    }
+    .plain {
+        padding-block: var(--space-3);
+        background: none;
+        cursor: auto;
     }
     .fixed .time,
     .fixed .end {

@@ -1,8 +1,12 @@
 // 景點池：排入行程、放回景點池、新增和修改景點。每次操作都是單一 LOCAL_ORIGIN transaction，復原一次就會完整還原。
 import { readDoc } from "../../lib/ops";
+import { writeFold } from "../../lib/clear";
+import { categoryOf, priorityOf, resolveNoTagFlag } from "../../lib/tagOf";
+import { waitOf } from "../../lib/wait";
 import { indexIn, list, mapFrom, patchYMap, rootMap } from "../../lib/ydoc";
 import type { Place as SchemaPlace, PoolEntry as SchemaPoolEntry } from "../../lib/schema";
-import { poolRows, type Row } from "../timeline";
+import { catTag, priorityTag, remindTag, tipTag } from "../tags";
+import { infoIconOf, poolRows, type Row, type Sel } from "../timeline";
 import {
     type ItemEditorDraft,
     type ItemEditorResult,
@@ -35,7 +39,9 @@ export function buildPoolToDayItem(entry: SchemaPoolEntry, newId: string, places
         if (entry.name && entry.name !== places.find((p) => p.id === entry.place)?.name) item.title = entry.name;
     } else item.title = entry.name || "景點";
     if (entry.category) item.category = entry.category;
+    else if (entry.noCategory) item.noCategory = true;
     if (entry.priority) item.priority = entry.priority;
+    else if (entry.noPriority) item.noPriority = true;
     if (entry.duration !== undefined) item.duration = entry.duration;
     if (entry.queue !== undefined) item.queue = entry.queue;
     if (entry.leadTime !== undefined) item.leadTime = entry.leadTime;
@@ -81,7 +87,7 @@ export function movePoolToPart(di: number, itemId: string, kind: PartKind, poolI
     // 景點池的一筆可能只有地點，內容要從地點補齊
     const place = doc.places.find((p) => p.id === entry.place);
     const name = entry.name ?? place?.name ?? "景點";
-    const category = entry.category ?? place?.category;
+    const category = categoryOf(entry, place);
     const duration = entry.duration ?? place?.duration;
     const row = {
         id: nextId(kind),
@@ -101,6 +107,7 @@ export function movePoolToPart(di: number, itemId: string, kind: PartKind, poolI
         const poolArr = list(rootMap(store.doc), "pool");
         const from = indexIn(poolArr, poolId);
         if (from >= 0) poolArr.delete(from, 1);
+        writeFold(store.doc, itemsArr.get(at));
         patchYMap(itemsArr.get(at), { [key]: [...rows, row] });
     });
     return rows.length;
@@ -237,8 +244,8 @@ export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
     if (!entry) return null;
     const place = entry.place ? doc.places.find((p) => p.id === entry.place) : undefined;
     const name = entry.name ?? place?.name ?? "";
-    const cat = entry.category ?? place?.category;
-    const pri = entry.priority ?? place?.priority;
+    const cat = categoryOf(entry, place);
+    const pri = priorityOf(entry, place);
     const rawInfo = entry.info ?? place?.info ?? [];
     const rawTips = entry.tips ?? place?.tips ?? [];
     const notes: NoteDraft[] = rawTips.map((t) => ({
@@ -248,8 +255,7 @@ export function draftForPoolEdit(poolId: string): ItemEditorDraft | null {
     return poolEntryToDraft({
         name,
         duration: entry.duration ?? place?.duration,
-        queue: entry.queue ?? place?.queue,
-        leadTime: entry.leadTime ?? place?.leadTime,
+        queue: waitOf([entry], place) || undefined,
         category: cat ? CAT_TO_ZH[cat] : "",
         priority: pri ? PRI_TO_ZH[pri] : "",
         info: rawInfo.map((f) => ({ k: f.k, v: f.v })),
@@ -277,14 +283,48 @@ export function createPoolPlace(res: ItemEditorResult): string {
                 ...(priority ? { priority } : {}),
                 ...(res.duration !== undefined && res.duration > 0 ? { duration: Math.round(res.duration) } : {}),
                 ...(res.queue !== undefined && res.queue > 0 ? { queue: Math.round(res.queue) } : {}),
-                ...(res.lead !== undefined && res.lead > 0 ? { leadTime: Math.round(res.lead) } : {}),
             });
         }
-        const entry = poolResultToSchema(res, pid);
+        const entry: Record<string, unknown> = poolResultToSchema(res, pid);
+        if (pid && !entry.category && res.place?.category) {
+            const targetPlace = readDoc(store.doc).places.find((p) => p.id === pid);
+            if (targetPlace?.category) entry.noCategory = true;
+        }
         const poolArr = list(rootMap(store.doc), "pool");
         poolArr.insert(0, [mapFrom({ ...entry, id })]);
     });
     return id;
+}
+
+/** 景點池地點的詳情（檢視），內容和編輯表單相同。place 是對應的地點，用來畫地圖 */
+export function poolDetail(poolId: string): { sel: Sel; place?: SchemaPlace } | null {
+    const d = draftForPoolEdit(poolId);
+    const doc = docRef()?.doc;
+    if (!d || !doc) return null;
+    const placeId = doc.pool.find((x) => x.id === poolId)?.place;
+    return {
+        sel: {
+            name: d.name,
+            start: "",
+            end: "",
+            fixed: false,
+            tags: [
+                ...(catTag[d.category] ? [{ label: d.category, bg: catTag[d.category] }] : []),
+                ...(priorityTag[d.priority] ? [{ label: d.priority, bg: priorityTag[d.priority] }] : []),
+            ],
+            ...(d.duration ? { stayMin: Number(d.duration) } : {}),
+            ...(d.queue ? { queueMin: Number(d.queue) } : {}),
+            places: false,
+            subs: [],
+            backups: [],
+            info: d.info.map(({ k, v }) => ({ k, v, icon: infoIconOf(k) })),
+            notes: d.notes.map(({ kind, text }) => {
+                const [label, bg] = kind === "remind" ? ["提醒", remindTag] : tipTag[kind];
+                return { kind: label, bg, text };
+            }),
+        },
+        place: doc.places.find((p) => p.id === placeId),
+    };
 }
 
 export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
@@ -296,6 +336,8 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
     const cleanName = res.name.trim();
     const parts = editorPartsToSchema({ info: res.info, notes: res.notes });
     const linkedPlace = existing.place ? doc.places.find((p) => p.id === existing.place) : undefined;
+    const shownCat = categoryOf(existing, linkedPlace);
+    const shownPri = priorityOf(existing, linkedPlace);
     const oldAddr = effectiveAddressOf(existing.info, linkedPlace);
     const newAddr = infoAddressOf(parts.info) || res.place?.address?.trim() || "";
     const addrChanged = newAddr !== oldAddr || !!res.place;
@@ -319,17 +361,40 @@ export function updatePoolPlace(poolId: string, res: ItemEditorResult): void {
         }
         const built = poolResultToSchema(res, pid);
         // 有對應的地點時，把原本的數字或內容清空要存成 0 或空的清單，否則會變回地點的預設值。本來就沒有的不存，才會用（新）地點的預設值
+        const targetPlace = pid ? readDoc(store.doc).places.find((p) => p.id === pid) : undefined;
         const samePlace = !!pid && pid === existing.place;
+        const catFlag = resolveNoTagFlag({
+            chosen: built.category,
+            fallback: targetPlace?.category,
+            samePlace,
+            shown: shownCat,
+            incomingPlaceHasTag: !!res.place?.category,
+        });
+        const priFlag = resolveNoTagFlag({
+            chosen: built.priority,
+            fallback: targetPlace?.priority,
+            samePlace,
+            shown: shownPri,
+            incomingPlaceHasTag: false,
+        });
         const cleared = (shown: number | undefined) => (pid && (samePlace ? shown !== undefined : !!shown) ? 0 : null);
         const emptied = (shown: unknown[] | undefined) => (pid && shown ? [] : null);
+        const shownWait = waitOf([existing], linkedPlace);
+        const waitFields =
+            built.queue !== undefined
+                ? { queue: built.queue, leadTime: 0 }
+                : pid && (samePlace ? shownWait > 0 || existing.queue !== undefined || existing.leadTime !== undefined : shownWait > 0)
+                  ? { queue: 0, leadTime: 0 }
+                  : { queue: null, leadTime: null };
         const patch: Record<string, unknown> = {
             place: pid ?? null,
             name: built.name && !(samePlace && built.name === linkedPlace?.name) ? built.name : null,
-            category: built.category ?? null,
-            priority: built.priority ?? null,
+            category: catFlag.value,
+            priority: priFlag.value,
+            noCategory: catFlag.noFlag,
+            noPriority: priFlag.noFlag,
             duration: built.duration ?? cleared(existing.duration ?? linkedPlace?.duration),
-            queue: built.queue ?? cleared(existing.queue ?? linkedPlace?.queue),
-            leadTime: built.leadTime ?? cleared(existing.leadTime ?? linkedPlace?.leadTime),
+            ...waitFields,
             info: built.info ?? emptied(existing.info ?? linkedPlace?.info),
             tips: built.tips ?? emptied(existing.tips ?? linkedPlace?.tips),
         };

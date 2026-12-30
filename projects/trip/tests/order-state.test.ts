@@ -90,6 +90,25 @@ describe("行程狀態：開啟行程", () => {
         expect(order.canUndo()).toBe(false);
     });
 
+    it("收款方式：去掉前後空白，沒有改變或太長時不寫入，清空就是刪除，可以復原", async () => {
+        await open();
+        const id = order.rawMembers()[0].id;
+        const payment = () => {
+            const { payment: text } = order.rawMembers()[0];
+            expect(order.memberPayments()[id]).toEqual(text ? { text } : undefined);
+            return text;
+        };
+        order.setMemberPayment(id, "  測試帳號 0000\n ");
+        expect(payment()).toBe("測試帳號 0000");
+        order.setMemberPayment(id, "測試帳號 0000 ");
+        order.setMemberPayment(id, "0".repeat(501));
+        expect(payment()).toBe("測試帳號 0000");
+        order.setMemberPayment(id, " ");
+        expect(payment()).toBeUndefined();
+        order.undo();
+        expect(payment()).toBe("測試帳號 0000");
+    });
+
     it("建立、切換、回到首頁和刪除旅程", async () => {
         await open();
         const first = order.activeEntry()!.localId;
@@ -172,14 +191,14 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(rawItem(0, "in1")).not.toHaveProperty("queue");
     });
 
-    it("編輯時換成另一個地點：沒有填的排隊和提前到用新地點的預設值，清空的才是 0", () => {
+    it("編輯時換成另一個地點：沒有填的等候時間用新地點的預設值，清空的才是 0", () => {
         const spot = (name: string, more = {}) => ({ name, place: { googlePlaceId: `g-${name}`, name }, ...more });
-        order.createPoolPlace(result(spot("人氣餐廳", { queue: 30, lead: 20 })));
-        order.createPoolPlace(result(spot("人氣咖啡", { queue: 15, lead: 5 })));
+        order.createPoolPlace(result(spot("人氣餐廳", { queue: 30 })));
+        order.createPoolPlace(result(spot("人氣咖啡", { queue: 15 })));
         const shown = (id: string) => [order.draftForItem(0, id)!.queue, order.draftForItem(0, id)!.lead];
         const id = order.createItem(result({ name: "手動輸入" }));
         order.updateItem(0, id, result(spot("人氣餐廳")));
-        expect(shown(id)).toEqual(["30", "20"]);
+        expect(shown(id)).toEqual(["30", ""]);
         // 原本有數字，換地點後清空
         order.updateItem(0, id, result(spot("人氣咖啡")));
         expect(shown(id)).toEqual(["", ""]);
@@ -203,26 +222,27 @@ describe("行程狀態：移動、新增、刪除", () => {
         expect(rawItem(0, id)).not.toHaveProperty("title");
     });
 
-    it("清空排隊和提前到之後是 0，不會變回地點的預設值", () => {
-        const pool = order.createPoolPlace(result({ name: "人氣餐廳", place: { googlePlaceId: "g-food", name: "人氣餐廳" }, queue: 30, lead: 20 }));
+    it("清空等候時間之後是 0，不會變回地點的預設值", () => {
+        const pool = order.createPoolPlace(result({ name: "人氣餐廳", place: { googlePlaceId: "g-food", name: "人氣餐廳" }, queue: 30 }));
         const id = order.addPlace(0, pool, 0)!;
-        expect(order.draftForItem(0, id)).toMatchObject({ queue: "30", lead: "20" });
+        expect(order.draftForItem(0, id)).toMatchObject({ queue: "30", lead: "" });
         order.updateItem(0, id, result({ name: "人氣餐廳" }));
         expect(order.draftForItem(0, id)).toMatchObject({ queue: "", lead: "" });
         expect(rawItem(0, id)).toMatchObject({ queue: 0, leadTime: 0 });
         order.updatePoolPlace(pool, result({ name: "人氣餐廳" }));
         expect(order.draftForPoolEdit(pool)).toMatchObject({ queue: "", lead: "" });
+        expect(poolEntry(pool)).toMatchObject({ queue: 0, leadTime: 0 });
     });
 
     it("複製班機時保留起飛和降落的時間，延誤不複製", () => {
         order.setDelay(0, "nrt", 40);
         const src = rawItem(0, "nrt")!;
         const copy = rawItem(0, order.duplicateItem(0, "nrt")!)!;
-        expect([copy.flight, copy.start, copy.booked]).toEqual(["arrive", src.start, src.booked]);
+        expect([copy.transit?.show, copy.start, copy.booked]).toEqual(["arrive", src.start, src.booked]);
         expect(copy).not.toHaveProperty("delay");
         const last = order.shownDays().length - 1;
-        const dep = order.createItem(result({ dayIndex: last, name: "羽田機場", start: "15:30", flight: "depart", lead: 120 }));
-        expect(rawItem(last, order.duplicateItem(last, dep)!)).toMatchObject({ flight: "depart", start: "15:30", leadTime: 120 });
+        const dep = order.createItem(result({ dayIndex: last, name: "羽田機場", start: "15:30", transit: { mode: "flight", show: "depart", from: "HND", departTime: "15:30" }, lead: 120 }));
+        expect(rawItem(last, order.duplicateItem(last, dep)!)).toMatchObject({ transit: { mode: "flight", show: "depart", from: "HND" }, start: "15:30", leadTime: 120 });
         // 降落的時間和時區
         const { end, endTimezone } = rawItem(last, "flight")!;
         expect([end, endTimezone]).toEqual(["14:30", "Asia/Taipei"]);
@@ -255,7 +275,7 @@ describe("行程狀態：移動、新增、刪除", () => {
 
     it("新增行程排在離境航班之前", () => {
         const last = order.shownDays().length - 1;
-        const depart = order.shownDays()[last].items.findIndex((x) => x.flight === "depart");
+        const depart = order.shownDays()[last].items.findIndex((x) => x.transit?.show === "depart");
         expect(depart).toBeGreaterThanOrEqual(0);
         const id = order.createItem(result({ dayIndex: last, name: "買伴手禮", duration: 30 }));
         expect(dayIds(last).indexOf(id)).toBe(depart);
@@ -293,13 +313,13 @@ describe("行程狀態：移動、新增、刪除", () => {
     });
 
     it("延誤彈窗分得出班機和一般行程，沒有延誤時也一樣", () => {
-        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 0, flight: true });
-        expect(order.delayDraft(4, "flight")).toMatchObject({ minutes: 0, flight: true });
-        expect(order.delayDraft(1, "ueno")).toMatchObject({ flight: false });
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 0, transit: true });
+        expect(order.delayDraft(4, "flight")).toMatchObject({ minutes: 0, transit: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ transit: false });
         order.setDelay(0, "nrt", 40);
         order.setDelay(1, "ueno", 45);
-        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 40, flight: true });
-        expect(order.delayDraft(1, "ueno")).toMatchObject({ minutes: 45, flight: false });
+        expect(order.delayDraft(0, "nrt")).toMatchObject({ minutes: 40, transit: true });
+        expect(order.delayDraft(1, "ueno")).toMatchObject({ minutes: 45, transit: false });
     });
 
     it("修改早上和晚上的飯店", () => {
@@ -315,6 +335,16 @@ describe("行程狀態：移動、新增、刪除", () => {
 
 describe("行程狀態：景點池", () => {
     beforeEach(() => open());
+
+    it("景點池的詳細內容和編輯表單的內容相同，沒有時間", () => {
+        const id = poolIds()[0];
+        const draft = order.draftForPoolEdit(id)!;
+        const detail = order.poolDetail(id)!;
+        expect(detail.sel).toMatchObject({ name: draft.name, start: "", end: "" });
+        expect(detail.sel.info.map(({ k, v }) => ({ k, v }))).toEqual(draft.info.map(({ k, v }) => ({ k, v })));
+        expect(detail.place?.id).toBe(poolEntry(id)!.place);
+        expect(order.poolDetail("沒有這個地點")).toBeNull();
+    });
 
     it("從景點池排入行程，一次復原就回到兩邊原本的內容", () => {
         const [pool, day] = [poolIds(), dayIds(0)];
@@ -350,9 +380,9 @@ describe("行程狀態：景點池", () => {
         expect(poolIds()[0]).toBe("淺草寺");
     });
 
-    it("放回景點池再排入行程，資訊、注意事項和提前到的時間都還在", () => {
+    it("放回景點池再排入行程，資訊、注意事項和等候時間都還在", () => {
         const parts = {
-            lead: 25,
+            queue: 25,
             info: [{ k: "門票", v: "500 円" }],
             notes: [{ kind: "food" as const, text: "先吃早餐" }, { kind: "remind" as const, text: "帶零錢" }],
         };
@@ -362,9 +392,9 @@ describe("行程狀態：景點池", () => {
         const typed = order.createItem(result({ name: "手動輸入的地點", ...parts }));
         for (const id of [placed, typed]) {
             const before = plain();
-            const kept = { leadTime: 25, info: rawItem(0, id)!.info, tips: rawItem(0, id)!.tips };
+            const kept = { queue: 25, leadTime: 0, info: rawItem(0, id)!.info, tips: rawItem(0, id)!.tips };
             const pool = order.toPool(0, id, 0)!;
-            expect(order.draftForPoolEdit(pool)).toMatchObject({ lead: "25", info: parts.info, notes: parts.notes });
+            expect(order.draftForPoolEdit(pool)).toMatchObject({ queue: "25", lead: "", info: parts.info, notes: parts.notes });
             const back = order.movePoolToDay(0, pool, 0)!;
             expect(rawItem(0, back)).toMatchObject(kept);
             order.undo();
@@ -512,7 +542,10 @@ describe("行程狀態：交通時間", () => {
     });
 
     it("沒有設定路線查詢時，寫入原因，不建立雲端房間", async () => {
-        await open();
+        await open((url) => {
+            if (url.endsWith("/config")) return { routes: false, places: false };
+            return undefined;
+        });
         order.autoCalcTravel(0, "skytree", "drive");
         await settle();
         expect(rawItem(0, "skytree")?.travel).toMatchObject({
@@ -521,6 +554,38 @@ describe("行程狀態：交通時間", () => {
             reason: "尚未設定路線查詢 API，無法自動計算",
         });
         expect(order.isShared()).toBe(false);
+    });
+
+    it("離線時，寫入無法連線原因，不快取設定且恢復網路後會重新查詢", async () => {
+        let offline = true;
+        let configCalls = 0;
+        const route = vi.fn(() => ({ minutes: 17, source: "google" }));
+        await open((url) => {
+            if (url.endsWith("/config")) {
+                configCalls++;
+                if (offline) throw new Error("offline");
+                return { routes: true, places: true };
+            }
+            if (url.endsWith("/trips")) return { edit: "room1.editsecret", view: "room1.viewsecret" };
+            if (url.includes("/route")) return route();
+            return undefined;
+        });
+        const callsAfterOpen = configCalls;
+        order.autoCalcTravel(0, "skytree", "drive");
+        await settle();
+        expect(rawItem(0, "skytree")?.travel).toMatchObject({
+            mode: "drive",
+            source: "unavailable",
+            reason: "無法連線，連上網路後再重新計算",
+        });
+        expect(order.isShared()).toBe(false);
+
+        offline = false;
+        order.autoCalcTravel(0, "skytree", "drive");
+        await settle();
+        expect(configCalls).toBeGreaterThan(callsAfterOpen);
+        expect(route).toHaveBeenCalledTimes(1);
+        expect(rawItem(0, "skytree")?.travel).toMatchObject({ mode: "drive", minutes: 17, source: "google" });
     });
 
     it("沒有設定路線查詢時，沿用同一種方式的結果，不用其他方式的結果", async () => {
@@ -623,7 +688,7 @@ describe("行程狀態：班機和交通", () => {
         });
         const save = () => {
             const d = order.draftForItem(0, "nrt")!;
-            order.updateItem(0, "nrt", result({ name: d.name, start: d.start, flight: "arrive", clearName: d.clearName, clearMin: Number(d.clearMin), info: d.info, notes: d.notes }));
+            order.updateItem(0, "nrt", result({ name: d.name, start: d.start, transit: { mode: "flight", show: "arrive", number: "JX800", from: "TPE", fromTerminal: "T1", to: "NRT", toTerminal: "T2", arriveDate: "2027-03-01", arriveTime: "12:00" }, clearName: d.clearName, clearMin: Number(d.clearMin), info: d.info, notes: d.notes }));
         };
         save();
         await settle();
@@ -641,6 +706,12 @@ describe("行程狀態：分帳", () => {
         await open((url) => (url.includes("/rates") ? { rates: { JPY: 0.2, USD: 33 }, updated: "2027-03-01T00:00:00Z" } : undefined));
         const id = order.addTripMember(" 新成員 ")!;
         expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "新成員" });
+        order.renameTripMember(id, " 改名 ");
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "改名" });
+        order.renameTripMember(id, "  ");
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "改名" });
+        order.undo();
+        expect(order.rawMembers().at(-1)).toMatchObject({ id, name: "新成員" });
         order.removeTripMember(id);
         expect(order.rawMembers().some((m) => m.id === id)).toBe(false);
 
@@ -657,6 +728,27 @@ describe("行程狀態：分帳", () => {
         expect(order.tripMeta()?.rates?.JPY).toBe(0.5);
         expect(await order.refreshExchangeRates()).toMatchObject({ ok: true });
         expect(order.tripMeta()?.rates?.JPY).toBe(0.2);
+    });
+
+    it("更換結算幣別：缺少匯率時回傳原因且不修改，有匯率時換算，一次復原全部恢復", async () => {
+        await open((url) => (url.includes("/rates") ? { rates: { JPY: 0.2, CHF: 36 }, updated: "2027-03-01T00:00:00Z" } : undefined));
+        const settlement = () => order.rawTripDoc()!.settlement.currency;
+        const before = plain();
+        expect(order.setSettlementOptions({ currency: "CHF" })).toEqual({ ok: false, reason: "missing_rate" });
+        expect(plain()).toEqual(before);
+
+        // 更新匯率時一起取得等待中的幣別
+        await order.refreshExchangeRates();
+        expect(order.tripMeta()?.rates?.CHF).toBeUndefined();
+        await order.refreshExchangeRates(["CHF"]);
+        expect(order.tripMeta()?.rates?.CHF).toBe(36);
+
+        const withRate = plain();
+        expect(order.setSettlementOptions({ currency: "CHF" })).toEqual({ ok: true });
+        expect(settlement()).toBe("CHF");
+        expect(order.tripMeta()?.rates?.TWD).toBeCloseTo(1 / 36, 10);
+        order.undo();
+        expect(plain()).toEqual(withRate);
     });
 });
 

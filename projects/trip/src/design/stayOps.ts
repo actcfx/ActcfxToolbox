@@ -3,6 +3,7 @@
 // 因此這裡只同步 kind: "checkin" 項目，不建立重複的 kind: "checkout" 項目。
 import type * as Y from "yjs";
 import { readDoc } from "../lib/ops";
+import { transitDisplayName, transitHasDepart } from "../lib/transit";
 import type {
     Day as SchemaDay,
     Item as SchemaItem,
@@ -30,6 +31,10 @@ function effectivePlaceAddress(place?: SchemaPlace): string {
 
 function placeNameOfRawItem(it: SchemaItem | undefined, places: Map<string, SchemaPlace>): string {
     if (!it) return "";
+    if (it.transit) {
+        const tn = transitDisplayName(it.transit);
+        if (tn) return tn;
+    }
     if (it.place && places.has(it.place)) return places.get(it.place)!.name;
     return (it.title || "").replace(/^(入住|退房) /, "") || it.id;
 }
@@ -62,7 +67,7 @@ function resetUnpinnedBackTravel(
 }
 
 function insertIndexBeforeDepartRaw(day: SchemaDay): number {
-    const dep = day.items.findIndex((x) => x.flight === "depart");
+    const dep = day.items.findIndex((x) => x.transit && transitHasDepart(x.transit));
     return dep === -1 ? day.items.length : dep;
 }
 

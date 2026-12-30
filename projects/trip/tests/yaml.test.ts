@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { diffDocs, parseYaml, toYaml } from "../src/lib/yaml";
+import { withoutPayments } from "../src/lib/payment";
 import { sampleTrip } from "../src/lib/sample";
 import { jsonSchema } from "../src/lib/schema";
 
 describe("yaml", () => {
     it("round-trips: export then import gives the same data", () => {
-        const doc = sampleTrip();
+        const doc = withoutPayments(sampleTrip());
         doc.days[2].items[2].travel = {
             mode: "transit",
             minutes: 25,
@@ -67,6 +68,21 @@ describe("yaml", () => {
         expect(kinds).toContain("change:pool.pool_ueno");
         expect(kinds).toContain("change:days.2027-03-01");
         expect(kinds).toContain("add:days.2027-03-02.n");
+    });
+
+    it("round-trips expense time (including 30h clock) and shop and rejects invalid time", () => {
+        const doc = withoutPayments(sampleTrip());
+        doc.expenses[0] = { ...doc.expenses[0], time: "25:30", shop: "淺草今半" };
+        const text = toYaml(doc);
+        expect(text).toContain('time: "25:30"');
+        expect(text).toContain("shop: 淺草今半");
+        const ok = parseYaml(text);
+        expect(ok.ok).toBe(true);
+        if (ok.ok) expect(ok.doc.expenses[0]).toMatchObject({ time: "25:30", shop: "淺草今半" });
+
+        const bad = parseYaml(text.replace('time: "25:30"', 'time: "30:00"'));
+        expect(bad.ok).toBe(false);
+        if (!bad.ok) expect(bad.errors[0].path).toBe("expenses.0.time");
     });
 
     it("produces a JSON schema", () => {

@@ -1,5 +1,6 @@
 // Google Routes API v2 與 Places API (New) 的純邏輯與 SSRF 安全解析，供 Worker 與單元測試共用。
 import type { Category, StepMode, TravelStep } from "../src/lib/schema";
+import { formatMoney } from "../src/lib/split";
 
 export interface PlaceCandidate {
     googlePlaceId: string;
@@ -446,7 +447,7 @@ export function parseNavitimeRoute(raw: RawNavitimeResponse | null | undefined):
         const fare = typeof fareRaw === "number" && Number.isFinite(fareRaw) && fareRaw > 0 ? Math.round(fareRaw) : undefined;
         const noteParts = [
             destName ? `往 ${destName}` : "",
-            fare !== undefined ? `約 ¥${fare}` : "",
+            fare !== undefined ? `約 ${formatMoney(fare, "JPY")}` : "",
         ].filter(Boolean);
 
         const step: TravelStep = {

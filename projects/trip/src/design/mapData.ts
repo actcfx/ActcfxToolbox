@@ -1,9 +1,10 @@
 // 地圖顯示資料轉換：把 TripDoc（與拖曳預覽用的 Day）整理成真實座標標記、折線、路線和導航的連結與後備投影座標。
 import type { IconName } from "@toolbox/shared/icons";
-import type { Place, TravelMode, TripDoc } from "../lib/schema";
+import { transitAirportCoords, transitDisplayName, transitHasArrive, transitHasDepart } from "../lib/transit";
+import type { Item as SchemaItem, Place, TravelMode, TripDoc } from "../lib/schema";
 import { appleMapsUrl, dayRouteUrl, directionsUrl, mapsPlaceUrl } from "../lib/links";
 import { formatDayLabel } from "./docAdapter";
-import { hotelsOf, stopsOf } from "./timeline";
+import { hotelsOf, stopsOf, toMin } from "./timeline";
 import type { Day } from "./types";
 
 export interface MapStop {
@@ -60,6 +61,11 @@ function hasCoords(p: { lat?: number; lng?: number }): p is { lat: number; lng: 
     return typeof p.lat === "number" && Number.isFinite(p.lat) && typeof p.lng === "number" && Number.isFinite(p.lng);
 }
 
+function samePlace(a: Place, b: Place): boolean {
+    if (a.id && b.id && a.id === b.id) return true;
+    return hasCoords(a) && hasCoords(b) && a.lat === b.lat && a.lng === b.lng && a.name === b.name;
+}
+
 function resolvePlaceForStop(doc: TripDoc, placeId: string | undefined, name: string): Place {
     if (placeId) {
         const byId = doc.places.find((p) => p.id === placeId);
@@ -74,6 +80,22 @@ function resolvePlaceForStop(doc: TripDoc, placeId: string | undefined, name: st
         id: placeId || cleanName || name,
         name: cleanName || name || "未命名地點",
     };
+}
+
+function resolveTransitStopPlace(doc: TripDoc, rawItem: SchemaItem, leg: "depart" | "arrive"): Place {
+    const tr = rawItem.transit!;
+    const placeId =
+        leg === "depart"
+            ? (tr.fromPlace ?? (tr.show === "depart" ? rawItem.place : undefined))
+            : (tr.toPlace ?? (tr.show === "arrive" ? rawItem.place : undefined));
+    const stopText = leg === "depart" ? tr.from : tr.to;
+    const label = transitDisplayName(tr, rawItem.title, leg) || stopText || "行程";
+    let p = resolvePlaceForStop(doc, placeId, label);
+    if (!hasCoords(p) && tr.mode === "flight") {
+        const ac = transitAirportCoords(tr, leg);
+        if (ac) p = { ...p, lat: ac.lat, lng: ac.lng, name: placeId && p.id === placeId ? p.name : ac.name };
+    }
+    return p;
 }
 
 function inferMorningHotelPlace(doc: TripDoc, dayIndex: number): Place | undefined {
@@ -152,11 +174,23 @@ export function buildDayMapData(
     };
 
     const rawStops: RawStopEntry[] = [];
+    const timelinePlaces: Place[] = [];
+    let earlyProjectedCount = 0;
     let morningPlace: Place | undefined;
     let eveningPlace: Place | undefined;
 
     if (opts?.designDay) {
         const dd = opts.designDay;
+        if (dd.start?.time) {
+            const startMin = toMin(dd.start.time);
+            for (const it of dd.items) {
+                const ownerDi = it.ownerDay ?? dayIndex;
+                const schemaIt = doc.days[ownerDi]?.items.find((x) => x.id === it.id);
+                const arrTime = it.arriveTime || it.time;
+                if (it.projected && schemaIt?.transit && arrTime && toMin(arrTime) <= startMin) earlyProjectedCount++;
+                else break;
+            }
+        }
         if (dd.start?.name) {
             morningPlace = resolvePlaceForStop(doc, schemaDay?.startPlace, dd.start.name);
             addHotel(morningPlace, dd.start.name, "hotel-am");
@@ -182,24 +216,106 @@ export function buildDayMapData(
             eveningPlace = resolvePlaceForStop(doc, schemaDay?.back?.place, dd.back.name);
             addHotel(eveningPlace, dd.back.name, "hotel-pm", toTravelMode(dd.back.mode ?? schemaDay?.back?.travel?.mode));
         }
-        for (const it of stopsOf(dd)) {
-            const schemaIt = schemaDay?.items.find((x) => x.id === it.id);
-            const p = resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name);
+        // 依當天時間軸順序蒐集路線點，包含當天入住的飯店
+        for (const it of dd.items) {
+            if (it.name.startsWith("退房")) continue;
+            const ownerDi = it.ownerDay ?? dayIndex;
+            const schemaIt = doc.days[ownerDi]?.items.find((x) => x.id === it.id);
+            if (it.name.startsWith("入住")) {
+                const group = hotelGroups.find((h) => h.ids.includes(it.id));
+                timelinePlaces.push(group?.place ?? resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name));
+                continue;
+            }
             const mode = toTravelMode(schemaIt?.travel?.mode ?? it.travel?.mode);
+            if (schemaIt?.transit) {
+                const tr = schemaIt.transit;
+                if (it.projected) {
+                    const arrP = resolveTransitStopPlace(doc, schemaIt, "arrive");
+                    const arrName = it.arriveName || transitDisplayName(tr, schemaIt.title, "arrive") || it.name;
+                    rawStops.push({ id: it.id, name: arrName, place: arrP, mode });
+                    timelinePlaces.push(arrP);
+                } else if (tr.show === "both" && !it.crossDayNote) {
+                    const depP = resolveTransitStopPlace(doc, schemaIt, "depart");
+                    const arrP = resolveTransitStopPlace(doc, schemaIt, "arrive");
+                    const depName = it.departName || transitDisplayName(tr, schemaIt.title, "depart") || it.name;
+                    const arrName = it.arriveName || transitDisplayName(tr, schemaIt.title, "arrive") || it.name;
+                    rawStops.push({ id: it.id, name: depName, place: depP, mode });
+                    rawStops.push({ id: it.id, name: arrName, place: arrP, mode: toTravelMode(tr.mode === "flight" ? "flight" : "transit") });
+                    timelinePlaces.push(depP, arrP);
+                } else {
+                    const leg = transitHasDepart(tr) ? "depart" : "arrive";
+                    const p = resolveTransitStopPlace(doc, schemaIt, leg);
+                    const stopName =
+                        (leg === "depart" ? it.departName : it.arriveName) ||
+                        transitDisplayName(tr, schemaIt.title, leg) ||
+                        it.name;
+                    rawStops.push({ id: it.id, name: stopName, place: p, mode });
+                    timelinePlaces.push(p);
+                }
+                continue;
+            }
+            const p = resolvePlaceForStop(doc, schemaIt?.place, it.place || it.name);
             rawStops.push({ id: it.id, name: it.name, place: p, mode });
+            timelinePlaces.push(p);
         }
     } else if (schemaDay) {
         morningPlace = inferMorningHotelPlace(doc, dayIndex);
         if (morningPlace) {
             addHotel(morningPlace, schemaDay.startName || morningPlace.name, "hotel-am");
         }
+        // 其他天出發、當天抵達的跨日交通班次
+        for (let otherDi = 0; otherDi < doc.days.length; otherDi++) {
+            if (otherDi === dayIndex) continue;
+            for (const otherIt of doc.days[otherDi].items) {
+                if (otherIt.transit?.show === "both" && otherIt.transit.arriveDate === schemaDay.date) {
+                    const arrP = resolveTransitStopPlace(doc, otherIt, "arrive");
+                    const arrName = transitDisplayName(otherIt.transit, otherIt.title, "arrive") || otherIt.title || arrP.name;
+                    rawStops.push({
+                        id: otherIt.id,
+                        name: arrName,
+                        place: arrP,
+                        mode: toTravelMode(otherIt.transit.mode === "flight" ? "flight" : "transit"),
+                    });
+                    timelinePlaces.push(arrP);
+                }
+            }
+        }
         for (const it of schemaDay.items) {
             if (it.kind === "checkin") {
                 const p = resolvePlaceForStop(doc, it.place, it.title || "飯店");
                 addHotel(p, it.title || p.name, it.id, toTravelMode(it.travel?.mode));
+                timelinePlaces.push(p);
                 continue;
             }
             if (it.kind === "checkout") continue;
+            if (it.transit) {
+                const tr = it.transit;
+                const mode = toTravelMode(it.travel?.mode);
+                if (tr.show === "both") {
+                    const depP = resolveTransitStopPlace(doc, it, "depart");
+                    const depName = transitDisplayName(tr, it.title, "depart") || it.title || depP.name;
+                    rawStops.push({ id: it.id, name: depName, place: depP, mode });
+                    timelinePlaces.push(depP);
+                    if (!tr.arriveDate || tr.arriveDate === schemaDay.date) {
+                        const arrP = resolveTransitStopPlace(doc, it, "arrive");
+                        const arrName = transitDisplayName(tr, it.title, "arrive") || it.title || arrP.name;
+                        rawStops.push({
+                            id: it.id,
+                            name: arrName,
+                            place: arrP,
+                            mode: toTravelMode(tr.mode === "flight" ? "flight" : "transit"),
+                        });
+                        timelinePlaces.push(arrP);
+                    }
+                } else {
+                    const leg = transitHasArrive(tr) && !transitHasDepart(tr) ? "arrive" : "depart";
+                    const p = resolveTransitStopPlace(doc, it, leg);
+                    const stopName = transitDisplayName(tr, it.title, leg) || it.title || p.name;
+                    rawStops.push({ id: it.id, name: stopName, place: p, mode });
+                    timelinePlaces.push(p);
+                }
+                continue;
+            }
             const p = resolvePlaceForStop(doc, it.place, it.title || "行程");
             rawStops.push({
                 id: it.id,
@@ -207,6 +323,7 @@ export function buildDayMapData(
                 place: p,
                 mode: toTravelMode(it.travel?.mode),
             });
+            timelinePlaces.push(p);
         }
         if (schemaDay.back) {
             eveningPlace = resolvePlaceForStop(doc, schemaDay.back.place, schemaDay.back.name || "飯店");
@@ -223,9 +340,19 @@ export function buildDayMapData(
     }
 
     const orderedPlaces: Place[] = [];
-    if (morningPlace) orderedPlaces.push(morningPlace);
-    for (const s of rawStops) orderedPlaces.push(s.place);
-    if (eveningPlace) orderedPlaces.push(eveningPlace);
+    const pushOrdered = (p: Place) => {
+        const prev = orderedPlaces[orderedPlaces.length - 1];
+        if (!prev || !samePlace(prev, p)) orderedPlaces.push(p);
+    };
+    if (earlyProjectedCount > 0) {
+        for (const p of timelinePlaces.slice(0, earlyProjectedCount)) pushOrdered(p);
+        if (morningPlace) pushOrdered(morningPlace);
+        for (const p of timelinePlaces.slice(earlyProjectedCount)) pushOrdered(p);
+    } else {
+        if (morningPlace) pushOrdered(morningPlace);
+        for (const p of timelinePlaces) pushOrdered(p);
+    }
+    if (eveningPlace) pushOrdered(eveningPlace);
 
     const stops: MapStop[] = [];
     for (const h of hotelGroups) {
@@ -291,6 +418,32 @@ export function buildDayMapData(
 
     const missingCoords = stops.filter((s) => !hasCoords(s)).length;
     return { stops, polylines, ...(nav.navUrl ? nav : {}), missingCoords };
+}
+
+/** 景點池的一個地點：只有這個點和「導航」。沒有座標時沒有地圖 */
+export function buildPlaceMapData(place: Place | undefined, id: string, name: string): MapDataset | undefined {
+    if (!place || !hasCoords(place)) return undefined;
+    const navUrl = directionsUrl(place, "transit");
+    const stop: MapStop = {
+        id,
+        dayIndex: 0,
+        dayLabel: "",
+        order: "",
+        name,
+        lat: place.lat,
+        lng: place.lng,
+        address: place.address,
+        googlePlaceId: place.googlePlaceId,
+        category: place.category,
+        kind: "stop",
+        selected: true,
+        opened: true,
+        dimmed: false,
+        mapsUrl: mapsPlaceUrl(place),
+        appleUrl: appleMapsUrl(place),
+        navUrl,
+    };
+    return { stops: [stop], polylines: [], navUrl, ...NAV_BUTTON.place, missingCoords: 0 };
 }
 
 export function buildOverviewMapData(

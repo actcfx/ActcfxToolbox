@@ -130,17 +130,19 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 每個專案用自己的 worktree 和 branch，每個 session 只改一個專案。下面的步驟由 Claude 執行：在 session 裡說「開 worktree 做 <專案>」就可以。
 
-1. 從本地的 `alpha` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
+合併的順序是：功能 branch → `dev` → `beta`（測試網站）→ `main`（正式網站）。`dev` 用來集中完成的修改，不會部署。要在測試網站上確認時，再把 `dev` 合併到 `beta`。
+
+1. 從本地的 `dev` 建立 branch 和 worktree，再複製不進 git 的設定檔並安裝套件：
    ```bash
-   git worktree add -b feat/<名稱> .claude/worktrees/<名稱> alpha
+   git worktree add -b feat/<名稱> .claude/worktrees/<名稱> dev
    cp .dev.vars .claude/worktrees/<名稱>/
    cp projects/trip/.env .claude/worktrees/<名稱>/projects/trip/
    cd .claude/worktrees/<名稱> && npm install
    ```
-   不要直接用 `claude --worktree`：它預設從遠端的 `main` 建立 branch，不是 `alpha`。
-2. 共用的檔案（`packages/shared/`、`docs/`、入口網站、`scripts/`、`worker/index.js`、`wrangler.toml`、`package.json`、`package-lock.json`）需要修改時，用另外的小 branch 改，並先合併到 `alpha`。
-3. 每完成一個可以運作的小功能，就合併到 `alpha`，不要累積很多 commit。
-4. `alpha` 更新後，其他 branch 馬上合併 `alpha`。有衝突時，由正在開發那個專案的 session 處理。
+   不要直接用 `claude --worktree`：它預設從遠端的 `main` 建立 branch，不是 `dev`。
+2. 共用的檔案（`packages/shared/`、`docs/`、入口網站、`scripts/`、`worker/index.js`、`wrangler.toml`、`package.json`、`package-lock.json`）需要修改時，用另外的小 branch 改，並先合併到 `dev`。
+3. 每完成一個可以運作的小功能，就合併到 `dev`，不要累積很多 commit。
+4. `dev` 更新後，其他 branch 馬上合併 `dev`。有衝突時，由正在開發那個專案的 session 處理。
 5. 完成後用 `git worktree remove .claude/worktrees/<名稱>` 移除 worktree。
 
 - `package-lock.json` 有衝突時，不要手動修改：先解決 `package.json` 的衝突，再執行 `npm install` 重新產生。
@@ -154,32 +156,36 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 3. Build command：`npm run build`（會建置入口網站和全部專案）；Deploy command：`npx wrangler deploy`（預設值）。
 4. 部署完成後，到 Settings → Domains & Routes 綁定自己的網域。
 
-### alpha 版（另一個網址，測試用）
+### 測試網站（另一個網址）
 
-`alpha` branch 部署到另一個 Worker（`actcfxtoolbox-alpha`），設定在 `wrangler.toml` 的 `[env.alpha]`。旅攜歸的 Durable Object 在 alpha 是另一份，行程資料和正式版分開。有 Durable Object 的 Worker 不會產生 preview 網址，所以不用 branch preview，而是開一個獨立的 Worker。
+測試網站由 `beta` branch 部署到另一個 Worker（`actcfxtoolbox-alpha`），設定在 `wrangler.toml` 的 `[env.alpha]`。Worker 和設定的名稱保留 alpha，網址和行程資料才不會改變。旅攜歸的 Durable Object 在測試網站是另一份，行程資料和正式版分開。有 Durable Object 的 Worker 不會產生 preview 網址，所以不用 branch preview，而是開一個獨立的 Worker。
 
-1. 從本地 branch 建立 `alpha` 並 push。
+1. 從本地 branch 建立 `beta` 並 push。
 2. Cloudflare 後台 → Workers & Pages → Create → Import a repository，再選一次這個 repo；Worker 名稱填 `actcfxtoolbox-alpha`（要和 `[env.alpha]` 的 `name` 一樣）。
-3. Production branch：`alpha`；Build command：`npm run build`；Deploy command：`npx wrangler deploy --env alpha`。
-4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `alpha` 時才不會也在正式版建置。
+3. Production branch：`beta`；Build command：`npm run build`；Deploy command：`npx wrangler deploy --env alpha`。
+4. 正式版的 Worker → Settings → Build → Branch control：關掉「Builds for non-production branches」，push 到 `beta` 時才不會也在正式版建置。
 5. 網址：預設是 `actcfxtoolbox-alpha.<帳號>.workers.dev`；要自己的網域時，到 alpha Worker 的 Settings → Domains & Routes 加上（例如 `alpha.tool.actcfx.net`）。
 6. 祕密值要另外設定一次：下面「祕密值」列出的每一個都執行 `npx wrangler secret put <名稱> --env alpha`。
 7. 連結預覽圖：alpha Worker → Settings → Build → Variables and secrets 加上 `SITE_URL`，值是 alpha 的網址（例如 `https://alpha.tool.actcfx.net`）。預覽圖和連結（`og:image`、`og:url`）要完整網址，沒有設定時會指到正式版的 `https://tool.actcfx.net`。這是建置時的變數，不是執行時的。
 
-之後把要測試的修改 merge（或 push）到 `alpha`，alpha 網址就會更新；正式版只跟著 `main`。
+之後把 `dev` 合併到 `beta` 並 push，測試網站就會更新；正式版只跟著 `main`。
 
 ## 版本號與發布（Git tag）
 
 全站共用同一套版本號，格式為 `v<major>.<minor>.<patch>`（正式版 `main`）、`v<major>.<minor>.<patch>-<alpha|beta>`（測試分支 `alpha`／`beta`）與 `v<major>.<minor>.<patch>-dev`（尚未推上 `main`、`alpha` 或 `beta` 且沒有對應標籤的開發分支）。
 
-- `major`（大版本）：累積的正式發布次數（從 `v1.0.0` 起算，目前尚未正式發布，維持 `0`）。
-- `minor`（預發布次數）：該大版本週期內發布到 `alpha` 或 `beta` 的累積次數。從 `alpha` 進入 `beta` 時共用這一個計數並繼續遞增；發布新的 `main` 正式版後，下一輪預發布的 `minor` 會重新從 `1` 起算（在 `main` 上固定為 `0`）。
-- `patch`（功能分支提交數）：尚未取得 `main`、`alpha` 或 `beta` 標籤的開發分支，領先最近基準分支（`beta`、`alpha` 或 `main`）的 commit 數，並加上 `-dev` 後綴。若該 commit 已存在正式或 `alpha`／`beta` 標籤，則顯示該標籤版本且 `patch` 為 `0`。
+- `major`（大版本）：只看 `version.json` 的 `major`，由維護者手動修改，和發布到 `main` 的次數無關。
+- `minor`（發布次數）：該大版本發布到 `alpha` 或 `beta` 的累積次數，兩個分支共用同一個計數。只有 `major` 改變時才重新從 `1` 起算。`main` 沿用合併進來的 `minor` 並去掉後綴，例如 `v0.7.0-alpha` 合併到 `main` 後是 `v0.7.0`。這個正式版已經存在時（例如直接在 `main` 修正），改用這個大版本用過的最高 `minor` 加 `1`。
+- `patch`（功能分支提交數）：尚未取得 `main`、`alpha` 或 `beta` 標籤的開發分支，領先最近基準分支（`beta`、`alpha` 或 `main`）的 commit 數，並加上 `-dev` 後綴。`main`、`alpha` 和 `beta` 固定是 `0`。若該 commit 已存在正式或 `alpha`／`beta` 標籤，則顯示該標籤版本且 `patch` 為 `0`。
+
+是不是正式版只看後綴：沒有後綴是正式版，`-alpha`、`-beta` 和 `-dev` 都不是。
+
+要提高大版本時，把 `version.json` 改成 `{ "major": <新的大版本>, "minor": 0 }`，和其他修改一樣先合併到 `dev`。下一次發布到 `beta` 就會是 `v<新的大版本>.1.0-beta`。
 
 版本計算與顯示方式：
 
 - 當你把改動合併或 push 到 `main`、`alpha` 或 `beta` 分支時，GitHub Actions（`.github/workflows/release-tag.yml`）會執行 `node scripts/release.mjs "${GITHUB_REF_NAME}" --auto-tag --push`，自動在該 commit 上建立並推送對應的 Git tag，不會額外寫入或修改受 `CODEOWNERS` 保護的分支檔案。
-- `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動預加這一次版本進位，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
+- `packages/shared/version.mjs` 在 Cloudflare Workers Builds 這類 CI shallow clone 環境建置時，會自動嘗試以 `git fetch --tags --quiet` 拉取遠端 tag（`main` 會同時取得完整的歷史，用來判斷哪些 tag 已經合併進來）；若 GitHub Actions 正在並行建立 tag 而 `HEAD` 尚未附上本通道的 tag（且也不是手動版本提交），則會自動算出這一次發布的版本，讓 Workers 部署畫面與自動建立的 Git tag 維持一致。
 - 本機開發則結合 `version.json` 與目前分支的可達 Git tag 計算，不主動遞增；如要在本機手動預定版本並更新 `version.json`，仍可執行 `npm run release -- <alpha|beta|main>`。
 - 建置時由 `@toolbox/shared/version-plugin` 自動計算並透過 `@toolbox/shared/appVersion` 注入畫面，目前顯示在入口網站首頁頁尾右側，以及旅攜歸電腦版與手機版的「更多」分頁。在 `npm run dev` 開發模式中，`@toolbox/shared/version-plugin` 會監聽 `.git/HEAD`、`.git/refs`、`.git/packed-refs` 與 `version.json`，新增 commit、切換分支或更新標籤時會自動重新計算並重新整理畫面，無須重啟開發伺服器。
 
@@ -204,9 +210,16 @@ Toolbox Sans TC 是把 LINE Seed TW 切成小檔的版本，因為授權保留�
 
 用同一個 Worker 處理 API，其他網址照常回傳靜態檔案。
 
-1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*"]` 讓 `/<slug>/api/*` 和短網址先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
+1. `wrangler.toml` 的 `run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]` 讓 `/<slug>/api/*`、短網址與 `/.well-known/*`（例如旅攜歸 MCP OAuth 的說明文件）先進到 `worker/index.js`，其他網址直接回傳 `dist/` 的檔案。
 2. 慣例：每個專案的 API 放在 `/<slug>/api/*`，程式放在專案自己的資料夾（例如 `projects/trip/worker/`），`worker/index.js` 只負責分派。Durable Object 的 class 也要從 `worker/index.js` 匯出。
-3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。
+3. 需要儲存資料時，在 `wrangler.toml` 綁定 KV、D1（SQLite）、R2（檔案）或 Durable Object，程式中用 `env.KV`、`env.DB` 存取。新增 Durable Object 時，要在 `[[migrations]]` 加一個新的 tag。目前旅攜歸另外使用 `OAUTH_KV`（KV namespace）與六組 rate limit 綁定（週期都是 60 秒；正式環境與 alpha 環境各自使用獨立的 `namespace_id`）：
+   - `OAUTH_LIMIT`（`1001`／`1002`）：每個 IP 每分鐘 10 次，用於 `/trip/api/oauth/authorize`。
+   - `OAUTH_TOKEN_LIMIT`（`1003`／`1004`）：每個 IP 每分鐘 30 次，用於 `POST /trip/api/oauth/token`。
+   - `MCP_IP_LIMIT`（`1005`／`1006`）：每個 IP 每分鐘 120 次，用於 `/trip/api/mcp`。
+   - `MCP_TOKEN_LIMIT`（`1007`／`1008`）：每個憑證的 SHA-256 雜湊每分鐘 60 次，用於 `/trip/api/mcp`（依序檢查 `Authorization: Bearer`、`x-trip-grant`、`x-trip-key`；沒有憑證 header 時只套用 IP 限制）。
+   - `MAPS_API_LIMIT`（`1009`／`1010`）：每個 IP 每分鐘 60 次，共用在 `POST /trip/api/route`、`POST /trip/api/place/search`、`POST /trip/api/place/resolve`。
+   - `TRIPS_CREATE_LIMIT`（`1011`／`1012`）：每個 IP 每分鐘 15 次，用於 `POST /trip/api/trips`。
+   細節見[旅攜歸使用說明](../projects/trip/docs/usage.md)。
 4. 本機測試：`npm run dev` 會一起開 `wrangler dev`；要測試建置後的整個網站，用 `npm run build && npx wrangler dev`。
 
 文件：https://developers.cloudflare.com/workers/static-assets/、https://developers.cloudflare.com/durable-objects/

@@ -4,17 +4,19 @@
 name = "actcfxtoolbox"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
+# MCP 授權時，Worker 會讀取 AI 應用程式網站上的說明文件；這個設定讓它只能連到公開的網址
+compatibility_flags = ["global_fetch_strictly_public"]
 
 # 本機單獨執行 npx wrangler dev 時的埠號（npm run dev 用 package.json 的 devApiPort）
 [dev]
 port = 3999
 
-# 靜態檔案；/<slug>/api/* 和短網址 /s/<代碼> 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
+# 靜態檔案；/<slug>/api/*、短網址 /s/<代碼> 和 /.well-known/* 的請求先交給 worker/index.js，其他網址直接回傳 dist/ 裡的檔案
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*", "/s/*"]
+run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]
 
 # 旅遊行程規劃（projects/trip/）：每份行程是一個 Durable Object，資料存在它自己的 SQLite
 [[durable_objects.bindings]]
@@ -26,6 +28,47 @@ class_name = "TripRoom"
 name = "LinkStore"
 class_name = "LinkStore"
 
+# 旅攜歸的 MCP 授權（projects/trip/worker/oauth.ts）。id 不能留空，否則部署時會自動建立新的 KV
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "ac9a80b6a65546609590fa38af04ba7e"
+
+# 授權頁的次數限制：每個 IP 每分鐘 10 次
+[[ratelimits]]
+name = "OAUTH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+# OAuth token 端點的次數限制：每個 IP 每分鐘 30 次
+[[ratelimits]]
+name = "OAUTH_TOKEN_LIMIT"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+# MCP 端點的次數限制：每個 IP 每分鐘 120 次
+[[ratelimits]]
+name = "MCP_IP_LIMIT"
+namespace_id = "1005"
+simple = { limit = 120, period = 60 }
+
+# MCP 端點的次數限制：每個憑證 SHA-256 雜湊每分鐘 60 次
+[[ratelimits]]
+name = "MCP_TOKEN_LIMIT"
+namespace_id = "1007"
+simple = { limit = 60, period = 60 }
+
+# Google Maps 代理 API 的次數限制：每個 IP 每分鐘 60 次
+[[ratelimits]]
+name = "MAPS_API_LIMIT"
+namespace_id = "1009"
+simple = { limit = 60, period = 60 }
+
+# 建立行程 API 的次數限制：每個 IP 每分鐘 15 次
+[[ratelimits]]
+name = "TRIPS_CREATE_LIMIT"
+namespace_id = "1011"
+simple = { limit = 15, period = 60 }
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TripRoom"]
@@ -34,11 +77,11 @@ new_sqlite_classes = ["TripRoom"]
 tag = "v2"
 new_sqlite_classes = ["LinkStore"]
 
-# ── alpha 版：另一個 Worker（actcfxtoolbox-alpha），由 alpha branch 部署 ──
-# Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 alpha，
+# ── 測試網站：另一個 Worker（actcfxtoolbox-alpha），由 beta branch 部署 ──
+# Cloudflare 上另外建一個 Worker 連到同一個 repo：Production branch 設成 beta，
 # Build command：npm run build；Deploy command：npx wrangler deploy --env alpha
-# 有 Durable Object 的 Worker 沒有 preview 網址，所以 alpha 用獨立的 Worker；
-# 環境裡的 Durable Object 和 migrations 不會繼承，要再寫一次（alpha 的行程資料和正式版分開）
+# 有 Durable Object 的 Worker 沒有 preview 網址，所以測試網站用獨立的 Worker；
+# 環境裡的 Durable Object、KV、次數限制和 migrations 不會繼承，要再寫一次（測試網站的行程資料和正式版分開）
 [env.alpha]
 name = "actcfxtoolbox-alpha"
 
@@ -46,7 +89,7 @@ name = "actcfxtoolbox-alpha"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/*/api/*", "/s/*"]
+run_worker_first = ["/*/api/*", "/s/*", "/.well-known/*"]
 
 [[env.alpha.durable_objects.bindings]]
 name = "TripRoom"
@@ -55,6 +98,40 @@ class_name = "TripRoom"
 [[env.alpha.durable_objects.bindings]]
 name = "LinkStore"
 class_name = "LinkStore"
+
+[[env.alpha.kv_namespaces]]
+binding = "OAUTH_KV"
+id = "2e937255d37d4d9195ab080e155e359e"
+
+[[env.alpha.ratelimits]]
+name = "OAUTH_LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "OAUTH_TOKEN_LIMIT"
+namespace_id = "1004"
+simple = { limit = 30, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MCP_IP_LIMIT"
+namespace_id = "1006"
+simple = { limit = 120, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MCP_TOKEN_LIMIT"
+namespace_id = "1008"
+simple = { limit = 60, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "MAPS_API_LIMIT"
+namespace_id = "1010"
+simple = { limit = 60, period = 60 }
+
+[[env.alpha.ratelimits]]
+name = "TRIPS_CREATE_LIMIT"
+namespace_id = "1012"
+simple = { limit = 15, period = 60 }
 
 [[env.alpha.migrations]]
 tag = "v1"

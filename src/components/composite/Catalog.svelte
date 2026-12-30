@@ -32,8 +32,8 @@
     } = $props();
 
     const members = [
-        { name: "華", color: "var(--accent-text)" },
-        { name: "美", color: "var(--sec-text)" },
+        { name: "華", color: "#8575bf" },
+        { name: "美", color: "#76b1c0" },
     ];
     const catTag = { 景點: "var(--tag-sight)", 美食: "var(--tag-food)", 購物: "var(--tag-shop)", 其他: "var(--tag-other)" };
     const priorityTag = { 必去: "var(--tag-must)", 想去: "var(--tag-want)" };
@@ -76,12 +76,28 @@
     let seg = $state("list");
     // 元件目錄的示範都可以操作（不跳轉、不彈出）：選項點了會切換，目標格滑鼠移上去會開始停留進度
     let chipOn = $state([false, true, false, true, true, true, true]);
+    let payer = $state(0);
+    const syncStates = [
+        ["local", "只存在這台裝置"],
+        ["connecting", "正在連線"],
+        ["connected", "已同步"],
+        ["offline", "離線"],
+        ["denied", "連結沒有權限"],
+    ] as const;
     let rowPick = $state(0);
     let rowPicks = $state([true, false, true]);
     let holdHover = $state([false, false]);
     let nav = $state("trip");
     let tab = $state("trip");
     let selCat = $state("景點");
+    let selCode = $state("JPY");
+    const CODES = [
+        { value: "JPY", label: "JPY", detail: "日圓", mark: "¥" },
+        { value: "TWD", label: "TWD", detail: "新台幣", mark: "$" },
+        { value: "USD", label: "USD", detail: "美元", mark: "$" },
+        { value: "EUR", label: "EUR", detail: "歐元", mark: "€" },
+    ];
+    const findCode = (text: string) => CODES.filter((c) => (c.value + c.detail + c.mark).toLowerCase().includes(text.trim().toLowerCase()));
     let selPhoneCat = $state("美食");
     let selKind = $state("時間");
     let selTip = $state("踩雷");
@@ -108,10 +124,18 @@ days:
     let rowSel = $state("tokyo");
     let resultSel = $state("");
     let stopSel = $state("新宿中央公園");
+    const demoCosts = [["華", "$4,527.00", "$0.00"], ["美", "$464.00", "$1,617.00"]];
     const demoResults = [
         ["新宿御苑", "東京都新宿區內藤町 11"],
         ["新宿中央公園", "東京都新宿區西新宿 2 丁目 11"],
         ["新宿站", ""],
+    ];
+    let lessonSel = $state("第4課");
+    const demoLessons = [
+        ["第4課", "働く、休む（休憩）、終わる、起きる、寝る"],
+        ["第5課", "行く、帰る、来る"],
+        ["第14課", "手伝う、急ぐ、消す、電気を点ける、話す、待つ、持つ、呼ぶ、曲がる、取る、雨が降る、開ける、閉める、見せる、止める、始める"],
+        ["第15課", "使う、置く、立つ、座る、住む、作る、売る、知る、思い出す"],
     ];
     let rowAsk = $state(false);
     const catOpts = [
@@ -238,13 +262,15 @@ days:
                 <div class="specs">
                     <Spec name="Button" note="手機的新增地點、加入行程"><Button label="＋ 加入行程" /></Spec>
                     <Spec name="Button" variant={'size="sm"'} note="電腦的新增地點、加入行程、導航"><Button size="sm" label="＋ 加入行程" /></Spec>
-                    <Spec name="Button" variant={'size="lg"'} note="目前沒有使用"><Button size="lg" label="＋ 加入行程" /></Spec>
+                    <Spec name="Button" variant={'size="lg"'} note="手機底部面板裡的主要操作"><Button size="lg" label="前往開啟共用與同步" /></Spec>
+                    <Spec name="Button" variant={'variant="floating" size="lg"'} note="手機右下角的主要操作"><Button variant="floating" size="lg" label="＋ 新增帳目" /></Spec>
                     <Spec name="Button" variant={'variant="soft"'}><Button variant="soft" label="移回景點池" /></Spec>
                     <Spec name="Button" variant={'variant="soft" tone="warn"'}><Button variant="soft" tone="warn" label="刪除行程" /></Spec>
                     <Spec name="Button" variant={'variant="link"'}><Button variant="link" label="＋ 新增" /></Spec>
                     <Spec name="Button" variant={'variant="plain"'}><Button variant="plain" label="行程清單" icon={ic.back} /></Spec>
                     <Spec name="Button" variant={'variant="plain" tone="warn"'}><Button variant="plain" tone="warn" label="刪除行程" /></Spec>
                     <Spec name="Button" variant={'variant="pill"'} note="跟著內容臨時出現的按鈕，例如交通提示的重新計算、保留"><span class="pills"><Button variant="pill" label="重新計算" /><Button variant="pill" label="保留" /></span></Spec>
+                    <Spec name="Button" variant="ariaLabel" note="同一個畫面有好幾個一樣的文字時，給報讀軟體完整的名稱"><span class="pills"><Button variant="soft" size="sm" label="複製" ariaLabel="複製銀行代號" /><Button variant="soft" size="sm" label="複製" ariaLabel="複製帳戶" /></span></Spec>
                     <Spec name="Button" variant="disabled"><Button label="停用" disabled /></Spec>
                 </div>
             </section>
@@ -258,6 +284,7 @@ days:
                     <Spec name="IconButton" variant={'size="sm" filled'}><IconButton icon={ic.close} label="關閉詳細資訊" size="sm" filled /></Spec>
                     <Spec name="IconButton" variant={'size="lg"'}><IconButton icon={ic.undo} label="復原" size="lg" /></Spec>
                     <Spec name="IconButton" variant={'size="lg" tone="primary"'}><IconButton icon={ic.share} label="共用" size="lg" tone="primary" /></Spec>
+                    <Spec name="IconButton" variant="disabled"><IconButton icon={ic.undo} label="沒有可以復原的操作" disabled /></Spec>
                     <Spec name="IconButton" variant={"turn={180}"}><IconButton icon={ic.theme} label="旋轉測試" turn={180} /></Spec>
                 </div>
             </section>
@@ -304,6 +331,11 @@ days:
                     <Spec name="ChoiceChip" variant={'tone="accent" on'}><ChoiceChip label="預約" tone="accent" on={chipOn[4]} onclick={() => (chipOn[4] = !chipOn[4])} /></Spec>
                     <Spec name="ChoiceChip" variant={'tone="accent" size="sm" on'}><ChoiceChip label="預約" size="sm" tone="accent" on={chipOn[5]} onclick={() => (chipOn[5] = !chipOn[5])} /></Spec>
                     <Spec name="ChoiceChip" variant="touch" note="和手機的欄位排在同一列，可以點的高度是 44px"><ChoiceChip label="預約" tone="accent" touch on={chipOn[6]} onclick={() => (chipOn[6] = !chipOn[6])} /></Spec>
+                    <Spec name="ChoiceChip" variant="lead" note="前面放頭像，例如付款人">
+                        {#each members as m, i (m.name)}
+                            <ChoiceChip label={m.name} on={payer === i} onclick={() => (payer = i)}>{#snippet lead()}<Avatar name={m.name} color={m.color} />{/snippet}</ChoiceChip>
+                        {/each}
+                    </Spec>
                 </div>
             </section>
 
@@ -339,11 +371,17 @@ days:
             <section class="card" data-comp="Avatar">
                 <h3 class="catalog-h3">成員頭像與同步狀態 Avatar</h3>
                 <p class="catalog-file"><code>packages/shared/components/base/Avatar.svelte</code></p>
-                <p class="catalog-p">成員的圓形頭像和已同步的指示點，頂欄（<code class="catalog-code">TopBar</code>）使用。</p>
+                <p class="catalog-p">成員的圓形頭像和已同步的指示點，頂欄（<code class="catalog-code">TopBar</code>）和旅攜歸的分帳使用。傳入完整的名稱，圓圈裡只顯示第一個字；底色太淺時調深，白字的對比至少 4.5:1。</p>
                 <div class="specs">
                     <Spec name="Avatar"><Avatar name={members[0].name} color={members[0].color} /></Spec>
+                    <Spec name="Avatar" note="很長的名稱、英文和表情符號">{#each ["歐陽娜娜的朋友", "alexandra", "👨‍👩‍👧 全家"] as name (name)}<Avatar {name} color={members[0].color} />{/each}</Spec>
+                    <Spec name="Avatar" note="淺色和深色的 color">{#each ["#f7cb0d", "#76b1c0", "#e58f4e", "#4c6293"] as color (color)}<Avatar name="明" {color} />{/each}</Spec>
                     <Spec name="Avatar" variant={"members synced"}><Avatar {members} synced /></Spec>
                     <Spec name="Avatar" variant={"members synced phone"}><Avatar {members} synced phone /></Spec>
+                    {#each syncStates as [status, text] (status)}
+                        <Spec name="Avatar" variant={`members status="${status}"`} note={text}><Avatar {members} {status} /></Spec>
+                    {/each}
+                    <Spec name="Avatar" variant={"members={[]} status phone"} note="手機頂欄只放狀態">{#each syncStates as [status] (status)}<Avatar members={[]} {status} phone />{/each}</Spec>
                 </div>
             </section>
 
@@ -417,6 +455,7 @@ days:
                     <Spec name="TextField" variant={'type="time"'}><TextField value="" type="time" placeholder="14:23" label="時間示範" /></Spec>
                     <Spec name="TextField" variant={'type="time" tone="accent"'}><TextField value="16:38" type="time" tone="accent" label="固定時間示範" /></Spec>
                     <Spec name="TextField" variant={'type="number" unit="分"'}><TextField value="90" type="number" unit="分" align="right" label="數字示範" /></Spec>
+                    <Spec name="TextField" variant={'type="number" prefix="JPY ¥"'}><TextField value="1200" type="number" prefix="JPY ¥" align="right" clearable label="幣別示範" /></Spec>
                     <Spec name="TextField" variant="keep" note="頁面上的文字原地變成欄位"><TextField value="雷門口集合" keep clearable label="保留原文示範" /></Spec>
                     <Spec name="TextField" variant={'keep textSize="title" wrap'}><TextField value="淺草寺" keep textSize="title" wrap label="標題大小示範" /></Spec>
                     <Spec name="TextField" variant={'keep type="number" unit="分"'}><TextField value="90" keep type="number" min={0} unit="分" align="right" label="保留數字示範" /></Spec>
@@ -441,13 +480,15 @@ days:
             <section class="card wide" data-comp="SelectField">
                 <h3 class="catalog-h3">下拉選單 SelectField</h3>
                 <p class="catalog-file"><code>packages/shared/components/base/SelectField.svelte</code></p>
-                <p class="catalog-p">可以顯示彩色標籤，也可以用鍵盤操作。選單浮在最上層，下方空間不夠時往上打開。</p>
+                <p class="catalog-p">可以顯示彩色標籤，也可以用鍵盤操作。選項很多時用 <code class="catalog-code">search</code>，可以直接打字篩選。選單浮在最上層，下方空間不夠時往上打開。</p>
                 <div class="specs tf-specs">
                     <Spec name="SelectField"><SelectField bind:value={selCat} options={catOpts} label="分類示範" /></Spec>
-                    <Spec name="SelectField" variant="short" note="只放圖示或標籤，選單裡仍然是文字"><div class="demo"><SelectField short bind:value={selKind} options={kindOpts} label="資訊項目示範" /><SelectField short bind:value={selTip} options={tipOpts} label="注意事項示範" /></div></Spec>
+                    <Spec name="SelectField" variant="short" note="只放圖示或標籤，選單裡有圖示和文字"><div class="demo"><SelectField short bind:value={selKind} options={kindOpts} label="資訊項目示範" /><SelectField short bind:value={selTip} options={tipOpts} label="注意事項示範" /></div></Spec>
+                    <Spec name="SelectField" variant="search" note="可以打字也可以選，打「j」「日」或「¥」都找得到"><SelectField bind:value={selCode} search={findCode} label="幣別示範" /></Spec>
                     <Spec name="SelectField" variant="phone">
                         <div class="phone frame short padpanel stack">
                             <SelectField phone bind:value={selPhoneCat} options={catOpts} label="手機分類示範" />
+                            <SelectField phone bind:value={selCode} search={findCode} label="手機幣別示範" />
                         </div>
                     </Spec>
                 </div>
@@ -590,7 +631,7 @@ days:
             <section class="card" data-comp="SwipeRow">
                 <h3 class="catalog-h3">左右滑操作 SwipeRow（手機）</h3>
                 <p class="catalog-file"><code>packages/shared/components/composite/SwipeRow.svelte</code></p>
-                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除。有 ondelay 時，往右滑出延誤，滑到底就直接打開（第一列）；沒有時，往右拉會回彈（滑鼠也可以拖）。</p>
+                <p class="catalog-p">往左滑出複製、編輯和刪除，滑到底就刪除；有 <code class="catalog-code">confirmDelete</code> 時先確認。有 ondelay 時，往右滑出延誤，滑到底就直接打開（第一列）；沒有時，往右拉會回彈（滑鼠也可以拖）。</p>
                 <div class="specs">
                     <Spec name="SwipeRow">
                         <div class="phone frame short">
@@ -640,7 +681,7 @@ days:
                     <Spec name="ListRow" variant="沒有 onclick、disabled" wide>
                         <div class="framebg demo">
                             <div class="rows">
-                                <ListRow title="淺草午餐" sub="華先付 · D1" value="JPY 3,000" />
+                                <ListRow title="淺草午餐" sub="華先付 · D1" value="JPY ¥3,000.00" />
                                 <ListRow title="快照 #1" sub="目前離線，無法讀取" disabled onclick={() => {}} />
                             </div>
                         </div>
@@ -666,6 +707,44 @@ days:
                             </div>
                         </div>
                     </Spec>
+                    <Spec name="ListRow" variant={'variant="card"'} note="多欄排列，例如課次總覽" wide>
+                        <div class="framebg demo">
+                            <div class="lessons" lang="ja">
+                                {#each demoLessons as [name, verbs] (name)}
+                                    <ListRow variant="card" title={name} sub={verbs} selected={lessonSel === name} onclick={() => (lessonSel = name)} />
+                                {/each}
+                            </div>
+                        </div>
+                    </Spec>
+                    <Spec name="ListRow" variant={'variant="entry" strong'} note="和行程卡同一類的清單，例如花費明細" wide>
+                        <div class="framebg demo">
+                            <div class="stack">
+                                <ListRow variant="entry" title="淺草午餐" sub="餐飲" value="JPY ¥3,000.00" strong onclick={() => {}} />
+                                <ListRow variant="entry" title="計程車" sub="交通" tags={[{ label: "部分人平分", bg: "var(--tag-other)" }]} value="JPY ¥3,200.00" strong onclick={() => {}}>
+                                    {#snippet actions()}<IconButton icon={ic.trash} label="刪除 計程車" />{/snippet}
+                                </ListRow>
+                            </div>
+                        </div>
+                    </Spec>
+                    <Spec name="ListRow" variant={'variant="entry" name'} note="名稱的位置放其他內容，例如頭像和名稱" wide>
+                        <div class="framebg demo">
+                            <ListRow variant="entry" title="華 → 美" value="JPY ¥1,500.00" strong onclick={() => {}}>
+                                {#snippet name()}<span class="namepair"><Avatar name={members[0].name} color={members[0].color} />{members[0].name} → <Avatar name={members[1].name} color={members[1].color} />{members[1].name}</span>{/snippet}
+                            </ListRow>
+                        </div>
+                    </Spec>
+                    <Spec name="ListRow" variant="sub 和 value 是 snippet" note="例如上下對齊的金額" wide>
+                        <div class="framebg demo">
+                            <div class="stack">
+                                {#each demoCosts as [who, share, unpaid] (who)}
+                                    <ListRow variant="entry" title={who} strong onclick={() => {}}>
+                                        {#snippet sub()}花費 <span class="cost">{share}</span>{/snippet}
+                                        {#snippet value()}還沒付 <span class="cost">{unpaid}</span>{/snippet}
+                                    </ListRow>
+                                {/each}
+                            </div>
+                        </div>
+                    </Spec>
                     <Spec name="ListRow" variant="phone" wide><div class="phone frame short padpanel stack">{@render trips(true)}{@render settings()}</div></Spec>
                 </div>
             </section>
@@ -682,6 +761,14 @@ days:
                                     <ListRow title="快照 #12" sub="今天 14:23" value="24 KB" onclick={() => {}} />
                                     <ListRow title="快照 #11" sub="今天 13:50" value="23 KB" onclick={() => {}} />
                                 </div>
+                            </ModalDialog>
+                        </div>
+                    </Spec>
+                    <Spec name="ModalDialog" variant="heading" note="標題放頭像和名稱" wide>
+                        <div class="dialogframe">
+                            <ModalDialog title={members[0].name} onclose={() => {}}>
+                                {#snippet heading()}<span class="namepair"><Avatar name={members[0].name} color={members[0].color} />{members[0].name}</span>{/snippet}
+                                <div class="rows"><ListRow title="晚餐" sub="餐飲" value="JPY ¥3,000.00" /></div>
                             </ModalDialog>
                         </div>
                     </Spec>
@@ -832,7 +919,7 @@ days:
             </section>
             <section class="card" data-comp="sheetIn / sheetOut · scrimIn / scrimOut">
                 <h3 class="catalog-h3">底部面板與背景</h3>
-                <p class="catalog-p">BottomSheet 上浮時背景同步變暗，關閉時沿原路退回。點背景關閉，或向下拉把手感受手勢的速度。</p>
+                <p class="catalog-p">BottomSheet 上浮時背景同步變暗，關閉時往下移並和背景一起淡出。點背景或向下拉把手關閉；拉一點就放開時，會順著手勢的速度彈回。</p>
                 <code class="catalog-code">{SMOOTH_OUT} · 開啟 {SHEET_IN_MS} ms · 關閉 {SHEET_OUT_MS} ms</code>
                 <div class="phone frame navframe">
                     <div class="scrollpad"><Button label="開啟底部面板" variant="soft" onclick={() => (motionSheet = true)} /></div>
@@ -958,8 +1045,18 @@ days:
 {/snippet}
 
 <style>
+    .cost {
+        display: inline-block;
+        min-width: 5em;
+        text-align: right;
+    }
     .filterpair {
         display: grid;
+        gap: var(--space-2);
+    }
+    .namepair {
+        display: inline-flex;
+        align-items: center;
         gap: var(--space-2);
     }
     .swipe-example {
@@ -1168,6 +1265,13 @@ days:
         gap: var(--space-row);
         background: var(--card);
         box-shadow: var(--pop-shadow);
+    }
+    /* 卡片示範：最多兩欄，框太窄時改成一欄 */
+    .lessons {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(max(160px, (100% - var(--space-2)) / 2), 100%), 1fr));
+        gap: var(--space-2);
     }
     .num {
         flex: none;

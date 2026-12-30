@@ -46,7 +46,11 @@
     let keptOpen = $state(false);
     const legs = $derived(travel?.legs ?? []);
     const multi = $derived(legs.length > 1);
-    const canOpenTravel = $derived(!pending && !travel?.loading && !!onTravel && !!(travel?.text || travel?.icon));
+    const canOpenTravel = $derived(
+        !pending &&
+            !travel?.loading &&
+            (travel?.transitLeg ? !!block?.rows[0]?.onPick : !!onTravel && !!(travel?.text || travel?.icon)),
+    );
     let reveal = $state(false);
     let prevLoading = false;
     $effect(() => {
@@ -61,7 +65,9 @@
     });
 
     function openTravelDetail() {
-        if (canOpenTravel && block?.ids[0]) onTravel?.(block.ids[0]);
+        if (!canOpenTravel) return;
+        if (travel?.transitLeg) block?.rows[0]?.onPick();
+        else if (block?.ids[0]) onTravel?.(block.ids[0]);
     }
 
     // 連續、同一個 id 的列放成一組；有編輯和刪除的是主列（飯店只能編輯）
@@ -79,13 +85,10 @@
     });
 
     // 手機往左滑：每一組用共用元件 SwipeRow（ui/phone/SwipeRow.svelte）；往右滑沒有動作時，整張卡片一起移動（橡皮筋）
-    let rowsEl: HTMLDivElement | undefined = $state();
     const showAct = (g: { rows: Row[] }) => !block?.selId || g.rows.some((x) => x.id === block?.selId);
-    // 可以拖的：有編輯和刪除的行程（飯店不能拖；班機可以，時間固定）
-    const canDrag = (g: { rows: Row[]; actions: boolean; main?: Row; anchor: boolean }) => !!(g.actions && g.main && (!g.anchor || g.main.fixed));
-    function paintBand(x: number) {
-        if (rowsEl) rowsEl.style.transform = x ? `translate3d(${x}px, 0, 0)` : "";
-    }
+    // 可以拖的：有編輯和刪除的行程（飯店與抵達投影列不能拖；交通出發／單段可以，時間固定）
+    const canDrag = (g: { rows: Row[]; actions: boolean; main?: Row; anchor: boolean }) =>
+        !!(g.actions && g.main && !g.main.projected && (!g.anchor || g.main.fixed));
 </script>
 
 {#if slot}
@@ -107,7 +110,7 @@
                     class:reveal={reveal && !travel.loading}
                     class:pinned={travel.pinned}
                     style:opacity={block.travelOp}
-                    title="查看交通詳細資訊"
+                    title={travel.transitLeg ? "查看班次詳細資訊" : "查看交通詳細資訊"}
                     onclick={openTravelDetail}
                 >
                     {@render travelBody()}
@@ -130,7 +133,8 @@
         </div>
     {/if}
 
-    <div class="rows" bind:this={rowsEl}>
+    <!-- data-band：手機往沒有動作的方向滑時，整張卡片一起動（SwipeRow） -->
+    <div class="rows" data-band>
         {#each groups as g (g.key)}
             <div class="group">
                 <!-- 每一組是一張行程卡（共用元件 TripCard，和景點池一樣）：拖動、編輯和刪除、手機往左滑、按下的淡色都在 TripCard 裡；
@@ -145,10 +149,10 @@
                     dragId={!readonly && canDrag(g) ? g.main?.id : undefined}
                     gap={2}
                     collapse={!ondelete}
-                    onband={paintBand}
                     oncopy={!readonly && g.canDelete && oncopy ? () => g.main && oncopy(g.main.id) : undefined}
                     ondelay={!readonly && g.main?.delayable && ondelay ? () => g.main && ondelay(g.main.id) : undefined}
                     onedit={!readonly && g.actions && onedit ? () => g.main && onedit(g.main.id) : undefined}
+                    askName={g.main?.name}
                     ondelete={() => !readonly && g.main && ondelete?.(g.main.id)}
                 >
                     {#snippet children(act)}
@@ -379,6 +383,7 @@
             transform calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
     }
     /* 電腦：卡片可以拖動，滑鼠移上去時陰影變大（像被拿起來）；可以拖的（有 drag id）再往上浮 2px。拖動中不浮（html[data-dragging]） */
+    .phone .rows,
     :global(html[data-dragging]) .rows {
         transition: none;
     }

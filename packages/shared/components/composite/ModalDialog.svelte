@@ -8,11 +8,14 @@
     // 桌面版置中對話框容器：點擊暗處遮罩或按 Escape 關閉；手機版改用 @toolbox/shared/ui/phone 的 BottomSheet。
     let {
         title,
+        heading,
         width = "480px",
         onclose,
         children,
     }: {
         title: string;
+        // 標題的畫面，標題裡要放圖示時用（例如成員的頭像）；沒有時顯示 title
+        heading?: Snippet;
         width?: string;
         onclose: () => void;
         children: Snippet;
@@ -20,7 +23,8 @@
 
     $effect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+            // 裡面的下拉選單已經用 Escape 收起來時，不關閉對話框
+            if (e.key === "Escape" && !e.defaultPrevented) {
                 e.preventDefault();
                 onclose();
             }
@@ -42,7 +46,7 @@
         transition:fadeZoom={{ from: 0.96, fade: false }}
     >
         <div class="head">
-            <h2>{title}</h2>
+            <h2>{#if heading}{@render heading()}{:else}{title}{/if}</h2>
             <IconButton icon={ic.close} label="關閉" size="sm" filled onclick={onclose} />
         </div>
         <div class="body inset-scroll" use:scrollHide>
@@ -83,15 +87,21 @@
     }
     .head h2 {
         margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
         font-size: var(--text-l);
         font-weight: var(--bold);
     }
     .body {
         flex: 1;
         min-height: 0;
-        overflow-y: auto;
+        /* 捲到底時，後面的頁面不會跟著捲動 */
+        overscroll-behavior: contain;
         /* 捲軸的軌道上下各縮 16px，不碰到對話框的圓角 */
         --scroll-inset: var(--space-4);
-        padding: var(--space-1) var(--space-5) var(--space-5);
+        /* 左右的留白。滿版的內容用它抵掉 */
+        --body-l: var(--space-5);
+        --body-r: calc(var(--space-5) - var(--scroll-w));
+        padding: var(--space-1) var(--body-r) var(--space-5) var(--body-l);
     }
 </style>

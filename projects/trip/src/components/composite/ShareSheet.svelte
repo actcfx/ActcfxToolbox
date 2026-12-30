@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { Avatar, Button, ChoiceChip, Tag, TextField } from "@toolbox/shared/ui";
     import type { Peer, SyncStatus } from "../../lib/store.svelte";
 
@@ -14,6 +15,7 @@
         who,
         links,
         onStartShare,
+        onLoadViewKey,
         onSelectMember,
         onSetNickname,
         onOpenHistory,
@@ -28,6 +30,7 @@
         who: string;
         links: { edit?: string; view?: string; calendar?: string };
         onStartShare: () => Promise<void>;
+        onLoadViewKey: () => Promise<void>;
         onSelectMember: (id: string | undefined) => void;
         onSetNickname: (name: string) => void;
         onOpenHistory?: () => void;
@@ -47,7 +50,7 @@
     const STATUS_INFO: Record<SyncStatus, { title: string; desc: string }> = {
         local: {
             title: "僅儲存在這台裝置",
-            desc: "目前的修改都保存在這台裝置的離線儲存空間；開啟共用後才會同步至雲端。",
+            desc: "目前的修改都保存在這台裝置的離線儲存空間；開啟共用後才會同步至雲端。瀏覽器可能會清除這些資料，開啟共用後可以從連結找回。",
         },
         connecting: {
             title: "連線同步中",
@@ -82,6 +85,24 @@
         }
     }
 
+    // 打開面板時取得唯讀 key。已經有唯讀連結時先顯示它，取得失敗也不提示
+    let viewErr = $state("");
+    const canLoadView = $derived(shared && !readonly);
+    const loadingView = $derived(canLoadView && !links.view && !viewErr);
+
+    async function loadView() {
+        viewErr = "";
+        try {
+            await onLoadViewKey();
+        } catch (e) {
+            viewErr = e instanceof Error ? e.message : "無法取得唯讀連結，請稍後再試";
+        }
+    }
+
+    $effect(() => {
+        if (canLoadView) void untrack(loadView);
+    });
+
     async function copyLink(kind: "edit" | "view" | "calendar", text: string) {
         try {
             await navigator.clipboard.writeText(text);
@@ -103,6 +124,8 @@
 
     function applyNickname() {
         onSetNickname(nickDraft);
+        // 已經選了成員，名稱顯示在上面的標籤
+        if (me && !me.startsWith("name:")) nickDraft = "";
     }
 </script>
 
@@ -125,7 +148,7 @@
                     <div class="peerlist">
                         {#each peers as p (p.clientId)}
                             <span class="peerchip">
-                                <Avatar name={[...p.name][0] || "訪"} color={p.color} />
+                                <Avatar name={p.name || "訪客"} color={p.color} />
                                 <span>{p.name}</span>
                             </span>
                         {/each}
@@ -171,7 +194,7 @@
                             onclick={(e) => e.currentTarget.select()}
                         />
                         <Button
-                            variant="primary"
+                            variant="soft"
                             size={phone ? "md" : "sm"}
                             label={copied === "edit" ? "已複製" : "複製"}
                             onclick={() => copyLink("edit", links.edit!)}
@@ -180,36 +203,43 @@
                 </div>
             {/if}
 
-            {#if links.view}
+            {#if links.view || canLoadView}
                 <div class="linkrow">
                     <div class="linkmeta">
                         <strong>唯讀連結</strong>
                         <span>只能查看內容，無法修改或拖動行程</span>
                     </div>
                     <div class="copyrow">
-                        <input
-                            class="urlinput"
-                            type="text"
-                            readonly
-                            aria-label="唯讀連結"
-                            value={links.view}
-                            onclick={(e) => e.currentTarget.select()}
-                        />
-                        <Button
-                            variant="soft"
-                            size={phone ? "md" : "sm"}
-                            label={copied === "view" ? "已複製" : "複製"}
-                            onclick={() => copyLink("view", links.view!)}
-                        />
+                        {#if links.view || !viewErr}
+                            <input
+                                class="urlinput"
+                                type="text"
+                                readonly
+                                aria-label="唯讀連結"
+                                placeholder="載入中…"
+                                value={links.view ?? ""}
+                                onclick={(e) => e.currentTarget.select()}
+                            />
+                            <Button
+                                variant="soft"
+                                size={phone ? "md" : "sm"}
+                                label={copied === "view" ? "已複製" : "複製"}
+                                disabled={!links.view}
+                                onclick={() => copyLink("view", links.view!)}
+                            />
+                        {:else}
+                            <p class="err" role="alert">{viewErr}</p>
+                            <Button variant="soft" size={phone ? "md" : "sm"} label="重試" onclick={loadView} />
+                        {/if}
                     </div>
                 </div>
             {/if}
 
-            {#if links.calendar}
+            {#if links.calendar || loadingView}
                 <div class="linkrow">
                     <div class="linkmeta">
                         <strong>行事曆訂閱（.ics）</strong>
-                        <span>可在 Apple 行事曆或 Google 日曆訂閱每日行程</span>
+                        <span>可用 Apple 或 Google 日曆訂閱</span>
                     </div>
                     <div class="copyrow">
                         <input
@@ -217,13 +247,15 @@
                             type="text"
                             readonly
                             aria-label="行事曆訂閱網址"
-                            value={links.calendar}
+                            placeholder="載入中…"
+                            value={links.calendar ?? ""}
                             onclick={(e) => e.currentTarget.select()}
                         />
                         <Button
                             variant="soft"
                             size={phone ? "md" : "sm"}
                             label={copied === "calendar" ? "已複製" : "複製"}
+                            disabled={!links.calendar}
                             onclick={() => copyLink("calendar", links.calendar!)}
                         />
                     </div>
@@ -255,7 +287,7 @@
                     {phone}
                     bind:value={nickDraft}
                     label="自訂顯示名稱"
-                    placeholder="輸入你的名稱（不選成員時使用）"
+                    placeholder="輸入你的名稱"
                     onkeydown={(e) => e.key === "Enter" && applyNickname()}
                 />
             </div>
@@ -263,7 +295,7 @@
         </div>
     </section>
 
-    {#if shared && onOpenHistory}
+    {#if shared && !readonly && onOpenHistory}
         <div class="footer">
             <Button variant="soft" size={phone ? "lg" : "md"} label="查看快照歷史與還原" onclick={onOpenHistory} />
         </div>
@@ -339,6 +371,9 @@
         font-size: var(--text-xs);
         color: var(--warn);
     }
+    .copyrow .err {
+        flex: 1;
+    }
     .peers {
         display: flex;
         flex-direction: column;
@@ -391,7 +426,10 @@
     .linkmeta strong {
         font-size: var(--text-xs);
     }
+    /* 靠右；放不下而換行時也一樣 */
     .linkmeta span {
+        margin-left: auto;
+        text-align: right;
         font-size: var(--text-xs);
         color: var(--ink2);
     }
@@ -411,6 +449,10 @@
         color: var(--ink);
         font-size: var(--text-xs);
         font-variant-numeric: tabular-nums;
+    }
+    .urlinput::placeholder {
+        color: var(--ink2);
+        opacity: 1;
     }
     .phone .urlinput {
         height: 40px;

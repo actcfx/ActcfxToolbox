@@ -40,6 +40,8 @@
     /* --card-lift：滑鼠移上去（像被拿起來）；--card-float：拖起來的時候（浮得更高、影子更遠） */
     --card-lift: var(--if-light, 0 2px 4px rgba(37, 52, 86, 0.1), 0 6px 16px rgba(37, 52, 86, 0.14)) var(--if-dark, 0 2px 4px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.5));
     --card-float: var(--if-light, 0 8px 16px rgba(37, 52, 86, 0.14), 0 20px 44px rgba(37, 52, 86, 0.24)) var(--if-dark, 0 8px 16px rgba(0, 0, 0, 0.6), 0 20px 44px rgba(0, 0, 0, 0.6));
+    /* 手機浮在內容上面的按鈕（Button floating、旅攜歸的 FloatingActions） */
+    --float-shadow: var(--if-light, 0 1px 4px rgba(37, 52, 86, 0.2)) var(--if-dark, 0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.5));
     /* 滑過、按下（依「狀態」看板）：黃色用色階；灰底深一階；透明的按鈕疊半透明色（--ghost-*），放在哪種底色上都看得出來；白底的選項變淺灰；卡片和行程列疊一層淡色 */
     --accent-hover: var(--if-light, #dfb700) var(--if-dark, #ffd940);
     --accent-press: #c19d00;
@@ -74,6 +76,8 @@
     --sec-text: var(--if-light, #354a79) var(--if-dark, #aac4fc);
     --sec-soft: var(--if-light, #bbdafa) var(--if-dark, #253456);
     --warn: var(--if-light, #c21f2c) var(--if-dark, #fe5c5c);
+    /* 提醒：主色黃在淺色底上看不清楚，所以加深；對比有 4.5:1 */
+    --remind: var(--if-light, #856900) var(--if-dark, #e4bf3d);
     --ok: #aed056;
     /* 程式碼：名稱用 --sec-text、註解用 --ink2，字串和數值另外有顏色；放在 --sub-hover 上對比也有 4.5:1 */
     --code-string: var(--if-light, #3a5a1c) var(--if-dark, #bcd894);
@@ -93,6 +97,14 @@
     --tag-must: var(--if-light, #fadadb) var(--if-dark, #664a4c);
     --tag-want: var(--if-light, #d5e7e7) var(--if-dark, #465656);
     --tag-booked: var(--if-light, #d4def7) var(--if-dark, #323d5e);
+
+    /* 圖表裡的分類：不能點，旁邊一定有文字。任兩個顏色在一般視覺和紅綠色盲下都分得出來，換顏色時要重新檢查 */
+    --cat-food: var(--if-light, #f47230) var(--if-dark, #e76624);
+    --cat-transit: var(--if-light, #257de0) var(--if-dark, #338ced);
+    --cat-stay: var(--if-light, #771acc) var(--if-dark, #8953ba);
+    --cat-ticket: var(--if-light, #00b894) var(--if-dark, #00a888);
+    --cat-shop: var(--if-light, #c01085) var(--if-dark, #c8107a);
+    --cat-other: var(--if-light, #8a8a90) var(--if-dark, #8e8e93);
 }
 
 /* 切換深淺色：新增顏色時不用改這裡 */
@@ -214,13 +226,21 @@ body {
    只有 ::-webkit-scrollbar 能讓軌道內縮（Chrome、Edge、Safari）；元素有 scrollbar-width 或 scrollbar-color 時 Chrome 不看它，所以先改回 auto。
    Firefox 不支援內縮，沿用上面的細捲軸。
    平常隱藏，捲動時才出現：ui/scrollbar.ts 的 scrollHide 在捲動中加上 data-scrollbar。
-   捲軸本身不能用 transition，所以改成讓登記過的顏色變數（--scroll-thumb）漸變 */
+   捲軸本身不能用 transition，所以改成讓登記過的顏色變數（--scroll-thumb）漸變。
+   --scroll-w 是捲軸佔用的寬度。右邊的 padding 要大於 10px，並扣掉它，左右的留白才會相等：calc(var(--space-5) - var(--scroll-w))。
+   上下捲動由這裡設定，元件不要再寫 overflow-y */
 @property --scroll-thumb {
     syntax: "<color>";
     inherits: true;
     initial-value: transparent;
 }
+@property --scroll-w {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
 .inset-scroll {
+    overflow-y: auto;
     --scroll-thumb: transparent;
     scrollbar-color: var(--scroll-thumb) transparent;
     transition: --scroll-thumb calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
@@ -229,41 +249,47 @@ body {
     --scroll-thumb: var(--sep);
     transition-duration: calc(0.15s * var(--motion-scale, 1));
 }
-@supports selector(::-webkit-scrollbar) {
-    .inset-scroll {
-        scrollbar-width: auto;
-        scrollbar-color: auto;
-    }
-    .inset-scroll::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-    .inset-scroll::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    .inset-scroll::-webkit-scrollbar-track:vertical {
-        margin-block: var(--scroll-inset, 12px);
-    }
-    .inset-scroll::-webkit-scrollbar-track:horizontal {
-        margin-inline: var(--scroll-inset, 12px);
-    }
-    /* 滑塊看起來 6px 寬：透明的框把底色往內縮 */
-    .inset-scroll::-webkit-scrollbar-thumb {
-        min-height: 32px;
-        min-width: 32px;
-        border: 2px solid transparent;
-        border-radius: 5px;
-        background: var(--scroll-thumb) padding-box;
-    }
-    /* 滑過時變深，抓住時更深（拖到旁邊時也維持） */
-    .inset-scroll::-webkit-scrollbar-thumb:hover {
-        background-color: color-mix(in srgb, var(--sep), var(--ink) 30%);
-    }
-    .inset-scroll::-webkit-scrollbar-thumb:active {
-        background-color: color-mix(in srgb, var(--sep), var(--ink) 55%);
-    }
-    .inset-scroll::-webkit-scrollbar-corner {
-        background: transparent;
+/* 只給滑鼠用：觸控裝置的捲軸浮在內容上面，不佔寬度（iPad 接滑鼠時也是，所以排除 -webkit-touch-callout）。
+   捲軸的位置一直保留（scroll），內容變長或變短時寬度才不會改變。Safari 的 scrollbar-gutter 對自訂的捲軸沒有作用 */
+@media (hover: hover) and (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) and (not (-webkit-touch-callout: none)) {
+        .inset-scroll {
+            --scroll-w: 10px;
+            overflow-y: scroll;
+            scrollbar-width: auto;
+            scrollbar-color: auto;
+        }
+        .inset-scroll::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        .inset-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .inset-scroll::-webkit-scrollbar-track:vertical {
+            margin-block: var(--scroll-inset, 12px);
+        }
+        .inset-scroll::-webkit-scrollbar-track:horizontal {
+            margin-inline: var(--scroll-inset, 12px);
+        }
+        /* 滑塊看起來 6px 寬：透明的框把底色往內縮 */
+        .inset-scroll::-webkit-scrollbar-thumb {
+            min-height: 32px;
+            min-width: 32px;
+            border: 2px solid transparent;
+            border-radius: 5px;
+            background: var(--scroll-thumb) padding-box;
+        }
+        /* 滑過時變深，抓住時更深（拖到旁邊時也維持） */
+        .inset-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: color-mix(in srgb, var(--sep), var(--ink) 30%);
+        }
+        .inset-scroll::-webkit-scrollbar-thumb:active {
+            background-color: color-mix(in srgb, var(--sep), var(--ink) 55%);
+        }
+        .inset-scroll::-webkit-scrollbar-corner {
+            background: transparent;
+        }
     }
 }
 

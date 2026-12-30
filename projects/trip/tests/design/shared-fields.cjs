@@ -1,4 +1,4 @@
-// 共用欄位（元件總覽 /components/shared/）：輸入錯誤、點欄位的空白和單位、可以點的範圍、有錯時不關閉的底部面板、檢視和編輯的切換
+// 共用欄位（元件總覽 /components/shared/）：輸入錯誤、點欄位的空白和單位、可以點的範圍、有錯時不關閉的底部面板、顯示密碼、檢視和編輯的切換
 const { chromium } = require('playwright');
 (async () => {
     const b = await chromium.launch();
@@ -67,6 +67,25 @@ const { chromium } = require('playwright');
     for (const label of ['預設輸入框示範', '保留數字示範', '保留原文示範', '標題大小示範', '手機輸入框示範', '手機保留數字示範']) heights.push((await field(label).boundingBox()).height);
     report('fields have one height (36 px, phone 44 px)', heights.join() === '36,36,36,36,44,44', heights);
 
+    // 密碼：預設隱藏，按眼睛按鈕切換；內容、焦點和游標的位置不變
+    const pw = () => input('密碼示範').evaluate((e) => [e.type, e.value, e === document.activeElement, e.selectionStart, e.selectionEnd].join());
+    const eye = (name) => field('密碼示範').locator(`button[aria-label="${name}"]`);
+    await input('密碼示範').click();
+    await input('密碼示範').evaluate((e) => e.setSelectionRange(3, 3));
+    const pwStates = [await pw()];
+    await eye('顯示密碼').click();
+    pwStates.push(await pw());
+    await eye('隱藏密碼').click();
+    pwStates.push(await pw());
+    const pwWant = ['password', 'text', 'password'].map((t) => `${t},password,true,3,3`);
+    report('password: the button shows and hides it, focus and caret stay', pwStates.join() === pwWant.join(), pwStates);
+    await leave();
+    await eye('顯示密碼').click();
+    report('password: the button does not focus the field', (await focused()) !== '密碼示範' && (await input('密碼示範').getAttribute('type')) === 'text', await focused());
+    await eye('隱藏密碼').click();
+    const pwBox = [await input('密碼示範').boundingBox(), await eye('顯示密碼').boundingBox(), await field('密碼示範').boundingBox()];
+    report('password: the text stops before the button, height 36 px', pwBox[0].x + pwBox[0].width <= pwBox[1].x && pwBox[2].height === 36, pwBox.map((r) => [r.x, r.width, r.height]));
+
     const chip = p.locator('.chip.touch').first();
     await chip.scrollIntoViewIfNeeded();
     const c = await chip.boundingBox();
@@ -74,10 +93,30 @@ const { chromium } = require('playwright');
     await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2 - 20);
     report('touch chip: 44 px high target', (await chip.getAttribute('aria-pressed')) !== was, c.height);
 
+    const shortChevs = [];
+    for (const label of ['資訊項目示範', '注意事項示範']) {
+        const chev = p.locator(`.sel.short button[aria-label="${label}"] .chev svg`);
+        await chev.scrollIntoViewIfNeeded();
+        const box = await chev.boundingBox();
+        shortChevs.push([label, (await chev.isVisible()) && !!box && box.width > 0 && box.height > 0]);
+    }
+    report('short select: both triggers show a chevron icon', shortChevs.every(([, ok]) => ok), shortChevs);
+
     await p.locator('[aria-label^="資訊項目示範"]').first().click();
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(450);
+    const optIcons = await p.locator('[role="listbox"][aria-label="資訊項目示範"] [role="option"]').evaluateAll((opts) =>
+        opts.map((opt) => {
+            const svg = opt.querySelector('.optico svg');
+            const lbl = opt.querySelector('.optlbl');
+            if (!svg || !lbl) return { text: opt.textContent?.trim(), ok: false };
+            const s = svg.getBoundingClientRect();
+            const l = lbl.getBoundingClientRect();
+            return { text: lbl.textContent?.trim(), ok: s.width > 0 && s.height > 0 && s.right <= l.left };
+        }),
+    );
+    report('short select: options show icon to the left of label', optIcons.length > 0 && optIcons.every((o) => o.ok), optIcons);
     await p.locator('[role=option]:visible', { hasText: '地址' }).click();
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(450);
     report('short select: shows the new icon', (await p.locator('.sel.short [aria-label="地址"]').count()) > 0);
 
     // 底部面板：內容有錯時點背景，回到打開的位置；改好之後才關閉

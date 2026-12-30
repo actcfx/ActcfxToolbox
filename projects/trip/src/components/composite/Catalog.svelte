@@ -1,17 +1,23 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import {
-        AddMenuButton, Button, ChoiceChip, DateStrip, DelayDialog, ItemDetail, ItemEditor, MapView, TimelineBlock,
+        AddMenuButton, Button, ChoiceChip, DateStrip, DayHeading, DelayDialog, DeleteDialog, IconButton, ItemDetail, ItemEditor, MapView, Segmented, TimelineBlock,
         TimelineRow, TopBar, TravelDetail, TravelEditor, TripCard,
     } from "../../design/ui";
     import { BottomSheet, DragDock } from "../../design/ui/phone";
     import Spec from "@toolbox/shared/Spec.svelte";
     import CatalogPanels from "./CatalogPanels.svelte";
+    import DetailTools from "./DetailTools.svelte";
+    import FloatingActions from "./FloatingActions.svelte";
+    import ItemField, { type FieldName } from "./ItemField.svelte";
+    import PartFields from "./PartFields.svelte";
+    import { ItemForm } from "../../design/itemForm.svelte";
     import { ic, type IconName } from "@toolbox/shared/icons";
     import { days, details, members, placeInfo, pool, trip } from "../../design/sample";
+    import { answerDelete, askDelete, deleteRequest } from "../../design/confirmDelete.svelte";
     import type { Day } from "../../design/types";
     import { toggleTheme } from "@toolbox/shared/theme";
-    import { buildDay, detailOf, detailRows, pinsOf, poolRow, poolRows, type Row } from "../../design/timeline";
+    import { buildDay, detailOf, detailRows, pinsOf, poolRow, poolRows, statsOf, type Row } from "../../design/timeline";
     import { popSlide, reflow, slideIn, slideOut } from "../../design/ui/motion";
     import { deleteWithMerge } from "../../design/ui/motion";
     import { reorder, type Slot } from "../../design/ui/reorder";
@@ -20,6 +26,7 @@
     let nav = $state("trip");
     let dayOn = $state(0);
     let overviewOn = $state(false);
+    let headMode = $state<"list" | "map">("list");
     let demoDir = $state(1);
     let slideFrom = $state(0);
     let late = $state<Record<string, boolean>>({});
@@ -27,8 +34,44 @@
     let travelKeptDemo = $state(true);
     let sheet = $state(false);
     let popDemo = $state(true);
+    let toolsEditDemo = $state(false);
+    let toolsGlassDemo = $state(true);
+    const toolsSampleForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"]));
     let delayShown = $state(true);
-    type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "flight" | "hotel";
+    let actionNote = $state("");
+
+    // 欄位的示範：電腦和手機各有一份資料，輸入的內容只留在這裡
+    type FieldDemoKind = "item" | "transit" | "hotel";
+    let fieldDemo = $state<FieldDemoKind>("item");
+    const fieldForm = (kind: FieldDemoKind) =>
+        new ItemForm(
+            kind === "item"
+                ? itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"])
+                : kind === "transit"
+                  ? itemToDraft(days[0].items[0], 0, "12:00", placeInfo["成田機場第 2 航廈"])
+                  : hotelToDraft("hotel-am", 1, days[1].start!.name, days[1].start!.time, false, placeInfo["淺草站前飯店"]),
+        );
+    const fieldForms: Record<FieldDemoKind, [ItemForm, ItemForm]> = { item: [fieldForm("item"), fieldForm("item")], transit: [fieldForm("transit"), fieldForm("transit")], hotel: [fieldForm("hotel"), fieldForm("hotel")] };
+    const demoFields: Record<FieldDemoKind, [FieldName, string][]> = {
+        item: [["category", "分類"], ["priority", "優先度"], ["name", "行程"], ["day", "日期"], ["start", "開始時間"], ["end", "結束時間"], ["duration", "停留時間"], ["queue", "等候時間"]],
+        transit: [["transitMode", "運具"], ["transitNo", "班次"], ["transitFrom", "出發"], ["transitTo", "抵達"], ["arriveDate", "抵達日期"], ["arriveTime", "抵達時間"]],
+        hotel: [["name", "飯店名稱"], ["hotelStart", "出發時間"]],
+    };
+
+    // 子行程和備案的示範：刪掉後可以重設
+    const partForm = () => {
+        const { subs } = detailToDraftParts(details["skytree"]);
+        const { backups } = detailToDraftParts(details["sensoji"]);
+        return new ItemForm({ ...itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"]), subs: subs.slice(0, 1), backups: backups.slice(0, 1) });
+    };
+    let partForms = $state.raw([partForm(), partForm()]);
+    let partOpen = $state([true, true]);
+    function dropPartDemo(form: ItemForm, part: "subs" | "backups", id: number, what: string) {
+        const name = form.askName(part, id);
+        if (name === undefined) form.remove(part, id);
+        else void askDelete(name, () => form.remove(part, id), what);
+    }
+    type EditorDemoKind = "edit" | "create" | "sub" | "backup" | "transit" | "hotel";
     let editorDemo = $state<EditorDemoKind>("edit");
     let editorSavedNote = $state("");
     const demoEditorDraft = $derived.by(() =>
@@ -40,7 +83,7 @@
                 ? subToDraft(detailToDraftParts(details["skytree"]).subs[0])
                 : editorDemo === "backup"
                   ? backupToDraft(detailToDraftParts(details["sensoji"]).backups[0])
-                  : editorDemo === "flight"
+                  : editorDemo === "transit"
                     ? itemToDraft(days[0].items[0], 0, "12:00", placeInfo["成田機場第 2 航廈"])
                     : hotelToDraft("hotel-am", 1, days[1].start!.name, days[1].start!.time, false, placeInfo["淺草站前飯店"]),
     );
@@ -50,6 +93,13 @@
     type TravelDemoKind = "auto" | "pinned" | "hotel";
     let travelDemo = $state<TravelDemoKind>("auto");
     let travelSavedNote = $state("");
+    let deletedNote = $state("");
+    let deletePhone = $state(false);
+    function askDeleteDemo(phone: boolean) {
+        deletePhone = phone;
+        deletedNote = "";
+        void askDelete("淺草寺", () => (deletedNote = "已刪除"));
+    }
     const demoTravelDraft = $derived(
         travelDemo === "auto"
             ? travelToDraft("淺草寺", "東京晴空塔", days[0].items[3].travel, false, "大眾運輸 15 分", days[0].items[3].travelMeta)
@@ -143,7 +193,7 @@
             ["只有開始時間", { ...sensoji, end: "", meta: [], tags: [], name: "離開 晴空塔", time: "19:30" }],
             ["有結束時間", find((r) => r.id === "in1")],
             ["預約", { ...find((r) => r.id === "lunch" && r.kind === "plain")!, missed: false, tight: false, missBy: undefined, warn: undefined, onWarn: undefined }],
-            ["附屬行程（前）", find((r) => r.name === "排隊等候")],
+            ["附屬行程（前）", find((r) => r.name.startsWith("等候 "))],
             ["附屬行程（後）", find((r) => r.name.startsWith("入關"))],
             ["彈性時間", find((r) => !!r.gap)],
             ["飯店", find((r) => r.id === "hotel-pm")],
@@ -161,6 +211,7 @@
     // 動畫 reflow 的示範：打亂順序時每一張卡片滑到新的位置
     let demo = $state(poolRows(pool).slice(0, 4));
     const sel = $derived(detailOf(days[0], built(0).extra, "sensoji")!);
+    let detailForm = $state.raw<ItemForm | null>(null);
     // 從景點池拖進子行程、備案：放下後只改這裡的示範資料
     const partPool = pool.slice(0, 4);
     let parts = $state<{ sub: typeof pool; backup: typeof pool }>({ sub: [pool[5]], backup: [] });
@@ -252,6 +303,7 @@
                 {#each rowVariants as [name, r], i (name)}
                     <Spec name="TimelineRow" variant={i ? name : ""} note={i ? "" : name} wide><div class="rowbox"><TimelineRow row={r} /></div></Spec>
                 {/each}
+                <Spec name="TimelineRow" variant="plain" note="不能點的列，例如行程資訊的子行程" wide><TimelineRow row={detailRows(sel).subs[0] ?? detailRows(sel).backups[0]} plain /></Spec>
                 {#if delayedRow}
                     <Spec name="TimelineRow" variant="延後後" wide><div class="rowbox"><TimelineRow row={delayedRow} /></div></Spec>
                 {/if}
@@ -308,6 +360,38 @@
                                 </div>
                             {/key}
                         </div>
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card" data-comp="DayHeading">
+            <h3 class="catalog-h3">日期標題 DayHeading</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DayHeading.svelte</code></p>
+            <p class="catalog-p">左邊是標題和摘要（<code class="catalog-code">MetaLine</code>），右邊放這一頁的操作。總覽不傳 <code class="catalog-code">n</code></p>
+            <div class="grid two">
+                <Spec name="DayHeading" wide>
+                    <h4 class="catalog-h4">電腦版：單日</h4>
+                    <div class="panel">
+                        <DayHeading n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
+                            <AddMenuButton onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} />
+                        </DayHeading>
+                    </div>
+                </Spec>
+                <Spec name="DayHeading" note="沒有 n" wide>
+                    <h4 class="catalog-h4">電腦版：總覽</h4>
+                    <div class="panel">
+                        <DayHeading label="總覽" items={[{ icon: ic.cal, text: trip.range, label: "日期" }, { icon: ic.list, text: String(days.reduce((sum, d) => sum + d.items.length, 0)), label: "行程數" }]}>
+                            <Segmented width="160px" options={[{ label: "行程", on: headMode === "list", pick: () => (headMode = "list") }, { label: "地圖", on: headMode === "map", pick: () => (headMode = "map") }]} />
+                        </DayHeading>
+                    </div>
+                </Spec>
+                <Spec name="DayHeading" variant="phone" wide>
+                    <h4 class="catalog-h4">手機變體（<code class="catalog-code">phone</code>）</h4>
+                    <div class="phone frame short headphone">
+                        <DayHeading phone n={days[0].n} label={days[0].label} items={statsOf(days[0], {})}>
+                            <AddMenuButton phone onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} />
+                        </DayHeading>
                     </div>
                 </Spec>
             </div>
@@ -441,12 +525,13 @@
                     <h4 class="catalog-h4">電腦版（預設） ＋ 右側浮窗進出（<code class="catalog-code">popSlide</code>）</h4>
                     <div class="demo">
                         <Button size="sm" label={popDemo ? "關閉詳情浮窗" : "打開詳情浮窗"} onclick={() => (popDemo = !popDemo)} />
+                        <DetailTools form={detailForm} onedit={() => (detailForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"])))} onsave={() => (detailForm = null)} oncancel={() => (detailForm = null)} />
                     </div>
                     <div class="pop-stage">
-                        <div class="panel pad detail"><ItemDetail {sel} onpart={noop} onpartdelete={noop} /></div>
+                        <div class="panel pad detail"><ItemDetail {sel} /></div>
                         {#if popDemo}
                             <div class="pop-drawer" role="dialog" aria-label="行程資訊浮窗預覽" transition:popSlide>
-                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} onclose={() => (popDemo = false)} />
+                                <ItemDetail {sel} form={detailForm} />
                             </div>
                         {/if}
                     </div>
@@ -466,7 +551,7 @@
                                 </div>
                             {/each}
                         </div>
-                        <div class="panel pad"><ItemDetail sel={partSel} onpart={noop} onpartdelete={(kind, i) => parts[kind].splice(i, 1)} onedit={() => {}} closable={false} /></div>
+                        <div class="panel pad"><ItemDetail sel={partSel} droppable /></div>
                     </div>
                 </Spec>
                 <Spec name="ItemDetail" variant="phone" note="放在 BottomSheet 裡" wide>
@@ -474,11 +559,11 @@
                     <div class="phone frame">
                         <div class="scrollpad">
                             <div class="demo"><Button label="打開底部面板" onclick={() => (sheet = true)} /></div>
-                            <div class="stack top"><ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} /></div>
+                            <div class="stack top"><ItemDetail {sel} phone form={detailForm} /></div>
                         </div>
                         {#if sheet}
                             <BottomSheet label="行程資訊" onclose={() => (sheet = false)}>
-                                <ItemDetail {sel} onpart={noop} onpartdelete={noop} phone closable={false} />
+                                <ItemDetail {sel} phone form={detailForm} onclose={() => (sheet = false)} onedit={() => (detailForm = new ItemForm(itemToDraft(days[0].items[2], 0, "14:23", details["sensoji"])))} onsave={() => (detailForm = null)} oncancel={() => (detailForm = null)} />
                             </BottomSheet>
                         {/if}
                     </div>
@@ -486,13 +571,100 @@
             </div>
         </section>
 
+        <section class="card wide" data-comp="DetailTools">
+            <h3 class="catalog-h3">詳情工具列 DetailTools</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DetailTools.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">IconButton</code>（<code class="catalog-code">size="sm"</code>，維持原本 <code class="catalog-code">--radius-s</code> 圓角矩形）與 <code class="catalog-code">GlassSurface</code>（<code class="catalog-code">shadow="bar"</code>、<code class="catalog-code">radius="var(--radius-m)"</code>）組成；放在地圖下方 <code class="catalog-code">ItemDetail</code> 頂端。下方有內容捲過去時才傳入 <code class="catalog-code">glass</code> 顯示毛玻璃底層，地圖上的「導航」在編輯期間維持顯示。<code class="catalog-code">phone</code> 變體浮在底部面板右下角，檢視時是圖示按鈕，編輯時是文字按鈕（<code class="catalog-code">FloatingActions</code>）</p>
+            <div class="demo">
+                <ChoiceChip label="編輯模式" size="sm" on={toolsEditDemo} onclick={() => (toolsEditDemo = !toolsEditDemo)} />
+                <ChoiceChip label="毛玻璃膠囊（glass）" size="sm" on={toolsGlassDemo} onclick={() => (toolsGlassDemo = !toolsGlassDemo)} />
+            </div>
+            <div class="grid two">
+                <Spec name="DetailTools" variant="檢視（glass=false）">
+                    <div class="panel pad tools-stage"><DetailTools onedit={() => {}} onclose={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="編輯（glass=false）">
+                    <div class="panel pad tools-stage"><DetailTools form={toolsSampleForm} onsave={() => {}} oncancel={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="檢視（glass=true）">
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools glass onedit={() => {}} onclose={() => {}} />
+                    </div>
+                </Spec>
+                <Spec name="DetailTools" variant="編輯（glass=true）">
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools form={toolsSampleForm} glass onsave={() => {}} oncancel={() => {}} />
+                    </div>
+                </Spec>
+                <Spec name="DetailTools" variant="phone 檢視" wide>
+                    <div class="phone sheetcard"><DetailTools phone onedit={() => {}} onclose={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="phone 編輯" wide>
+                    <div class="phone sheetcard"><DetailTools phone form={toolsSampleForm} onsave={() => {}} oncancel={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="phone editing saveDisabled" note="沒有修改時不能儲存" wide>
+                    <div class="phone sheetcard"><DetailTools phone editing saveDisabled onsave={() => {}} oncancel={() => {}} /></div>
+                </Spec>
+                <Spec name="DetailTools" variant="互動預覽" wide>
+                    <div class="panel pad tools-stage glass-bg">
+                        <div class="tools-stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <DetailTools
+                            form={toolsEditDemo ? toolsSampleForm : null}
+                            glass={toolsGlassDemo}
+                            onedit={() => (toolsEditDemo = true)}
+                            onclose={() => {}}
+                            onsave={() => (toolsEditDemo = false)}
+                            oncancel={() => (toolsEditDemo = false)}
+                        />
+                    </div>
+                </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="FloatingActions">
+            <h3 class="catalog-h3">手機的主要操作 FloatingActions（手機）</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/FloatingActions.svelte</code></p>
+            <p class="catalog-p">浮在右下角，捲動時留在原位，拖移卡片時淡出。只有一個按鈕時沒有玻璃底，兩個以上放在同一塊 <code class="catalog-code">GlassSurface</code> 上。</p>
+            {#snippet pageDemo(tabbar: boolean, two: boolean)}
+                <div class="phone frame fademo">
+                    <div class="fascroll"><div class="fapage" class:bare={!tabbar}>
+                        <div class="stack">{#each cards.slice(0, 5) as p (p.name)}<TripCard key={`fa${tabbar}${two}${p.name}`} phone what="景點" shell actions={false} row={p} />{/each}</div>
+                        <FloatingActions {tabbar}>
+                            {#if two}<Button variant="soft" size="lg" label="取消" onclick={() => (actionNote = "取消")} />{/if}
+                            <Button variant="floating" size="lg" label={two ? "儲存" : tabbar ? "＋ 新增地點" : "＋ 新旅程"} onclick={() => (actionNote = two ? "儲存" : tabbar ? "新增地點" : "新旅程")} />
+                        </FloatingActions>
+                    </div></div>
+                </div>
+            {/snippet}
+            <div class="grid two">
+                <Spec name="FloatingActions" wide>{@render pageDemo(true, false)}</Spec>
+                <Spec name="FloatingActions" variant="兩個按鈕" wide>{@render pageDemo(true, true)}</Spec>
+                <Spec name="FloatingActions" variant={"tabbar={false}"} note="沒有分頁列的頁面" wide>{@render pageDemo(false, false)}</Spec>
+                <Spec name="FloatingActions" variant="sheet" note="固定在底部面板的右下角" wide>
+                    <div class="phone frame fademo">
+                        <div class="fasheet">
+                            <ItemDetail {sel} phone />
+                        </div>
+                        <FloatingActions sheet>
+                            <IconButton icon={ic.close} label="關閉" size="lg" onclick={() => (actionNote = "關閉")} />
+                            <IconButton icon={ic.edit} label="編輯" size="lg" tone="primary" onclick={() => (actionNote = "編輯")} />
+                        </FloatingActions>
+                    </div>
+                </Spec>
+            </div>
+            {#if actionNote}<p class="catalog-p" role="status">按下「{actionNote}」</p>{/if}
+        </section>
+
         <section class="card wide" data-comp="AddMenuButton">
             <h3 class="catalog-h3">加入行程選單 AddMenuButton</h3>
             <p class="catalog-file"><code>projects/trip/src/components/composite/AddMenuButton.svelte</code></p>
-            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、班機或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
+            <p class="catalog-p">由 <code class="catalog-code">Button</code> 與選單組成，選擇要新增行程、交通班次或飯店。下方空間不夠時往上展開；可以用方向鍵選擇，按 Esc 關閉</p>
             <div class="grid two">
-                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></Spec>
-                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddFlight={() => {}} onAddStay={() => {}} /></div></Spec>
+                <Spec name="AddMenuButton"><AddMenuButton onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} /></Spec>
+                <Spec name="AddMenuButton" variant="phone"><div class="phone"><AddMenuButton phone onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} /></div></Spec>
+                <Spec name="AddMenuButton" variant="phone floating"><div class="phone"><AddMenuButton phone floating onAddItem={() => {}} onAddTransit={() => {}} onAddStay={() => {}} /></div></Spec>
             </div>
         </section>
 
@@ -506,7 +678,7 @@
                     ["create", "新增行程"],
                     ["sub", "子行程"],
                     ["backup", "備案"],
-                    ["flight", "班機"],
+                    ["transit", "交通班次"],
                     ["hotel", "飯店出發"],
                 ] as [kind, text] (kind)}
                     <ChoiceChip
@@ -532,7 +704,7 @@
                                 onsave={onDemoEditorSave}
                                 oncancel={() => (editorSavedNote = "已取消編輯")}
                                 ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
-                                ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                                ondelete={editorDemo === "edit" || editorDemo === "transit" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
                             />
                         {/key}
                     </div>
@@ -549,12 +721,65 @@
                                     onsave={onDemoEditorSave}
                                     oncancel={() => (editorSavedNote = "已取消編輯")}
                                     ontoPool={editorDemo === "edit" ? () => (editorSavedNote = "觸發移回景點池") : undefined}
-                                    ondelete={editorDemo === "edit" || editorDemo === "flight" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
+                                    ondelete={editorDemo === "edit" || editorDemo === "transit" || editorDemo === "sub" || editorDemo === "backup" ? () => (editorSavedNote = "觸發刪除項目") : undefined}
                                 />
                             {/key}
                         </div>
                     </div>
                 </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="ItemField">
+            <h3 class="catalog-h3">行程的欄位 ItemField</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/ItemField.svelte</code></p>
+            <p class="catalog-p">編輯行程時，在原本文字的位置換成欄位。依 <code class="catalog-code">name</code> 決定是 <code class="catalog-code">TextField</code> 或 <code class="catalog-code">SelectField</code>，並檢查時間、分鐘和機場代碼。這裡不搜尋地點。</p>
+            <div class="demo">
+                {#each [["item", "行程"], ["transit", "交通班次"], ["hotel", "飯店出發"]] as [kind, text] (kind)}
+                    <ChoiceChip label={text} size="sm" on={fieldDemo === kind} onclick={() => (fieldDemo = kind as FieldDemoKind)} />
+                {/each}
+            </div>
+            {#snippet fields(phone: boolean)}
+                {#key fieldDemo}
+                    <div class="fieldgrid">
+                        {#each demoFields[fieldDemo] as [name, label] (name)}
+                            <div class="fieldcell" class:full={name === "name"}><span class="label">{label}</span><ItemField form={fieldForms[fieldDemo][phone ? 1 : 0]} {name} {days} {phone} /></div>
+                        {/each}
+                    </div>
+                {/key}
+            {/snippet}
+            <div class="grid two">
+                <Spec name="ItemField" wide><div class="panel pad detail">{@render fields(false)}</div></Spec>
+                <Spec name="ItemField" variant="phone" wide><div class="phone frame short padpanel"><div class="sheetcard">{@render fields(true)}</div></div></Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="PartFields">
+            <h3 class="catalog-h3">子行程和備案的欄位 PartFields</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/PartFields.svelte</code></p>
+            <p class="catalog-p">編輯行程時，在原位取代子行程或備案的卡片。按「完成」變回卡片，點卡片再打開；子行程多了時間、集合地點和預約方式。</p>
+            <div class="demo"><Button size="sm" label="重設" onclick={() => { partForms = [partForm(), partForm()]; partOpen = [true, true]; }} /></div>
+            {#snippet partList(phone: boolean)}
+                {@const at = phone ? 1 : 0}
+                {@const form = partForms[at]}
+                {@const rows = detailRows(form.cards(sel))}
+                <div class="stack">
+                    {#each [["subs", "子行程"], ["backups", "備案"]] as const as [part, what] (part)}
+                        {#each form[part] as x, i (x._id)}
+                            <div class="partdemo">
+                                {#if partOpen[at]}
+                                    <PartFields {form} {part} id={x._id} {phone} {what} onclose={() => (partOpen[at] = false)} ondelete={() => dropPartDemo(form, part, x._id, what)} />
+                                {:else}
+                                    <TripCard key={`pf${at}${part}${x._id}`} {phone} {what} shell shadow={false} cover="none" clickEdit actions={phone} row={{ ...rows[part][i], onPick: () => (partOpen[at] = true) }} onedit={() => (partOpen[at] = true)} askName={form.askName(part, x._id)} ondelete={() => form.remove(part, x._id)} />
+                                {/if}
+                            </div>
+                        {/each}
+                    {/each}
+                </div>
+            {/snippet}
+            <div class="grid two">
+                <Spec name="PartFields" wide><div class="panel pad detail">{@render partList(false)}</div></Spec>
+                <Spec name="PartFields" variant="phone" wide><div class="phone frame short padpanel"><div class="sheetcard">{@render partList(true)}</div></div></Spec>
             </div>
         </section>
 
@@ -569,6 +794,17 @@
                 <Spec name="DelayDialog" variant="phone" wide>
                     <div class="dialogframe"><DelayDialog phone name="成田機場第 2 航廈" time="12:00" minutes={0} autofocus={false} onsave={() => {}} onclose={() => {}} /></div>
                 </Spec>
+            </div>
+        </section>
+
+        <section class="card wide" data-comp="DeleteDialog">
+            <h3 class="catalog-h3">刪除確認 DeleteDialog</h3>
+            <p class="catalog-file"><code>projects/trip/src/components/composite/DeleteDialog.svelte</code></p>
+            <p class="catalog-p">由 <code class="catalog-code">ModalDialog</code> 與 <code class="catalog-code">Button</code> 組成。刪除行程、景點、飯店、子行程、備案、帳目、成員和還錢紀錄之前，都用 <code class="catalog-code">askDelete</code> 打開它；按 Esc 或背景等於取消，打開時游標在「取消」</p>
+            <div class="demo">
+                <Button size="sm" variant="soft" tone="warn" label="電腦：刪除行程" onclick={() => askDeleteDemo(false)} />
+                <Button size="sm" variant="soft" tone="warn" label="手機：刪除行程" onclick={() => askDeleteDemo(true)} />
+                {#if deletedNote}<span class="catalog-p">{deletedNote}</span>{/if}
             </div>
         </section>
 
@@ -709,6 +945,10 @@
     </div>
 </div>
 
+{#if deleteRequest.title !== null}
+    <DeleteDialog phone={deletePhone} title={deleteRequest.title} onanswer={answerDelete} />
+{/if}
+
 <style>
     .notes {
         margin: 0;
@@ -764,6 +1004,11 @@
     .detail {
         max-width: 480px;
     }
+    /* 手機頁面左右的留白 */
+    .headphone {
+        box-sizing: border-box;
+        padding-inline: var(--space-4);
+    }
     /* 日期列水平換頁預覽區 */
     .pop-stage {
         position: relative;
@@ -778,6 +1023,53 @@
         grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
         gap: var(--space-3);
         align-items: start;
+    }
+    /* 手機頁面：外層捲動、裡面是直向的 flex，底部的留白和 App 一樣 */
+    .fademo {
+        height: 360px;
+        contain: layout;
+    }
+    .fascroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    .fapage {
+        display: flex;
+        flex-direction: column;
+        padding: var(--space-4) var(--space-4) calc(var(--tabbar-clear) + var(--space-10));
+    }
+    .fapage.bare {
+        padding-bottom: var(--space-6);
+    }
+    .fasheet {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: var(--space-4) var(--space-4) calc(var(--space-4) * 2 + var(--control-l));
+        background: var(--panel);
+    }
+    .fieldgrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2);
+    }
+    .fieldcell {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        min-width: 0;
+    }
+    .fieldcell.full {
+        grid-column: 1 / -1;
+    }
+    /* 編輯時的底色由 ItemDetail 的外框畫，這裡用同樣的顏色 */
+    .partdemo {
+        border-radius: var(--radius-m);
+        background: var(--fill);
+    }
+    :global(.phone) .partdemo {
+        background: var(--if-light, var(--bg)) var(--if-dark, var(--sub));
     }
     .partslot {
         display: grid;
@@ -794,5 +1086,36 @@
     .dock-stage {
         min-height: 360px;
         transform: translateZ(0);
+    }
+    .tools-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: var(--control-l);
+        overflow: hidden;
+    }
+    .tools-stage.glass-bg {
+        background: var(--bg);
+    }
+    .tools-stripes {
+        position: absolute;
+        inset: var(--space-2) var(--space-3);
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+        pointer-events: none;
+    }
+    .tools-stripes span {
+        border-radius: var(--radius-s);
+        background: var(--accent);
+        opacity: 0.35;
+    }
+    .tools-stripes span:nth-child(2) {
+        background: var(--sec);
+    }
+    .tools-stripes span:nth-child(3) {
+        background: var(--fill);
+        opacity: 1;
     }
 </style>

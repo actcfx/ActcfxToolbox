@@ -47,8 +47,8 @@ export const Place = z.object({
     category: Category.optional(),
     priority: Priority.optional(),
     duration: minutes.optional().describe("預設停留分鐘數"),
-    leadTime: minutes.optional().describe("預設要提前抵達幾分鐘，例如國際線機場 150"),
-    queue: minutes.optional().describe("預設排隊或等候分鐘數"),
+    leadTime: minutes.optional().describe("預設提前到機場分鐘數，只給班機使用，例如國際線機場 150"),
+    queue: minutes.optional().describe("預設等候分鐘數（含排隊與提前抵達）"),
     openHours: z.string().optional().describe("營業時間，例如 09:00-17:00 或 11:00-14:00,17:00-22:00"),
     info: z.array(InfoEntry).optional().describe("地點的補充資訊欄位（鍵值對）"),
     url: z.string().optional(),
@@ -62,6 +62,8 @@ export const PoolEntry = z.object({
     name: z.string().min(1).optional().describe("沒有 place 時顯示的名稱"),
     category: Category.optional(),
     priority: Priority.optional(),
+    noCategory: z.boolean().optional().describe("true：明確不要分類（不沿用地點或複製來源的分類）"),
+    noPriority: z.boolean().optional().describe("true：明確不要優先度（不沿用地點或複製來源的優先度）"),
     duration: minutes.optional(),
     leadTime: minutes.optional(),
     queue: minutes.optional(),
@@ -172,7 +174,40 @@ export const BackupItem = z.object({
     note: z.string().optional(),
 });
 
-export const FlightKind = z.enum(["arrive", "depart"]);
+export const TransitMode = z.enum(["flight", "shinkansen", "train", "ferry", "other"]);
+export type TransitMode = z.infer<typeof TransitMode>;
+export const TransitShow = z.enum(["depart", "arrive", "both"]);
+export type TransitShow = z.infer<typeof TransitShow>;
+
+export const Transit = z.object({
+    mode: TransitMode.default("flight").describe("運具種類：flight（班機）、shinkansen（新幹線）、train（電車）、ferry（船）、other（其他）"),
+    show: TransitShow.describe("時間軸顯示方式：depart（只顯示出發）、arrive（只顯示抵達）、both（出發與抵達都顯示）"),
+    line: z.string().min(1).max(60).optional().describe("路線名稱（新幹線、電車）"),
+    trainType: z.string().min(1).max(40).optional().describe("車種（新幹線、電車）"),
+    number: z.string().min(1).max(40).optional().describe("航班號碼、車次、船班或班次名稱"),
+    car: z.string().min(1).max(20).optional().describe("車廂（新幹線、電車）"),
+    seat: z.string().min(1).max(24).optional().describe("座位（全部運具）"),
+    from: z.string().min(1).max(80).optional().describe("出發機場 IATA 代碼（班機為 3 碼大寫英文）或出發站／港口／地點名稱"),
+    fromTerminal: z.string().min(1).max(32).optional().describe("出發航廈、月台、碼頭或乘車處"),
+    fromPlace: ref.optional().describe("出發地點對應的 places id"),
+    to: z.string().min(1).max(80).optional().describe("抵達機場 IATA 代碼（班機為 3 碼大寫英文）或抵達站／港口／地點名稱"),
+    toTerminal: z.string().min(1).max(32).optional().describe("抵達航廈、月台、碼頭或下車處"),
+    toPlace: ref.optional().describe("抵達地點對應的 places id"),
+    departDate: date.optional().describe("出發日期（YYYY-MM-DD）"),
+    departTime: lateTime.optional().describe("出發當地時間（HH:MM）"),
+    arriveDate: date.optional().describe("抵達日期（YYYY-MM-DD）"),
+    arriveTime: lateTime.optional().describe("抵達當地時間（HH:MM）"),
+}).superRefine((v, ctx) => {
+    if (v.mode === "flight") {
+        if (v.from && !/^[A-Z]{3}$/.test(v.from)) {
+            ctx.addIssue({ code: "custom", path: ["from"], message: "機場代碼為三個大寫英文字母，例如 TPE、NRT" });
+        }
+        if (v.to && !/^[A-Z]{3}$/.test(v.to)) {
+            ctx.addIssue({ code: "custom", path: ["to"], message: "機場代碼為三個大寫英文字母，例如 TPE、NRT" });
+        }
+    }
+});
+export type Transit = z.infer<typeof Transit>;
 
 export const ItemKind = z.enum(["checkin", "checkout"]);
 export const Item = z.object({
@@ -184,18 +219,20 @@ export const Item = z.object({
     origin: ref.optional().describe("複製來源的項目 id"),
     category: Category.optional(),
     priority: Priority.optional(),
+    noCategory: z.boolean().optional().describe("true：明確不要分類（不沿用地點或複製來源的分類）"),
+    noPriority: z.boolean().optional().describe("true：明確不要優先度（不沿用地點或複製來源的優先度）"),
     start: lateTime.optional().describe("有填就是固定或手動設定時間；沒填就依前一項推算（彈性）"),
-    end: lateTime.optional().describe("固定的結束時間，例如班機抵達或手動結束時間（搭配 endTimezone）"),
+    end: lateTime.optional().describe("固定的結束時間，例如交通抵達或手動結束時間（搭配 endTimezone）"),
     endPinned: z.boolean().optional().describe("true：結束時間固定，由開始時間往回推算停留長度"),
     booked: z.boolean().optional().describe("true：已預約時間（延遲時依保留時間顯示來不及或勉強）"),
     hold: minutes.optional().describe("已預約項目的保留時間（分鐘），沒寫預設 10"),
-    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；班機是延誤的分鐘數，start 保留原定的時間"),
-    flight: FlightKind.optional(),
+    delay: minutes.optional().describe("實際延遲分鐘數（例如現場延誤 30 分）；交通班次是延誤的分鐘數，start 保留原定的時間"),
+    transit: Transit.optional().describe("交通班次（班機、新幹線、電車、船或其他），支援只顯示出發、只顯示抵達或兩者都顯示"),
     window: z.object({ earliest: lateTime.optional(), latest: lateTime.optional() }).optional(),
     duration: minutes.optional(),
     leadTime: minutes.optional(),
     queue: minutes.optional(),
-    clear: ClearActivity.optional().describe("結束後的附屬行程，例如入關 60 分"),
+    clear: ClearActivity.optional().describe("班機結束後的附屬行程，例如入關 60 分"),
     endTimezone: timezone.optional(),
     travel: Travel.optional().describe("從上一個地點到這裡的交通"),
     subs: z.array(SubItem).optional().describe("子行程（例如主景點內的小點或餐廳）"),
@@ -227,18 +264,27 @@ export const Day = z.object({
     items: z.array(Item).default([]),
 });
 
-export const Member = z.object({ id, name: z.string().min(1), color: z.string().optional() });
+export const PAYMENT_MAX = 500;
+/** 密文的長度上限：500 個字最多 1500 個 byte，加上 IV、驗證碼和開頭的版本 */
+export const PAYMENT_ENC_MAX = 2100;
+export const Member = z.object({
+    id,
+    name: z.string().min(1),
+    color: z.string().optional(),
+    payment: z.string().max(PAYMENT_MAX).optional().describe("收款方式，例如轉帳的帳號。只有還沒有共用的旅程使用，不匯出"),
+    paymentEnc: z.string().max(PAYMENT_ENC_MAX).optional().describe("共用的旅程的收款方式（密文，見 payment.ts），不匯出"),
+});
 
 const amounts = z.record(z.string(), money);
 export const Split = z.discriminatedUnion("mode", [
-    z.object({ mode: z.literal("all"), members: z.array(ref) }).describe("全部均分（members 是建立時的全部成員）"),
-    z.object({ mode: z.literal("some"), members: z.array(ref) }).describe("部分均分"),
-    z.object({ mode: z.literal("aa"), amounts }).describe("AA：各付各的，只記帳，不產生欠款"),
+    z.object({ mode: z.literal("all"), members: z.array(ref) }).describe("大家平分（members 是建立時的全部成員）"),
+    z.object({ mode: z.literal("some"), members: z.array(ref) }).describe("部分人平分"),
+    z.object({ mode: z.literal("aa"), amounts }).describe("各付各的：只記帳，不產生欠款"),
     z.object({
         mode: z.literal("exact"),
         amounts,
         rest: z.enum(["proportional", "equal"]).default("proportional"),
-    }).describe("指定金額：一個人先付，其他人依自己的金額還"),
+    }).describe("各自金額：一個人先付，其他人依自己的金額還"),
 ]);
 
 export const Expense = z.object({
@@ -252,9 +298,13 @@ export const Expense = z.object({
     settledAmount: money.optional().describe("信用卡實際扣的結算幣別金額"),
     category: z.string().optional(),
     day: date.optional(),
+    time: lateTime.optional().describe("花費時間，格式 HH:MM（00:00–29:59，24:00 以後是隔天凌晨）"),
+    shop: z.string().min(1).optional().describe("店名或消費地點"),
     item: ref.optional(),
     notes: z.string().optional(),
 });
+
+export const PayMethod = z.enum(["cash", "transfer", "mobile", "other"], "還錢方式只能是 cash（現金）、transfer（轉帳）、mobile（行動支付）或 other（其他）");
 
 export const Transfer = z.object({
     id: z.string().optional(),
@@ -263,6 +313,7 @@ export const Transfer = z.object({
     amount: money,
     currency,
     date: date.optional(),
+    method: PayMethod.optional().describe("還錢方式：cash 現金、transfer 轉帳、mobile 行動支付、other 其他。不寫帳號"),
 });
 
 export const Settlement = z.object({
@@ -312,13 +363,13 @@ export type Reminder = z.infer<typeof Reminder>;
 export type ClearActivity = z.infer<typeof ClearActivity>;
 export type SubItem = z.infer<typeof SubItem>;
 export type BackupItem = z.infer<typeof BackupItem>;
-export type FlightKind = z.infer<typeof FlightKind>;
 export type Item = z.infer<typeof Item>;
 export type DayReturn = z.infer<typeof DayReturn>;
 export type Day = z.infer<typeof Day>;
 export type Member = z.infer<typeof Member>;
 export type Split = z.infer<typeof Split>;
 export type Expense = z.infer<typeof Expense>;
+export type PayMethod = z.infer<typeof PayMethod>;
 export type Transfer = z.infer<typeof Transfer>;
 export type Settlement = z.infer<typeof Settlement>;
 export type TripInfo = z.infer<typeof TripInfo>;
@@ -336,9 +387,10 @@ export function validate(data: unknown):
     };
 }
 
-/** 給 AI 和編輯器用的 JSON Schema */
+/** 給 AI 和編輯器用的 JSON Schema。收款方式不匯出，匯入時也不使用，所以不列出 */
 export function jsonSchema() {
-    return z.toJSONSchema(TripDoc, { io: "input" });
+    const members = z.array(Member.omit({ payment: true, paymentEnc: true })).default([]);
+    return z.toJSONSchema(TripDoc.extend({ members }), { io: "input" });
 }
 
 export const CATEGORY_LABEL: Record<z.infer<typeof Category>, string> = {

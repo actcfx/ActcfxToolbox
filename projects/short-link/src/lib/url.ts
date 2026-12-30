@@ -10,3 +10,9 @@ export function cleanUrl(text: string): string {
         return "";
     }
 }
+
+/** 是不是這個網站的短網址。只比較網域，所以 http 和 https 都算。href 要先用 cleanUrl 整理 */
+export function isShortUrl(href: string, host: string): boolean {
+    const url = new URL(href);
+    return url.host === host && url.pathname.startsWith("/s/");
+}

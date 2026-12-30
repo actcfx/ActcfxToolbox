@@ -1,11 +1,11 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { Button, Segmented } from "@toolbox/shared/ui";
-    import type { SnapshotMeta, SyncStatus } from "../../lib/store.svelte";
+    import { formatSnapshotError, type SnapshotMeta, type SyncStatus } from "../../lib/store.svelte";
     import type { DiffLine } from "../../lib/yaml";
     import type { LogEntry } from "../../lib/ydoc";
 
-    // 快照歷史與操作紀錄面板：可切換查看雲端快照清單（點選後預覽差異並還原）與本機操作紀錄。
+    // 快照歷史與操作紀錄面板：可切換查看雲端快照清單（點選後預覽差異並還原）與本機操作紀錄。唯讀時不顯示任何紀錄或快照。
     let {
         phone = false,
         shared,
@@ -32,13 +32,16 @@
 
     // 打開時的預設分頁：有共用就先看雲端快照。之後由使用者切換，shared 改變時不跟著換（所以用 untrack 只讀一次）
     let mode = $state<"snapshots" | "log">(untrack(() => shared) ? "snapshots" : "log");
+    const view = $derived(readonly ? "log" : mode);
     let snapshots = $state<SnapshotMeta[]>([]);
     let loadingList = $state(false);
     let saving = $state(false);
     let selectedId = $state<number | null>(null);
     let loadingDiff = $state(false);
     let preview = $state<DiffLine[] | null>(null);
-    let previewErr = $state("");
+    let listErr = $state("");
+    let itemErr = $state("");
+    let listLoaded = $state(false);
     let confirmId = $state<number | null>(null);
     let restoring = $state(false);
     let notice = $state("");
@@ -47,32 +50,39 @@
     async function refreshSnapshots() {
         if (!shared) return;
         loadingList = true;
-        previewErr = "";
+        listErr = "";
         try {
             snapshots = await onLoadSnapshots();
-        } catch {
-            previewErr = "讀取快照清單失敗";
+            listLoaded = true;
+        } catch (e) {
+            listErr = formatSnapshotError("list", e);
         } finally {
             loadingList = false;
         }
     }
 
     $effect(() => {
-        if (shared && mode === "snapshots" && !loadedOnce) {
+        if (shared && view === "snapshots" && !loadedOnce) {
             loadedOnce = true;
             void refreshSnapshots();
         }
-        if (!shared) loadedOnce = false;
+        if (!shared) {
+            loadedOnce = false;
+            listLoaded = false;
+        }
     });
 
     async function handleSaveNow() {
         if (saving || readonly) return;
         saving = true;
         notice = "";
+        listErr = "";
         try {
             const ok = await onSaveSnapshot();
-            notice = ok ? "已建立最新快照" : "目前離線或連線未就緒，無法立即建立快照";
             if (ok) await refreshSnapshots();
+            else listErr = "目前離線或同步尚未完成，連線恢復後再建立快照。";
+        } catch {
+            listErr = "建立快照失敗，請檢查連線後再試。";
         } finally {
             saving = false;
         }
@@ -83,19 +93,20 @@
             selectedId = null;
             preview = null;
             confirmId = null;
+            itemErr = "";
             return;
         }
         selectedId = id;
         confirmId = null;
         preview = null;
-        previewErr = "";
+        itemErr = "";
         loadingDiff = true;
         try {
             const res = await onPreviewDiff(id);
-            if (!res) previewErr = "無法讀取這個快照的內容";
+            if (!res) itemErr = "找不到這份快照，請重新整理清單。";
             else preview = res.diff;
-        } catch {
-            previewErr = "載入快照差異失敗";
+        } catch (e) {
+            itemErr = formatSnapshotError("diff", e);
         } finally {
             loadingDiff = false;
         }
@@ -105,6 +116,7 @@
         if (restoring || readonly) return;
         restoring = true;
         notice = "";
+        itemErr = "";
         try {
             const ok = await onRestore(id);
             confirmId = null;
@@ -113,8 +125,10 @@
                 preview = [];
                 await refreshSnapshots();
             } else {
-                previewErr = "還原快照失敗";
+                itemErr = "無法還原快照，請重新整理清單後再試。";
             }
+        } catch (e) {
+            itemErr = formatSnapshotError("restore", e);
         } finally {
             restoring = false;
         }
@@ -132,79 +146,91 @@
         return `${(n / 1024).toFixed(1)} KB`;
     }
 
-    const revLog = $derived([...log].reverse());
+    const revLog = $derived(readonly ? [] : [...log].reverse());
 </script>
 
 <div class="history" class:phone>
-    <Segmented
-        size={phone ? "md" : "sm"}
-        options={[
-            { label: "雲端快照", on: mode === "snapshots", pick: () => (mode = "snapshots") },
-            { label: `操作紀錄（${log.length}）`, on: mode === "log", pick: () => (mode = "log") },
-        ]}
-    />
+    {#if readonly}
+        <div class="emptycard"><p>唯讀連結無法檢視變更紀錄與快照還原</p></div>
+    {:else}
+        <Segmented
+            size={phone ? "md" : "sm"}
+            options={[
+                { label: "雲端快照", on: mode === "snapshots", pick: () => (mode = "snapshots") },
+                { label: `操作紀錄（${log.length}）`, on: mode === "log", pick: () => (mode = "log") },
+            ]}
+        />
 
-    {#if mode === "snapshots"}
-        {#if !shared}
-            <div class="emptycard">
-                <p>雲端快照會在開啟共用與同步後自動建立（每 10 分鐘保留一份，還原前也會自動備份）。</p>
-                {#if onOpenShare}
-                    <Button variant="primary" size={phone ? "lg" : "md"} label="前往開啟共用與同步" onclick={onOpenShare} />
-                {/if}
-            </div>
-        {:else}
-            <div class="toolbar">
-                <Button size="sm" variant="soft" label={loadingList ? "載入中…" : "重新整理"} disabled={loadingList} onclick={refreshSnapshots} />
-                {#if !readonly && status === "connected"}
-                    <Button size="sm" variant="soft" label={saving ? "建立中…" : "立即建立快照"} disabled={saving} onclick={handleSaveNow} />
-                {/if}
-            </div>
-            {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-            {#if previewErr}<p class="err" role="alert">{previewErr}</p>{/if}
-
-            {#if snapshots.length === 0 && !loadingList}
+        {#if view === "snapshots"}
+            {#if !shared}
                 <div class="emptycard">
-                    <p>目前還沒有伺服器快照。每次編輯後約 2 秒會自動儲存並建立第一份快照。</p>
+                    <p>雲端快照會在開啟共用與同步後自動建立（每 10 分鐘保留一份，還原前也會自動備份）。</p>
+                    {#if onOpenShare}
+                        <Button variant="primary" size={phone ? "lg" : "md"} label="前往開啟共用與同步" onclick={onOpenShare} />
+                    {/if}
                 </div>
             {:else}
-                <div class="snaplist">
-                    {#each snapshots as s (s.id)}
-                        {@const isSel = selectedId === s.id}
-                        <div class="snapcard" class:selected={isSel}>
-                            <button type="button" class="snapbtn" onclick={() => selectSnapshot(s.id)}>
-                                <span class="snaptop">
-                                    <strong>#{s.id} · {formatTime(s.at)}</strong>
-                                    <span class="size">{formatBytes(s.size)}</span>
-                                </span>
-                                <span class="summary">{s.summary || "定期快照"}</span>
-                            </button>
+                <div class="toolbar">
+                    <Button size="sm" variant="soft" label={loadingList ? "載入中…" : "重新整理"} disabled={loadingList} onclick={refreshSnapshots} />
+                    {#if status === "connected"}
+                        <Button size="sm" variant="soft" label={saving ? "建立中…" : "立即建立快照"} disabled={saving} onclick={handleSaveNow} />
+                    {/if}
+                </div>
+                {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+                {#if listErr}<p class="err" role="alert">{listErr}</p>{/if}
 
-                            {#if isSel}
-                                <div class="diffbox">
-                                    {#if loadingDiff}
-                                        <span class="muted">正在計算與目前版本的差異…</span>
-                                    {:else if preview}
-                                        {#if preview.length === 0}
-                                            <span class="muted">這個快照與目前的行程內容完全相同</span>
-                                        {:else}
-                                            <div class="difflist">
-                                                {#each preview as line, i (`${i}:${line.path}:${line.kind}`)}
-                                                    <div class="diffline {line.kind}">
-                                                        <span class="sym">{line.kind === "add" ? "+" : line.kind === "remove" ? "-" : "~"}</span>
-                                                        <span class="lbl">{line.label}</span>
-                                                    </div>
-                                                {/each}
-                                            </div>
+                {#if listLoaded && !listErr && snapshots.length === 0 && !loadingList}
+                    <div class="emptycard">
+                        <p>目前還沒有伺服器快照。每次編輯後約 2 秒會自動儲存並建立第一份快照。</p>
+                    </div>
+                {:else}
+                    <div class="snaplist">
+                        {#each snapshots as s (s.id)}
+                            {@const isSel = selectedId === s.id}
+                            <div class="snapcard" class:selected={isSel}>
+                                <button type="button" class="snapbtn" onclick={() => selectSnapshot(s.id)}>
+                                    <span class="snaptop">
+                                        <strong>#{s.id} · {formatTime(s.at)}</strong>
+                                        <span class="size">{formatBytes(s.size)}</span>
+                                    </span>
+                                    <span class="summary">{s.summary || "定期快照"}</span>
+                                </button>
+
+                                {#if isSel}
+                                    <div class="diffbox">
+                                        {#if loadingDiff}
+                                            <span class="muted">正在計算與目前版本的差異…</span>
+                                        {:else if preview}
+                                            {#if preview.length === 0}
+                                                <span class="muted">這個快照與目前的行程內容完全相同</span>
+                                            {:else}
+                                                <div class="difflist">
+                                                    {#each preview as line, i (`${i}:${line.path}:${line.kind}`)}
+                                                        <div class="diffline {line.kind}">
+                                                            <span class="sym">{line.kind === "add" ? "+" : line.kind === "remove" ? "-" : "~"}</span>
+                                                            <span class="lbl">{line.label}</span>
+                                                        </div>
+                                                    {/each}
+                                                </div>
+                                            {/if}
                                         {/if}
-                                    {/if}
 
-                                    {#if !readonly}
+                                        {#if itemErr}<p class="err" role="alert">{itemErr}</p>{/if}
+
                                         {#if confirmId === s.id}
                                             <div class="confirmrestore">
                                                 <span class="muted">還原前會先為目前版本保存一份安全快照，確定要套用這個版本嗎？</span>
                                                 <div class="confirmbtns">
-                                                    <Button size="sm" variant="soft" label="取消" onclick={() => (confirmId = null)} />
-                                                    <Button size="sm" variant="primary" label={restoring ? "還原中…" : "確定還原"} disabled={restoring} onclick={() => handleRestore(s.id)} />
+                                                    <Button
+                                                        size="sm"
+                                                        variant="soft"
+                                                        label="取消"
+                                                        onclick={() => {
+                                                            confirmId = null;
+                                                            itemErr = "";
+                                                        }}
+                                                    />
+                                                    <Button size="sm" variant="primary" label={restoring ? "還原中…" : "還原快照"} disabled={restoring} onclick={() => handleRestore(s.id)} />
                                                 </div>
                                             </div>
                                         {:else}
@@ -212,25 +238,25 @@
                                                 <Button size="sm" variant="primary" label="還原這個版本" disabled={restoring || loadingDiff} onclick={() => (confirmId = s.id)} />
                                             </div>
                                         {/if}
-                                    {/if}
-                                </div>
-                            {/if}
-                        </div>
-                    {/each}
-                </div>
+                                    </div>
+                                {/if}
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
             {/if}
+        {:else if revLog.length === 0}
+            <div class="emptycard"><p>目前還沒有任何修改紀錄</p></div>
+        {:else}
+            <div class="loglist">
+                {#each revLog as l, i (`${i}:${l.at}:${l.summary}`)}
+                    <div class="logrow">
+                        <span class="logsum">{l.summary}</span>
+                        <span class="logmeta">{l.who} · {formatTime(l.at)}</span>
+                    </div>
+                {/each}
+            </div>
         {/if}
-    {:else if revLog.length === 0}
-        <div class="emptycard"><p>目前還沒有任何修改紀錄</p></div>
-    {:else}
-        <div class="loglist">
-            {#each revLog as l, i (`${i}:${l.at}:${l.summary}`)}
-                <div class="logrow">
-                    <span class="logsum">{l.summary}</span>
-                    <span class="logmeta">{l.who} · {formatTime(l.at)}</span>
-                </div>
-            {/each}
-        </div>
     {/if}
 </div>
 

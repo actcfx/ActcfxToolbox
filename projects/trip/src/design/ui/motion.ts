@@ -10,6 +10,7 @@
 //   shift           列表裡高度會變的項目讓開（行程資訊的區塊）
 //   deleteWithMerge 刪除行程：卡片收起時後一個行程向上遞補，前後兩段交通時間往中間融合並更新為新的交通時間
 import { flushSync, mount, unmount } from "svelte";
+import { flushMetaLines } from "@toolbox/shared/ui";
 import { FAST_MS, MOVE_MS as SHARED_MOVE_MS, SLIDE_IN_MS, SMOOTH_OUT, cssVar, reducedMotion, smoothOut } from "@toolbox/shared/ui/motion";
 import TripCard from "../../components/composite/TripCard.svelte";
 import type { Row } from "../timeline";
@@ -76,6 +77,7 @@ export function shrinkToPool(g: HTMLElement, r: DOMRect, at: { x: number; y: num
     (g.parentElement ?? document.body).appendChild(probe);
     const pc = mount(TripCard, { target: probe, props: { key: "drag-probe", row, phone, shell: true, actions: false } });
     flushSync();
+    flushMetaLines();
     const h = probe.offsetHeight;
     const probeLine = probe.querySelector<HTMLElement>(".line");
     const poolParts = probeLine ? partsOf(probeLine).map((c) => c.cloneNode(true) as HTMLElement) : [];
@@ -178,9 +180,12 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
     const gr = g.getBoundingClientRect();
     const gn = g.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
     const dn = dest?.querySelector<HTMLElement>(".ntext")?.getBoundingClientRect() ?? null;
-    if (dest && !g.querySelector(".row.notime")) {
+    // 放進沒有卡片的清單（行程資訊的子行程、備案）：移動時卡片的底色和陰影淡出，到的時候只剩文字
+    const plain = !!dest?.querySelector(":scope > .row.plain");
+    if (dest && (plain || !g.querySelector(".row.notime"))) {
         const clone = dest.cloneNode(true) as HTMLElement;
         clone.removeAttribute("data-drag-id");
+        clone.removeAttribute("data-land-id");
         for (const x of clone.querySelectorAll(".ra, .cact")) x.remove();
         clone.style.visibility = "";
         g.replaceChildren(clone);
@@ -201,10 +206,11 @@ export function land(g: HTMLElement, dest: HTMLElement | null, r: DOMRect, _phon
         boxShadow: cssVar("--card-shadow", "none"),
         opacity: "1",
     });
+    const card = getComputedStyle(g);
     const anim = g.animate(
         [
-            { transform: "translate3d(0, 0, 0)" },
-            { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+            { transform: "translate3d(0, 0, 0)", ...(plain ? { backgroundColor: card.backgroundColor, boxShadow: card.boxShadow } : {}) },
+            { transform: `translate3d(${dx}px, ${dy}px, 0)`, ...(plain ? { backgroundColor: "transparent", boxShadow: "none" } : {}) },
         ],
         { duration: total, easing: SMOOTH_OUT, fill: "forwards" },
     );
@@ -240,12 +246,44 @@ export function cancelGrowIn(el: Element | null | undefined) {
     if (rows) activeGrowIns.get(rows)?.();
 }
 
+// 檢查浮起來的卡片範圍是否超出目標元素任一會裁切的祖先容器（避免在欄位外放開時動畫被截斷）
+function isClipped(G: DOMRect, el: HTMLElement): boolean {
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        const clipX = /^(hidden|auto|scroll|clip)$/.test(cs.overflowX);
+        const clipY = /^(hidden|auto|scroll|clip)$/.test(cs.overflowY);
+        if (!clipX && !clipY) continue;
+        const pr = p.getBoundingClientRect();
+        if (clipX && (G.left < pr.left - 1 || G.right > pr.right + 1)) return true;
+        if (clipY && (G.top < pr.top - 1 || G.bottom > pr.bottom + 1)) return true;
+    }
+    return false;
+}
+
+// 依照從目標往根節點的子節點索引路徑，在複製的 DOM 樹裡找到對應節點
+function cloneDescendant(root: HTMLElement, target: HTMLElement, cloneRoot: HTMLElement): HTMLElement {
+    const indices: number[] = [];
+    for (let cur: HTMLElement | null = target; cur && cur !== root; cur = cur.parentElement) {
+        const parent = cur.parentElement;
+        if (!parent) break;
+        indices.push([...parent.children].indexOf(cur));
+    }
+    let out: HTMLElement = cloneRoot;
+    for (let i = indices.length - 1; i >= 0; i--) {
+        const next = out.children[indices[i]] as HTMLElement | undefined;
+        if (!next) break;
+        out = next;
+    }
+    return out;
+}
+
 // ---- 放進行程表（景點池變種 → 行程卡）：新的卡片從浮起來的卡片的位置出來 ----
 //   名稱和小字從浮起來的卡片上的位置，同步移到新的卡片上該在的位置（新的卡片整張移動，名稱對齊浮起來的卡片的名稱）
 //   一開始只露出浮起來的卡片那麼大（從名稱左邊開始），然後向左伸出時間、向右填滿（新的卡片比較窄時，向右內縮）
 //   附屬行程的列從 0 長出來；時間、+N 和小字的變化在移動後半（MOVE_MS 內完成）才出現
 export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     activeGrowIns.get(rows)?.();
+    flushMetaLines();
     if (reducedMotion()) {
         g.remove();
         return;
@@ -256,18 +294,62 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     const delay = total - fade;
     const fadeTr = `${fade}ms ${SMOOTH_OUT} ${delay}ms`;
     const subFadeTr = `${fade}ms ${SMOOTH_OUT} ${Math.round(delay * 0.6)}ms`;
+    const G = g.getBoundingClientRect();
+    const gn = (g.querySelector<HTMLElement>(".ntext") ?? g).getBoundingClientRect();
+    const clipped = isClipped(G, rows);
+    let animRows = rows;
+    let animDest = dest;
+    let fly: HTMLElement | null = null;
+    if (clipped) {
+        let R0 = rows.getBoundingClientRect();
+        for (let p = rows.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+            if (!/^(auto|scroll)$/.test(getComputedStyle(p).overflowY)) continue;
+            const sr = p.getBoundingClientRect();
+            if (R0.bottom <= sr.top || R0.top >= sr.bottom) {
+                rows.scrollIntoView({ block: "nearest", behavior: "instant" });
+                R0 = rows.getBoundingClientRect();
+            }
+            break;
+        }
+        const rcs = getComputedStyle(rows);
+        fly = rows.cloneNode(true) as HTMLElement;
+        const flyDest = cloneDescendant(rows, dest, fly);
+        fly.removeAttribute("data-drag-id");
+        fly.removeAttribute("data-land-id");
+        for (const el of fly.querySelectorAll("[data-drag-id], [data-land-id]")) {
+            el.removeAttribute("data-drag-id");
+            el.removeAttribute("data-land-id");
+        }
+        for (const el of fly.querySelectorAll(".ra, .cact")) el.remove();
+        fly.setAttribute("aria-hidden", "true");
+        Object.assign(fly.style, {
+            position: "fixed",
+            left: R0.left + "px",
+            top: R0.top + "px",
+            width: R0.width + "px",
+            margin: "0",
+            zIndex: "60",
+            pointerEvents: "none",
+            color: rcs.color,
+            fontSize: rcs.fontSize,
+            lineHeight: rcs.lineHeight,
+            fontFamily: rcs.fontFamily,
+        });
+        (rows.closest<HTMLElement>(".phone") ?? document.body).appendChild(fly);
+        rows.style.visibility = "hidden";
+        animRows = fly;
+        animDest = flyDest;
+    }
     // 附屬行程的列：先收成 0，等一下從 0 長出來；名稱的位置照收起來的樣子算
-    const subs = [...dest.querySelectorAll<HTMLElement>(".row.wait")];
-    const gap = parseFloat(dest.style.gap) || 0;
+    const subs = [...animDest.querySelectorAll<HTMLElement>(".row.wait")];
+    const gap = parseFloat(animDest.style.gap) || 0;
     const full = subs.map((r) => {
         const cs = getComputedStyle(r);
         return { h: r.offsetHeight, pt: cs.paddingTop, pb: cs.paddingBottom };
     });
     for (const r of subs) Object.assign(r.style, { transition: "none", boxSizing: "border-box", overflow: "hidden", height: "0px", paddingTop: "0px", paddingBottom: "0px", marginTop: `-${gap}px`, opacity: "0" });
-    const G = g.getBoundingClientRect();
-    const R = rows.getBoundingClientRect();
-    const gn = (g.querySelector<HTMLElement>(".ntext") ?? g).getBoundingClientRect();
-    const dn = (dest.querySelector<HTMLElement>(".ntext") ?? dest).getBoundingClientRect();
+    const R = animRows.getBoundingClientRect();
+    const dn = (animDest.querySelector<HTMLElement>(".ntext") ?? animDest).getBoundingClientRect();
     g.remove();
     const dx = gn.left - dn.left;
     const dy = gn.top - dn.top;
@@ -279,7 +361,7 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
     const bottom = Math.max(0, R.bottom - (visTop + G.height));
     const travel = rows.parentElement?.querySelector<HTMLElement>(".travelrow");
     // 小字那行：浮起來的卡片上沒有的段（例如「預定」）展開，新的卡片沒有的段收起（暫時複製進來，做完拿掉），和時間同時
-    const destLine = dest.querySelector<HTMLElement>(".row:not(.wait) .line");
+    const destLine = animDest.querySelector<HTMLElement>(".row:not(.wait) .line");
     const ghostLine = g.querySelector<HTMLElement>(".row:not(.wait) .line") ?? g.querySelector<HTMLElement>(".line");
     const metaTr = fadeTr;
     const temp: HTMLElement[] = [];
@@ -301,16 +383,16 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
         for (const n of temp) collapsePart(n, metaTr, lg);
     }
     // 浮起來的卡片上沒有的字：時間、+N（一邊淡入，一邊從名稱那邊往左伸出來）；上面的交通淡入
-    const texts = [...dest.querySelectorAll<HTMLElement>(".row .time, .row .end, .row .warncol")];
-    rows.style.transition = "none";
-    rows.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    rows.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round 12px)`;
+    const texts = [...animDest.querySelectorAll<HTMLElement>(".row .time, .row .end, .row .warncol")];
+    animRows.style.transition = "none";
+    animRows.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    animRows.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round 12px)`;
     for (const e of texts) Object.assign(e.style, { transition: "none", opacity: "0", transform: "translate3d(8px, 0, 0)" });
     if (travel) Object.assign(travel.style, { transition: "none", opacity: "0" });
-    void rows.offsetWidth;
-    rows.style.transition = `transform ${tr}, clip-path ${tr}`;
-    rows.style.transform = "";
-    rows.style.clipPath = "inset(0px 0px 0px 0px round 12px)";
+    void animRows.offsetWidth;
+    animRows.style.transition = `transform ${tr}, clip-path ${tr}`;
+    animRows.style.transform = "";
+    animRows.style.clipPath = "inset(0px 0px 0px 0px round 12px)";
     subs.forEach((r, i) => Object.assign(r.style, { transition: `height ${tr}, padding ${tr}, margin ${tr}, opacity ${subFadeTr}`, height: full[i].h + "px", paddingTop: full[i].pt, paddingBottom: full[i].pb, marginTop: "0px", opacity: "" }));
     for (const e of texts) Object.assign(e.style, { transition: `opacity ${fadeTr}, transform ${fadeTr}`, opacity: "", transform: "" });
     if (travel) Object.assign(travel.style, { transition: `opacity ${fadeTr}`, opacity: "" });
@@ -320,14 +402,19 @@ export function growIn(g: HTMLElement, dest: HTMLElement, rows: HTMLElement) {
         if (cleaned) return;
         cleaned = true;
         clearTimeout(timer);
-        rows.style.transition = "";
-        rows.style.transform = "";
-        rows.style.clipPath = "";
-        for (const e of texts) Object.assign(e.style, { transition: "", opacity: "", transform: "" });
+        if (fly) {
+            rows.style.visibility = "";
+            fly.remove();
+        } else {
+            animRows.style.transition = "";
+            animRows.style.transform = "";
+            animRows.style.clipPath = "";
+            for (const e of texts) Object.assign(e.style, { transition: "", opacity: "", transform: "" });
+            for (const r of subs) Object.assign(r.style, { transition: "", height: "", paddingTop: "", paddingBottom: "", marginTop: "", opacity: "", overflow: "", boxSizing: "" });
+            for (const c of grown) Object.assign(c.style, { transition: "", width: "", marginRight: "", opacity: "", overflow: "", whiteSpace: "", flex: "" });
+            for (const n of temp) n.remove();
+        }
         if (travel) Object.assign(travel.style, { transition: "", opacity: "" });
-        for (const r of subs) Object.assign(r.style, { transition: "", height: "", paddingTop: "", paddingBottom: "", marginTop: "", opacity: "", overflow: "", boxSizing: "" });
-        for (const c of grown) Object.assign(c.style, { transition: "", width: "", marginRight: "", opacity: "", overflow: "", whiteSpace: "", flex: "" });
-        for (const n of temp) n.remove();
         if (activeGrowIns.get(rows) === cleanup) activeGrowIns.delete(rows);
     };
     activeGrowIns.set(rows, cleanup);
@@ -536,6 +623,7 @@ export function deleteWithMerge(di: number, id: string, mutate: () => void) {
     flushSync(() => {
         mutate();
     });
+    flushMetaLines();
 
     const connectedC = blockC && blockC.isConnected ? blockC : null;
     const blockCFinal = connectedC ? layoutPos(connectedC, list) : null;

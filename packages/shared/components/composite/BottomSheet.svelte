@@ -1,11 +1,12 @@
 <script lang="ts">
     import { tick, type Snippet } from "svelte";
     import { springTo, tracker } from "../../ui/spring";
-    import { SHEET_IN_MS, SHEET_OUT_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
+    import { guardDanger } from "../../ui/whole";
+    import { SHEET_IN_MS, SMOOTH_OUT, cancelSheetMotion, reducedMotion, scrimIn, scrimOut, sheetIn, sheetOut } from "../../ui/motion";
 
     // 手機的底部面板：由 ui/motion.ts 的原生雙端點合成屬性轉場（sheetIn / sheetOut / scrimIn / scrimOut）負責開關；沒有 ×。
     // 關閉：點暗處、往下拉把手，或內容已經捲到最上面時再往下滑（面板是從下面上來的，所以往下滑就收回去）。
-    // 放開手指時：拉超過一定距離或往下甩就帶速度收起，不然從手指位置順著速度彈回（spring.ts）。
+    // 放開手指時：拉超過一定距離或往下甩就從手指的位置收起，動畫和點暗處相同；不然順著速度彈回（spring.ts）。
     let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
 
     let sheet: HTMLDivElement | undefined = $state();
@@ -19,8 +20,6 @@
     let scrimMounted = false;
     let grabbed = false;
     let bodyPulling = false;
-    let closeVel = 0;
-    let closeDragged = false;
     let leaving = false;
     let dragStartPull = 0;
     let dragFrame = 0;
@@ -100,8 +99,6 @@
         leaving = false;
         grabbed = false;
         pull = fromTr ? readY(node) : 0;
-        closeVel = 0;
-        closeDragged = false;
         return sheetIn(node, { fromTr, fromOp });
     }
     function enterScrim(node: HTMLElement) {
@@ -213,63 +210,132 @@
     }
 
     // 收起：先讀取並凍結目前即時位置／外觀再通知外層，再由延遲評估的 sheetOut / scrimOut 從該狀態收起
-    function close(v = 0, dragged = false) {
+    function close() {
         flushDrag();
         stop();
-        readHeight();
-        const curY = sheet ? readY(sheet) : pull;
         const curTr = sheet ? readTr(sheet) : "none";
         const curSheetOp = sheet ? readOp(sheet) : 1;
-        const curOp = scrim ? readOp(scrim) : Math.max(0, 1 - curY / height);
+        const curOp = scrim ? readOp(scrim) : 1;
+        if (sheet) pull = readY(sheet);
         cancelSheetMotion(sheet);
         cancelSheetMotion(scrim);
-        if (sheet) sheet.style.transition = "";
-        if (scrim) scrim.style.transition = "";
-        closeVel = v;
-        closeDragged = dragged;
-        if (dragged) {
-            if (sheet) sheet.style.opacity = "";
-            paint(curY, curOp);
-        } else {
-            pull = curY;
-            if (sheet) {
-                sheet.style.transform = curTr === "none" ? "" : curTr;
-                sheet.style.opacity = String(curSheetOp);
-            }
-            if (scrim) scrim.style.opacity = curOp < 1 ? String(curOp) : "";
+        if (sheet) {
+            sheet.style.transition = "";
+            sheet.style.transform = curTr === "none" ? "" : curTr;
+            sheet.style.opacity = String(curSheetOp);
+        }
+        if (scrim) {
+            scrim.style.transition = "";
+            scrim.style.opacity = curOp < 1 ? String(curOp) : "";
         }
         onclose();
         // 外層沒有關閉（例如內容有錯，要留在編輯）：回到打開的位置
         void tick().then(() => {
             if (leaving || !sheet) return;
-            closeVel = 0;
-            closeDragged = grabbed = false;
+            grabbed = false;
             sheet.style.opacity = "";
             go(0, 0);
         });
     }
+    // 退場開始時由 sheetOut 呼叫，比 close 的 tick 早。outrostart 事件比較晚，用它來判斷時，close 會以為外層沒有關閉，取消退場動畫
     function readSheetOut() {
-        const to = readHeight();
-        const from = sheet ? readY(sheet) : pull;
-        const tr = sheet ? readTr(sheet) : "none";
-        const op = sheet ? readOp(sheet) : 1;
-        const v = closeVel;
-        const dragged = closeDragged;
-        closeVel = 0;
-        closeDragged = false;
-        return { from, to, v, dragged, tr, op };
+        leaving = true;
+        return { tr: sheet ? readTr(sheet) : "none", op: sheet ? readOp(sheet) : 1 };
     }
     function readScrimOut() {
-        return {
-            op: scrim ? readOp(scrim) : Math.max(0, 1 - pull / height),
-            ms: closeDragged ? SHEET_IN_MS : SHEET_OUT_MS,
-        };
+        return scrim ? readOp(scrim) : 1;
     }
 
     $effect(() => () => {
         stop();
         cancelSheetMotion(sheet);
         cancelSheetMotion(scrim);
+    });
+
+    // 打開手機鍵盤時面板的高度不變，下半部會被鍵盤蓋住。內容的底部多留被蓋住的高度，
+    // 再把正在輸入的欄位捲到看得到的地方，也不被浮在右下角的按鈕蓋住；瀏覽器已經自己捲好時不動。
+    // 瀏覽器自己的捲動可能打斷這裡的捲動，所以捲動停下來以後再檢查一次。
+    // 手指或滾輪動過內容以後就不再捲，等到換欄位或鍵盤改變才重新開始
+    const TYPING = "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=button], [type=range])";
+    const FIELD_GAP = 24;
+    // 多久沒有捲動算是停下來，以及同一個欄位最多捲幾次
+    const SETTLED_MS = 150;
+    const MAX_REVEALS = 4;
+    $effect(() => {
+        const vv = window.visualViewport;
+        const el = body;
+        if (!vv || !el) return;
+        let frame = 0;
+        let timer = 0;
+        let byHand = false;
+        let reveals = 0;
+        const cover = () => {
+            const bottom = vv.offsetTop + vv.height;
+            const covered = Math.max(0, Math.round(window.innerHeight - bottom));
+            el.style.setProperty("--covered", `${covered}px`);
+            return { bottom, covered };
+        };
+        const reveal = () => {
+            frame = 0;
+            clearTimeout(timer);
+            if (vv.scale > 1.01) return;
+            const { bottom, covered } = cover();
+            if (byHand || reveals >= MAX_REVEALS) return;
+            const field = document.activeElement;
+            // 手指正在拉面板時不捲
+            if (!covered || y0 !== null || bodyPulling || !field?.matches(TYPING) || !el.contains(field)) return;
+            const r = field.getBoundingClientRect();
+            const top = Math.max(el.getBoundingClientRect().top, vv.offsetTop) + FIELD_GAP;
+            const floating = parseFloat(getComputedStyle(el).scrollPaddingBottom) - covered || 0;
+            const low = r.bottom + FIELD_GAP + floating - bottom;
+            // 比畫面高的欄位（很長的備註）：瀏覽器會讓游標看得到，還看得到欄位時就不往回捲
+            const tall = r.height > bottom - floating - FIELD_GAP - top;
+            const by = r.top < top ? (tall && r.bottom > top ? 0 : r.top - top) : low > 0 ? Math.min(low, r.top - top) : 0;
+            if (Math.abs(by) <= 1) return;
+            reveals++;
+            el.scrollBy({ top: by, behavior: reducedMotion() ? "instant" : "smooth" });
+            later(SETTLED_MS);
+        };
+        const later = (ms: number) => {
+            clearTimeout(timer);
+            timer = window.setTimeout(reveal, ms);
+        };
+        const restart = () => {
+            byHand = false;
+            reveals = 0;
+        };
+        const onresize = () => {
+            restart();
+            if (!frame) frame = requestAnimationFrame(reveal);
+        };
+        // 鍵盤已經打開時換欄位，畫面的大小不變，所以等瀏覽器自己捲完再檢查
+        const onfocus = () => {
+            restart();
+            later(300);
+        };
+        const onscroll = () => later(SETTLED_MS);
+        // 整個畫面移動時，鍵盤蓋住的高度也會變
+        const onpan = () => {
+            if (vv.scale <= 1.01) cover();
+            onscroll();
+        };
+        const onhand = () => (byHand = true);
+        vv.addEventListener("resize", onresize);
+        vv.addEventListener("scroll", onpan);
+        el.addEventListener("scroll", onscroll, { passive: true });
+        el.addEventListener("focusin", onfocus);
+        el.addEventListener("touchstart", onhand, { passive: true });
+        el.addEventListener("wheel", onhand, { passive: true });
+        return () => {
+            vv.removeEventListener("resize", onresize);
+            vv.removeEventListener("scroll", onpan);
+            el.removeEventListener("scroll", onscroll);
+            el.removeEventListener("focusin", onfocus);
+            el.removeEventListener("touchstart", onhand);
+            el.removeEventListener("wheel", onhand);
+            cancelAnimationFrame(frame);
+            clearTimeout(timer);
+        };
     });
 
     // 把手：一按就可以拉（觸控統一交給原生 TouchEvent；非觸控滑鼠用 PointerEvent）
@@ -295,7 +361,7 @@
     }
     function release(v: number) {
         const dragged = pull - dragStartPull;
-        if ((pull > 100 && dragged > 20) || v > 800) close(Math.max(0, v), true);
+        if ((pull > 100 && dragged > 20) || v > 800) close();
         else go(0, v);
     }
 
@@ -395,7 +461,7 @@
 <div
     class="scrim"
     bind:this={scrim}
-    onclick={() => close(0)}
+    onclick={close}
     in:enterScrim|global
     out:scrimOut|global={readScrimOut}
     onintroend={settleScrim}
@@ -408,10 +474,9 @@
     in:enterSheet|global
     out:sheetOut|global={readSheetOut}
     onintroend={settleOpen}
-    onoutrostart={() => (leaving = true)}
 >
     <div class="handle" aria-hidden="true" bind:this={handle} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><span></span></div>
-    <div class="body" bind:this={body}>{@render children()}</div>
+    <div class="body" bind:this={body} use:guardDanger>{@render children()}</div>
 </div>
 
 <style>
@@ -463,6 +528,19 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 0 var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom));
+        /* 被手機鍵盤蓋住的高度，由上面的程式更新 */
+        --covered: 0px;
+        /* 浮在右下角的按鈕（data-floating）和它下面的留白，沒有時是 0 */
+        --floating: 0px;
+        --below: calc(max(env(safe-area-inset-bottom), var(--covered)) + var(--floating));
+        /* 左右的留白。滿版的內容用它抵掉 */
+        --body-l: var(--space-4);
+        --body-r: var(--space-4);
+        padding: 0 var(--body-r) calc(var(--space-6) + var(--below)) var(--body-l);
+        scroll-padding-bottom: var(--below);
+    }
+    .body:has(:global([data-floating])) {
+        /* 離下緣 16、按鈕 44、玻璃上下各 4，再空 8 */
+        --floating: calc(var(--space-4) + var(--control-l) + var(--space-2) + var(--space-2));
     }
 </style>

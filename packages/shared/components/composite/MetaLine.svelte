@@ -5,6 +5,102 @@
         label?: string;
         old?: string;
     }
+
+    const pending = new Set<HTMLElement>();
+    const observed = new Set<HTMLElement>();
+    const lastWidths = new WeakMap<HTMLElement, number>();
+    let scheduled = false;
+    let sharedRo: ResizeObserver | null = null;
+    let fontsWatching = false;
+
+    // 批次更新所有待處理的 MetaLine，分成寫入、讀取、寫入三個階段，避免交替讀寫造成多次強制重排：
+    // 1. 只寫入：恢復先前隱藏的子元素
+    // 2. 只讀取：在同一次版面計算內量測容器寬度與每段的位置，收集換到下一行的子元素
+    // 3. 只寫入：隱藏放不下的子元素
+    export function flushMetaLines() {
+        scheduled = false;
+        if (!pending.size) return;
+        const els = [...pending];
+        pending.clear();
+
+        // 階段 1（只寫入）：先把先前藏起來的子元素顯示回來
+        const active: { el: HTMLElement; kids: HTMLElement[] }[] = [];
+        for (const el of els) {
+            if (!el.isConnected) continue;
+            const kids = [...el.children] as HTMLElement[];
+            for (const k of kids) {
+                if (k.style.display === "none") k.style.display = "";
+            }
+            if (kids.length <= 1) continue;
+            active.push({ el, kids });
+        }
+        if (!active.length) return;
+
+        // 階段 2（只讀取）：所有 MetaLine 共用一次版面計算
+        const toHide: HTMLElement[] = [];
+        for (const { el, kids } of active) {
+            const w = el.clientWidth;
+            lastWidths.set(el, w);
+            // 目前不可見（例如 .off）；等顯示時 ResizeObserver 會重新排入
+            if (!w) continue;
+            // 第一行的下緣：比較高的標籤和比較矮的文字垂直置中，文字的上緣會比標籤低一點，所以不能只比上緣
+            const firstTop = kids[0].offsetTop;
+            const tops = new Array<number>(kids.length);
+            let bottom = 0;
+            for (let i = 0; i < kids.length; i++) {
+                const top = kids[i].offsetTop;
+                tops[i] = top;
+                if (top <= firstTop + 2) {
+                    const b = top + kids[i].offsetHeight;
+                    if (b > bottom) bottom = b;
+                }
+            }
+            // 從第二段開始，整段在第一行的下面（換行了）就排入待隱藏清單
+            for (let i = 1; i < kids.length; i++) {
+                if (tops[i] >= bottom - 2) toHide.push(kids[i]);
+            }
+        }
+
+        // 階段 3（只寫入）：藏起會換行的子元素
+        for (const k of toHide) {
+            k.style.display = "none";
+        }
+    }
+
+    function enqueue(el: HTMLElement) {
+        pending.add(el);
+        if (!scheduled) {
+            scheduled = true;
+            queueMicrotask(flushMetaLines);
+        }
+    }
+
+    function getObserver() {
+        if (typeof ResizeObserver === "undefined") return null;
+        if (!sharedRo) {
+            sharedRo = new ResizeObserver((entries) => {
+                for (const entry of entries) {
+                    const el = entry.target as HTMLElement;
+                    // 只在寬度改變時重算（藏起來後高度會變，不能因為這樣又重算）
+                    const w = Math.round(entry.contentRect.width);
+                    if (lastWidths.get(el) === w) continue;
+                    lastWidths.set(el, w);
+                    enqueue(el);
+                }
+            });
+        }
+        return sharedRo;
+    }
+
+    // 字型載入後文字變寬（框的寬度沒變，ResizeObserver 不會通知）：全部已觀察的 MetaLine 再排入一次
+    function watchFonts() {
+        if (fontsWatching || typeof document === "undefined" || !document.fonts || document.fonts.status === "loaded") return;
+        fontsWatching = true;
+        document.fonts.ready.then(() => {
+            fontsWatching = false;
+            for (const el of observed) enqueue(el);
+        });
+    }
 </script>
 
 <script lang="ts">
@@ -29,29 +125,15 @@
         const el = line;
         void tags;
         void items;
-        let lastW = -1;
-        const check = () => {
-            const kids = [...el.children] as HTMLElement[];
-            kids.forEach((k) => (k.style.display = ""));
-            // 第一行的下緣：比較高的標籤和比較矮的文字垂直置中，文字的上緣會比標籤低一點，所以不能只比上緣
-            const bottom = Math.max(...kids.filter((k) => k.offsetTop <= (kids[0]?.offsetTop ?? 0) + 2).map((k) => k.offsetTop + k.offsetHeight), 0);
-            // 從第二段開始，整段在第一行的下面（換行了）就藏起來
-            for (const k of kids) if (k.offsetTop >= bottom - 2) k.style.display = "none";
-        };
-        const ro = new ResizeObserver(() => {
-            // 只在寬度改變時重算（藏起來後高度會變，不能因為這樣又重算）
-            if (el.clientWidth === lastW) return;
-            lastW = el.clientWidth;
-            check();
-        });
-        ro.observe(el);
-        check();
-        // 字型載入後文字變寬（框的寬度沒變，ResizeObserver 不會通知）：再算一次
-        let live = true;
-        document.fonts?.ready.then(() => live && check());
+        observed.add(el);
+        const ro = getObserver();
+        ro?.observe(el);
+        enqueue(el);
+        watchFonts();
         return () => {
-            live = false;
-            ro.disconnect();
+            pending.delete(el);
+            observed.delete(el);
+            ro?.unobserve(el);
         };
     });
 </script>

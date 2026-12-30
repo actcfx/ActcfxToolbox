@@ -1,6 +1,7 @@
 // 來不及銜接固定行程時，只移除／縮短預定前的「彈性時間」，不會自動砍掉其他行程或附屬行程；來不及抵達的固定行程只顯示「來不及」（不再顯示「+N」），且不向後傳遞晚到。
 // 也檢查：飯店的出發、抵達不是固定時間（不是藍色），附屬行程和一般行程同樣的字色
 const { chromium } = require('playwright');
+const confirmDelete = require('./lib/confirm.cjs');
 const openTrip = require('./lib/open.cjs');
 (async () => {
     const out = process.argv[3];
@@ -61,10 +62,10 @@ const openTrip = require('./lib/open.cjs');
     const d2 = await rowInfo();
     await p.screenshot({ path: `${out}/cut-d2.png` });
     console.log('  D2 after:', d2.map((r) => r.time + ' ' + r.name + (r.warns.length ? ' [' + r.warns.join(' ') + ']' : '')).join(' | '));
-    const names = ['淺草寺', '上野公園', '阿美橫町', '逛藥妝 5 分', '提前 10 分到', '午餐訂位'];
+    const names = ['淺草寺', '上野公園', '阿美橫町', '等候 10 分', '午餐訂位'];
     const kept = names.map((n) => d2.find((r) => r.name === n));
     const sens = kept[0];
-    const lunch = kept[5];
+    const lunch = kept[4];
     const hotelPm = d2[d2.length - 1];
     report('flexible-time gap row is removed when time is squeezed', !d2.some((r) => r.name.startsWith('彈性時間')));
     report('no items or attached items are auto-cut (all keep time and normal color)', d2.every((r) => !r.cut) && kept.every((r) => r && r.time !== '' && r.nc === ink), JSON.stringify(kept.map((r) => r && r.name + '@' + r.time)));
@@ -75,6 +76,7 @@ const openTrip = require('./lib/open.cjs');
     await p.locator('.col [data-drag-id="lunch"]').hover();
     await p.waitForTimeout(80);
     await p.locator('.col [data-drag-id="lunch"] [aria-label="刪除行程"]').click({ force: true });
+    await confirmDelete(p);
     await p.waitForTimeout(1000);
     const hotelWarnAlign = await p.evaluate(() => {
         const rows = [...document.querySelectorAll('.col .row')];
