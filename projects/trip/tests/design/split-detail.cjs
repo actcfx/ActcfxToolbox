@@ -248,7 +248,7 @@ const FAKE = ['000', '000000000000'];
             report(`${kind}: 已付 has the repayment: more for the sender, less for the receiver`, merged.join() === '7006,3023,3069', merged);
             await press(p.locator('.splitwrap button[aria-label="分帳設定"]'));
             await wait(600);
-            await press(p.getByText('各幣別分開').first());
+            await press(p.getByText('獨立結算').first());
             await wait(300);
             await p.keyboard.press('Escape');
             await wait(600);

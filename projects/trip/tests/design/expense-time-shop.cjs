@@ -44,7 +44,7 @@ const openTrip = require('./lib/open.cjs');
                 .dispatchEvent('click');
             await wait(700);
         };
-        const dialog = p.locator('[role="dialog"]').filter({ has: p.locator('.editor') });
+        const dialog = phone ? p.locator('[role="dialog"]').filter({ has: p.locator('.editor') }) : p.locator('.beside[data-beside="expense"]');
         const openNew = async () => {
             await press(p.getByRole('button', { name: '＋ 新增帳目', exact: true }));
             await dialog.waitFor();

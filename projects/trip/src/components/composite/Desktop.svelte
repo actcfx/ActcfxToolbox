@@ -149,21 +149,16 @@
     let poolR = $state(loadRatio("pool", 0.19));
     let paneR = $state(loadRatio("pane", 0.35));
     let popR = $state(loadRatio("popover", 0.35));
+    // 左邊列表旁邊的詳細內容（景點池詳情／新增／編輯），和分帳頁共用 key="beside" 寬度比例
+    let besideR = $state(loadRatio("beside", 0.27));
     // 每一區的最小、最大寬度（px）；放不下時先收起右邊的地圖（點行程時資訊改成浮窗）
-    const POOL_MIN = 240, POOL_MAX = 480, TL_MIN = 360, PANE_MIN = 320, PANE_MAX = 760, POP_MIN = 340, POP_MAX = 760, SPLIT = 12;
+    const POOL_MIN = 240, POOL_MAX = 480, BESIDE_MIN = 300, BESIDE_MAX = 560, TL_MIN = 360, PANE_MIN = 320, PANE_MAX = 760, POP_MIN = 340, POP_MAX = 760, SPLIT = 12;
     let mainW = $state(0);
     let tripW = $state(0);
     let ovW = $state(0);
     const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(lo, hi), Math.max(lo, v));
-    const poolMax = $derived(Math.min(POOL_MAX, mainW - SPLIT - TL_MIN));
-    const poolW = $derived(clamp(poolR * mainW, POOL_MIN, poolMax));
-    const paneShown = $derived(tripW >= TL_MIN + PANE_MIN);
-    const paneMax = $derived(Math.min(PANE_MAX, tripW - TL_MIN));
-    const paneW = $derived(clamp(paneR * tripW, PANE_MIN, paneMax));
-    // 浮窗：總覽放在總覽的區塊裡；單日收起地圖時放在行程區裡
-    const popBox = $derived(view === "overview" ? ovW : tripW);
-    const popMax = $derived(Math.min(POP_MAX, popBox - 32));
-    const popW = $derived(clamp(popR * popBox, POP_MIN, popMax));
+    // 換分頁時若在分帳頁編輯帳目，先呼叫 SplitPanel 的離開自動儲存
+    let splitPanel = $state<SplitPanel | undefined>();
 
     // 換日期的動畫方向：總覽在最前面（-1），然後是 D1、D2…；往後換從右邊滑進來，往前換從左邊滑進來
     const order = $derived(view === "overview" ? -1 : day);
@@ -173,6 +168,7 @@
     let tabRun = $state(0);
     function pickTab(id: string) {
         if (id === tab) return;
+        if (tab === "money" && splitPanel && !splitPanel.tryLeave()) return;
         leaveThen(() => {
             const at = (x: string) => tabs.findIndex(([t]) => t === x);
             tabFrom = at(id) > at(tab) ? PAGE_SHIFT : -PAGE_SHIFT;
@@ -357,6 +353,8 @@
     // 正在編輯的內容有修改且有錯時不能拖曳，因為拖曳之前要先儲存；空白新增表單尚未修改時不鎖拖曳
     const editBlocked = $derived(!!(edit.form ?? stayForm)?.dirty && !(edit.form ?? stayForm)!.valid);
     const standaloneForm = $derived(edit.form && editing?.kind !== "item" && !poolSel ? edit.form : null);
+    const besidePool = $derived(standaloneForm && (editing?.kind === "pool-create" || editing?.kind === "pool-edit") ? standaloneForm : null);
+    const rightStandalone = $derived(standaloneForm && !besidePool ? standaloneForm : null);
     const standaloneTitle = $derived(
         editing?.kind === "create"
             ? "新增行程"
@@ -384,6 +382,19 @@
     });
     const poolInfo = $derived(poolSel ? poolDetail(poolSel) : null);
     const poolMap = $derived(poolInfo ? buildPlaceMapData(poolInfo.place, poolSel, poolInfo.sel.name) : undefined);
+    const besideOpen = $derived(!!(besidePool || poolInfo));
+    const poolActive = $derived(poolSel || (editing?.kind === "pool-edit" ? editing.id : ""));
+    const poolMax = $derived(Math.min(POOL_MAX, mainW - SPLIT - TL_MIN - (besideOpen ? BESIDE_MIN : 0)));
+    const poolW = $derived(clamp(poolR * mainW, POOL_MIN, poolMax));
+    const besideMax = $derived(Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, mainW - SPLIT - TL_MIN - poolW)));
+    const besideW = $derived(clamp(besideR * mainW, BESIDE_MIN, besideMax));
+    const paneShown = $derived(tripW >= TL_MIN + PANE_MIN);
+    const paneMax = $derived(Math.min(PANE_MAX, tripW - TL_MIN));
+    const paneW = $derived(clamp(paneR * tripW, PANE_MIN, paneMax));
+    // 浮窗：總覽放在總覽的區塊裡；單日收起地圖時放在行程區裡
+    const popBox = $derived(view === "overview" ? ovW : tripW);
+    const popMax = $derived(Math.min(POP_MAX, popBox - 32));
+    const popW = $derived(clamp(popR * popBox, POP_MIN, popMax));
     // 地點不在了（刪除、排進行程、被同行的人刪除）：關閉詳情，復原時不會再打開
     $effect(() => {
         if (poolSel && !poolInfo) poolSel = "";
@@ -678,7 +689,7 @@
 
     {#if tab === "trip"}
         <div class="main" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px" bind:clientWidth={mainW}>
-            <aside class="pool" aria-label="景點池" style:width="{poolW}px">
+            <aside class="pool" class:has-beside={besideOpen} aria-label="景點池" style:width="{besideOpen ? poolW + besideW : poolW}px" style:--pool-w="{poolW}px">
                 <!-- 捲動的是裡面這一層：卡片捲到最底部，捲軸的軌道上下各縮 12px（tokens.css 的 .inset-scroll） -->
                 <div class="poolscroll sidecol inset-scroll" use:scrollHide>
                     <div class="poolhead sidehead">
@@ -693,7 +704,7 @@
                     <!-- 拖移改變順序（滑鼠按住拖）；放的位置是列表裡的一項（poolSlot，資料驅動），其他卡片用 animate:reflow 滑開 -->
                     <div class="placelist sidelist" use:reorder={{ disabled: ro || editBlocked, onMove: (id, to) => movePlace(id, mapFilteredPoolIndex(allCards, cards, id, to)), transfer: cardMove("pool"), slot: (s) => (poolSlot = s) }}>
                         {#each poolView as p (p.key)}
-                            <div class="pi" animate:reflow>
+                            <div class="pi" class:dim={!!poolActive && !!p.row && p.row.id !== poolActive} animate:reflow>
                                 {#if p.slot}
                                     <div class="slotwrap" style:height="{p.slot.height}px"><TripCard key="pool-slot" placeholder slotMode={p.slot.mode} slotLabel={p.slot.label} /></div>
                                 {:else if p.row}
@@ -701,9 +712,10 @@
                                         key={p.row.id}
                                         what="景點"
                                         actions={!ro}
+                                        showActions={!poolActive || poolActive === p.row.id}
                                         dragId={ro ? undefined : p.row.id}
                                         shell
-                                        row={{ ...p.row, op: poolSel && poolSel !== p.row.id ? 0.45 : 1, onPick: () => pickPool(p.row!.id) }}
+                                        row={{ ...p.row, onPick: () => pickPool(p.row!.id) }}
                                         askName={p.row.name}
                                         oncopy={ro ? undefined : () => duplicatePlace(p.row!.id)}
                                         onedit={ro ? undefined : () => openPoolEdit(p.row!.id)}
@@ -720,8 +732,55 @@
                         {/if}
                     </div>
                 </div>
+                {#if besideOpen}
+                    <div class="beside-split">
+                        <Splitter bind:ratio={poolR} total={mainW} min={POOL_MIN} max={poolMax} initial={0.19} dir={1} key="pool" label="調整景點池的寬度" inset={0} />
+                    </div>
+                    <div class="beside pool-beside" data-beside="pool" role="region" aria-label={besidePool ? standaloneTitle : "地點資訊"}>
+                        {#if besidePool}
+                            <div class="beside-head">
+                                <h2>{standaloneTitle}</h2>
+                                <DetailTools form={besidePool} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                            </div>
+                            <div class="beside-body inset-scroll" use:scrollHide>
+                                {#key editKey}
+                                    <ItemDetail
+                                        form={besidePool}
+                                        days={stayDays}
+                                        onsave={() => void edit.saveForm()}
+                                        ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
+                                        onPlaceSearch={ro ? undefined : searchPlaces}
+                                        onPlaceResolve={ro ? undefined : resolvePlace}
+                                    />
+                                {/key}
+                            </div>
+                        {:else if poolInfo}
+                            {#if poolMap}<MapView height="220px" compact dataset={poolMap} />{/if}
+                            <div class="detailscroll inset-scroll" class:editorscroll={!poolMap} use:scrollHide>
+                                {#key poolSel}
+                                    <ItemDetail
+                                        sel={poolInfo.sel}
+                                        form={edit.form}
+                                        days={stayDays}
+                                        onedit={ro ? undefined : editPool}
+                                        onsave={() => void edit.saveForm()}
+                                        oncancel={cancelEdit}
+                                        onclose={() => leaveThen(() => (poolSel = ""))}
+                                        ondelete={deleteFromEdit}
+                                        onPlaceSearch={ro ? undefined : searchPlaces}
+                                        onPlaceResolve={ro ? undefined : resolvePlace}
+                                    />
+                                {/key}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
             </aside>
-            <Splitter bind:ratio={poolR} total={mainW} min={POOL_MIN} max={poolMax} initial={0.19} key="pool" label="調整景點池的寬度" />
+            {#if besideOpen}
+                <Splitter bind:ratio={besideR} total={mainW} min={BESIDE_MIN} max={besideMax} initial={0.27} dir={1} key="beside" label="調整詳細內容的寬度" />
+            {:else}
+                <Splitter bind:ratio={poolR} total={mainW} min={POOL_MIN} max={poolMax} initial={0.19} key="pool" label="調整景點池的寬度" />
+            {/if}
 
             <section class="trip" aria-label="行程" bind:clientWidth={tripW}>
                 <!-- 日期列（電腦）：ui/DateStrip -->
@@ -793,36 +852,17 @@
                                             />
                                         {/key}
                                     </div>
-                                {:else if standaloneForm}
+                                {:else if rightStandalone}
                                     <div class="formbar">
                                         <h2>{standaloneTitle}</h2>
-                                        <DetailTools form={standaloneForm} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                                        <DetailTools form={rightStandalone} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
                                     </div>
                                     <div class="detailscroll inset-scroll" use:scrollHide>
                                         {#key editKey}
                                             <ItemDetail
-                                                form={standaloneForm}
+                                                form={rightStandalone}
                                                 days={stayDays}
                                                 onsave={() => void edit.saveForm()}
-                                                ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
-                                                onPlaceSearch={ro ? undefined : searchPlaces}
-                                                onPlaceResolve={ro ? undefined : resolvePlace}
-                                            />
-                                        {/key}
-                                    </div>
-                                {:else if poolInfo}
-                                    {#if poolMap}<MapView height="220px" compact dataset={poolMap} />{/if}
-                                    <div class="detailscroll inset-scroll" class:editorscroll={!poolMap} use:scrollHide>
-                                        {#key poolSel}
-                                            <ItemDetail
-                                                sel={poolInfo.sel}
-                                                form={edit.form}
-                                                days={stayDays}
-                                                onedit={ro ? undefined : editPool}
-                                                onsave={() => void edit.saveForm()}
-                                                oncancel={cancelEdit}
-                                                onclose={() => leaveThen(() => (poolSel = ""))}
-                                                ondelete={deleteFromEdit}
                                                 onPlaceSearch={ro ? undefined : searchPlaces}
                                                 onPlaceResolve={ro ? undefined : resolvePlace}
                                             />
@@ -876,7 +916,7 @@
                                     <MapView dataset={dayMapData} pins={pinsFull} route={routeFull} onSelect={selectMapStop} />
                                 {/if}
                             </div>
-                        {:else if sel || poolInfo || travelDetail || editDraft || stayForm || travelDraft}
+                        {:else if sel || travelDetail || editDraft || stayForm || travelDraft || rightStandalone}
                             <!-- 畫面太窄，地圖收起來了：詳細資訊與編輯改為右側浮窗（和總覽一樣） -->
                             {@render popover()}
                         {/if}
@@ -930,7 +970,7 @@
                                         {/each}
                                     </div>
                                 </div>
-                                {#if sel || poolInfo || travelDetail || editDraft || stayForm || travelDraft}{@render popover()}{/if}
+                                {#if sel || travelDetail || editDraft || stayForm || travelDraft || rightStandalone}{@render popover()}{/if}
                             </div>
                         {:else}
                             <div class="ovmap">
@@ -1027,6 +1067,7 @@
     {:else if tab === "money" && rawDoc}
         <div class="moneypanel" out:pageOut={() => ({ dir: Math.sign(tabFrom) })} class:swap={tabFrom !== 0} style:--page-from="{tabFrom}px">
             <SplitPanel
+                bind:this={splitPanel}
                 bind:panelOpen={moneyPanel}
                 doc={rawDoc}
                 readonly={ro}
@@ -1170,36 +1211,17 @@
                     />
                 {/key}
             </div>
-        {:else if standaloneForm}
+        {:else if rightStandalone}
             <div class="formbar">
                 <h2>{standaloneTitle}</h2>
-                <DetailTools form={standaloneForm} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
+                <DetailTools form={rightStandalone} onsave={() => void edit.saveForm()} oncancel={cancelEdit} />
             </div>
             <div class="detailscroll inset-scroll" use:scrollHide>
                 {#key editKey}
                     <ItemDetail
-                        form={standaloneForm}
+                        form={rightStandalone}
                         days={stayDays}
                         onsave={() => void edit.saveForm()}
-                        ondelete={editing?.kind === "pool-edit" ? deleteFromEdit : undefined}
-                        onPlaceSearch={ro ? undefined : searchPlaces}
-                        onPlaceResolve={ro ? undefined : resolvePlace}
-                    />
-                {/key}
-            </div>
-        {:else if poolInfo}
-            {#if poolMap}<MapView height="200px" compact dataset={poolMap} />{/if}
-            <div class="detailscroll inset-scroll" class:editorscroll={!poolMap} use:scrollHide>
-                {#key poolSel}
-                    <ItemDetail
-                        sel={poolInfo.sel}
-                        form={edit.form}
-                        days={stayDays}
-                        onedit={ro ? undefined : editPool}
-                        onsave={() => void edit.saveForm()}
-                        oncancel={cancelEdit}
-                        onclose={() => leaveThen(() => (poolSel = ""))}
-                        ondelete={deleteFromEdit}
                         onPlaceSearch={ro ? undefined : searchPlaces}
                         onPlaceResolve={ro ? undefined : resolvePlace}
                     />
@@ -1321,6 +1343,22 @@
         border-radius: var(--radius-m);
         background: var(--panel);
         overflow: hidden;
+    }
+    .pool.has-beside {
+        display: grid;
+        grid-template-columns: var(--pool-w) 0px minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .pi {
+        transition: opacity calc(0.25s * var(--motion-scale, 1)) var(--ease-smooth-out);
+    }
+    .pi.dim {
+        opacity: 0.45;
+    }
+    @media (hover: hover) {
+        :global(html:not([data-dragging])) .pi.dim:hover {
+            opacity: 1;
+        }
     }
     /* 兩組篩選的距離要明顯大於同一組換行的距離（4px），換行後才看得出是兩組 */
     .poolfilters {

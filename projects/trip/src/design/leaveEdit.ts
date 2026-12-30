@@ -8,15 +8,20 @@ export interface Editing {
     /** 重新整理或關閉分頁前先暫存再寫入，不清除暫存以免非同步寫入遭中斷 */
     flushOnUnload?: () => void;
 }
-let current: Editing | null = null;
+const entries = new Set<Editing>();
 
 export function registerEditing(e: Editing): () => void {
-    current = e;
+    entries.add(e);
     return () => {
-        if (current === e) current = null;
+        entries.delete(e);
     };
 }
-export const leaveEditing = (): boolean => current?.leave() ?? true;
-export const editingBlocked = (): boolean => current?.blocked() ?? false;
-export const isEditingInPlace = (): boolean => current?.active() ?? false;
-export const flushEditingOnUnload = (): void => current?.flushOnUnload?.();
+export const leaveEditing = (): boolean => {
+    for (const e of entries) if (!e.leave()) return false;
+    return true;
+};
+export const editingBlocked = (): boolean => [...entries].some((e) => e.blocked());
+export const isEditingInPlace = (): boolean => [...entries].some((e) => e.active());
+export const flushEditingOnUnload = (): void => {
+    for (const e of entries) e.flushOnUnload?.();
+};

@@ -248,7 +248,7 @@
     const FLOWS: { note: string; small?: boolean; people?: Member[]; group: SettlementResult }[] = [
         { note: "小華還了 500", group: flowGroup([["a", 7506, 4527, -500], ["b", 2523, 4640, 500], ["d", 3069, 3931]]) },
         { note: "還清以後沒有深色的線", group: flowGroup([["a", 7506, 4527, -2979], ["b", 2523, 4640, 2117], ["d", 3069, 3931, 862]]) },
-        { note: "各幣別分開。小明收到的錢比付的多", small: true, group: flowGroup([["a", 0, 400, -500], ["b", 1200, 400, 500], ["c", 0, 400]]) },
+        { note: "獨立結算。小明收到的錢比付的多", small: true, group: flowGroup([["a", 0, 400, -500], ["b", 1200, 400, 500], ["c", 0, 400]]) },
         { note: "金額差很多", small: true, group: flowGroup([["a", 1234567, 1234000], ["b", 0, 467], ["c", 0, 100]]) },
         { note: "一個人", small: true, group: flowGroup([["a", 1200, 1200]]) },
         { note: "還沒有花費", group: flowGroup([["a", 0, 0], ["b", 0, 0]]) },
@@ -374,7 +374,7 @@
         <div class="demo">{#each DEV_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={devKind === kind} onclick={() => (devKind = kind)} />{/each}</div>
     {/snippet}
     {@render both("DeveloperSheet", "開發者選項", "已連接的 AI 應用程式和 MCP 端點。撤銷前先確認，這裡的授權是範例資料。", devKinds)}
-    {@render both("SplitPanel", "分帳", "左邊是花費明細，右邊是總花費、報表和欠錢還錢；手機排成一欄，沒有報表。這裡不打開對話框和底部面板，詳細、表單和設定在下面。")}
+    {@render both("SplitPanel", "分帳", "左邊是花費明細，右邊是總花費、報表和欠錢還錢；電腦版新增或編輯帳目開在花費明細右側並把結算往右擠，結算詳細與分帳設定使用對話框；手機排成一欄，沒有報表。這裡不打開面板，詳細、表單和設定在下面。")}
     {#snippet detailKinds()}
         <div class="demo">{#each DETAIL_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={detailKind === kind} onclick={() => (detailKind = kind)} />{/each}</div>
     {/snippet}
