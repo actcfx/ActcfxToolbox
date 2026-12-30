@@ -16,8 +16,9 @@ import {
     emptyExpenseDraft,
     expenseToDraft,
     mergeFetchedRates,
+    shopCandidates,
 } from "../src/design/splitForm";
-import { importDocYaml, LOCAL_ORIGIN, readDoc } from "../src/lib/ops";
+import { addExpense, importDocYaml, LOCAL_ORIGIN, readDoc, replaceExpense } from "../src/lib/ops";
 import { stripYamlFence, toYaml, parseYaml } from "../src/lib/yaml";
 import { importPlain, rootMap } from "../src/lib/ydoc";
 
@@ -417,12 +418,71 @@ describe("splitForm", () => {
     it("rejects invalid drafts with readable errors", () => {
         const doc = designSampleDoc();
         const base = emptyExpenseDraft(doc);
-        expect(draftToExpense(base, doc.members).ok).toBe(false);
+        expect(draftToExpense(base, doc.members)).toEqual({ ok: false, error: "請輸入名稱或店名" });
+        expect(draftToExpense({ ...base, title: "測試", amount: "100", time: "30:00" }, doc.members)).toEqual({ ok: false, error: "時間須為 00:00–29:59" });
         expect(draftToExpense({ ...base, title: "測試", amount: "0" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", mode: "some", members: [] }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", mode: "aa", own: {}, amounts: { m1: "5" } }, doc.members)).toEqual({ ok: false, error: "請至少填寫一位成員的金額" });
         expect(draftToExpense({ ...base, title: "測試", amount: "100", currency: "jp" }, doc.members).ok).toBe(false);
         expect(draftToExpense({ ...base, title: "測試", amount: "100", rate: "-1" }, doc.members).ok).toBe(false);
+    });
+
+    it("handles legacy, time-only, shop-only, and cleared time/shop drafts", () => {
+        const doc = designSampleDoc();
+        const base = emptyExpenseDraft(doc);
+
+        // 舊資料沒有時間與店名，往返後不額外寫入
+        const legacy = { id: "e_old", title: "伴手禮", amount: 500, currency: "JPY", paidBy: { m1: 500 }, split: { mode: "all" as const, members: ["m1", "m2"] } };
+        const legacyBack = draftToExpense(expenseToDraft(legacy, doc.members), doc.members);
+        expect(legacyBack.ok).toBe(true);
+        if (legacyBack.ok) {
+            expect(legacyBack.expense).not.toHaveProperty("time");
+            expect(legacyBack.expense).not.toHaveProperty("shop");
+        }
+
+        // 只填時間（含 30 小時制純數字輸入）
+        const timeOnly = draftToExpense({ ...base, title: "宵夜", amount: "1000", time: "2530" }, doc.members);
+        expect(timeOnly.ok).toBe(true);
+        if (timeOnly.ok) {
+            expect(timeOnly.expense.time).toBe("25:30");
+            expect(timeOnly.expense).not.toHaveProperty("shop");
+        }
+
+        // 只填店名：名稱留空時以店名當作名稱，再打開編輯時名稱欄位維持空白
+        const shopOnly = draftToExpense({ ...base, title: "", amount: "2000", shop: "淺草今半" }, doc.members);
+        expect(shopOnly.ok).toBe(true);
+        if (!shopOnly.ok) return;
+        expect(shopOnly.expense.title).toBe("淺草今半");
+        expect(shopOnly.expense.shop).toBe("淺草今半");
+        const reopened = expenseToDraft({ id: "e_shop", ...shopOnly.expense }, doc.members);
+        expect(reopened.title).toBe("");
+        expect(reopened.shop).toBe("淺草今半");
+        const renamed = draftToExpense({ ...reopened, shop: "淺草今半 本店" }, doc.members);
+        expect(renamed.ok && renamed.expense.title).toBe("淺草今半 本店");
+
+        // 清除時間和店名
+        const cleared = draftToExpense({ ...reopened, title: "聚餐", time: "", shop: "" }, doc.members);
+        expect(cleared.ok).toBe(true);
+        if (cleared.ok) {
+            expect(cleared.expense).not.toHaveProperty("time");
+            expect(cleared.expense).not.toHaveProperty("shop");
+        }
+    });
+
+    it("shopCandidates puts selected day places first, deduplicates by name, and filters by keyword", () => {
+        const doc = {
+            places: [
+                { id: "p1", name: "上野公園", address: "Tokyo Taito" },
+                { id: "p2", name: "淺草今半", address: "Asakusa" },
+                { id: "p3", name: "上野公園", address: "重複地點" },
+            ],
+            days: [
+                { date: "2027-03-01", items: [{ id: "i1", place: "p2" }] },
+            ],
+        };
+        expect(shopCandidates(doc, "2027-03-01", "").map((c) => c.name)).toEqual(["淺草今半", "上野公園"]);
+        expect(shopCandidates(doc, "", "asakusa").map((c) => c.name)).toEqual(["淺草今半"]);
+        expect(shopCandidates(doc, "", "上野").map((c) => c.name)).toEqual(["上野公園"]);
     });
 
     it("mergeFetchedRates filters to common + relevant currencies and excludes base", () => {
@@ -469,6 +529,49 @@ describe("yaml fence & importDocYaml", () => {
 
         um.redo();
         expect(readDoc(ydoc).trip.title).toBe("匯入後東京五日遊");
+        um.destroy();
+    });
+
+    it("addExpense and replaceExpense sync time/shop and support undo/redo", () => {
+        const ydoc = new Y.Doc();
+        const peer = new Y.Doc();
+        const um = new Y.UndoManager(rootMap(ydoc), { trackedOrigins: new Set([LOCAL_ORIGIN]), captureTimeout: 0 });
+        importPlain(ydoc, designSampleDoc());
+        Y.applyUpdate(peer, Y.encodeStateAsUpdate(ydoc));
+        ydoc.on("update", (u) => Y.applyUpdate(peer, u));
+
+        const id = addExpense(ydoc, "測試者", {
+            title: "宵夜拉麵",
+            amount: 1200,
+            currency: "JPY",
+            paidBy: { m1: 1200 },
+            split: { mode: "all", members: ["m1", "m2"] },
+            day: "2027-03-01",
+            time: "25:30",
+            shop: "一蘭拉麵",
+        });
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
+
+        replaceExpense(ydoc, "測試者", {
+            id,
+            title: "宵夜拉麵",
+            amount: 1200,
+            currency: "JPY",
+            paidBy: { m1: 1200 },
+            split: { mode: "all", members: ["m1", "m2"] },
+            day: "2027-03-01",
+            time: "26:00",
+        });
+        const updated = readDoc(peer).expenses.find((e) => e.id === id)!;
+        expect(updated.time).toBe("26:00");
+        expect(updated.shop).toBeUndefined();
+
+        um.undo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
+        um.undo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toBeUndefined();
+        um.redo();
+        expect(readDoc(peer).expenses.find((e) => e.id === id)).toMatchObject({ time: "25:30", shop: "一蘭拉麵" });
         um.destroy();
     });
 });

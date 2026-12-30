@@ -63,7 +63,10 @@
 
     // ── 範例行程：所有修改都走真的 ops，所以變更紀錄、分帳計算都和 App 一樣 ──
     const ydoc = new Y.Doc();
-    importPlain(ydoc, sampleTrip());
+    const demoTrip = sampleTrip();
+    demoTrip.expenses[0] = { ...demoTrip.expenses[0], time: "19:30", shop: "淺草今半" };
+    demoTrip.expenses[3] = { ...demoTrip.expenses[3], day: "2027-03-01", time: "25:30", shop: "淺草居酒屋" };
+    importPlain(ydoc, demoTrip);
     const start = readDoc(ydoc);
     let doc = $state<TripDoc>(start);
     let log = $state<LogEntry[]>(logArray(ydoc).toArray());
@@ -256,10 +259,11 @@
     const demoCategories: CategoryCost[] = [
         ["住宿", 18000, "44%"], ["餐飲", 11200, "27%"], ["交通", 6100, "15%"], ["購物", 3300, "8%"], ["門票", 1700, "4%"], ["其他", 700, "2%"], ["租借", 100, "<1%"],
     ].map(([category, amount, percent]) => ({ category, amount, percent, share: (amount as number) / 41100 }) as CategoryCost);
-    // 每一筆帳目的付款人和分類
-    const demoPaid: { title: string; ids: string[]; note: string; tag?: string }[] = [
-        { title: "淺草午餐", ids: ["a"], note: "餐飲" },
-        { title: "計程車", ids: ["a", "b"], note: "交通", tag: "部分人平分" },
+    // 每一筆帳目的時間、店名、付款人和分類（涵蓋全部填寫、只填時間、只填店名與舊資料）
+    const demoPaid: { title: string; lead?: string; ids: string[]; note: string; tag?: string }[] = [
+        { title: "壽喜燒晚餐", lead: "19:30 · 淺草今半", ids: ["a"], note: "餐飲" },
+        { title: "淺草午餐", lead: "12:15", ids: ["a"], note: "餐飲" },
+        { title: "計程車", lead: "東京晴空塔", ids: ["a", "b"], note: "交通", tag: "部分人平分" },
         { title: "民宿", ids: ["a", "b", "c", "d", "e"], note: "住宿", tag: "各自金額" },
     ];
 
@@ -436,7 +440,7 @@
             {#each demoPaid as e (e.title)}
                 {#snippet remove()}<IconButton icon={ic.trash} label="刪除 {e.title}" />{/snippet}
                 <ListRow variant="entry" title={e.title} actions={phone ? undefined : remove} tags={e.tag ? [{ label: e.tag, bg: "var(--tag-other)" }] : []} value="JPY ¥3,200.00" strong onclick={noop}>
-                    {#snippet sub()}<Payers members={[...people, { id: "e", name: "小強" }]} ids={e.ids} note={e.note} />{/snippet}
+                    {#snippet sub()}<Payers members={[...people, { id: "e", name: "小強" }]} ids={e.ids} lead={e.lead} note={e.note} />{/snippet}
                 </ListRow>
             {/each}
         </div>
@@ -444,7 +448,7 @@
     <section class="card wide" data-comp="Payers">
         <h3 class="catalog-h3">付款人 Payers</h3>
         <p class="catalog-file"><code>projects/trip/src/components/composite/Payers.svelte</code></p>
-        <p class="catalog-p">花費明細的第二行：付款人的頭像和分類，放在 <code class="catalog-code">ListRow</code> 的 <code class="catalog-code">sub</code>。超過 4 個人時只列出前 3 個。</p>
+        <p class="catalog-p">花費明細的第二行：選填的時間與店名、付款人的頭像和分類，放在 <code class="catalog-code">ListRow</code> 的 <code class="catalog-code">sub</code>。超過 4 個人時只列出前 3 個。</p>
         <div class="grid two">
             <Spec name="Payers" wide><div class="framebg demo">{@render paidRows(false)}</div></Spec>
             <Spec name="Payers" variant="phone" wide><div class="phone frame"><div class="panelphone">{@render paidRows(true)}</div></div></Spec>
@@ -488,7 +492,7 @@
     {#snippet expenseKinds()}
         <div class="demo">{#each EXPENSE_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={expenseKind === kind} onclick={() => void pickExpense(kind)} />{/each}</div>
     {/snippet}
-    {@render both("ExpenseEditor", "帳目表單", "新增和編輯帳目共用。常用的欄位在前面，匯率、實扣金額和備註在後面。「各付各的」在付款人的最後面，選了以後每個人各填金額。這裡的按鈕不會儲存。", expenseKinds)}
+    {@render both("ExpenseEditor", "帳目表單", "新增和編輯帳目共用。常用的欄位在前面（名稱留空時使用店名，店名可自行輸入或從旅程地點選擇，日期旁可填時間），匯率、實扣金額和備註在後面。「各付各的」在付款人的最後面，選了以後每個人各填金額。這裡的按鈕不會儲存。", expenseKinds)}
     {#snippet settingsKinds()}
         <div class="demo">{#each SETTINGS_KINDS as [kind, label] (kind)}<ChoiceChip {label} size="sm" on={settingsKind === kind} onclick={() => (settingsKind = kind)} />{/each}</div>
     {/snippet}

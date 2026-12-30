@@ -70,6 +70,21 @@ describe("yaml", () => {
         expect(kinds).toContain("add:days.2027-03-02.n");
     });
 
+    it("round-trips expense time (including 30h clock) and shop and rejects invalid time", () => {
+        const doc = withoutPayments(sampleTrip());
+        doc.expenses[0] = { ...doc.expenses[0], time: "25:30", shop: "淺草今半" };
+        const text = toYaml(doc);
+        expect(text).toContain('time: "25:30"');
+        expect(text).toContain("shop: 淺草今半");
+        const ok = parseYaml(text);
+        expect(ok.ok).toBe(true);
+        if (ok.ok) expect(ok.doc.expenses[0]).toMatchObject({ time: "25:30", shop: "淺草今半" });
+
+        const bad = parseYaml(text.replace('time: "25:30"', 'time: "30:00"'));
+        expect(bad.ok).toBe(false);
+        if (!bad.ok) expect(bad.errors[0].path).toBe("expenses.0.time");
+    });
+
     it("produces a JSON schema", () => {
         const s = jsonSchema() as { properties: Record<string, unknown> };
         expect(Object.keys(s.properties)).toContain("days");

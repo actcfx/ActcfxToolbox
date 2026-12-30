@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { memberAccount, paidOut, settle } from "../src/lib/split";
 import type { Expense, TripDoc } from "../src/lib/schema";
 import { EXPENSE_CATEGORIES } from "../src/design/splitForm";
-import { accountLines, bareMoney, categoryColor, categoryCosts, debtTotals, expenseWarnings, groupExpenses, memberCosts, missingRates, moneyFit, moneyMark, netLines, openDebts, rateLabel, rateName, rateText, recordKey, totals, usedCurrencies } from "../src/design/splitView";
+import { accountLines, bareMoney, categoryColor, categoryCosts, compareExpenseTime, debtTotals, expenseMeta, expenseWarnings, groupExpenses, joinMeta, memberCosts, missingRates, moneyFit, moneyMark, netLines, openDebts, rateLabel, rateName, rateText, recordKey, totals, usedCurrencies } from "../src/design/splitView";
 
 const expense = (id: string, currency: string, amount: number, more: Partial<Expense> = {}): Expense =>
     ({ id, title: id, amount, currency, paidBy: { a: amount }, split: { mode: "all", members: ["a", "b"] }, ...more }) as Expense;
@@ -28,6 +28,34 @@ describe("分帳頁的顯示資料", () => {
             ["", "x"],
         ]);
         expect(groups[2].label).toBe("未指定日期");
+    });
+
+    it("同一天的帳目依時間排序，跨夜時間在後面，沒有時間的排最後且維持原順序", () => {
+        const list = [
+            expense("u1", "JPY", 100, { day: "2027-03-01" }),
+            expense("late", "JPY", 100, { day: "2027-03-01", time: "25:30" }),
+            expense("t1a", "JPY", 100, { day: "2027-03-01", time: "12:00" }),
+            expense("u2", "JPY", 100, { day: "2027-03-01" }),
+            expense("early", "JPY", 100, { day: "2027-03-01", time: "08:30" }),
+            expense("t1b", "JPY", 100, { day: "2027-03-01", time: "12:00" }),
+        ];
+        const [group] = groupExpenses(doc(list));
+        expect(group.expenses.map((e) => e.id)).toEqual(["early", "t1a", "t1b", "late", "u1", "u2"]);
+        expect(compareExpenseTime({ time: "09:00" }, { time: "25:00" })).toBeLessThan(0);
+        expect(compareExpenseTime({}, {})).toBe(0);
+    });
+
+    it("帳目第二行組合時間和店名，省略空欄位且店名與名稱相同時不重複", () => {
+        expect(expenseMeta({ title: "晚餐", time: "19:30", shop: "淺草今半" })).toBe("19:30 · 淺草今半");
+        expect(expenseMeta({ title: "晚餐", time: "19:30" })).toBe("19:30");
+        expect(expenseMeta({ title: "晚餐", shop: "淺草今半" })).toBe("淺草今半");
+        expect(expenseMeta({ title: "晚餐" })).toBe("");
+        expect(expenseMeta({ title: "淺草今半", shop: "淺草今半" })).toBe("");
+        expect(expenseMeta({ title: "淺草今半", time: "25:30", shop: "淺草今半" })).toBe("25:30");
+        expect(expenseMeta({ title: "宵夜", time: "25:30", shop: "一蘭拉麵" }, (t) => (t === "25:30" ? "01:30 隔天" : t))).toBe("01:30 隔天 · 一蘭拉麵");
+        expect(joinMeta(["3/1（一）", "08:30"])).toBe("3/1（一）· 08:30");
+        expect(joinMeta(["3/1（一）", expenseMeta({ title: "晚餐", time: "19:30", shop: "淺草今半" })])).toBe("3/1（一）· 19:30 · 淺草今半");
+        expect(joinMeta(["淺草今半（本店）", "", undefined, false, "餐飲"])).toBe("淺草今半（本店）· 餐飲");
     });
 
     it("合併換算時只有一個淨額和總花費", () => {

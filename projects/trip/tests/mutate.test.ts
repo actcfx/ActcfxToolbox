@@ -406,6 +406,72 @@ describe("AI 批次寫入與保護規則", () => {
         expect(JSON.stringify(readDoc(y))).toBe(before);
     });
 
+    it("manage_expenses_and_members 支援時間與店名，省略 title 時以 shop 取代，皆空時拒絕", () => {
+        const y = makeDoc();
+        const doc = readDoc(y);
+        const res = run(y, {
+            command: {
+                kind: "manage_expenses_and_members",
+                addExpenses: [
+                    {
+                        title: "壽喜燒",
+                        amount: 12000,
+                        currency: "JPY",
+                        split: { mode: "all", members: doc.members.map((m) => m.id) },
+                        day: "2027-03-01",
+                        time: "19:30",
+                        shop: "淺草今半",
+                    },
+                    {
+                        amount: 1500,
+                        currency: "JPY",
+                        split: { mode: "all", members: doc.members.map((m) => m.id) },
+                        shop: "一蘭拉麵",
+                    },
+                ],
+            },
+        });
+        const [id1, id2] = res.created.expenses!;
+        const afterAdd = readDoc(y);
+        expect(afterAdd.expenses.find((e) => e.id === id1)).toMatchObject({ title: "壽喜燒", time: "19:30", shop: "淺草今半" });
+        expect(afterAdd.expenses.find((e) => e.id === id2)).toMatchObject({ title: "一蘭拉麵", shop: "一蘭拉麵" });
+
+        run(y, {
+            command: {
+                kind: "manage_expenses_and_members",
+                replaceExpenses: [
+                    {
+                        id: id1,
+                        amount: 12000,
+                        currency: "JPY",
+                        split: { mode: "all", members: doc.members.map((m) => m.id) },
+                        day: "2027-03-01",
+                        time: "25:30",
+                        shop: "今半別館",
+                    },
+                ],
+            },
+        });
+        expect(readDoc(y).expenses.find((e) => e.id === id1)).toMatchObject({ title: "今半別館", time: "25:30", shop: "今半別館" });
+
+        const before = JSON.stringify(readDoc(y));
+        expect(() =>
+            run(y, {
+                command: {
+                    kind: "manage_expenses_and_members",
+                    addExpenses: [
+                        {
+                            amount: 500,
+                            currency: "JPY",
+                            split: { mode: "all", members: doc.members.map((m) => m.id) },
+                        },
+                    ],
+                },
+            }),
+        ).toThrowError(MutateError);
+        expect(JSON.stringify(readDoc(y))).toBe(before);
+    });
+
     it("格式驗證失敗或找不到 id 時在試跑階段攔截，不會更動原本文件", () => {
         const y = makeDoc();
         const before = JSON.stringify(readDoc(y));
